@@ -1,5 +1,21 @@
 import Foundation
 
+enum SimulatedLocationMarker: Equatable {
+    case held, moving, lastKnown
+
+    init(isSpoofing: Bool, hasJourney: Bool, joystickActive: Bool) {
+        if !isSpoofing {
+            self = .lastKnown
+        } else {
+            self = hasJourney || joystickActive ? .moving : .held
+        }
+    }
+
+    func allowsCustomization(mapIsInteractive: Bool) -> Bool {
+        self == .held && mapIsInteractive
+    }
+}
+
 enum MapLocationSymbol: String, CaseIterable, Identifiable {
     case automatic, location, person, walking, star, car, suv, bus, bicycle
 

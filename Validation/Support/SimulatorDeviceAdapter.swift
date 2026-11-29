@@ -79,8 +79,11 @@ enum LocationEngine {
         return Result.success(()) // TEST ONLY: UI command acceptance, not device spoofing.
     }
     static func clear(pairingPath: String, deviceIP: String) async -> Result<Void, LocationEngineError> {
-        if ValidationFixture.enabled { return Result.success(()) }
-        return .failure(.notActive)
+        guard ValidationFixture.enabled else { return .failure(.notActive) }
+        if ProcessInfo.processInfo.arguments.contains("--fail-clear") {
+            return .failure(.tunnelUnreachable)
+        }
+        return .success(())
     }
     static func prepareForTermination() {}
     static func invalidateProbe() {}

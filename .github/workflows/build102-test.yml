@@ -13,7 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Portable Swift regressions
-        run: swift test --filter 'MapLocationSymbolTests|RouteMarkerTests'
+        run: swift test --filter 'MapLocationSymbolTests|JourneyProgressTests'
       - name: Prepare isolated simulator project
         run: |
           brew install xcodegen xcbeautify
@@ -44,7 +44,7 @@ jobs:
         run: |
           set -o pipefail
           test_selection=()
-          for method in testMovingPauseResumeAndStop; do
+          for method in testFailedClearShowsLastKnownLocationMarker testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation testMovingPauseResumeAndStop; do
             test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
@@ -86,5 +86,5 @@ jobs:
           result = json.loads((Path(os.environ["RUNNER_TEMP"]) / "summary.json").read_text())
           counts = tuple(result[k] for k in ("passedTests", "failedTests", "skippedTests"))
           print("Passed, failed, skipped:", counts)
-          assert counts == (1, 0, 0)
+          assert counts == (3, 0, 0)
           PY

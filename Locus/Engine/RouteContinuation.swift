@@ -41,12 +41,9 @@ enum RouteContinuation {
         }
         let stops = original.stops.map { RouteStop(id: $0.id, name: $0.name, metres: min(track.length, $0.metres + offset), waitSeconds: $0.waitSeconds, signal: $0.signal) }
         let initialGap = connector?.track.points.first.map { current.distance(to: $0) } ?? 0
-        var instructions = (connector?.instructions ?? []).enumerated().map { index, step in
-            RouteInstruction(id: index, text: step.text, endDistance: min(offset, step.endDistance + initialGap))
-        }
-        for step in original.instructions {
-            instructions.append(RouteInstruction(id: instructions.count, text: step.text, endDistance: min(track.length, step.endDistance + offset)))
-        }
+        let instructions = RouteInstruction.forRepeat(original: original.instructions, source: original.source,
+            connector: connector.map { ($0.instructions, $0.source) }, initialGap: initialGap,
+            offset: offset, totalDistance: track.length)
         return PlannedRoute(name: "Repeat \(original.name)", origin: start, destination: original.destination,
             coordinates: track.points.map(\.coordinate), track: track,
             source: connector.map { $0.source == original.source ? original.source : .mixedModes } ?? original.source, distance: track.length,
