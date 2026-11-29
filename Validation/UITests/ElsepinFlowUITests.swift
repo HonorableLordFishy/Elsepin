@@ -643,7 +643,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let movingMenu = app.buttons["Moving location icon"].firstMatch
         XCTAssertTrue(movingMenu.waitForExistence(timeout: 5))
         movingMenu.tap()
-        let suv = app.buttons["SUV"].firstMatch
+        let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
         suv.tap()
         let marker = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
