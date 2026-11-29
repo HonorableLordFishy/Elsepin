@@ -567,6 +567,7 @@ struct BottomControlsView: View {
                     ScrollView {
                         journeyDetails(route: route, trip: trip)
                     }.scrollBounceBehavior(.basedOnSize)
+                        .frame(minHeight: 44)
                         .accessibilityIdentifier("route.detailsScroll")
                 }
                 journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
