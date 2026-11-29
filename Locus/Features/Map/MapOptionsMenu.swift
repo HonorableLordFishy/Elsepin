@@ -12,6 +12,10 @@ struct MapOptionsMenu: View {
                 Toggle("Pins", isOn: $preferences.showSavedPinsOnMap)
                 Toggle("Areas", isOn: $preferences.showNamedAreasOnMap)
             }
+            Section("Location icons") {
+                symbolPicker("Held location icon", selection: $preferences.heldLocationSymbol)
+                symbolPicker("Moving location icon", selection: $preferences.movingLocationSymbol)
+            }
             Picker("Map style", selection: $session.mapStyleIndex) {
                 Text("Standard").tag(0)
                 Text("Satellite").tag(2)
@@ -24,7 +28,15 @@ struct MapOptionsMenu: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Map options")
-        .accessibilityHint("Show pins, area outlines or choose a map style")
+        .accessibilityHint("Choose location icons, visible items and map style")
+    }
+    private func symbolPicker(_ title: LocalizedStringKey, selection: Binding<MapLocationSymbol>) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(MapLocationSymbol.allCases) { symbol in
+                Label(symbol.title, systemImage: symbol.icon(travelMode: session.travelMode)).tag(symbol)
+            }
+        }
+        .pickerStyle(.menu)
     }
 }
 

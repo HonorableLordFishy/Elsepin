@@ -51,6 +51,7 @@ struct MapHomeView: View {
     @State private var drawingBeforeStroke: RouteDrawing?
     @State private var drawTool = DrawTool.points
     @State private var followMovement = true
+    @State private var courseUp = false
     @State private var lastCameraUpdate = Date.distantPast
     @State private var routeOverview: (detail: MapCameraPosition, followedLocation: Bool)?
     @State private var selection: RouteSeek?
@@ -242,7 +243,11 @@ struct MapHomeView: View {
                 if let heldLocation {
                     heldLocationMarker(at: heldLocation)
                 } else {
-                    simulatedMarker(icon: session.travelMode.icon)
+                    simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Moving location marker")
+                        .accessibilityIdentifier("map.movingLocationMarker")
+                        .accessibilityValue(preferences.movingLocationSymbol.title)
                 }
             }
         }
@@ -269,7 +274,7 @@ struct MapHomeView: View {
             .accessibilityHint("Touch and hold to change the symbol.")
             .accessibilityIdentifier("map.heldLocationMarker")
             .contextMenu {
-                ForEach(HeldLocationSymbol.allCases) { symbol in
+                ForEach(MapLocationSymbol.allCases) { symbol in
                     Button {
                         guard session.commandGeneration == generation,
                               AppDataWorkspace.shared.context.generation == workspace,
@@ -307,7 +312,7 @@ struct MapHomeView: View {
                 if ValidationFixture.scenario == "map-pins" { pinVisibilityProbe.didSettle() }
                 if ValidationFixture.scenario == "route-camera", context.camera.distance.isFinite {
                     let offset = RoutePoint(context.camera.centerCoordinate).distance(to: RoutePoint(ValidationFixture.points[0]))
-                    validationRouteCamera = "\(offset),\(context.camera.distance)"
+                    validationRouteCamera = "\(offset),\(context.camera.distance),\(context.camera.heading)"
                 }
 #endif
                 DeveloperLogStore.shared.record("map_viewport_settled", [
@@ -591,6 +596,7 @@ struct MapHomeView: View {
             routeTouchMap.map = nil
             markerDragging = false
             snapIndex = session.activeRoute.map { (routeID: $0.id, index: RouteSnapIndex(track: $0.track)) }
+            courseUp = false
             if id != nil {
                 routeOverview = nil
                 followMovement = true
@@ -769,8 +775,11 @@ struct MapHomeView: View {
         VStack(spacing: 10) {
             if session.hasSession || session.status.isDropped { StatusBarView(isVisible: visualUpdatesEnabled) }
             if let route = session.activeRoute, let journey = session.journey, !planner.isDrawing {
-                RouteDirectionsCard(instruction: session.currentRouteInstruction?.text ?? route.destination.name,
-                                    remaining: JourneyText.distance(max(0, (session.currentRouteInstruction?.endDistance ?? route.track.length) - journey.travelledMetres))) {
+                let step = session.currentRouteInstruction
+                let distance = JourneyText.distance(max(0, (step?.endDistance ?? route.track.length) - journey.travelledMetres))
+                let stepDistance = route.source.isAutomatic && step != nil
+                RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
+                                    remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining") {
                     pendingBrowseStop = nil
                     browsedRoute = RouteSearchContext(route: route, generation: session.commandGeneration)
                 }.id(route.id)
@@ -854,19 +863,23 @@ struct MapHomeView: View {
     }
 
     private var followButton: some View {
-        Button {
+        let onRoute = session.activeRoute != nil && session.journey != nil
+        let facingTravel = onRoute && followMovement && courseUp
+        return Button {
+            if onRoute { courseUp = !facingTravel }
             routeOverview = nil
             followMovement = true
             selection = nil
             centerOnLocation()
         } label: {
-            Image(systemName: followMovement ? "location.fill" : "location")
+            Image(systemName: facingTravel ? "location.north.line.fill" : (followMovement ? "location.fill" : "location"))
                 .font(.system(size: 20))
                 .frame(width: 46, height: 46)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Follow latest location")
+        .accessibilityLabel(onRoute ? (facingTravel ? "Face north" : "Face direction of travel") : "Follow latest location")
+        .accessibilityValue(followMovement ? (facingTravel ? "Following direction of travel" : "Following location") : "Browsing map")
         .accessibilityIdentifier("map.follow")
     }
 
@@ -1111,18 +1124,11 @@ struct MapHomeView: View {
     }
 
     private func routeDetailPosition(_ coordinate: CLLocationCoordinate2D) -> MapCameraPosition {
-        if let route = session.activeRoute, let journey = session.journey {
-            let progress = journey.travelledMetres
-            let ahead = route.track.point(at: min(route.track.length, progress + 30)).coordinate
-            let behind = route.track.point(at: max(0, progress - 5)).coordinate
-            let dx = MKMapPoint(ahead).x - MKMapPoint(behind).x
-            let dy = MKMapPoint(behind).y - MKMapPoint(ahead).y
-            if abs(dx) + abs(dy) > 0.01 {
-                let heading = atan2(dx, dy) * 180 / .pi
-                return .camera(MapCamera(centerCoordinate: ahead, distance: 1050, heading: heading, pitch: 0))
-            }
+        var heading = 0.0
+        if courseUp, let route = session.activeRoute, let journey = session.journey {
+            heading = route.track.course(at: journey.travelledMetres)
         }
-        return .region(MKCoordinateRegion(center: coordinate, latitudinalMeters: 1000, longitudinalMeters: 1000))
+        return .camera(MapCamera(centerCoordinate: coordinate, distance: 1050, heading: heading, pitch: 0))
     }
 
     private func previewPlace(_ place: RoutePlace) {
@@ -1152,69 +1158,79 @@ private struct RouteDirectionsCard: View {
     let instruction: String
     let remaining: String
     let openSearch: () -> Void
-    @State private var searching = false
-    @GestureState private var drag: CGFloat = 0
+    private enum Page: Hashable { case search, directions }
+    @State private var page: Page? = .directions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .subheadline) private var pageHeight: CGFloat = 56
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var directions: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(instruction)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 3)
+            Text(remaining).font(.caption).foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
 
     var body: some View {
-        HStack(spacing: 6) {
-            GeometryReader { proxy in
-                let height = proxy.size.height
-                let offset = min(height, max(0, (searching ? height : 0) + drag))
-                ZStack(alignment: .leading) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(instruction).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        Text(remaining).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .offset(y: offset)
-                    .accessibilityHidden(searching)
-                    if searching || drag > 0 {
-                        Button(action: openSearch) {
-                            Label("Search along route", systemImage: "magnifyingglass")
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        HStack(spacing: 8) {
+            // The text determines the viewport height. Native paging handles
+            // slow reversals, momentum and catching a page while it settles.
+            directions
+                .hidden()
+                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.vertical, 4)
+                .overlay {
+                    GeometryReader { proxy in
+                        ScrollView(.vertical) {
+                            VStack(spacing: 0) {
+                                Button(action: openSearch) {
+                                    Label("Search along route", systemImage: "magnifyingglass")
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                        .contentShape(Rectangle())
+                                }
+                                .frame(width: proxy.size.width, height: proxy.size.height)
+                                .id(Page.search)
+                                .accessibilityHidden(page != .search)
+                                .accessibilityIdentifier("map.openRouteSearch")
+
+                                directions
+                                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                                    .id(Page.directions)
+                                    .accessibilityHidden(page == .search)
+                            }
+                            .scrollTargetLayout()
                         }
-                        .offset(y: offset - height)
-                        .allowsHitTesting(searching)
-                        .accessibilityHidden(!searching)
-                        .accessibilityIdentifier("map.openRouteSearch")
+                        .scrollIndicators(.hidden)
+                        .scrollTargetBehavior(.paging)
+                        .defaultScrollAnchor(.bottom, for: .initialOffset)
+                        .scrollPosition(id: $page, anchor: .center)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .clipped()
-            }
-            .frame(height: pageHeight)
-            .contentShape(Rectangle())
-        .simultaneousGesture(DragGesture(minimumDistance: 8)
-            .updating($drag) { value, state, _ in
-                if abs(value.translation.height) > abs(value.translation.width) { state = value.translation.height }
-            }
-            .onEnded { value in
-                let y = value.translation.height
-                guard abs(y) > min(36, pageHeight * 0.4), abs(y) > abs(value.translation.width) else { return }
-                setPage(y > 0)
-            })
+
             Button {
-                setPage(!searching)
+                let target: Page = page == .search ? .directions : .search
+                withAnimation(reduceMotion ? nil : .snappy) { page = target }
             } label: {
-                Label(searching ? "Directions" : "Search", systemImage: searching ? "chevron.up" : "chevron.down")
-                    .labelStyle(.titleAndIcon)
-                    .font(.caption.weight(.semibold))
-                    .frame(minWidth: 44, minHeight: 44)
+                Image(systemName: page == .search ? "arrow.turn.up.right" : "magnifyingglass")
+                    .font(.body.weight(.medium))
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
+            .accessibilityLabel(page == .search ? "Directions" : "Search")
+            .accessibilityHint("Switches the route card page")
             .accessibilityIdentifier("map.routeSearch")
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
         .buttonStyle(.plain)
         .background {
             Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
-    }
-
-    private func setPage(_ search: Bool) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { searching = search }
     }
 }
 

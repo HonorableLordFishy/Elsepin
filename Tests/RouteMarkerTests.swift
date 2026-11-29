@@ -4,6 +4,17 @@ import XCTest
 final class RouteMarkerTests: XCTestCase {
     private func screen(_ x: Double, _ y: Double) -> RouteScreenPoint { RouteScreenPoint(x: x, y: y) }
 
+    func testCourseFacesTravelAcrossDateLineAndTurnsAtWaypoint() throws {
+        let track = try XCTUnwrap(RouteTrack([
+            RoutePoint(latitude: 1, longitude: 179.99),
+            RoutePoint(latitude: 1, longitude: -179.99),
+            RoutePoint(latitude: 0, longitude: -179.99)
+        ]))
+        XCTAssertEqual(track.course(at: 0), 90, accuracy: 0.001)
+        XCTAssertEqual(track.course(at: track.cumulative[1]), 180, accuracy: 0.001)
+        XCTAssertEqual(track.course(at: track.length), 180, accuracy: 0.001)
+    }
+
     func testContinuousDragVisitsPointsBetweenVerticesOnDenseCurves() throws {
         let points = (0...80).map { screen(Double($0) * 4, sin(Double($0) / 8) * 40) }
         let segments = (1..<points.count).map { index in

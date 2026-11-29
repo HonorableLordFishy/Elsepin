@@ -1,9 +1,12 @@
 import Foundation
 
-enum HeldLocationSymbol: String, CaseIterable, Identifiable {
-    case automatic, location, person, walking, star
+enum MapLocationSymbol: String, CaseIterable, Identifiable {
+    case automatic, location, person, walking, star, car, suv, bus, bicycle
 
-    static let preferenceKey = "locus.heldLocationSymbol"
+    enum Usage: String, CaseIterable {
+        case held = "locus.heldLocationSymbol"
+        case moving = "locus.movingLocationSymbol"
+    }
     var id: String { rawValue }
 
     var title: String {
@@ -13,6 +16,10 @@ enum HeldLocationSymbol: String, CaseIterable, Identifiable {
         case .person: return "Person"
         case .walking: return "Walking figure"
         case .star: return "Star"
+        case .car: return "Car"
+        case .suv: return "SUV"
+        case .bus: return "Bus"
+        case .bicycle: return "Bicycle"
         }
     }
 
@@ -23,11 +30,15 @@ enum HeldLocationSymbol: String, CaseIterable, Identifiable {
         case .person: return "person.fill"
         case .walking: return "figure.walk"
         case .star: return "star.fill"
+        case .car: return "car.fill"
+        case .suv: return "suv.side.fill"
+        case .bus: return "bus.fill"
+        case .bicycle: return "bicycle"
         }
     }
 
-    static func stored(in defaults: UserDefaults) -> Self {
-        defaults.string(forKey: preferenceKey).flatMap(Self.init(rawValue:)) ?? .automatic
+    static func stored(_ usage: Usage, in defaults: UserDefaults) -> Self {
+        defaults.string(forKey: usage.rawValue).flatMap(Self.init(rawValue:)) ?? .automatic
     }
 }
 

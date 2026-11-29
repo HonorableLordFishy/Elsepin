@@ -636,6 +636,12 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["map.openRouteSearch"].waitForExistence(timeout: 5))
         pageSwitch.tap()
         XCTAssertTrue(app.buttons["map.openRouteSearch"].waitForNonExistence(timeout: 5))
+        app.buttons["Map options"].tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Moving location icon")).firstMatch.tap()
+        app.buttons["SUV"].firstMatch.tap()
+        let marker = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
+        XCTAssertTrue(marker.waitForExistence(timeout: 5))
+        XCTAssertEqual(marker.value as? String, "SUV")
         capture("01-moving-narrow-light")
         app.buttons["session.pause"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Resume'")).firstMatch.waitForExistence(timeout: 10))
@@ -973,7 +979,7 @@ final class ElsepinFlowUITests: XCTestCase {
         func waitForCamera(_ predicate: @escaping (Double, Double) -> Bool) {
             let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 let values = cameraValues()
-                return values.count == 2 && predicate(values[0], values[1])
+                return values.count == 3 && predicate(values[0], values[1])
             }, object: camera)
             XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 8), .completed, camera.label)
         }
@@ -984,7 +990,19 @@ final class ElsepinFlowUITests: XCTestCase {
         startRoute.tap()
         waitForCamera { offset, _ in offset < 250 }
         XCTAssertEqual(app.staticTexts["validation.routeCameraLocation"].label, "Previous location held")
-        let detailDistance = try XCTUnwrap(cameraValues().last)
+        let initialCamera = cameraValues()
+        guard initialCamera.count == 3 else { return XCTFail("Incomplete camera report") }
+        let detailDistance = initialCamera[1]
+        XCTAssertEqual(initialCamera[2], 0, accuracy: 1)
+        XCTAssertEqual(follow.label, "Face direction of travel")
+        follow.tap()
+        waitForCamera { offset, _ in
+            let heading = cameraValues()[2]
+            return offset < 250 && heading > 20 && heading < 85
+        }
+        XCTAssertEqual(follow.label, "Face north")
+        follow.tap()
+        waitForCamera { offset, _ in offset < 250 && cameraValues()[2] < 1 }
 
         let overview = app.buttons["Route overview"]
         XCTAssertTrue(overview.waitForExistence(timeout: 5))

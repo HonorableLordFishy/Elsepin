@@ -60,13 +60,26 @@ struct RouteTrack {
         let target = metres.isFinite ? min(length, max(0, metres)) : 0
         if target <= 0 { return points[0] }
         if target >= length { return points[points.count - 1] }
+        let end = segmentEnd(at: target)
+        let start = cumulative[end - 1], span = cumulative[end] - start
+        return points[end - 1].interpolated(to: points[end], fraction: (target - start) / span)
+    }
+
+    /// Screen bearing of the current polyline segment, including date-line crossings.
+    func course(at metres: Double) -> Double {
+        let end = segmentEnd(at: metres.isFinite ? metres : 0)
+        let east = RoutePoint.longitudeDelta(points[end].longitude - points[end - 1].longitude) * .pi / 180
+        let north = projectedY[end] - projectedY[end - 1]
+        return (atan2(east, north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    private func segmentEnd(at metres: Double) -> Int {
         var low = 1, high = cumulative.count - 1
         while low < high {
             let mid = (low + high) / 2
-            if cumulative[mid] < target { low = mid + 1 } else { high = mid }
+            if cumulative[mid] <= metres { low = mid + 1 } else { high = mid }
         }
-        let start = cumulative[low - 1], span = cumulative[low] - start
-        return points[low - 1].interpolated(to: points[low], fraction: (target - start) / span)
+        return low
     }
 
     func nearest(to query: RoutePoint, preferredDistance: Double = 0,
@@ -217,6 +230,20 @@ struct RouteSnapIndex {
 
     func candidateSegments(near point: RoutePoint, preferredDistance: Double) -> [Int] {
         guard let nearest = nearest(to: point, preferredDistance: preferredDistance) else { return [] }
+        let end = segmentEnd(at: target)
+        let start = cumulative[end - 1], span = cumulative[end] - start
+        return points[end - 1].interpolated(to: points[end], fraction: (target - start) / span)
+    }
+
+    /// Screen bearing of the current polyline segment, including date-line crossings.
+    func course(at metres: Double) -> Double {
+        let end = segmentEnd(at: metres.isFinite ? metres : 0)
+        let east = RoutePoint.longitudeDelta(points[end].longitude - points[end - 1].longitude) * .pi / 180
+        let north = projectedY[end] - projectedY[end - 1]
+        return (atan2(east, north) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    private func segmentEnd(at metres: Double) -> Int {
         var low = 1, high = cumulative.count - 1
         while low < high {
             let middle = (low + high) / 2
