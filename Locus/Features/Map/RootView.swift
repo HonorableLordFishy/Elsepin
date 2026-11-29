@@ -558,7 +558,7 @@ struct BottomControlsView: View {
 
     @ViewBuilder private var compactJourneyPanel: some View {
         if let route = session.activeRoute, let trip = session.journey {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 8 : 12) {
                 // Only details scroll when text or a small window needs space.
                 // Movement/Stop remain outside the scroll view and the map never resizes.
                 ViewThatFits(in: .vertical) {
@@ -571,7 +571,8 @@ struct BottomControlsView: View {
                 }
                 journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 16)
             .frame(maxHeight: availableHeight)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(ControlPanelStyle(useGlass: preferences.glassPanel))
