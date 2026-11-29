@@ -1178,6 +1178,7 @@ struct MapHomeView: View {
 
 private struct InstructionReading: Identifiable {
     let text: String
+    let distance: String
     var id: String { text }
 }
 
@@ -1208,8 +1209,9 @@ private struct RouteDirectionsCard: View {
     }
 
     private var searchPreview: some View {
-        Label("Search along route", systemImage: "magnifyingglass")
+        Label(typeSize.isAccessibilitySize ? "Search" : "Search along route", systemImage: "magnifyingglass")
             .font(.headline)
+            .lineLimit(2)
             .foregroundStyle(.primary)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -1237,11 +1239,12 @@ private struct RouteDirectionsCard: View {
                                 .contentShape(Rectangle())
                         }
                         .id(Page.search)
+                        .accessibilityLabel("Search along route")
                         .accessibilityHidden(page != .search)
                         .accessibilityIdentifier("map.openRouteSearch")
 
                         Button {
-                            readingInstruction = InstructionReading(text: instruction)
+                            readingInstruction = InstructionReading(text: instruction, distance: remaining)
                         } label: {
                             instructionPreview
                                 .padding(.horizontal, 16)
@@ -1251,6 +1254,7 @@ private struct RouteDirectionsCard: View {
                         .id(Page.directions)
                         .accessibilityHidden(page == .search)
                         .accessibilityLabel(Text(instruction))
+                        .accessibilityValue(typeSize.isAccessibilitySize ? remaining : "")
                         .accessibilityHint("Shows the full directions")
                         .accessibilityIdentifier("map.routeInstruction")
                     }
@@ -1293,10 +1297,7 @@ private struct RouteDirectionsCard: View {
         Group {
             if typeSize.isAccessibilitySize {
                 HStack(spacing: 0) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        pages
-                        distanceLabel.padding(.horizontal, 16)
-                    }
+                    pages
                     pageButton
                 }
                 .padding(.trailing, 4)
@@ -1321,13 +1322,19 @@ private struct RouteDirectionsCard: View {
         .sheet(item: $readingInstruction) { reading in
             NavigationStack {
                 ScrollView {
-                    Text(reading.text)
-                        .font(.title3.weight(.semibold))
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(reading.text)
+                            .font(.title3.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("map.fullRouteInstruction")
+                        Text(reading.distance)
+                            .font(.body)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                         .frame(maxWidth: 560, alignment: .leading)
                         .padding(24)
                         .frame(maxWidth: .infinity, alignment: .center)
-                        .accessibilityIdentifier("map.fullRouteInstruction")
                 }
                 .navigationTitle("Directions")
                 .navigationBarTitleDisplayMode(.inline)
