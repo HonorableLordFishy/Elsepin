@@ -266,12 +266,7 @@ struct MapHomeView: View {
     }
 
     private func simulatedMarker(icon: String, isLastKnown: Bool = false) -> some View {
-        Image(systemName: icon)
-            .font(.headline)
-            .foregroundStyle(isLastKnown ? Color.white : LocusTheme.onAccent)
-            .frame(width: 38, height: 38)
-            .background(isLastKnown ? Color(uiColor: .darkGray) : LocusTheme.accent, in: Circle())
-            .overlay(Circle().stroke(.white, lineWidth: 3)).shadow(radius: 3)
+        LocationMarkerBadge(icon: icon, isLastKnown: isLastKnown)
     }
 
     @ViewBuilder private func heldLocationMarker(at coordinate: CLLocationCoordinate2D) -> some View {
@@ -891,7 +886,7 @@ struct MapHomeView: View {
             routeOverview = nil
             followMovement = true
             selection = nil
-            centerOnLocation()
+            centerOnLocation(userInitiated: true)
         } label: {
             Image(systemName: facingTravel ? "location.north.line.fill" : (followMovement ? "location.fill" : "location"))
                 .font(.system(size: 20))
@@ -1158,7 +1153,7 @@ struct MapHomeView: View {
         let region = MKCoordinateRegion(center: place.coordinate, latitudinalMeters: 1600, longitudinalMeters: 1600)
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { position = .region(region) }
     }
-    private func centerOnLocation() {
+    private func centerOnLocation(userInitiated: Bool = false) {
         guard visualUpdatesEnabled else { return }
         let coordinate: CLLocationCoordinate2D
         if let route = session.activeRoute, let journey = session.journey {
@@ -1171,7 +1166,10 @@ struct MapHomeView: View {
         lastCameraUpdate = Date()
         let detail = routeDetailPosition(coordinate)
         if reduceMotion { position = detail }
-        else { withAnimation(.linear(duration: 0.4)) { position = detail } }
+        else {
+            let motion: Animation = userInitiated ? .easeOut(duration: 0.25) : .linear(duration: 0.4)
+            withAnimation(motion) { position = detail }
+        }
     }
 }
 
@@ -1181,77 +1179,142 @@ private struct RouteDirectionsCard: View {
     let openSearch: () -> Void
     private enum Page: Hashable { case search, directions }
     @State private var page: Page? = .directions
+    @State private var showsInstruction = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private var directions: some View {
-        VStack(alignment: .leading, spacing: 3) {
+    private var instructionPreview: some View {
+        HStack(spacing: 12) {
             Text(instruction)
-                .font(.subheadline.weight(.semibold))
+                .font(typeSize.isAccessibilitySize ? .headline : .title3)
+                .fontWeight(.semibold)
                 .lineLimit(typeSize.isAccessibilitySize ? 2 : 3)
-            Text(remaining).font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
+        .foregroundStyle(.primary)
         .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
     }
 
-    var body: some View {
-        HStack(spacing: 8) {
-            // The text determines the viewport height. Native paging handles
-            // slow reversals, momentum and catching a page while it settles.
-            directions
-                .hidden()
-                .accessibilityHidden(true)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.vertical, 4)
-                .overlay {
-                    GeometryReader { proxy in
-                        ScrollView(.vertical) {
-                            VStack(spacing: 0) {
-                                Button(action: openSearch) {
-                                    Label("Search along route", systemImage: "magnifyingglass")
-                                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                                        .contentShape(Rectangle())
-                                }
-                                .frame(width: proxy.size.width, height: proxy.size.height)
-                                .id(Page.search)
-                                .accessibilityHidden(page != .search)
-                                .accessibilityIdentifier("map.openRouteSearch")
+    private var searchPreview: some View {
+        Label("Search along route", systemImage: "magnifyingglass")
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
-                                directions
-                                    .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-                                    .id(Page.directions)
-                                    .accessibilityHidden(page == .search)
-                            }
-                            .scrollTargetLayout()
+    private var pages: some View {
+        // Both pages fit their labels at the current width and text size. Native
+        // paging preserves direct tracking and lets a new drag interrupt settling.
+        ZStack(alignment: .leading) {
+            instructionPreview
+            searchPreview
+        }
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .hidden()
+        .accessibilityHidden(true)
+        .overlay {
+            GeometryReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(spacing: 0) {
+                        Button(action: openSearch) {
+                            searchPreview
+                                .padding(.horizontal, 16)
+                                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                                .contentShape(Rectangle())
                         }
-                        .scrollIndicators(.hidden)
-                        .scrollTargetBehavior(.paging)
-                        .defaultScrollAnchor(.bottom, for: .initialOffset)
-                        .scrollPosition(id: $page, anchor: .center)
-                        .accessibilityIdentifier("map.routePages")
+                        .id(Page.search)
+                        .accessibilityHidden(page != .search)
+                        .accessibilityIdentifier("map.openRouteSearch")
+
+                        Button {
+                            showsInstruction = true
+                        } label: {
+                            instructionPreview
+                                .padding(.horizontal, 16)
+                                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .id(Page.directions)
+                        .accessibilityHidden(page == .search)
+                        .accessibilityLabel(Text(instruction))
+                        .accessibilityHint("Shows the full directions")
+                        .accessibilityIdentifier("map.routeInstruction")
                     }
+                    .scrollTargetLayout()
                 }
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.paging)
+                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .scrollPosition(id: $page, anchor: .center)
+                .accessibilityIdentifier("map.routePages")
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Text(remaining)
+                .font(.footnote.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
                 let target: Page = page == .search ? .directions : .search
                 withAnimation(reduceMotion ? nil : .snappy) { page = target }
             } label: {
-                Image(systemName: page == .search ? "arrow.turn.up.right" : "magnifyingglass")
+                Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
                     .font(.body.weight(.medium))
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(page == .search ? "Directions" : "Search")
-            .accessibilityHint("Switches the route card page")
+            .accessibilityLabel(page == .search ? "Show directions" : "Show along-route search")
             .accessibilityIdentifier("map.routeSearch")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            pages
+            Divider().padding(.horizontal, 16).allowsHitTesting(false)
+            footer
+        }
         .buttonStyle(.plain)
         .background {
-            Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
+            Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 22))
                 .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .sheet(isPresented: $showsInstruction) {
+            NavigationStack {
+                ScrollView {
+                    Text(instruction)
+                        .font(.title3.weight(.semibold))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 560, alignment: .leading)
+                        .padding(24)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .accessibilityIdentifier("map.fullRouteInstruction")
+                }
+                .navigationTitle("Directions")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { showsInstruction = false }
+                            .accessibilityIdentifier("map.closeRouteInstruction")
+                    }
+                }
+            }
         }
     }
 }

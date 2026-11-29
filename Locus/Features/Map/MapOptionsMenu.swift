@@ -35,12 +35,24 @@ private struct MapOptionsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Location icon") {
+                Section {
                     Picker("Location icon", selection: $usage) {
                         Text("Held").tag(MapLocationSymbol.Usage.held)
                         Text("Moving").tag(MapLocationSymbol.Usage.moving)
                     }
                     .pickerStyle(.segmented)
+                    HStack(spacing: 14) {
+                        LocationMarkerBadge(icon: selection.icon(travelMode: mode))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(usage == .moving ? "Moving location" : "Held location")
+                                .font(.caption).foregroundStyle(.secondary)
+                            Text(selection.title)
+                                .font(.headline)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("map.iconPreview")
                     icons
                 }
                 Section("Map appearance") {
@@ -62,22 +74,41 @@ private struct MapOptionsSheet: View {
     }
 
     private var icons: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 220 : 115))], spacing: 8) {
+        let columns = textSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.adaptive(minimum: 82), spacing: 8)]
+        return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(MapLocationSymbol.allCases) { symbol in
+                let selected = selection == symbol
                 Button {
                     if usage == .moving { preferences.movingLocationSymbol = symbol }
                     else { preferences.heldLocationSymbol = symbol }
                     dismiss()
                 } label: {
-                    VStack(spacing: 6) {
+                    let layout = textSize.isAccessibilitySize
+                        ? AnyLayout(HStackLayout(spacing: 12))
+                        : AnyLayout(VStackLayout(spacing: 6))
+                    layout {
                         Image(systemName: symbol.icon(travelMode: mode))
-                            .font(.title2)
+                            .font(.title3.weight(.medium))
                             .accessibilityHidden(true)
-                        Text(symbol.title).font(.subheadline).multilineTextAlignment(.center)
+                        Text(symbol.title).font(.subheadline)
+                            .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .center)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .padding(8)
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .background(.quaternary.opacity(selection == symbol ? 1 : 0), in: RoundedRectangle(cornerRadius: 12))
+                    .padding(.horizontal, textSize.isAccessibilitySize ? 14 : 4)
+                    .padding(.vertical, 10)
+                    .padding(.trailing, textSize.isAccessibilitySize ? 28 : 0)
+                    .frame(maxWidth: .infinity, minHeight: 60, alignment: textSize.isAccessibilitySize ? .leading : .center)
+                    .background(selected ? LocusTheme.accent.opacity(0.14) : Color.secondary.opacity(0.05),
+                                in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(alignment: textSize.isAccessibilitySize ? .trailing : .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill").font(.caption.weight(.bold))
+                                .foregroundStyle(LocusTheme.accent)
+                                .padding(4).accessibilityHidden(true)
+                        }
+                    }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -86,7 +117,21 @@ private struct MapOptionsSheet: View {
                 .accessibilityIdentifier("map.icon.\(symbol.rawValue)")
             }
         }
+    }
+}
 
+struct LocationMarkerBadge: View {
+    let icon: String
+    var isLastKnown = false
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.headline)
+            .foregroundStyle(isLastKnown ? Color.white : LocusTheme.onAccent)
+            .frame(width: 38, height: 38)
+            .background(isLastKnown ? Color(uiColor: .darkGray) : LocusTheme.accent, in: Circle())
+            .overlay(Circle().stroke(.white, lineWidth: 3))
+            .shadow(radius: 3)
     }
 }
 
