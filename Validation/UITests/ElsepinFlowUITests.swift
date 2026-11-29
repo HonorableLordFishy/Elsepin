@@ -673,6 +673,8 @@ final class ElsepinFlowUITests: XCTestCase {
         let moving = app.segmentedControls.buttons["Moving"]
         XCTAssertTrue(moving.waitForExistence(timeout: 5))
         XCTAssertTrue(moving.isSelected)
+        XCTAssertTrue(app.descendants(matching: .any)["map.iconPreview"].firstMatch.exists)
+        capture("map-icons-moving")
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
         suv.tap()
@@ -1304,6 +1306,15 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("session.pause"); reachable("session.stop")
         reachable("map.routeSearch"); reachable("map.follow")
         capture("04-largest-text-long-route")
+        let instruction = app.buttons["map.routeInstruction"]
+        XCTAssertTrue(instruction.isHittable)
+        instruction.tap()
+        let fullText = app.staticTexts["map.fullRouteInstruction"]
+        XCTAssertTrue(fullText.waitForExistence(timeout: 5))
+        XCTAssertEqual(fullText.label, "Test botanical garden walking route beside the riverside observatory and community orchard")
+        capture("full-directions-large-text")
+        app.buttons["map.closeRouteInstruction"].tap()
+        XCTAssertTrue(instruction.waitForExistence(timeout: 5))
         let details = app.scrollViews["route.detailsScroll"]
         XCTAssertTrue(details.exists)
         XCTAssertGreaterThanOrEqual(details.frame.height, 44, "Route details need a usable scrolling viewport")

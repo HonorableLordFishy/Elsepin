@@ -13,7 +13,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Portable Swift regressions
-        run: swift test --filter 'MapLocationSymbolTests|JourneyProgressTests'
+        run: swift test --filter 'MapLocationSymbolTests|RouteMarkerTests'
       - name: Prepare isolated simulator project
         run: |
           brew install xcodegen xcbeautify
@@ -44,7 +44,7 @@ jobs:
         run: |
           set -o pipefail
           test_selection=()
-          for method in testFailedClearShowsLastKnownLocationMarker testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation testMovingPauseResumeAndStop; do
+          for method in testMovingPauseResumeAndStop testLargestTextLongRouteAndWrappedControls testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit; do
             test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
@@ -88,3 +88,32 @@ jobs:
           print("Passed, failed, skipped:", counts)
           assert counts == (3, 0, 0)
           PY
+      - name: Export selected simulator screenshots
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun xcresulttool export attachments --path .build/simulator-evidence/UI.xcresult --output-path "$RUNNER_TEMP/attachments"
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, os, shutil
+          src = Path(os.environ["RUNNER_TEMP"]) / "attachments"
+          dest = Path("demo-previews")
+          dest.mkdir()
+          wanted = ["01-moving-narrow-light", "map-icons-moving", "04-largest-text-long-route", "full-directions-large-text"]
+          for suite in json.loads((src / "manifest.json").read_text()):
+              for attachment in suite.get("attachments", []):
+                  title = attachment.get("suggestedHumanReadableName", "")
+                  for name in wanted:
+                      if title.startswith(name) and title.lower().endswith(".png"):
+                          file = src / Path(attachment["exportedFileName"]).name
+                          if file.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"):
+                              shutil.copyfile(file, dest / (name + ".png"))
+          assert all((dest / (name + ".png")).is_file() for name in wanted), sorted(p.name for p in dest.iterdir())
+          PY
+      - name: Share demo screenshots for one day
+        uses: actions/upload-artifact@v7
+        with:
+          name: Elsepin-demo-screenshots
+          path: demo-previews/*.png
+          if-no-files-found: error
+          retention-days: 1
