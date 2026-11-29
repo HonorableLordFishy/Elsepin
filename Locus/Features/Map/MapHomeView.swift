@@ -267,7 +267,7 @@ struct MapHomeView: View {
     }
 
     private func simulatedMarker(icon: String, isLastKnown: Bool = false) -> some View {
-        LocationMarkerBadge(icon: icon, isLastKnown: isLastKnown)
+        LocationMarkerBadge(icon: icon, style: preferences.visualStyle, isLastKnown: isLastKnown)
     }
 
     @ViewBuilder private func heldLocationMarker(at coordinate: CLLocationCoordinate2D) -> some View {

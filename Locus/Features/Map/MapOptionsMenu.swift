@@ -27,6 +27,11 @@ private struct MapOptionsSheet: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
+    @ScaledMetric(relativeTo: .subheadline) private var tileWidth: CGFloat = 82
+    @ScaledMetric(relativeTo: .subheadline) private var tileLabelHeight: CGFloat = 40
+    @ScaledMetric(relativeTo: .title3) private var glyphHeight: CGFloat = 26
+
+    private var accent: Color { ShiftPalette.color(.accent, style: preferences.visualStyle) }
 
     private var selection: MapLocationSymbol {
         usage == .moving ? preferences.movingLocationSymbol : preferences.heldLocationSymbol
@@ -42,7 +47,7 @@ private struct MapOptionsSheet: View {
                     }
                     .pickerStyle(.segmented)
                     HStack(spacing: 14) {
-                        LocationMarkerBadge(icon: selection.icon(travelMode: mode))
+                        LocationMarkerBadge(icon: selection.icon(travelMode: mode), style: preferences.visualStyle)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(usage == .moving ? "Moving location" : "Held location")
@@ -76,7 +81,7 @@ private struct MapOptionsSheet: View {
     private var icons: some View {
         let columns = textSize.isAccessibilitySize
             ? [GridItem(.flexible())]
-            : [GridItem(.adaptive(minimum: 82), spacing: 8)]
+            : [GridItem(.adaptive(minimum: tileWidth), spacing: 8)]
         return LazyVGrid(columns: columns, spacing: 8) {
             ForEach(MapLocationSymbol.allCases) { symbol in
                 let selected = selection == symbol
@@ -91,21 +96,23 @@ private struct MapOptionsSheet: View {
                     layout {
                         Image(systemName: symbol.icon(travelMode: mode))
                             .font(.title3.weight(.medium))
+                            .frame(height: glyphHeight)
                             .accessibilityHidden(true)
                         Text(symbol.title).font(.subheadline)
                             .multilineTextAlignment(textSize.isAccessibilitySize ? .leading : .center)
                             .fixedSize(horizontal: false, vertical: true)
+                            .frame(minHeight: textSize.isAccessibilitySize ? nil : tileLabelHeight, alignment: .top)
                     }
                     .padding(.horizontal, textSize.isAccessibilitySize ? 14 : 4)
                     .padding(.vertical, 10)
                     .padding(.trailing, textSize.isAccessibilitySize ? 28 : 0)
                     .frame(maxWidth: .infinity, minHeight: 60, alignment: textSize.isAccessibilitySize ? .leading : .center)
-                    .background(selected ? LocusTheme.accent.opacity(0.14) : Color.secondary.opacity(0.05),
+                    .background(selected ? accent.opacity(0.14) : Color.secondary.opacity(0.05),
                                 in: RoundedRectangle(cornerRadius: 12))
                     .overlay(alignment: textSize.isAccessibilitySize ? .trailing : .topTrailing) {
                         if selected {
                             Image(systemName: "checkmark.circle.fill").font(.caption.weight(.bold))
-                                .foregroundStyle(LocusTheme.accent)
+                                .foregroundStyle(accent)
                                 .padding(4).accessibilityHidden(true)
                         }
                     }
@@ -122,14 +129,15 @@ private struct MapOptionsSheet: View {
 
 struct LocationMarkerBadge: View {
     let icon: String
+    let style: ShiftVisualStyle
     var isLastKnown = false
 
     var body: some View {
         Image(systemName: icon)
             .font(.headline)
-            .foregroundStyle(isLastKnown ? Color.white : LocusTheme.onAccent)
+            .foregroundStyle(isLastKnown ? Color.white : ShiftPalette.color(.onAccent, style: style))
             .frame(width: 38, height: 38)
-            .background(isLastKnown ? Color(uiColor: .darkGray) : LocusTheme.accent, in: Circle())
+            .background(isLastKnown ? Color(uiColor: .darkGray) : ShiftPalette.color(.accent, style: style), in: Circle())
             .overlay(Circle().stroke(.white, lineWidth: 3))
             .shadow(radius: 3)
     }
