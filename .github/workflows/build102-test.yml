@@ -42,7 +42,7 @@ jobs:
         run: |
           set -o pipefail
           test_selection=()
-          for method in testLargestTextLongRouteAndWrappedControls; do
+          for method in testMovingPauseResumeAndStop; do
             test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
@@ -98,7 +98,7 @@ jobs:
           src = Path(os.environ["RUNNER_TEMP"]) / "attachments"
           dest = Path("demo-previews")
           dest.mkdir()
-          wanted = ["04-largest-text-long-route", "full-directions-large-text"]
+          wanted = ["01-moving-narrow-light", "map-icons-moving"]
           for suite in json.loads((src / "manifest.json").read_text()):
               for attachment in suite.get("attachments", []):
                   title = attachment.get("suggestedHumanReadableName", "")
