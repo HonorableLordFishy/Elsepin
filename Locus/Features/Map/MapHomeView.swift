@@ -20,6 +20,7 @@ struct MapHomeView: View {
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var showSearch = false
     @State private var showMapOptions = false
+    @State private var readingInstruction: InstructionReading?
     private struct RouteSearchContext: Identifiable {
         let route: PlannedRoute
         let generation: Int
@@ -77,7 +78,7 @@ struct MapHomeView: View {
 
     private var visualUpdatesEnabled: Bool {
         isVisible && scenePhase == .active && !showSearch && !showMapOptions && browsedRoute == nil && !showPathEditor
-            && pinEditor == nil && !planner.isDrawing
+            && pinEditor == nil && readingInstruction == nil && !planner.isDrawing
     }
 
     private enum DrawTool: String, CaseIterable, Identifiable {
@@ -606,6 +607,7 @@ struct MapHomeView: View {
             }
         }
         .onChange(of: session.activeRoute?.id, initial: true) { _, id in
+            readingInstruction = nil
             dismissStaleRouteSearch()
             selection = nil
             routeTouchMap.map = nil
@@ -795,7 +797,8 @@ struct MapHomeView: View {
                 let endDistance = stepDistance ? (step?.endDistance ?? route.track.length) : route.track.length
                 let distance = JourneyText.distance(max(0, endDistance - journey.travelledMetres))
                 RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
-                                    remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining") {
+                                    remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining",
+                                    readingInstruction: $readingInstruction) {
                     pendingBrowseStop = nil
                     browsedRoute = RouteSearchContext(route: route, generation: session.commandGeneration)
                 }.id(route.id)
@@ -1173,13 +1176,18 @@ struct MapHomeView: View {
     }
 }
 
+private struct InstructionReading: Identifiable {
+    let text: String
+    var id: String { text }
+}
+
 private struct RouteDirectionsCard: View {
     let instruction: String
     let remaining: String
+    @Binding var readingInstruction: InstructionReading?
     let openSearch: () -> Void
     private enum Page: Hashable { case search, directions }
     @State private var page: Page? = .directions
-    @State private var showsInstruction = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -1233,7 +1241,7 @@ private struct RouteDirectionsCard: View {
                         .accessibilityIdentifier("map.openRouteSearch")
 
                         Button {
-                            showsInstruction = true
+                            readingInstruction = InstructionReading(text: instruction)
                         } label: {
                             instructionPreview
                                 .padding(.horizontal, 16)
@@ -1295,10 +1303,10 @@ private struct RouteDirectionsCard: View {
             Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 22))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
-        .sheet(isPresented: $showsInstruction) {
+        .sheet(item: $readingInstruction) { reading in
             NavigationStack {
                 ScrollView {
-                    Text(instruction)
+                    Text(reading.text)
                         .font(.title3.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 560, alignment: .leading)
@@ -1310,7 +1318,7 @@ private struct RouteDirectionsCard: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showsInstruction = false }
+                        Button("Done") { readingInstruction = nil }
                             .accessibilityIdentifier("map.closeRouteInstruction")
                     }
                 }
