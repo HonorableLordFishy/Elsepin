@@ -3,7 +3,8 @@ import Foundation
 enum MapLocationSymbol: String, CaseIterable, Identifiable {
     case automatic, location, person, walking, star, car, suv, bus, bicycle
 
-    enum Usage: String, CaseIterable {
+    enum Usage: String, Identifiable {
+        var id: Self { self }
         case held = "locus.heldLocationSymbol"
         case moving = "locus.movingLocationSymbol"
     }

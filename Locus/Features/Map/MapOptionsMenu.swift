@@ -6,6 +6,8 @@ struct MapOptionsMenu: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
 
+    @State private var editingIcon: MapLocationSymbol.Usage?
+
     var body: some View {
         Menu {
             Section("Saved items") {
@@ -13,8 +15,8 @@ struct MapOptionsMenu: View {
                 Toggle("Areas", isOn: $preferences.showNamedAreasOnMap)
             }
             Section("Location icons") {
-                symbolPicker("Held location icon", selection: $preferences.heldLocationSymbol)
-                symbolPicker("Moving location icon", selection: $preferences.movingLocationSymbol)
+                Button("Held location icon") { editingIcon = .held }
+                Button("Moving location icon") { editingIcon = .moving }
             }
             Picker("Map style", selection: $session.mapStyleIndex) {
                 Text("Standard").tag(0)
@@ -29,17 +31,55 @@ struct MapOptionsMenu: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Map options")
         .accessibilityHint("Choose location icons, visible items and map style")
+        .sheet(item: $editingIcon) { usage in
+            LocationIconSheet(usage: usage, mode: session.travelMode,
+                              selection: usage == .moving ? $preferences.movingLocationSymbol : $preferences.heldLocationSymbol)
+        }
     }
-    private func symbolPicker(_ title: LocalizedStringKey, selection: Binding<MapLocationSymbol>) -> some View {
-        Menu {
-            Picker(title, selection: selection) {
-                ForEach(MapLocationSymbol.allCases) { symbol in
-                    Label(symbol.title, systemImage: symbol.icon(travelMode: session.travelMode)).tag(symbol)
+}
+
+private struct LocationIconSheet: View {
+    let usage: MapLocationSymbol.Usage
+    let mode: TravelMode
+    @Binding var selection: MapLocationSymbol
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 220 : 115))], spacing: 8) {
+                    ForEach(MapLocationSymbol.allCases) { symbol in
+                        Button {
+                            selection = symbol
+                            dismiss()
+                        } label: {
+                            VStack(spacing: 6) {
+                                Image(systemName: symbol.icon(travelMode: mode))
+                                    .font(.title2)
+                                    .accessibilityHidden(true)
+                                Text(symbol.title).font(.subheadline).multilineTextAlignment(.center)
+                            }
+                            .padding(8)
+                            .frame(maxWidth: .infinity, minHeight: 64)
+                            .background(.quaternary.opacity(selection == symbol ? 1 : 0), in: RoundedRectangle(cornerRadius: 12))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(symbol.title)
+                        .accessibilityAddTraits(selection == symbol ? .isSelected : [])
+                        .accessibilityIdentifier("map.icon.\(symbol.rawValue)")
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle(usage == .moving ? "Moving location icon" : "Held location icon")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
                 }
             }
-            .pickerStyle(.inline)
-        } label: {
-            Label(title, systemImage: selection.wrappedValue.icon(travelMode: session.travelMode))
         }
     }
 }
