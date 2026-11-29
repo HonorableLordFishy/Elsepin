@@ -31,12 +31,16 @@ struct MapOptionsMenu: View {
         .accessibilityHint("Choose location icons, visible items and map style")
     }
     private func symbolPicker(_ title: LocalizedStringKey, selection: Binding<MapLocationSymbol>) -> some View {
-        Picker(title, selection: selection) {
-            ForEach(MapLocationSymbol.allCases) { symbol in
-                Label(symbol.title, systemImage: symbol.icon(travelMode: session.travelMode)).tag(symbol)
+        Menu {
+            Picker(title, selection: selection) {
+                ForEach(MapLocationSymbol.allCases) { symbol in
+                    Label(symbol.title, systemImage: symbol.icon(travelMode: session.travelMode)).tag(symbol)
+                }
             }
+            .pickerStyle(.inline)
+        } label: {
+            Label(title, systemImage: selection.wrappedValue.icon(travelMode: session.travelMode))
         }
-        .pickerStyle(.menu)
     }
 }
 
