@@ -20,6 +20,7 @@ struct MapHomeView: View {
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var showSearch = false
     @State private var showMapOptions = false
+    @State private var readingInstruction: InstructionReading?
     private struct RouteSearchContext: Identifiable {
         let route: PlannedRoute
         let generation: Int
@@ -77,7 +78,7 @@ struct MapHomeView: View {
 
     private var visualUpdatesEnabled: Bool {
         isVisible && scenePhase == .active && !showSearch && !showMapOptions && browsedRoute == nil && !showPathEditor
-            && pinEditor == nil && !planner.isDrawing
+            && pinEditor == nil && readingInstruction == nil && !planner.isDrawing
     }
 
     private enum DrawTool: String, CaseIterable, Identifiable {
@@ -606,6 +607,7 @@ struct MapHomeView: View {
             }
         }
         .onChange(of: session.activeRoute?.id, initial: true) { _, id in
+            readingInstruction = nil
             dismissStaleRouteSearch()
             selection = nil
             routeTouchMap.map = nil
@@ -795,7 +797,8 @@ struct MapHomeView: View {
                 let endDistance = stepDistance ? (step?.endDistance ?? route.track.length) : route.track.length
                 let distance = JourneyText.distance(max(0, endDistance - journey.travelledMetres))
                 RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
-                                    remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining") {
+                                    remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining",
+                                    readingInstruction: $readingInstruction) {
                     pendingBrowseStop = nil
                     browsedRoute = RouteSearchContext(route: route, generation: session.commandGeneration)
                 }.id(route.id)
@@ -1173,20 +1176,25 @@ struct MapHomeView: View {
     }
 }
 
+private struct InstructionReading: Identifiable {
+    let text: String
+    var id: String { text }
+}
+
 private struct RouteDirectionsCard: View {
     let instruction: String
     let remaining: String
+    @Binding var readingInstruction: InstructionReading?
     let openSearch: () -> Void
     private enum Page: Hashable { case search, directions }
     @State private var page: Page? = .directions
-    @State private var showsInstruction = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var instructionPreview: some View {
         HStack(spacing: 12) {
             Text(instruction)
-                .font(typeSize.isAccessibilitySize ? .headline : .title3)
+                .font(typeSize.isAccessibilitySize ? .subheadline : .title3)
                 .fontWeight(.semibold)
                 .lineLimit(typeSize.isAccessibilitySize ? 2 : 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1215,7 +1223,7 @@ private struct RouteDirectionsCard: View {
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .padding(.vertical, typeSize.isAccessibilitySize ? 0 : 8)
         .hidden()
         .accessibilityHidden(true)
         .overlay {
@@ -1233,7 +1241,7 @@ private struct RouteDirectionsCard: View {
                         .accessibilityIdentifier("map.openRouteSearch")
 
                         Button {
-                            showsInstruction = true
+                            readingInstruction = InstructionReading(text: instruction)
                         } label: {
                             instructionPreview
                                 .padding(.horizontal, 16)
@@ -1257,48 +1265,63 @@ private struct RouteDirectionsCard: View {
         }
     }
 
-    private var footer: some View {
-        HStack(spacing: 8) {
-            Text(remaining)
-                .font(.footnote.weight(.medium))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+    private var distanceLabel: some View {
+        Text(remaining)
+            .font(typeSize.isAccessibilitySize ? .caption : .footnote.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
 
-            Button {
-                let target: Page = page == .search ? .directions : .search
-                withAnimation(reduceMotion ? nil : .snappy) { page = target }
-            } label: {
-                Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(page == .search ? "Show directions" : "Show along-route search")
-            .accessibilityIdentifier("map.routeSearch")
+    private var pageButton: some View {
+        Button {
+            let target: Page = page == .search ? .directions : .search
+            withAnimation(reduceMotion ? nil : .snappy) { page = target }
+        } label: {
+            Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
+                .font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
+        .accessibilityLabel(page == .search ? "Show directions" : "Show along-route search")
+        .accessibilityIdentifier("map.routeSearch")
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            pages
-            Divider().padding(.horizontal, 16).allowsHitTesting(false)
-            footer
+        Group {
+            if typeSize.isAccessibilitySize {
+                HStack(spacing: 0) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        pages
+                        distanceLabel.padding(.horizontal, 16)
+                    }
+                    pageButton
+                }
+                .padding(.trailing, 4)
+            } else {
+                VStack(spacing: 0) {
+                    pages
+                    Divider().padding(.horizontal, 16).allowsHitTesting(false)
+                    HStack(spacing: 8) {
+                        distanceLabel
+                        pageButton
+                    }
+                    .padding(.leading, 16)
+                    .padding(.trailing, 6)
+                }
+            }
         }
         .buttonStyle(.plain)
         .background {
             Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 22))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
-        .sheet(isPresented: $showsInstruction) {
+        .sheet(item: $readingInstruction) { reading in
             NavigationStack {
                 ScrollView {
-                    Text(instruction)
+                    Text(reading.text)
                         .font(.title3.weight(.semibold))
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: 560, alignment: .leading)
@@ -1310,7 +1333,7 @@ private struct RouteDirectionsCard: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { showsInstruction = false }
+                        Button("Done") { readingInstruction = nil }
                             .accessibilityIdentifier("map.closeRouteInstruction")
                     }
                 }
