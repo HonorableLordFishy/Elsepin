@@ -640,9 +640,9 @@ final class ElsepinFlowUITests: XCTestCase {
         pageSwitch.tap()
         XCTAssertTrue(app.buttons["map.openRouteSearch"].waitForNonExistence(timeout: 5))
         app.buttons["Map options"].tap()
-        let movingMenu = app.buttons["Moving location icon"].firstMatch
-        XCTAssertTrue(movingMenu.waitForExistence(timeout: 5))
-        movingMenu.tap()
+        let moving = app.segmentedControls.buttons["Moving"]
+        XCTAssertTrue(moving.waitForExistence(timeout: 5))
+        XCTAssertTrue(moving.isSelected)
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
         suv.tap()
