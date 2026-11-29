@@ -19,6 +19,7 @@ struct MapHomeView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var showSearch = false
+    @State private var showMapOptions = false
     private struct RouteSearchContext: Identifiable {
         let route: PlannedRoute
         let generation: Int
@@ -75,7 +76,7 @@ struct MapHomeView: View {
 #endif
 
     private var visualUpdatesEnabled: Bool {
-        isVisible && scenePhase == .active && !showSearch && browsedRoute == nil && !showPathEditor
+        isVisible && scenePhase == .active && !showSearch && !showMapOptions && browsedRoute == nil && !showPathEditor
             && pinEditor == nil && !planner.isDrawing
     }
 
@@ -830,7 +831,7 @@ struct MapHomeView: View {
             } else if planner.preparedRoute != nil {
                 mapButton("point.topleft.down.to.point.bottomright.curvepath", label: "Edit prepared route") { planner.editPreparedRoute() }
             }
-            MapOptionsMenu()
+            MapOptionsMenu(isPresented: $showMapOptions)
             if displayedRoute == nil {
                 mapButton("pencil.tip", label: "Draw a route") { beginDrawing() }
             }
