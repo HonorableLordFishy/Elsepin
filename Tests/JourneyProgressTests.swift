@@ -79,6 +79,68 @@ final class JourneyProgressTests: XCTestCase {
         XCTAssertNil(progress.instructionIndex(in: []))
     }
 
+    func testRepeatUsesStepDistanceOnlyOnTheAutomaticConnector() throws {
+        let connector = RouteInstruction(id: 0, text: "Turn right", endDistance: 100)
+        let suppliedPath = RouteInstruction(id: 0, text: RouteInstruction.suppliedPathText, endDistance: 200)
+        let combined = RouteInstruction.forRepeat(original: [suppliedPath], source: .drawn,
+            connector: ([connector], .apple(.walking)), initialGap: 0, offset: 100, totalDistance: 300)
+        let restored = try JSONDecoder().decode([RouteInstruction].self, from: JSONEncoder().encode(combined))
+        XCTAssertEqual(restored.map(\.isTurnByTurn), [true, false])
+        var progress = JourneyProgress(totalMetres: 300)
+        let connectingStep = restored[try XCTUnwrap(progress.instructionIndex(in: restored))]
+        XCTAssertTrue(connectingStep.usesStepDistance(routeSource: .mixedModes))
+        progress.confirmMovement(100)
+        let customStep = restored[try XCTUnwrap(progress.instructionIndex(in: restored))]
+        XCTAssertFalse(customStep.usesStepDistance(routeSource: .mixedModes))
+        let legacy = try JSONDecoder().decode([RouteInstruction].self, from: JSONEncoder().encode([connector, suppliedPath]))
+        XCTAssertTrue(legacy[0].usesStepDistance(routeSource: .mixedModes))
+        XCTAssertFalse(legacy[1].usesStepDistance(routeSource: .mixedModes))
+    }
+
+    func testRepeatCoversAnEmptyDrawnPathAfterTheConnector() throws {
+        let connector = RouteInstruction(id: 0, text: "Turn right", endDistance: 90)
+        let steps = RouteInstruction.forRepeat(original: [], source: .drawn,
+            connector: ([connector], .apple(.walking)), initialGap: 0, offset: 100, totalDistance: 300)
+        XCTAssertEqual(steps.map(\.endDistance), [90, 100, 300])
+        var progress = JourneyProgress(totalMetres: 300)
+        progress.confirmMovement(95)
+        let approach = steps[try XCTUnwrap(progress.instructionIndex(in: steps))]
+        XCTAssertEqual(approach.text, "Continue to the route start")
+        XCTAssertFalse(approach.usesStepDistance(routeSource: .mixedModes))
+        progress.confirmMovement(55)
+        let customPath = steps[try XCTUnwrap(progress.instructionIndex(in: steps))]
+        XCTAssertEqual(customPath.text, RouteInstruction.suppliedPathText)
+        XCTAssertEqual(customPath.endDistance - progress.travelledMetres, 150)
+        XCTAssertFalse(customPath.usesStepDistance(routeSource: .mixedModes))
+    }
+
+    func testRepeatCoversAutomaticLegsWithoutManeuvers() throws {
+        let steps = RouteInstruction.forRepeat(original: [], source: .apple(.walking),
+            connector: ([], .apple(.walking)), initialGap: 0, offset: 100, totalDistance: 300)
+        XCTAssertEqual(steps.map(\.endDistance), [100, 300])
+        var progress = JourneyProgress(totalMetres: 300)
+        let connector = steps[try XCTUnwrap(progress.instructionIndex(in: steps))]
+        XCTAssertEqual(connector.text, "Continue to the route start")
+        XCTAssertFalse(connector.usesStepDistance(routeSource: .apple(.walking)))
+        progress.confirmMovement(100)
+        let path = steps[try XCTUnwrap(progress.instructionIndex(in: steps))]
+        XCTAssertEqual(path.text, "Continue on the route")
+        XCTAssertFalse(path.usesStepDistance(routeSource: .apple(.walking)))
+    }
+
+    func testRepeatDoesNotShowOriginalManeuverDuringConnectorWithoutGuidance() throws {
+        let turn = RouteInstruction(id: 0, text: "Turn right", endDistance: 200)
+        let steps = RouteInstruction.forRepeat(original: [turn], source: .apple(.walking),
+            connector: ([], .apple(.walking)), initialGap: 0, offset: 100, totalDistance: 300)
+        var progress = JourneyProgress(totalMetres: 300)
+        XCTAssertEqual(steps[try XCTUnwrap(progress.instructionIndex(in: steps))].endDistance, 100)
+        progress.confirmMovement(100)
+        let originalStep = steps[try XCTUnwrap(progress.instructionIndex(in: steps))]
+        XCTAssertEqual(originalStep.text, turn.text)
+        XCTAssertEqual(originalStep.endDistance, 300)
+        XCTAssertTrue(originalStep.usesStepDistance(routeSource: .apple(.walking)))
+    }
+
     func testLiveJourneyDisappearsWhenEvidenceExpires() {
         let now = Date(timeIntervalSince1970: 1800000000)
         let trip = JourneyActivity(state: .moving, progress: 0.5, remainingMetres: 100,

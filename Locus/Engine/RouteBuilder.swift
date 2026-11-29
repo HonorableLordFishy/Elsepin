@@ -86,7 +86,7 @@ enum RouteBuilder {
                 if gap > 1 { hasConnector = true }
             }
             for instruction in leg.instructions {
-                instructions.append(RouteInstruction(id: instructions.count, text: instruction.text, endDistance: distance + instruction.endDistance))
+                instructions.append(instruction.rebased(id: instructions.count, endDistance: distance + instruction.endDistance, from: leg.source))
             }
             distance += leg.track.length
             if !legChoices.isEmpty {
@@ -176,7 +176,7 @@ enum RouteBuilder {
             let instructions = steps.enumerated().map { index, step -> RouteInstruction in
                 cumulative += max(0, step.distance)
                 return RouteInstruction(id: index, text: step.instructions,
-                    endDistance: stepTotal > 0 ? metres * cumulative / stepTotal : metres)
+                    endDistance: stepTotal > 0 ? metres * cumulative / stepTotal : metres, isTurnByTurn: true)
             }
             return PlannedRoute(name: route.name.isEmpty ? network.title : route.name,
                                 origin: start, destination: end, coordinates: coordinates,
@@ -206,7 +206,8 @@ enum RouteBuilder {
         return PlannedRoute(name: source.title, origin: RoutePlace(name: "Path start", coordinate: first),
                             destination: RoutePlace(name: "Path end", coordinate: last), coordinates: points,
                             track: track, source: source, distance: metres, notices: [], appleTravelTime: nil,
-                            instructions: [RouteInstruction(id: 0, text: "Follow the supplied path", endDistance: metres)],
+                            instructions: [RouteInstruction(id: 0, text: RouteInstruction.suppliedPathText,
+                                                            endDistance: metres, isTurnByTurn: false)],
                             calculatedAt: Date())
     }
 

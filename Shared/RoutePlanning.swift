@@ -214,9 +214,45 @@ enum JoystickAccess: Equatable {
 }
 
 struct RouteInstruction: Identifiable, Codable, Equatable {
+    static let suppliedPathText = "Follow the supplied path"
+
     let id: Int
     let text: String
     let endDistance: Double
+    var isTurnByTurn: Bool? = nil
+
+    func usesStepDistance(routeSource: RoutePathSource) -> Bool {
+        // Older saved repeats used a single mixed source for the connector and supplied path.
+        isTurnByTurn ?? (routeSource.isAutomatic && text != Self.suppliedPathText)
+    }
+
+    func rebased(id: Int, endDistance: Double, from source: RoutePathSource) -> Self {
+        Self(id: id, text: text, endDistance: endDistance, isTurnByTurn: usesStepDistance(routeSource: source))
+    }
+
+    static func forRepeat(original: [Self], source: RoutePathSource,
+                          connector: (instructions: [Self], source: RoutePathSource)?,
+                          initialGap: Double, offset: Double, totalDistance: Double) -> [Self] {
+        var instructions: [Self] = []
+        if let connector {
+            instructions = connector.instructions.enumerated().map { index, step in
+                step.rebased(id: index, endDistance: min(offset, step.endDistance + initialGap), from: connector.source)
+            }
+            if offset > 0, instructions.last.map({ $0.endDistance < offset - 0.5 }) ?? true {
+                instructions.append(Self(id: instructions.count, text: "Continue to the route start",
+                                         endDistance: offset, isTurnByTurn: false))
+            }
+        }
+        for step in original {
+            instructions.append(step.rebased(id: instructions.count, endDistance: min(totalDistance, step.endDistance + offset), from: source))
+        }
+        if original.isEmpty {
+            instructions.append(Self(id: instructions.count,
+                                     text: source.isAutomatic ? "Continue on the route" : suppliedPathText,
+                                     endDistance: totalDistance, isTurnByTurn: false))
+        }
+        return instructions
+    }
 }
 
 struct JourneyProgress: Equatable {

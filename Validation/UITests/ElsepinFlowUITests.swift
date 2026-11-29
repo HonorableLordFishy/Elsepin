@@ -19,7 +19,7 @@ final class ElsepinFlowUITests: XCTestCase {
         }
     }
     private func launch(_ scenario: String, large: Bool = false, dark: Bool = false, fallback: Bool = false,
-                        narrow: Bool = true, cellular: Bool? = nil) {
+                        narrow: Bool = true, cellular: Bool? = nil, failClear: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]
         if narrow { app.launchArguments.append("--narrow") }
@@ -27,6 +27,7 @@ final class ElsepinFlowUITests: XCTestCase {
         if dark { app.launchArguments.append("--dark") }
         if fallback { app.launchArguments.append("--accessibility-fallback") }
         if let cellular { app.launchArguments.append(cellular ? "--stop-cellular" : "--stop-wifi") }
+        if failClear { app.launchArguments.append("--fail-clear") }
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = scenario
         app.launch()
         XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
@@ -586,6 +587,35 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(teleport.exists)
         XCTAssertEqual(app.staticTexts["validation.commandGeneration"].label, generation)
         capture("held-location-marker-star")
+    }
+
+    func testFailedClearShowsLastKnownLocationMarker() {
+        launch("held-location", narrow: false, cellular: false, failClear: true)
+        let teleport = app.buttons["Teleport"]
+        XCTAssertTrue(teleport.waitForExistence(timeout: 10))
+        teleport.tap()
+        XCTAssertTrue(app.staticTexts["Holding location"].waitForExistence(timeout: 10))
+        app.buttons["map.follow"].tap()
+
+        let annotations = app.descendants(matching: .any)
+        let held = annotations["map.heldLocationMarker"].firstMatch
+        let lastKnown = annotations["map.lastKnownLocationMarker"].firstMatch
+        let moving = annotations["map.movingLocationMarker"].firstMatch
+        XCTAssertTrue(held.waitForExistence(timeout: 10))
+        XCTAssertFalse(lastKnown.exists)
+        app.buttons["session.stop"].tap()
+
+        let failure = app.alerts["Session needs attention"]
+        XCTAssertTrue(failure.waitForExistence(timeout: 10))
+        XCTAssertTrue(failure.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Could not confirm Stop.")).firstMatch.exists)
+        failure.buttons["OK"].tap()
+
+        XCTAssertTrue(lastKnown.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(lastKnown.label, "Last known simulated location")
+        XCTAssertFalse(held.exists)
+        XCTAssertFalse(moving.exists)
+        XCTAssertEqual(app.buttons["session.stop"].label, "Try clearing location")
+        capture("failed-clear-last-known-location")
     }
 
     func testSelectedCustomPinRefreshesItsSavedAndRecentAddresses() {

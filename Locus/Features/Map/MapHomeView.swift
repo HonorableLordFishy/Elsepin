@@ -125,9 +125,13 @@ struct MapHomeView: View {
     }
     private var shownPin: CLLocationCoordinate2D? { adjustedPin ?? session.pin }
 
+    private var simulatedLocationMarker: SimulatedLocationMarker {
+        SimulatedLocationMarker(isSpoofing: session.isSpoofing, hasJourney: session.journey != nil,
+                                joystickActive: session.joystickActive)
+    }
+
     private var heldLocation: CLLocationCoordinate2D? {
-        guard visualUpdatesEnabled, session.isSpoofing, session.journey == nil, !session.joystickActive else { return nil }
-        return session.simulated
+        simulatedLocationMarker == .held ? session.simulated : nil
     }
 
     private func overlapsHeldLocation(_ coordinate: CLLocationCoordinate2D) -> Bool {
@@ -241,51 +245,66 @@ struct MapHomeView: View {
         }
         if let simulated = session.simulated {
             Annotation("Last simulated location", coordinate: simulated, anchor: .center) {
-                if let heldLocation {
-                    heldLocationMarker(at: heldLocation)
-                } else {
+                switch simulatedLocationMarker {
+                case .held:
+                    heldLocationMarker(at: simulated)
+                case .moving:
                     simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Moving location marker")
                         .accessibilityIdentifier("map.movingLocationMarker")
                         .accessibilityValue(preferences.movingLocationSymbol.title)
+                case .lastKnown:
+                    simulatedMarker(icon: "clock.arrow.circlepath", isLastKnown: true)
+                        .allowsHitTesting(false)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Last known simulated location")
+                        .accessibilityIdentifier("map.lastKnownLocationMarker")
                 }
             }
         }
     }
 
-    private func simulatedMarker(icon: String) -> some View {
+    private func simulatedMarker(icon: String, isLastKnown: Bool = false) -> some View {
         Image(systemName: icon)
-            .font(.headline).foregroundStyle(LocusTheme.onAccent)
-            .frame(width: 38, height: 38).background(LocusTheme.accent, in: Circle())
+            .font(.headline)
+            .foregroundStyle(isLastKnown ? Color.white : LocusTheme.onAccent)
+            .frame(width: 38, height: 38)
+            .background(isLastKnown ? Color(uiColor: .darkGray) : LocusTheme.accent, in: Circle())
             .overlay(Circle().stroke(.white, lineWidth: 3)).shadow(radius: 3)
     }
 
-    private func heldLocationMarker(at coordinate: CLLocationCoordinate2D) -> some View {
+    @ViewBuilder private func heldLocationMarker(at coordinate: CLLocationCoordinate2D) -> some View {
         let selected = preferences.heldLocationSymbol
         let mode = session.travelMode
         let generation = session.commandGeneration
         let workspace = AppDataWorkspace.shared.context.generation
-        return simulatedMarker(icon: selected.icon(travelMode: mode))
+        let marker = simulatedMarker(icon: selected.icon(travelMode: mode))
             .frame(width: MapPinHitArea.heldLocationSide, height: MapPinHitArea.heldLocationSide)
             .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Held location marker")
             .accessibilityValue(selected.title)
-            .accessibilityHint("Touch and hold to change the symbol.")
             .accessibilityIdentifier("map.heldLocationMarker")
-            .contextMenu {
-                ForEach(MapLocationSymbol.allCases) { symbol in
-                    Button {
-                        guard session.commandGeneration == generation,
-                              AppDataWorkspace.shared.context.generation == workspace,
-                              let current = heldLocation, RoutePoint(current) == RoutePoint(coordinate) else { return }
-                        preferences.heldLocationSymbol = symbol
-                    } label: {
-                        Label(symbol.title, systemImage: selected == symbol ? "checkmark" : symbol.icon(travelMode: mode))
+        if simulatedLocationMarker.allowsCustomization(mapIsInteractive: visualUpdatesEnabled) {
+            marker
+                .accessibilityHint("Touch and hold to change the symbol.")
+                .contextMenu {
+                    ForEach(MapLocationSymbol.allCases) { symbol in
+                        Button {
+                            guard visualUpdatesEnabled,
+                                  session.commandGeneration == generation,
+                                  AppDataWorkspace.shared.context.generation == workspace,
+                                  let current = heldLocation, RoutePoint(current) == RoutePoint(coordinate) else { return }
+                            preferences.heldLocationSymbol = symbol
+                        } label: {
+                            Label(symbol.title, systemImage: selected == symbol ? "checkmark" : symbol.icon(travelMode: mode))
+                        }
                     }
                 }
-            }
+        } else {
+            marker.allowsHitTesting(false)
+        }
     }
 
     private var baseMap: some View {
@@ -777,8 +796,9 @@ struct MapHomeView: View {
             if session.hasSession || session.status.isDropped { StatusBarView(isVisible: visualUpdatesEnabled) }
             if let route = session.activeRoute, let journey = session.journey, !planner.isDrawing {
                 let step = session.currentRouteInstruction
-                let distance = JourneyText.distance(max(0, (step?.endDistance ?? route.track.length) - journey.travelledMetres))
-                let stepDistance = route.source.isAutomatic && step != nil
+                let stepDistance = step?.usesStepDistance(routeSource: route.source) == true
+                let endDistance = stepDistance ? (step?.endDistance ?? route.track.length) : route.track.length
+                let distance = JourneyText.distance(max(0, endDistance - journey.travelledMetres))
                 RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
                                     remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining") {
                     pendingBrowseStop = nil
