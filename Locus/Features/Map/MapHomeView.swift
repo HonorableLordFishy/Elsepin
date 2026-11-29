@@ -1208,6 +1208,7 @@ private struct RouteDirectionsCard: View {
                         .scrollTargetBehavior(.paging)
                         .defaultScrollAnchor(.bottom, for: .initialOffset)
                         .scrollPosition(id: $page, anchor: .center)
+                        .accessibilityIdentifier("map.routePages")
                     }
                 }
 

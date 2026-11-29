@@ -631,14 +631,21 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("Route details")
         XCTAssertFalse(app.buttons["map.follow"].frame.intersects(app.buttons["Route details"].frame))
         let pageSwitch = app.buttons["map.routeSearch"]
-        let insideCard = pageSwitch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.25)).withOffset(CGVector(dx: -35, dy: 0))
-        insideCard.press(forDuration: 0.1, thenDragTo: insideCard.withOffset(CGVector(dx: 0, dy: 55)))
+        let pages = app.scrollViews["map.routePages"].firstMatch
+        XCTAssertTrue(pages.waitForExistence(timeout: 5))
+        let start = pages.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: pages.frame.height * 0.85)))
+
         XCTAssertTrue(app.buttons["map.openRouteSearch"].waitForExistence(timeout: 5))
         pageSwitch.tap()
         XCTAssertTrue(app.buttons["map.openRouteSearch"].waitForNonExistence(timeout: 5))
         app.buttons["Map options"].tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Moving location icon")).firstMatch.tap()
-        app.buttons["SUV"].firstMatch.tap()
+        let movingMenu = app.buttons["Moving location icon"].firstMatch
+        XCTAssertTrue(movingMenu.waitForExistence(timeout: 5))
+        movingMenu.tap()
+        let suv = app.buttons["SUV"].firstMatch
+        XCTAssertTrue(suv.waitForExistence(timeout: 5))
+        suv.tap()
         let marker = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 5))
         XCTAssertEqual(marker.value as? String, "SUV")

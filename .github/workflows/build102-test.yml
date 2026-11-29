@@ -48,7 +48,9 @@ jobs:
             test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
+          echo "Installed validation app"
           xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
+          echo "Starting selected XCTest"
           xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -resultBundlePath .build/simulator-evidence/UI.xcresult \
@@ -58,12 +60,19 @@ jobs:
             > "$RUNNER_TEMP/map-tests.log" 2>&1 || failed=true
           awk '/Test Case .* (passed|failed) \(/' "$RUNNER_TEMP/map-tests.log"
           if test -n "${failed:-}"; then
+            echo "XCTest command returned failure"
+            xcrun xcresulttool get test-results summary --path .build/simulator-evidence/UI.xcresult > "$RUNNER_TEMP/test-result.json" || true
             grep -Eo 'ElsepinFlowUITests\.swift:[0-9]+' "$RUNNER_TEMP/map-tests.log" | sort -u || true
             python3 - <<'PY'
           from pathlib import Path
           import os
           log = (Path(os.environ["RUNNER_TEMP"]) / "map-tests.log").read_text(errors="replace")
           checkpoints = ["map.routeSearch", "map.openRouteSearch", "Map options", "Moving location icon", "SUV", "map.movingLocationMarker", "session.pause", "session.stop"]
+          for name in checkpoints:
+              print("Interaction observed:", name, name in log)
+          import re
+          result = (Path(os.environ["RUNNER_TEMP"]) / "test-result.json").read_text(errors="replace")
+          print("Result lines:", re.findall(r'ElsepinFlowUITests\.swift(?::|%3A|#L|%23StartingLineNumber=)([0-9]+)', result))
           for line in log.splitlines():
               if " error:" in line or "failed:" in line:
                   print("Failed checkpoint:", [name for name in checkpoints if name in line])
