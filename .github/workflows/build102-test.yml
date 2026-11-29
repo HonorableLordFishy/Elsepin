@@ -1,0 +1,139 @@
+name: Test Build 102 map and package IPA
+on:
+  push:
+    branches: [codex/build102-simulator]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - name: Portable Swift regressions
+        run: swift test
+      - name: Prepare isolated simulator project
+        run: |
+          brew install xcodegen xcbeautify
+          python3 -m venv .build/validation-venv
+          .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
+          .build/validation-venv/bin/python scripts/make_validation_project.py
+          xcodegen generate --spec project.validation.json
+          python3 scripts/prepare_validation_simulator.py
+      - name: Compile isolated simulator app and UI tests
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .build/simulator-evidence
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO build-for-testing \
+            2>&1 | tee .build/simulator-evidence/simulator-build.log | xcbeautify
+      - name: Verify disposable simulator startup
+        timeout-minutes: 15
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+          # XCTest owns display/launch and captures app interaction screenshots.
+          # A preliminary SpringBoard image is not an app validation requirement.
+      - name: Run focused native UI checks
+        shell: bash
+        run: |
+          set -o pipefail
+          test_selection=()
+          for method in testMovingPauseResumeAndStop testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls; do
+            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+          done
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
+          xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -resultBundlePath .build/simulator-evidence/UI.xcresult \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -retry-tests-on-failure -test-iterations 2 \
+            -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
+            "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building \
+            2>&1 | tee .build/simulator-evidence/ui-tests.log | xcbeautify
+      - name: Export screenshots and test results
+        if: always()
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          if test -f .build/simulator-evidence/UI.xcresult/Info.plist; then
+            xcrun xcresulttool export attachments --path .build/simulator-evidence/UI.xcresult --output-path .build/simulator-evidence/attachments
+            xcrun xcresulttool get test-results summary --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/summary.json
+            xcrun xcresulttool get object --legacy --format json --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/result-detail.json
+          fi
+          if test -n "${VALIDATION_SIMULATOR:-}"; then
+            python3 - <<'PY'
+          import os, pathlib, shutil, subprocess
+          evidence = pathlib.Path('.build/simulator-evidence')
+          with (evidence / 'simulator-errors.log').open('w') as log:
+              try:
+                  subprocess.run(['xcrun', 'simctl', 'spawn', os.environ['VALIDATION_SIMULATOR'], 'log', 'show', '--last', '20m', '--style', 'compact', '--predicate', '(process == "ElsepinValidation" OR process == "SpringBoard" OR process CONTAINS[c] "fileprovider" OR process CONTAINS[c] "documentmanager") AND messageType == error'], stdout=log, stderr=log, timeout=45)
+              except subprocess.TimeoutExpired:
+                  log.write('Simulator log collection timed out.\n')
+          reports = pathlib.Path.home() / 'Library/Logs/DiagnosticReports'
+          for report in reports.glob('*'):
+              if report.is_file() and any(name in report.name for name in ['Elsepin', 'LocusValidation', 'Simulator']):
+                  shutil.copy2(report, evidence / report.name)
+          try:
+              container = subprocess.check_output(['xcrun', 'simctl', 'get_app_container', os.environ['VALIDATION_SIMULATOR'], 'com.n3mostudio.elsepin.validation', 'data'], text=True, timeout=15).strip()
+              for index, file in enumerate((pathlib.Path(container) / 'Documents').rglob('Elsepin-Settings*.json')):
+                  shutil.copy2(file, evidence / f'disposable-settings-export-{index}.json')
+          except (subprocess.SubprocessError, OSError) as error:
+              print(f'Disposable export collection unavailable: {error}')
+          PY
+            python3 - <<'PY'
+          import os, subprocess
+          for action in ['shutdown', 'delete']:
+              try:
+                  subprocess.run(['xcrun', 'simctl', action, os.environ['VALIDATION_SIMULATOR']], check=True, timeout=30)
+              except subprocess.SubprocessError as error:
+                  print(f'Disposable simulator {action} unavailable: {error}')
+          PY
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: simulator-validation-evidence
+          path: |
+            .build/simulator-evidence
+            !.build/simulator-evidence/UI.xcresult/**
+          retention-days: 7
+
+  build:
+    needs: simulator
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify app and extension identities
+        run: python3 scripts/check_app_identity.py
+      - name: Verify source-only helper downloads
+        run: python3 scripts/package_helpers.py --check
+      - name: Test IPA validation and icon sources
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+      - name: Show Apple toolchain
+        run: xcodebuild -version
+      - name: Install project generator
+        run: brew install xcodegen
+      - name: Test Windows and cloud Find My helpers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/findmy-qa"
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m pip install -r CloudFindMy/requirements.txt
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m unittest discover -s Companion -p "test_*.py" -v
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m unittest discover -s CloudFindMy -p "test_*.py" -v
+      - name: Test status, privacy, and route rules
+        run: swift test
+      - name: Generate and build app with Live Activity extension
+        id: ipa
+        run: bash scripts/build-ipa.sh
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.ipa.outputs.ipa_path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
