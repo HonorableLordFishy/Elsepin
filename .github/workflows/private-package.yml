@@ -1,0 +1,51 @@
+name: Package Elsepin privately
+
+on:
+  push:
+    branches: [codex/build103-private-package]
+    paths: [project.yml, scripts/private-delivery.py, scripts/delivery_crypto.py, scripts/delivery-recipient.pem, .github/workflows/private-package.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify app and extension identities
+        run: python3 scripts/check_app_identity.py
+      - name: Verify source-only helper downloads
+        run: python3 scripts/package_helpers.py --check
+      - name: Test IPA validation and icon sources
+        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
+      - name: Show Apple toolchain
+        run: xcodebuild -version
+      - name: Install project generator
+        run: |
+          brew install xcodegen azcopy
+          python3 -m venv "$RUNNER_TEMP/private-delivery-venv"
+          "$RUNNER_TEMP/private-delivery-venv/bin/python" -m pip install cryptography==46.0.3
+      - name: Test Windows and cloud Find My helpers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/findmy-qa"
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m pip install -r CloudFindMy/requirements.txt
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m unittest discover -s Companion -p "test_*.py" -v
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m unittest discover -s CloudFindMy -p "test_*.py" -v
+      - name: Test status, privacy, and route rules
+        run: swift test
+      - name: Generate and build app with Live Activity extension
+        id: ipa
+        run: bash scripts/build-ipa.sh
+      - name: Deliver IPA privately
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IPA_PATH: ${{ steps.ipa.outputs.ipa_path }}
+        run: '"$RUNNER_TEMP/private-delivery-venv/bin/python" scripts/private-delivery.py "$IPA_PATH"'
+      - name: Remove temporary build products
+        if: always()
+        run: rm -rf build/DerivedData build/Payload build/*.ipa
