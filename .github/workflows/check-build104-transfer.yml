@@ -1,0 +1,80 @@
+name: Test encrypted Elsepin transfer
+
+on:
+  push:
+    branches: [codex/build104-transfer-check]
+    paths: [.github/workflows/check-build104-transfer.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    runs-on: xcode-27
+    timeout-minutes: 12
+    env:
+      PACKAGE_SOURCE_SHA: 2931dace575db23b7ba5b3f1226ae7c9fadae38d
+    steps:
+      - name: Prepare a synthetic sample and install age
+        shell: bash
+        run: |
+          brew install age
+          printf '%s\n' 'Synthetic Filebin transfer check. This is not an app.' > "$RUNNER_TEMP/filebin-synthetic-sample.dat"
+      - name: Send encrypted package through Filebin
+        env:
+          IPA_PATH: ${{ runner.temp }}/filebin-synthetic-sample.dat
+          ELSEPIN_RECIPIENT: 'age1h2plyfpknt75an6tzt8hptrpqft5ppajtss367d6np6rez4vvsjscf9ddf'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${IPA_PATH:?Build output required}"
+          : "${RUNNER_TEMP:?Runner-owned temporary directory required}"
+          : "${PACKAGE_SOURCE_SHA:?Exact source commit required}"
+          : "${GITHUB_RUN_ID:?Run ID required}"
+          : "${GITHUB_RUN_ATTEMPT:?Run attempt required}"
+          recipient="$(mktemp "$RUNNER_TEMP/elsepin-recipient.XXXXXXXX")"
+          printf '%s\n' "$ELSEPIN_RECIPIENT" > "$recipient"
+          test "$(wc -l < "$recipient" | tr -d " ")" = 1
+          grep -Eq '^age1[023456789acdefghjklmnpqrstuvwxyz]{58} and build products
+        if: always()
+        run: rm -rf -- build
+ "$recipient"
+          test -s "$IPA_PATH"
+          stage="$(mktemp -d "$RUNNER_TEMP/elsepin-filebin.XXXXXXXX")"
+          uploaded=0
+          announce=0
+          bin="$(python3 -c 'import secrets; print(secrets.token_hex(24))')"
+          url="https://filebin.net/$bin/payload.age"
+          cleanup() {
+            if [ "$uploaded" -eq 1 ] && [ "$announce" -eq 0 ]; then
+              curl --silent --fail --max-time 10 --request DELETE \
+                --output /dev/null "https://filebin.net/$bin" || true
+            fi
+            rm -f -- "$recipient"
+            rm -rf -- "$stage"
+          }
+          trap cleanup EXIT
+          age -R "$recipient" -o "$stage/payload.age" "$IPA_PATH"
+          # The receiver gets an encrypted locator, never the unencrypted bin identifier.
+          printf '%s\n' "$bin" "$PACKAGE_SOURCE_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" \
+            | age -R "$recipient" -o "$stage/locator.age"
+          cipher_digest="$(shasum -a 256 "$stage/payload.age" | cut -d ' ' -f 1)"
+          uploaded=1
+          if ! status="$(curl --silent --fail --max-time 240 --proto '=https' --request POST \
+            --output /dev/null --write-out '%{response_code}' \
+            --header 'Content-Type: application/octet-stream' --header "Content-SHA256: $cipher_digest" \
+            --data-binary @"$stage/payload.age" "$url")" || [ "$status" != "201" ]; then
+            echo "Encrypted package transfer failed." >&2
+            exit 1
+          fi
+          printf 'Encrypted delivery locator: '
+          base64 < "$stage/locator.age" | tr -d '\r\n'
+          printf '\n'
+          announce=1
+
+      - name: Delete local synthetic sample
+        if: always()
+        shell: bash
+        run: rm -f -- "$RUNNER_TEMP/filebin-synthetic-sample.dat"
