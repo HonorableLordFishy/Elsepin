@@ -1,0 +1,75 @@
+name: Verify Elsepin Build 104 package
+
+on:
+  push:
+    branches: [codex/build104-private-package]
+    paths: [project.yml, .github/workflows/verify-build104-package.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify source, identity and resources
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git status --porcelain)" = ""
+          python3 scripts/check_app_identity.py
+          python3 scripts/package_helpers.py --check
+          python3 -m unittest discover -s scripts/tests -v
+      - name: Show Apple toolchain
+        run: xcodebuild -version
+      - name: Install project generator
+        run: brew install xcodegen
+      - name: Test Windows and cloud Find My helpers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/findmy-qa"
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m pip install -r CloudFindMy/requirements.txt
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m unittest discover -s Companion -p 'test_*.py' -v
+          "$RUNNER_TEMP/findmy-qa/bin/python" -m unittest discover -s CloudFindMy -p 'test_*.py' -v
+      - name: Test portable Swift rules
+        run: swift test
+      - name: Build the app and Live Activity extension
+        id: package
+        run: bash scripts/build-ipa.sh
+      - name: Verify compiled version and record package checksum
+        env:
+          IPA_PATH: ${{ steps.package.outputs.ipa_path }}
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import plistlib
+          import zipfile
+          from pathlib import Path
+
+          ipa = Path(os.environ["IPA_PATH"])
+          expected = ("2.6.1", "104")
+          app = "Payload/Locus.app"
+          with zipfile.ZipFile(ipa) as package:
+              for bundle in (app, app + "/PlugIns/LocusActivity.appex"):
+                  plist = plistlib.loads(package.read(bundle + "/Info.plist"))
+                  actual = plist["CFBundleShortVersionString"], plist["CFBundleVersion"]
+                  if actual != expected:
+                      raise SystemExit(f"{bundle} has version {actual!r}, expected {expected!r}")
+              damaged = package.testzip()
+              if damaged:
+                  raise SystemExit(f"IPA contains a corrupt member: {damaged}")
+
+          with ipa.open("rb") as stream:
+              digest = hashlib.file_digest(stream, "sha256").hexdigest()
+          print(f"Source: {os.environ['GITHUB_SHA']}")
+          print(f"Version: {expected[0]} ({expected[1]})")
+          print(f"IPA bytes: {ipa.stat().st_size}")
+          print(f"IPA SHA-256: {digest}")
+          PY
+      - name: Remove runner-local package and build products
+        if: always()
+        run: rm -rf -- build
