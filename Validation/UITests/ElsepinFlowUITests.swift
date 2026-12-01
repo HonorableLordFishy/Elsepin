@@ -515,11 +515,6 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(button.isHittable, id)
         XCTAssertGreaterThanOrEqual(button.frame.height, 43, id)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(button.frame), id)
-        let solidNavigation = app.buttons["navigation.library"]
-        if solidNavigation.exists && solidNavigation.isHittable {
-            XCTAssertLessThanOrEqual(button.frame.maxY, solidNavigation.frame.minY - 8,
-                                    "\(id) must clear the solid navigation bar")
-        }
     }
     func testDeletedSelectionAfterLongListScroll() {
         launch("deleted-selection", narrow: false)
@@ -647,12 +642,63 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where to next?"].waitForExistence(timeout: 10))
         let saved = app.buttons["Saved"]
         XCTAssertTrue(saved.isHittable)
-        let navigation = solid ? app.buttons["navigation.library"] : app.tabBars.firstMatch
+        let navigation = app.tabBars.firstMatch
         XCTAssertTrue(navigation.exists)
         let gap = navigation.frame.minY - saved.frame.maxY
         XCTAssertGreaterThanOrEqual(gap, 12, "Tray actions must clear navigation")
         XCTAssertLessThanOrEqual(gap, 60, "The compact idle tray must not float above navigation")
         capture(solid ? "16-idle-solid-tray-spacing" : "17-idle-glass-tray-spacing")
+    }
+    func testNativeTabsPreserveDrillDownInLightAppearance() {
+        checkNativeTabs(dark: false)
+    }
+
+    func testNativeTabsPreserveDrillDownWithDarkReducedMotion() {
+        restoreAccessibility = true
+        configureAccessibility(true)
+        checkNativeTabs(dark: true)
+    }
+
+    private func checkNativeTabs(dark: Bool) {
+        launch(dark ? "home-solid" : "home-glass", dark: dark, narrow: false)
+        let bar = app.tabBars.firstMatch
+        let map = bar.buttons["Map"]
+        let library = bar.buttons["Library"]
+        let settings = bar.buttons["Settings"]
+        XCTAssertTrue(map.waitForExistence(timeout: 10))
+        XCTAssertTrue(map.isSelected)
+
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(settings.isSelected)
+        app.staticTexts["Your space. Your way."].tap()
+        let appearance = app.navigationBars["Appearance"]
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+
+        library.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(library.isSelected)
+        let routes = app.segmentedControls.buttons["Routes"]
+        XCTAssertTrue(routes.waitForExistence(timeout: 5))
+        routes.tap()
+        XCTAssertTrue(routes.isSelected)
+        app.buttons["Recently Deleted"].tap()
+        let deleted = app.navigationBars["Recently Deleted"]
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5))
+
+        map.tap()
+        XCTAssertTrue(app.staticTexts["Where to next?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(map.isSelected)
+        settings.tap()
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        XCTAssertTrue(settings.isSelected)
+        library.tap()
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5))
+        XCTAssertTrue(library.isSelected)
+        deleted.buttons.firstMatch.tap()
+        XCTAssertTrue(routes.waitForExistence(timeout: 5))
+        XCTAssertTrue(routes.isSelected)
+        capture(dark ? "native-tabs-dark-reduced-motion" : "native-tabs-light")
     }
     func testMovingPauseResumeAndStop() {
         launch("moving", cellular: false)
@@ -1367,7 +1413,7 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("session.stop"); reachable("session.pause")
         reachable("Route overview")
         reachable("map.follow")
-        XCTAssertFalse(app.tabBars.buttons["Library"].isHittable, "Only the solid fallback navigation should be visible")
+        XCTAssertTrue(app.tabBars.buttons["Library"].isHittable, "Native navigation should remain reachable")
         XCTAssertLessThan(app.buttons["session.pause"].frame.height, 85, "Resume should fit on one line")
         capture("06-dark-reduced-motion-transparency-contrast")
     }
@@ -1616,9 +1662,7 @@ final class ElsepinFlowUITests: XCTestCase {
         capture("14b-library-long-route-largest-text")
     }
     private func openLibrary() {
-        let solid = app.buttons["navigation.library"]
-        if solid.exists && solid.isHittable { solid.tap() }
-        else { app.tabBars.buttons["Library"].tap() }
+        app.tabBars.buttons["Library"].tap()
     }
 }
 
@@ -1636,7 +1680,7 @@ extension ElsepinFlowUITests {
         launch("home-solid-pin-layout", large: large, narrow: !large)
         let title = app.staticTexts["Dropped pin"]
         let teleport = app.buttons["Teleport"]
-        let mapTab = app.buttons["navigation.map"]
+        let mapTab = app.tabBars.buttons["Map"]
         let shortAddress = app.staticTexts["12 Oak Street"]
         let longLabel = "1842 North Observatory Promenade, Riverside Botanical Garden, West Conservatory Entrance, Lower Hudson River Waterfront, New York, NY 10019"
         let longAddress = app.staticTexts.matching(NSPredicate(format: "label == %@", longLabel)).firstMatch

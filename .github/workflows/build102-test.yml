@@ -1,4 +1,4 @@
-name: Test Build 103 map interactions
+name: Test Elsepin native tab navigation
 on:
   push:
     branches: [codex/build103-focused-simulator-qa]
@@ -12,8 +12,22 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Type-check the native Files picker example
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          guide = Path('docs/NATIVE-FILES-PICKER.md').read_text(encoding='utf-8')
+          code = guide.split('```swift\n', 1)[1].split('```', 1)[0]
+          Path(os.environ['RUNNER_TEMP'], 'NativePicker.swift').write_text(code, encoding='utf-8')
+          PY
+          xcrun --sdk iphonesimulator swiftc -typecheck -target arm64-apple-ios18.0-simulator \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" "$RUNNER_TEMP/NativePicker.swift"
       - name: Prepare isolated simulator project
         run: |
+          xcodebuild -version
           brew install xcodegen xcbeautify
           python3 -m venv .build/validation-venv
           .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
@@ -42,8 +56,8 @@ jobs:
         run: |
           set -o pipefail
           test_selection=()
-          for method in testMovingPauseResumeAndStop testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls testLargestTextRouteJumpWithoutMapGesture; do
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+          for test in ElsepinFlowUITests/testNativeTabsPreserveDrillDownInLightAppearance ElsepinFlowUITests/testNativeTabsPreserveDrillDownWithDarkReducedMotion ElsepinFlowUITests/testIdleTraySitsAboveSolidNavigation ElsepinFlowUITests/testIdleTraySitsAboveGlassNavigation ElsepinFlowUITests/testDarkAccessibilityFallbackPaused ElsepinBackupUITests/testSolidTabsLeaveSettingsAndPastedBackupReviewReachable; do
+            test_selection+=("-only-testing:LocusValidationUITests/$test")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
           echo "Installed validation app"
@@ -60,7 +74,7 @@ jobs:
           if test -n "${failed:-}"; then
             echo "XCTest command returned failure"
             xcrun xcresulttool get test-results summary --path .build/simulator-evidence/UI.xcresult > "$RUNNER_TEMP/test-result.json" || true
-            grep -Eo 'ElsepinFlowUITests\.swift:[0-9]+' "$RUNNER_TEMP/map-tests.log" | sort -u || true
+            grep -Eo 'Elsepin(Flow|Backup)UITests\.swift:[0-9]+' "$RUNNER_TEMP/map-tests.log" | sort -u || true
             python3 - <<'PY'
           from pathlib import Path
           import os
@@ -70,10 +84,10 @@ jobs:
               print("Interaction observed:", name, name in log)
           import re
           result = (Path(os.environ["RUNNER_TEMP"]) / "test-result.json").read_text(errors="replace")
-          print("Result lines:", re.findall(r'ElsepinFlowUITests\.swift(?::|%3A|#L|%23StartingLineNumber=)([0-9]+)', result))
+          print("Result lines:", re.findall(r'Elsepin(?:Flow|Backup)UITests\.swift(?::|%3A|#L|%23StartingLineNumber=)([0-9]+)', result))
           for line in log.splitlines():
               if " error:" in line or "failed:" in line:
-                  print("Failed checkpoint:", line.split("ElsepinFlowUITests.swift")[-1][:400])
+                  print("Failed checkpoint:", line.partition(" error: ")[2][:400])
           PY
             exit 1
           fi
@@ -84,5 +98,5 @@ jobs:
           result = json.loads((Path(os.environ["RUNNER_TEMP"]) / "summary.json").read_text())
           counts = tuple(result[k] for k in ("passedTests", "failedTests", "skippedTests"))
           print("Passed, failed, skipped:", counts)
-          assert counts == (5, 0, 0)
+          assert counts == (6, 0, 0)
           PY

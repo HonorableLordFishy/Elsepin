@@ -249,13 +249,13 @@ final class ElsepinBackupUITests: XCTestCase {
         app.launchArguments = ["--elsepin-ui-test"]
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = scenario
         app.launch()
-        let libraryTab = app.buttons["navigation.library"]
+        let libraryTab = app.tabBars.buttons["Library"]
         XCTAssertTrue(libraryTab.waitForExistence(timeout: 20))
         prepareFilesProvider(returningTo: libraryTab)
     }
 
     private func openGPXLibraryRoute(named name: String, subtitle: String? = nil) {
-        app.buttons["navigation.library"].tap()
+        app.tabBars.buttons["Library"].tap()
         let routes = app.buttons["Routes"]
         XCTAssertTrue(routes.waitForExistence(timeout: 10))
         routes.tap()
@@ -440,7 +440,7 @@ final class ElsepinBackupUITests: XCTestCase {
                     app.terminate()
                     app.launchArguments.append("--preserve-gpx-test-data")
                     app.launch()
-                    XCTAssertTrue(app.buttons["navigation.library"].waitForExistence(timeout: 20))
+                    XCTAssertTrue(app.tabBars.buttons["Library"].waitForExistence(timeout: 20))
                 }
                 verifyReopenedGPXName(sample.name)
                 var measurement = try gpxDiskMeasurement(for: sample.filename)
@@ -474,7 +474,7 @@ final class ElsepinBackupUITests: XCTestCase {
         app.launchArguments = ["--elsepin-ui-test"]
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "home-solid-backup"
         app.launch()
-        let settingsTab = app.buttons["navigation.settings"]
+        let settingsTab = app.tabBars.buttons["Settings"]
         XCTAssertTrue(settingsTab.waitForExistence(timeout: 20))
         settingsTab.tap()
 
@@ -522,7 +522,7 @@ final class ElsepinBackupUITests: XCTestCase {
         bottomControl("Cancel import").tap()
         XCTAssertTrue(app.navigationBars["Import & export"].exists)
 
-        app.buttons["navigation.library"].tap()
+        app.tabBars.buttons["Library"].tap()
         XCTAssertTrue(app.buttons["Options for New backup pin"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Options for Test botanical garden walking route beside the riverside observatory and community orchard"].exists)
         XCTAssertFalse(app.buttons["Options for Incoming duplicate pin"].exists)

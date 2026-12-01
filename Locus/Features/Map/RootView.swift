@@ -13,8 +13,6 @@ struct RootView: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.shiftVisualStyle) private var visualStyle
     @StateObject private var planner = RoutePlanner()
     @StateObject private var tripLibrary = TripLibrary()
@@ -64,20 +62,12 @@ struct RootView: View {
     }
 
     private var navigationTabs: some View {
-        // Keep one TabView alive. Solid navigation replaces only its chrome, never
-        // the map or session. Give the entire TabView a separate layout region
-        // so pushed navigation destinations also end above the solid tab bar.
-        VStack(spacing: 0) {
-            tabs.modifier(ShiftTabBarBehavior())
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if solidNavigation && (selectedTab != .map || !planner.isDrawing) {
-                solidTabBar
-            }
-        }
-        .background(ShiftCanvas())
-        .tint(ShiftPalette.color(.accent, style: visualStyle))
-        .environmentObject(planner)
-        .environmentObject(tripLibrary)
+        tabs.modifier(ShiftTabBarBehavior())
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(ShiftCanvas())
+            .tint(ShiftPalette.color(.accent, style: visualStyle))
+            .environmentObject(planner)
+            .environmentObject(tripLibrary)
     }
 
     private var presentedTabs: some View {
@@ -147,16 +137,17 @@ struct RootView: View {
                     showPlaces: $showPlaces, toolsHeight: $mapToolsHeight,
                     isVisible: selectedTab == .map && !planner.isPresented && !showSessionDetails && privacy.canOpenContent,
                     isDrawing: planner.isDrawing, showNotice: showNotice)
-                    .toolbar(planner.isDrawing || solidNavigation ? .hidden : .visible, for: .tabBar)
+                    .toolbar(planner.isDrawing ? .hidden : .visible, for: .tabBar)
+                    .modifier(LegacyTabBarSurface(isSolid: solidNavigation))
             }
             Tab("Library", systemImage: "square.stack.fill", value: RootTab.library) {
                 PlacesView(isRoot: true, onTrip: openSavedTrip, onPlace: openSavedPin,
                            onFindPlace: findPlace, onCreateRoute: createRoute)
-                    .toolbar(solidNavigation ? .hidden : .visible, for: .tabBar)
+                    .modifier(LegacyTabBarSurface(isSolid: solidNavigation))
             }
             Tab("Settings", systemImage: "gearshape.fill", value: RootTab.settings) {
                 SettingsView(isRoot: true)
-                    .toolbar(solidNavigation ? .hidden : .visible, for: .tabBar)
+                    .modifier(LegacyTabBarSurface(isSolid: solidNavigation))
             }
         }
     }
@@ -187,42 +178,6 @@ struct RootView: View {
     }
 
     private var solidNavigation: Bool { !preferences.glassPanel || reduceTransparency }
-    private var solidTabBar: some View {
-        HStack(spacing: 0) {
-            solidTab(.map, title: "Map", symbol: "map.fill")
-            solidTab(.library, title: "Library", symbol: "square.stack.fill")
-            solidTab(.settings, title: "Settings", symbol: "gearshape.fill")
-        }
-        .padding(.top, 6).padding(.horizontal, 12)
-        .background(ShiftPalette.color(.surface, style: visualStyle).ignoresSafeArea(edges: .bottom))
-        .overlay(alignment: .top) { Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1) }
-    }
-    private func solidTab(_ tab: RootTab, title: String, symbol: String) -> some View {
-        Button { selectedTab = tab } label: {
-            Group {
-            if typeSize.isAccessibilitySize {
-                // Match the native tab bar's bounded chrome. Large Content Viewer
-                // provides an enlarged title/icon without displacing route actions.
-                VStack(spacing: 3) {
-                    Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
-                    Text(title).font(.system(size: 12, weight: selectedTab == tab ? .bold : .medium))
-                        .lineLimit(1)
-                }
-            } else {
-            Label(title, systemImage: symbol)
-                .font(.footnote.weight(selectedTab == tab ? .bold : .medium))
-                .labelStyle(.titleAndIcon)
-            }
-            }
-                .foregroundStyle(ShiftPalette.color(selectedTab == tab ? .accent : .muted, style: visualStyle))
-                .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-            .accessibilityIdentifier("navigation.\(tab.rawValue)")
-            .accessibilityLabel(title)
-            .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
-            .accessibilityAddTraits(selectedTab == tab ? [.isSelected] : [])
-            .accessibilityHint("Opens the \(title.lowercased()) tab")
-    }
 
     private func openShortcutIfAllowed() {
         // Let the map install its preview receiver before consuming a cold-start link.
@@ -321,6 +276,23 @@ private struct ShiftTabBarBehavior: ViewModifier {
             content.tabBarMinimizeBehavior(.never)
         } else {
             content
+        }
+    }
+}
+
+private struct LegacyTabBarSurface: ViewModifier {
+    let isSolid: Bool
+    @Environment(\.shiftVisualStyle) private var visualStyle
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            // The system bar supplies Liquid Glass and honors Reduce Transparency.
+            content
+        } else {
+            content
+                .toolbarBackground(isSolid ? AnyShapeStyle(ShiftPalette.color(.surface, style: visualStyle)) : AnyShapeStyle(.bar),
+                                   for: .tabBar)
+                .toolbarBackground(isSolid ? .visible : .automatic, for: .tabBar)
         }
     }
 }
