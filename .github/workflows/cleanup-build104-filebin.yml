@@ -1,0 +1,88 @@
+name: Clean up temporary Elsepin ciphertext
+
+on:
+  push:
+    branches: [codex/build104-filebin-cleanup]
+    paths: [.github/workflows/cleanup-build104-filebin.yml]
+
+permissions:
+  contents: read
+  statuses: write
+
+jobs:
+  cleanup:
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    runs-on: xcode-27
+    timeout-minutes: 12
+    steps:
+      - name: Install age
+        run: brew install age
+      - name: Accept one encrypted deletion receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d "$RUNNER_TEMP/elsepin-cleanup.XXXXXXXX")"
+          trap 'rm -rf -- "$dir"' EXIT
+          age-keygen -pq=false -o "$dir/key" 2>/dev/null
+          recipient="$(age-keygen -y "$dir/key")"
+          status_url="https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA"
+          header="Authorization: Bearer $GH_TOKEN"
+          python3 - "$recipient" "$GITHUB_RUN_ID" <<'PY' > "$dir/status"
+          import json
+          import sys
+          key, run = sys.argv[1:]
+          print(json.dumps({"state": "pending", "context": "filebin/cleanup-key",
+                            "description": key, "target_url": f"https://github.com/HonorableLordFishy/Elsepin/actions/runs/{run}"}))
+          PY
+          curl --silent --fail --max-time 20 -H "$header" -H 'Content-Type: application/json' \
+            -o /dev/null --data-binary @"$dir/status" "$status_url"
+          proof_url="https://api.github.com/repos/$GITHUB_REPOSITORY/contents/.github/elsepin-cleanup-receipt.txt?ref=codex%2Fbuild104-filebin-cleanup"
+          for attempt in {1..36}; do
+            if curl --silent --fail --max-time 5 -H "$header" -H 'Accept: application/vnd.github.raw+json' \
+              -o "$dir/envelope" "$proof_url"; then
+              break
+            fi
+            sleep 10
+          done
+          test -s "$dir/envelope"
+          python3 - "$dir/envelope" "$dir/ciphertext" <<'PY'
+          import base64
+          from pathlib import Path
+          import sys
+          receipt, target = map(Path, sys.argv[1:])
+          data = receipt.read_bytes().strip()
+          if len(data) > 4096:
+              raise SystemExit("Invalid receipt length")
+          target.write_bytes(base64.b64decode(data, validate=True))
+          PY
+          age -d -i "$dir/key" "$dir/ciphertext" > "$dir/receipt"
+          python3 - "$dir/receipt" "$GITHUB_RUN_ID" <<'PY'
+          import re
+          import sys
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+          receipt, run = sys.argv[1:]
+          owner_run, *bins = Path(receipt).read_text().splitlines()
+          if owner_run != run or not 1 <= len(bins) <= 2 or any(not re.fullmatch("[0-9a-f]{48}", bid) for bid in bins):
+              raise SystemExit("Invalid cleanup receipt")
+          for bid in bins:
+              url = "https://filebin.net/" + bid
+              try:
+                  with urllib.request.urlopen(urllib.request.Request(url, method="DELETE"), timeout=20) as reply:
+                      if reply.status not in (200, 204):
+                          raise SystemExit("Unexpected deletion response")
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise SystemExit(f"Deletion request failed with HTTP {error.code}") from None
+              try:
+                  with urllib.request.urlopen(url, timeout=20):
+                      raise SystemExit("Ciphertext bin remained reachable after deletion")
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise SystemExit(f"Deletion confirmation failed with HTTP {error.code}") from None
+          print(f"Verified HTTP 404 after deleting {len(bins)} encrypted bin(s).")
+          PY
