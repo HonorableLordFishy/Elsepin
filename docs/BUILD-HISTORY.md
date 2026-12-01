@@ -1,5 +1,17 @@
 # Elsepin build history
 
+## Build 105 – verified device package, 1 December 2026
+
+The app and Live Activity extension both report **2.6.1 (105)**. Xcode 27.1 packaged [source bb063fdb](https://github.com/HonorableLordFishy/Elsepin/commit/bb063fdb0b05c983650c9d03beac37cd46790df3). The [package job](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46741922758) verified archive integrity, both bundled helpers and 13 icon choices. The suite passed 697 Swift tests, 27 repository tests, 21 Windows-helper tests and 107 cloud-helper tests. The IPA measured 19,780,976 bytes.
+
+```
+020421925de3554b180982e56ef8c340392b96c87078d3a69cb82d0b1e8b7f20
+```
+
+- **Map and navigation.** On the iPhone 17 simulator running iOS 26.5, [six map scenarios](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46734803101) passed, including the real route-line hold, native tabs, moving and paused markers, and controls at the largest text size. The remaining camera scenario caught a race between two XCTest reads of a 2.5-second message. The [single-test recheck](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46739360280) passed after matching the text and identifier in one read. App sources were identical for those two runs. On the 320-point test layout, Pause and Stop each measured 125 × 48 points and cleared the tab bar by 38 points.
+- **Files, search and settings.** [Eight scenarios](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46718478712) passed on iPhone 17 with iOS 27.2. They exercised a bad GPX through native Files, backup export when saved routes cannot be read, search failure and retry, finding places along a route, Recently Deleted, joystick speeds, recalculating a saved route, and returning to a tab’s nested screen with dark mode and Reduce Motion.
+- **Delivery.** The runner removed the verified IPA after calculating its digest. Build 105 was never uploaded to GitHub or Filebin and was not copied to Windows. The last verified Windows delivery is build 104. Pairing, signing and location restoration on a physical iPhone remain open.
+
 ## Build 104 – delivered private test IPA
 
 Version 2.6.1 (104), package source [2931dace](https://github.com/HonorableLordFishy/Elsepin/commit/2931dace575db23b7ba5b3f1226ae7c9fadae38d). The delivered IPA was 19,664,418 bytes. Its SHA-256 matched the [delivery build](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46695564983) after decryption on Windows.

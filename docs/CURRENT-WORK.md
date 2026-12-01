@@ -1,6 +1,8 @@
 # Development closeout – build 105
 
-Resume from `codex/elsepin-closeout` in HonorableLordFishy/Elsepin. This branch starts at the verified build 104 package source and keeps its camera, native tabs and accessible route-jump changes. Use [build history](BUILD-HISTORY.md) for package and test evidence. When integrating into main, retain the product code, test fixtures and native regressions. One-time transfer workflows serve individual delivery runs and are unnecessary for a public release.
+Build 105 is verified on the personal `codex/elsepin-closeout` branch. The map, Library, Settings and supporting flows include the December redesign. The last test revision is `bb063fdb`. The iPhone 17 simulator checks covered iOS 26.5 and 27.2. See [build history](BUILD-HISTORY.md) for test coverage, package size, digest and delivery status.
+
+The verified device package existed only on the GitHub Mac runner. Windows delivery and physical-device acceptance remain open. Keep the IPA off GitHub and Filebin. The owner requested direct delivery to their computer.
 
 ## Remaining physical iPhone checks
 
@@ -9,9 +11,9 @@ Resume from `codex/elsepin-closeout` in HonorableLordFishy/Elsepin. This branch 
 - On a route with a turn, check travel-up, north-up, overview and return to detail. With VoiceOver and large text, read the instruction, adjust and cancel a jump, then reach Pause and Stop.
 - Open a GPX route and a JSON backup from iCloud Drive. Cancel and retry, then verify accepted data after relaunch.
 
-# Current update - build 96, 24 November 2026
+# Prior update - build 96, 24 November 2026
 
-Build 96 is the current device-test IPA. Files import passed for JSON and GPX on an iPhone 17 simulator. The inline leg path control passed at standard and largest accessibility text sizes. The [build history](BUILD-HISTORY.md) records all 45 UI scenarios, the focused recheck, the package digest and remaining physical-device checks. The official release is 2.6.1 (89).
+Build 96 was the device-test IPA for this update. Files import passed for JSON and GPX on an iPhone 17 simulator. The inline leg path control passed at standard and largest accessibility text sizes. The [build history](BUILD-HISTORY.md) records all 45 UI scenarios, the focused recheck, the package digest and remaining physical-device checks. The official release is 2.6.1 (89).
 
 ---
 # Prior update - build 95, 23 November 2026
