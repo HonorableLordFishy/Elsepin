@@ -284,6 +284,7 @@ private struct ValidationHost: View {
     var body: some View {
         Group {
             if ValidationFixture.scenario == "reset-review" { NavigationStack { List { AppResetSection() } } }
+            else if ValidationFixture.scenario == "home-appearance-accessibility" { NavigationStack { AppearanceSettingsView() } }
             else if ValidationFixture.scenario == "joystick-presets" { ValidationJoystickPresets() }
             else if ["route-editing", "route-editing-mixed"].contains(ValidationFixture.scenario) { ValidationRouteHarness() }
             else if ValidationFixture.scenario == "import-review" { ValidationImportHarness() }

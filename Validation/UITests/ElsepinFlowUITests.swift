@@ -1983,34 +1983,25 @@ extension ElsepinFlowUITests {
     }
 
     func testInterfaceScalePreservesAccessibilityTextAndControls() {
-        launch("moving", large: true, narrow: false, cellular: false)
-        let map = app.tabBars.buttons["Map"]
-        if !map.isSelected { map.tap() }
-        reachable("session.stop")
-        openInterfaceScale()
+        launch("home-appearance-accessibility", large: true, narrow: false)
         expectInterfaceScale("Standard")
-        let accessibilityTitle = app.staticTexts["appearance.previewTitle"]
-        let accessibilityPreviewHeight = revealLayoutElement(accessibilityTitle).frame.height
+        let title = app.staticTexts["appearance.previewTitle"]
+        let detail = app.staticTexts["appearance.previewDetail"]
+        let originalHeight = revealLayoutElement(title).frame.height
+        let originalGap = detail.frame.minY - title.frame.maxY
+        XCTAssertGreaterThanOrEqual(originalHeight, 44, "The preview should use the largest accessibility text size")
+
         selectSmallInterfaceScale(towardTop: true)
-        let smallPreviewHeight = revealLayoutElement(accessibilityTitle).frame.height
-        XCTAssertGreaterThanOrEqual(accessibilityPreviewHeight, 44, "The route headline should render at the fixture’s largest accessibility text size")
-        XCTAssertEqual(smallPreviewHeight, accessibilityPreviewHeight, accuracy: 1)
+        let smallHeight = revealLayoutElement(title).frame.height
+        XCTAssertEqual(smallHeight, originalHeight, accuracy: 1)
+        XCTAssertGreaterThan(detail.frame.minY - title.frame.maxY, originalGap)
+
         let reset = revealLayoutElement(app.buttons["appearance.resetScale"])
         XCTAssertTrue(reset.isEnabled)
         XCTAssertGreaterThanOrEqual(reset.frame.height, 44)
-
-        XCTAssertTrue(map.isHittable)
-        map.tap()
-        XCTAssertTrue(map.isSelected)
-        app.buttons["map.routeInstruction"].tap()
-        XCTAssertTrue(app.navigationBars["Route details"].waitForExistence(timeout: 5))
-        let detail = app.staticTexts["map.fullRouteInstruction"]
-        XCTAssertTrue(detail.waitForExistence(timeout: 5))
-        XCTAssertTrue(detail.label.hasPrefix("Test botanical garden"))
-        reachable("map.closeRouteInstruction")
-        app.buttons["map.closeRouteInstruction"].tap()
-        reachable("session.pause")
-        reachable("session.stop")
+        reset.tap()
+        expectInterfaceScale("Standard", towardTop: true)
+        XCTAssertEqual(revealLayoutElement(title).frame.height, originalHeight, accuracy: 1)
     }
 
     private func openInterfaceScale() {
