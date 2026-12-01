@@ -41,7 +41,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch self {
         case .visualStyle: return "Theme"
         case .material: return "Surfaces"
-        case .interfaceScale: return "Layout size"
+        case .interfaceScale: return "Interface size"
         case .glassPanel: return "Liquid Glass (legacy setting)"
         case .speedUnit: return "Speed units"
         case .smoothMovement: return "Smooth movement"

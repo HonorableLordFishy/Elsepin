@@ -11,7 +11,7 @@ struct AppearanceSettingsView: View {
                     Button { preferences.visualStyle = style } label: {
                         HStack(spacing: 12) {
                             if !typeSize.isAccessibilitySize { StyleSwatch(style: style) }
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
                                 Text(style.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
                                 Text(style.detail).shiftSupportingText()
                             }.fixedSize(horizontal: false, vertical: true)
@@ -35,7 +35,7 @@ struct AppearanceSettingsView: View {
                 } label: {
                     HStack(spacing: 12) {
                         if !typeSize.isAccessibilitySize { ShiftAppIconPreview(selection: preferences.iconSelection, size: 40) }
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
                             Text("Choose App Icon").foregroundStyle(.primary)
                             Text(preferences.iconSelection.title).shiftSupportingText()
                         }.fixedSize(horizontal: false, vertical: true)
