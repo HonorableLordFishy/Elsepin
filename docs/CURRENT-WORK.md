@@ -1,6 +1,8 @@
-# Interface size – build 106 candidate
+# Interface size – build 106
 
-Settings → Appearance → Text & spacing includes a five-stop Interface size slider, a live route preview and a reset to Standard. Smaller sizes add space between primary and secondary text. The preference follows each workspace, survives relaunch, and preserves system accessibility text sizes. The focused simulator workflow exercises the setting in Appearance and Map.
+In Settings → Appearance → Text & spacing, drag the five-stop Interface size slider or tap either end to move one step. The route preview updates live. Smaller sizes add space between titles and supporting text. Standard restores the previous layout. Each workspace remembers its choice, and iOS accessibility text sizes take priority.
+
+On the iPhone 17 simulator running iOS 26.5, the two interface tests and all 37 settings and backup checks passed at revision `2a430e95`. The tests measured text and spacing, checked navigation history and relaunch, and exercised the controls at the largest accessibility text size. Device IPA delivery remains pending. [Simulator run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46772663238)
 
 # Development closeout – build 105
 
