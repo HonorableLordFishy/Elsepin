@@ -17,11 +17,12 @@ struct MapHomeView: View {
     @EnvironmentObject private var planner: RoutePlanner
     @EnvironmentObject private var library: TripLibrary
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var showSearch = false
     @State private var showMapOptions = false
     @State private var readingInstruction: InstructionReading?
-    private struct RouteSearchContext: Identifiable {
+    private struct ActiveRouteContext: Identifiable {
         let route: PlannedRoute
         let generation: Int
         var id: UUID { route.id }
@@ -30,7 +31,8 @@ struct MapHomeView: View {
             session.activeRoute?.id == id && session.commandGeneration == generation
         }
     }
-    @State private var browsedRoute: RouteSearchContext?
+    @State private var browsedRoute: ActiveRouteContext?
+    @State private var routeJump: ActiveRouteContext?
     @State private var selectedSavedPin: String?
     @State private var lastPinAdjustmentEnd = -Double.infinity
     @State private var thermallyLimited = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
@@ -39,7 +41,7 @@ struct MapHomeView: View {
     @State private var visibleSavedPins: [SavedPlace] = []
     @State private var savedMapAreas: [SavedMapArea] = []
     @State private var pendingBrowsePin: PinDraft?
-    @State private var pendingBrowseStop: (context: RouteSearchContext, place: RoutePlace, alongRoute: Bool)?
+    @State private var pendingBrowseStop: (context: ActiveRouteContext, place: RoutePlace, alongRoute: Bool)?
     @State private var pendingRouteEdit: (trip: SavedTrip, savedID: UUID?, place: RoutePlace, alongRoute: Bool, generation: Int)?
     @State private var showBrowseStopConfirmation = false
     @State private var pinEditor: PinDraft?
@@ -693,6 +695,17 @@ struct MapHomeView: View {
             PathEditorSheet(title: "Edit drawing", points: drawing.points) { edited in drawing.replacePoints(edited); return nil }
         }
         .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
+        .sheet(item: $routeJump) { context in
+            RouteJumpSheet(length: context.route.track.length, initialFraction: session.journey?.fraction ?? 0,
+                           canConfirm: canSelectRouteMarker && context.isCurrent(in: session)) { metres in
+                guard canSelectRouteMarker, context.isCurrent(in: session) else { return }
+                let target = RouteSeek(routeID: context.id, metres: metres, expiresAt: Date().addingTimeInterval(30))
+                if session.seekRoute(target, pairing: pairing) {
+                    selection = nil
+                    routeJump = nil
+                }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: ProcessInfo.thermalStateDidChangeNotification)) { _ in
             thermallyLimited = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
         }
@@ -798,9 +811,10 @@ struct MapHomeView: View {
                 let distance = JourneyText.distance(max(0, endDistance - journey.travelledMetres))
                 RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
                                     remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining",
+                                    showsInstruction: step != nil,
                                     readingInstruction: $readingInstruction) {
                     pendingBrowseStop = nil
-                    browsedRoute = RouteSearchContext(route: route, generation: session.commandGeneration)
+                    browsedRoute = ActiveRouteContext(route: route, generation: session.commandGeneration)
                 }.id(route.id)
             }
             if session.journey == nil && !planner.isDrawing {
@@ -820,6 +834,7 @@ struct MapHomeView: View {
                         .accessibilityIdentifier("map.primaryControls")
                     HStack(spacing: 8) {
                         undoJumpButton
+                        routeJumpButton
                         cameraControls
                     }
                 }
@@ -828,7 +843,7 @@ struct MapHomeView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 8)
                     .allowsHitTesting(false)
-                if session.activeRoute != nil, selection == nil, !typeSize.isAccessibilitySize {
+                if session.activeRoute != nil, selection == nil, !typeSize.isAccessibilitySize, !voiceOverEnabled {
                     Text("Hold the route to place a jump marker")
                         .font(.footnote).padding(.horizontal, 12).padding(.vertical, 6)
                         .locusGlass(.regular, in: Capsule()).allowsHitTesting(false)
@@ -1031,6 +1046,17 @@ struct MapHomeView: View {
         }
     }
 
+    @ViewBuilder private var routeJumpButton: some View {
+        if (voiceOverEnabled || typeSize.isAccessibilitySize), canSelectRouteMarker,
+           let route = session.activeRoute, route.track.length.isFinite, route.track.length > 0 {
+            mapButton("scope", label: "Choose route jump point") {
+                routeJump = ActiveRouteContext(route: route, generation: session.commandGeneration)
+            }
+            .locusGlass(.interactive, in: Circle())
+            .accessibilityIdentifier("map.chooseRouteJump")
+        }
+    }
+
     private var drawingAnimation: Animation? {
         reduceMotion ? nil : .easeInOut(duration: 0.24)
     }
@@ -1176,15 +1202,63 @@ struct MapHomeView: View {
     }
 }
 
+private struct RouteJumpSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var fraction: Double
+    let length: Double
+    let canConfirm: Bool
+    let confirm: (Double) -> Void
+
+    init(length: Double, initialFraction: Double, canConfirm: Bool, confirm: @escaping (Double) -> Void) {
+        self.length = length
+        self.canConfirm = canConfirm
+        self.confirm = confirm
+        _fraction = State(initialValue: initialFraction)
+    }
+
+    var body: some View {
+        let distance = JourneyText.distance(fraction * length)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text("\(distance) from route start").font(.headline)
+                    Slider(value: $fraction, in: 0...1, step: 0.01) {
+                        Text("Position along route")
+                    }
+                    .accessibilityValue(Text("\(distance) from route start"))
+                    .accessibilityIdentifier("map.routeJumpPosition")
+                    Text("Your location changes only when you tap Teleport.").font(.footnote)
+                }
+                .padding()
+            }
+            .navigationTitle("Jump along route")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .accessibilityIdentifier("map.cancelRouteJump")
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Teleport") { confirm(fraction * length) }
+                        .disabled(!canConfirm)
+                        .accessibilityIdentifier("map.confirmRouteJump")
+                }
+            }
+        }
+    }
+}
+
 private struct InstructionReading: Identifiable {
     let text: String
     let distance: String
+    let showsInstruction: Bool
     var id: String { text }
 }
 
 private struct RouteDirectionsCard: View {
     let instruction: String
     let remaining: String
+    let showsInstruction: Bool
     @Binding var readingInstruction: InstructionReading?
     let openSearch: () -> Void
     private enum Page: Hashable { case search, directions }
@@ -1244,7 +1318,9 @@ private struct RouteDirectionsCard: View {
                         .accessibilityIdentifier("map.openRouteSearch")
 
                         Button {
-                            readingInstruction = InstructionReading(text: instruction, distance: remaining)
+                            readingInstruction = InstructionReading(
+                                text: instruction, distance: remaining, showsInstruction: showsInstruction
+                            )
                         } label: {
                             instructionPreview
                                 .padding(.horizontal, 16)
@@ -1255,7 +1331,7 @@ private struct RouteDirectionsCard: View {
                         .accessibilityHidden(page == .search)
                         .accessibilityLabel(Text(instruction))
                         .accessibilityValue(typeSize.isAccessibilitySize ? remaining : "")
-                        .accessibilityHint("Shows the full directions")
+                        .accessibilityHint(showsInstruction ? "Shows the full instruction" : "Shows route details")
                         .accessibilityIdentifier("map.routeInstruction")
                     }
                     .scrollTargetLayout()
@@ -1289,7 +1365,9 @@ private struct RouteDirectionsCard: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(page == .search ? "Show directions" : "Show along-route search")
+        .accessibilityLabel(page == .search
+            ? (showsInstruction ? "Show current instruction" : "Show route details")
+            : "Show along-route search")
         .accessibilityIdentifier("map.routeSearch")
     }
 
@@ -1336,7 +1414,7 @@ private struct RouteDirectionsCard: View {
                         .padding(24)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .navigationTitle("Directions")
+                .navigationTitle(reading.showsInstruction ? "Current instruction" : "Route details")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {

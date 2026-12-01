@@ -582,7 +582,21 @@ struct BottomControlsView: View {
     }
 
     private func journeyDetails(route: PlannedRoute, trip: JourneyProgress) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let status = RouteJourneyPresentation.subtitle(phase: session.effectivePhase, state: trip.state,
+            restored: session.restoredRouteAwaitingConnection, recovering: session.recoveringRoute)
+        let remaining = JourneyText.distance(trip.remainingMetres)
+        return VStack(alignment: .leading, spacing: 12) {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(status)
+                        .accessibilityIdentifier("route.activeStatus")
+                    Text("\(remaining) remaining")
+                        .monospacedDigit()
+                        .accessibilityIdentifier("route.remainingDistance")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            }
             let headerLayout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             headerLayout {
@@ -590,9 +604,9 @@ struct BottomControlsView: View {
                     Text(route.destination.name).font(.headline)
                         .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
                         .multilineTextAlignment(.leading)
-                    Text(RouteJourneyPresentation.subtitle(phase: session.effectivePhase, state: trip.state,
-                        restored: session.restoredRouteAwaitingConnection, recovering: session.recoveringRoute))
-                        .font(.caption).foregroundStyle(.secondary)
+                    if !typeSize.isAccessibilitySize {
+                        Text(status).font(.caption).foregroundStyle(.secondary)
+                    }
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 8) {
                 Button {
@@ -635,15 +649,17 @@ struct BottomControlsView: View {
                             Label("Target speed", systemImage: session.travelMode.icon).font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityHint("Adjust mode and speed")
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(JourneyText.distance(trip.remainingMetres)).font(.title3.weight(.semibold)).monospacedDigit()
-                        Text("Remaining").font(.caption).foregroundStyle(.secondary)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    if !typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(remaining).font(.title3.weight(.semibold)).monospacedDigit()
+                            Text("Remaining").font(.caption).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }
             ProgressView(value: trip.fraction).tint(LocusTheme.accent).accessibilityLabel("Route progress")
-            if routeDetailsCollapsed {
-                Text("\(JourneyText.distance(trip.remainingMetres)) remaining")
+            if routeDetailsCollapsed && !typeSize.isAccessibilitySize {
+                Text("\(remaining) remaining")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             if session.restoredRouteAwaitingConnection {

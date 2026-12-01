@@ -42,7 +42,7 @@ jobs:
         run: |
           set -o pipefail
           test_selection=()
-          for method in testMovingPauseResumeAndStop testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls; do
+          for method in testMovingPauseResumeAndStop testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls testLargestTextRouteJumpWithoutMapGesture; do
             test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
@@ -84,5 +84,5 @@ jobs:
           result = json.loads((Path(os.environ["RUNNER_TEMP"]) / "summary.json").read_text())
           counts = tuple(result[k] for k in ("passedTests", "failedTests", "skippedTests"))
           print("Passed, failed, skipped:", counts)
-          assert counts == (4, 0, 0)
+          assert counts == (5, 0, 0)
           PY

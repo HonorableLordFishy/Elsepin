@@ -1301,14 +1301,49 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where do you want to go?"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["session.pause"].exists, "Cancelling the planner must leave movement stopped")
     }
+    func testLargestTextRouteJumpWithoutMapGesture() {
+        launch("paused", large: true)
+        let choose = app.buttons["map.chooseRouteJump"]
+        let position = app.sliders["map.routeJumpPosition"]
+        let confirm = app.buttons["map.confirmRouteJump"]
+        let undo = app.buttons["Undo last route jump"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        XCTAssertTrue(choose.isHittable)
+        choose.tap()
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        XCTAssertEqual(position.label, "Position along route")
+        let initialDistance = position.value as? String
+        position.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertNotEqual(position.value as? String, initialDistance)
+        app.buttons["map.cancelRouteJump"].tap()
+        XCTAssertTrue(position.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(undo.exists, "Choosing and cancelling must not move the route")
+
+        choose.tap()
+        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        position.adjust(toNormalizedSliderPosition: 0.5)
+        XCTAssertTrue(confirm.isHittable)
+        confirm.tap()
+        XCTAssertTrue(position.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "The existing movement path should confirm the jump")
+        reachable("session.stop")
+    }
+
     func testLargestTextLongRouteAndWrappedControls() {
         launch("moving", large: true)
         reachable("session.pause"); reachable("session.stop")
         reachable("map.routeSearch"); reachable("map.follow")
+        let status = app.staticTexts["route.activeStatus"]
+        XCTAssertTrue(status.isHittable, "Active route status should be visible before scrolling")
+        XCTAssertEqual(status.label, "Following route")
+        XCTAssertTrue(app.staticTexts["route.remainingDistance"].isHittable,
+                      "Remaining distance should be visible before scrolling")
         capture("04-largest-text-long-route")
         let instruction = app.buttons["map.routeInstruction"]
         XCTAssertTrue(instruction.isHittable)
         instruction.tap()
+        XCTAssertTrue(app.navigationBars["Route details"].waitForExistence(timeout: 5),
+                      "A route without an instruction should open a clearly labeled summary")
         let fullText = app.staticTexts["map.fullRouteInstruction"]
         XCTAssertTrue(fullText.waitForExistence(timeout: 5))
         XCTAssertEqual(fullText.label, "Test botanical garden walking route beside the riverside observatory and community orchard")
