@@ -1,0 +1,93 @@
+name: Verify Elsepin Build 105 package
+
+'on':
+  push:
+    branches: [codex/build105-runner-package]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'HonorableLordFishy/Elsepin' && github.ref == 'refs/heads/codex/build105-runner-package'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      VERIFIED_SOURCE_SHA: bb063fdb0b05c983650c9d03beac37cd46790df3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify source, identity and resources
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-list --parents -n 1 HEAD)" = "$GITHUB_SHA $VERIFIED_SOURCE_SHA"
+          test "$(git diff-tree --no-commit-id --name-status -r HEAD)" = "$(printf 'A\t.github/workflows/verify-build105-package.yml')"
+          test -z "$(git status --porcelain)"
+          test ! -e build
+          test ! -e .build
+          python3 scripts/check_app_identity.py
+          python3 scripts/package_helpers.py --check
+          python3 -m unittest discover -s scripts/tests -v
+      - name: Prepare the Apple toolchain
+        run: |
+          xcodebuild -version
+          if ! command -v xcodegen >/dev/null; then
+            brew install xcodegen
+          fi
+      - name: Test Windows and cloud Find My helpers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/elsepin-build105-findmy-qa"
+          qa_python="$RUNNER_TEMP/elsepin-build105-findmy-qa/bin/python"
+          "$qa_python" -m pip install -r CloudFindMy/requirements.txt
+          "$qa_python" -m unittest discover -s Companion -p 'test_*.py' -v
+          "$qa_python" -m unittest discover -s CloudFindMy -p 'test_*.py' -v
+      - name: Test portable Swift rules
+        run: swift test
+      - name: Build the app and Live Activity extension
+        run: |
+          set -o pipefail
+          env -u GITHUB_OUTPUT bash scripts/build-ipa.sh | sed '/^Created .*\.ipa /d'
+      - name: Verify compiled version, resources and package integrity
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import plistlib
+          import zipfile
+          from pathlib import Path
+
+          ipa = Path("build/Elsepin 2.6.1.ipa")
+          expected = ("2.6.1", "105")
+          app = "Payload/Locus.app"
+          with zipfile.ZipFile(ipa) as package:
+              members = package.namelist()
+              if len(members) != len(set(members)):
+                  raise SystemExit("IPA contains duplicate archive entries")
+              damaged = package.testzip()
+              if damaged:
+                  raise SystemExit(f"IPA contains a corrupt member: {damaged}")
+              for bundle in (app, app + "/PlugIns/LocusActivity.appex"):
+                  plist = plistlib.loads(package.read(bundle + "/Info.plist"))
+                  actual = plist["CFBundleShortVersionString"], plist["CFBundleVersion"]
+                  if actual != expected:
+                      raise SystemExit(f"{bundle} has version {actual!r}, expected {expected!r}")
+              for helper in ("Elsepin-Windows-Helper.zip", "Elsepin-FindMy-Cloud.zip"):
+                  source = Path("Locus/Resources", helper).read_bytes()
+                  if package.read(f"{app}/{helper}") != source:
+                      raise SystemExit(f"{helper} differs from the verified source archive")
+
+          digest = hashlib.sha256()
+          with ipa.open("rb") as stream:
+              for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                  digest.update(chunk)
+          print(f"Verified source: {os.environ['VERIFIED_SOURCE_SHA']}")
+          print(f"Packaging commit: {os.environ['GITHUB_SHA']}")
+          print(f"App and Live Activity version: {expected[0]} ({expected[1]})")
+          print(f"IPA bytes: {ipa.stat().st_size}")
+          print(f"IPA SHA-256: {digest.hexdigest()}")
+          PY
+      - name: Remove runner-local build outputs
+        if: always()
+        run: rm -rf -- build .build "$RUNNER_TEMP/elsepin-build105-findmy-qa"
