@@ -43,10 +43,10 @@ struct JourneyCard: View {
                         }
                     }
                     if trip.state == .arrived {
-                        Text("Route finished. Last location sent is here; simulation may remain until Stop spoofing succeeds.")
+                        Text("Your iPhone may keep the last simulated location. Tap Stop spoofing to clear it.")
                             .font(.caption).foregroundStyle(.secondary)
                     } else if session.effectivePhase != .active {
-                        Text("Waiting for a fresh connection confirmation. ETA is unavailable.")
+                        Text("Waiting for your iPhone to confirm the connection. Arrival time is unavailable.")
                             .font(.caption).foregroundStyle(LocusTheme.statusWarn)
                     }
                     if showsControls { RoutePlaybackControls() }

@@ -15,10 +15,11 @@ struct SessionSettingsSections: View {
                     Label("Enable Live Activities", systemImage: "platter.filled.top.iphone")
                 }
                 ActivityAvailabilityRow(controller: session.activity)
-            } footer: { Text("Controls the Lock Screen and Dynamic Island together.") }.shiftSettingsRows()
-            if !preferences.liveActivities {
-                Section { Text("Enable Live Activities to change the Lock Screen and Dynamic Island options.").font(.subheadline).foregroundStyle(.secondary) }.shiftSettingsRows()
-            }
+            } footer: {
+                if !preferences.liveActivities {
+                    Text("Turn on Live Activities to customize the Lock Screen and Dynamic Island.")
+                }
+            }.shiftSettingsRows()
             Section("Lock Screen") {
                 Toggle("Hide location name", isOn: $preferences.hideLocation)
                 Toggle("Show route progress", isOn: $preferences.lockScreenProgress)
@@ -32,13 +33,13 @@ struct SessionSettingsSections: View {
                 Toggle("Show Find My iPhone status", isOn: $preferences.showFindMyStatus)
                 Toggle("Show Life360 status", isOn: $preferences.showLife360Status)
             } header: { Text("Service status") } footer: {
-                Text("Shown inside Elsepin’s existing Dynamic Island and Lock Screen activity. Hiding a status does not stop its checks. Set up checking in Find My & Life360.")
+                Text("Hiding a status keeps its checks running. Manage checks in Find My & Life360.")
             }.shiftSettingsRows().disabled(!preferences.liveActivities)
             Section {
                 SettingsHelp(lines: [
                     "Touch and hold the Dynamic Island for details. iOS decides where the activity appears.",
-                    "Use the tag on the map to name a spot. That name covers about 5 meters. Library → Areas can cover a bigger place.",
-                    "Names only change what Elsepin displays. They do not rename a place in Find My or other apps."
+                    "Use the map’s tag button to name a spot within about 5 meters. For a larger place, open Areas in the Library.",
+                    "These names appear only in Elsepin."
                 ])
             }.shiftSettingsRows()
         }
@@ -86,11 +87,11 @@ struct SessionSettingsSections: View {
                 if session.reopenedWithoutConnection { Text(session.recoveryExplanation).font(.footnote) }
                 if session.hasSession { SessionRetryButton().disabled(session.isBusy) }
                 SettingsHelp(title: "Connection help", lines: [
-                    "An accepted update means your iPhone received the command. It does not confirm what another app shows.",
+                    "An accepted update means your iPhone received it. Other apps may show a different location.",
                     "Airplane mode can leave the last location in place. You can only move it or clear it while the local connection still works.",
                     "To return to your real location, keep LocalDevVPN on and tap Stop spoofing. If the connection was lost, reconnect on Wi-Fi first.",
                     "Pause route and End route stop movement but keep your last location.",
-                    "If no reply arrives within your check interval plus 7 seconds, status becomes unverified. Warnings may wait if iOS has paused Elsepin."
+                    "Unverified means Elsepin hasn’t confirmed a recent update. Warnings can arrive late if iOS pauses Elsepin."
                 ])
             }.shiftSettingsRows()
         }

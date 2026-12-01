@@ -676,9 +676,9 @@ struct BottomControlsView: View {
                 Text(session.automaticRecoveryPending ? "Waiting for Wi-Fi to resume. Keep LocalDevVPN on." : "Paused · Resume when ready.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if session.effectivePhase != .active {
-                Text("Waiting for connection confirmation. ETA unavailable.").font(.caption).foregroundStyle(LocusTheme.statusWarn)
+                Text("Waiting for your iPhone to confirm the connection. Arrival time is unavailable.").font(.caption).foregroundStyle(LocusTheme.statusWarn)
             } else if trip.state == .arrived {
-                Text("Arrived. Stop spoofing to return control to your iPhone.").font(.caption).foregroundStyle(.secondary)
+                Text("Your iPhone may keep the last simulated location. Tap Stop spoofing to clear it.").font(.caption).foregroundStyle(.secondary)
             } else if !routeDetailsCollapsed, let seconds = session.journeyRemainingSeconds {
                 Text("About \(JourneyText.duration(seconds)) including stops").font(.caption).foregroundStyle(.secondary)
             }
@@ -947,12 +947,25 @@ struct BottomControlsView: View {
         stopSpoofing(cornerRadius: nil)
     }
 
+    private var compactStopTitle: String {
+        if session.isStopping { return "Stopping…" }
+        if session.recoveringRoute { return "Cancel" }
+        return session.effectivePhase == .active ? "Stop" : "Clear"
+    }
+
     private func stopSpoofing(cornerRadius: CGFloat?) -> some View {
         StopSpoofingButton(isVisible: controlsEnabled) {
             HStack(spacing: 6) {
                 if session.isStopping { ProgressView().controlSize(.small) }
                 else { Image(systemName: "stop.circle").font(typeSize.isAccessibilitySize ? .system(size: 20) : .subheadline) }
-                Text(typeSize.isAccessibilitySize ? (session.isStopping ? "Stopping" : session.effectivePhase == .active ? "Stop" : "Clear") : session.stopButtonTitle)
+                if typeSize.isAccessibilitySize {
+                    Text(compactStopTitle)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        Text(session.stopButtonTitle).fixedSize()
+                        Text(compactStopTitle).lineLimit(1)
+                    }
+                }
             }
                 .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())

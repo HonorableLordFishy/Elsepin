@@ -396,7 +396,9 @@ private struct ValidationHost: View {
                         .frame(minHeight: 44)
                 }
                 }.font(.system(size: 9, weight: .bold))
-                    .padding(2).background(.yellow).foregroundStyle(.black)
+                    .padding(2)
+                    .background(.yellow, in: RoundedRectangle(cornerRadius: 3))
+                    .foregroundStyle(.black)
             }
             .sheet(isPresented: $showSearch) {
                 RoutePlaceSearchSheet(title: "Test search", onChoose: { _ in showSearch = false })

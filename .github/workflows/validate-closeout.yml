@@ -12,6 +12,7 @@ jobs:
     env:
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
       VERIFY_MAP: ${{ contains(github.event.head_commit.message, '[verify-map]') }}
+      DEMO_UI: ${{ contains(github.event.head_commit.message, '[demo-ui]') }}
     defaults:
       run:
         shell: bash
@@ -58,16 +59,20 @@ jobs:
               ElsepinBackupUITests/testMalformedGPXThroughNativeFilesRetriesWithoutReplacingRoute
               ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings
             )
-          elif [[ "$VERIFY_MAP" == "true" ]]; then
+          elif [[ "$VERIFY_MAP" == "true" || "$DEMO_UI" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testMovingPauseResumeAndStop
-              ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
-              ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
-              ElsepinFlowUITests/testLargestTextLongRouteAndWrappedControls
               ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText
               ElsepinFlowUITests/testDemoIdleMapLibraryAndSettings
               ElsepinFlowUITests/testDemoActiveTurnInDarkAppearance
             )
+            if [[ "$VERIFY_MAP" == "true" ]]; then
+              methods+=(
+                ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
+                ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
+                ElsepinFlowUITests/testLargestTextLongRouteAndWrappedControls
+              )
+            fi
           else
             methods=(
               ElsepinFlowUITests/testMovingPauseResumeAndStop
@@ -99,7 +104,7 @@ jobs:
             "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building > "$log" 2>&1 || failed=true
           awk '/Test Case .* (passed|failed) \(|DEMO_LAYOUT |ROUTE_SUMMARY_LAYOUT /' "$log"
           if [[ -n "${failed:-}" ]]; then
-            grep -E 'ElsepinFlowUITests\.swift:[0-9]+: error:|failed to (launch|install)|exceeded.*time allowance' "$log" | tail -30 || true
+            grep -E 'Elsepin(Flow|Backup)UITests\.swift:[0-9]+: error:|failed to (launch|install)|exceeded.*time allowance' "$log" | tail -30 || true
             exit 1
           fi
           xcrun xcresulttool get test-results summary --path "$result" > "$RUNNER_TEMP/summary.json"

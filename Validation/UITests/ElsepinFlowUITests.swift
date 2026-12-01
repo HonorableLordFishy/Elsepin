@@ -836,9 +836,16 @@ final class ElsepinFlowUITests: XCTestCase {
         let marker = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 5))
         XCTAssertEqual(marker.value as? String, "SUV")
+        XCTAssertEqual(marker.label, "Moving location marker")
+        XCTAssertEqual(app.buttons["session.stop"].label, "Stop spoofing")
         capture("01-moving-narrow-light")
         app.buttons["session.pause"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Resume'")).firstMatch.waitForExistence(timeout: 10))
+        let pausedMarker = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == %@", "Paused route location marker"), object: marker
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [pausedMarker], timeout: 5), .completed)
+        XCTAssertEqual(app.buttons["session.stop"].label, "Stop spoofing")
         capture("02-paused-narrow-light")
         app.buttons["session.pause"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Pause'")).firstMatch.waitForExistence(timeout: 10))

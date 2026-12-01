@@ -263,14 +263,15 @@ struct MapHomeView: View {
                 .tint(.secondary)
         }
         if let simulated = session.simulated {
-            Annotation("Last simulated location", coordinate: simulated, anchor: .center) {
-                switch simulatedLocationMarker {
+            let marker = simulatedLocationMarker
+            Annotation(simulatedLocationTitle(for: marker), coordinate: simulated, anchor: .center) {
+                switch marker {
                 case .held:
                     heldLocationMarker(at: simulated)
                 case .moving:
                     simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
                         .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Moving location marker")
+                        .accessibilityLabel(session.journey?.state == .paused ? "Paused route location marker" : "Moving location marker")
                         .accessibilityIdentifier("map.movingLocationMarker")
                         .accessibilityValue(preferences.movingLocationSymbol.title)
                 case .lastKnown:
@@ -281,6 +282,14 @@ struct MapHomeView: View {
                         .accessibilityIdentifier("map.lastKnownLocationMarker")
                 }
             }
+        }
+    }
+
+    private func simulatedLocationTitle(for marker: SimulatedLocationMarker) -> String {
+        switch marker {
+        case .held: return "Held location"
+        case .moving: return session.journey?.state == .paused ? "Paused route location" : "Simulated location"
+        case .lastKnown: return "Last known simulated location"
         }
     }
 
