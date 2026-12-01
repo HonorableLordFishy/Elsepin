@@ -1240,15 +1240,17 @@ final class ElsepinFlowUITests: XCTestCase {
                                                  object: location)
         XCTAssertEqual(XCTWaiter.wait(for: [accepted], timeout: 5), .completed)
         follow.tap()
-        XCTAssertTrue(feedback.waitForExistence(timeout: 3), "Travel-facing feedback")
-        XCTAssertEqual(feedback.label, "Facing travel")
+        XCTAssertTrue(app.staticTexts.matching(identifier: "map.orientationFeedback")
+            .matching(NSPredicate(format: "label == %@", "Facing travel")).firstMatch.waitForExistence(timeout: 3),
+            "Travel-facing feedback")
         XCTAssertEqual(follow.label, "Face north")
         waitForCamera("Rotate to face the route direction") { offset, _, heading in
             offset < 250 && heading > 20 && heading < 85
         }
         follow.tap()
-        XCTAssertTrue(feedback.waitForExistence(timeout: 3), "North-up feedback")
-        XCTAssertEqual(feedback.label, "North up")
+        XCTAssertTrue(app.staticTexts.matching(identifier: "map.orientationFeedback")
+            .matching(NSPredicate(format: "label == %@", "North up")).firstMatch.waitForExistence(timeout: 3),
+            "North-up feedback")
         waitForCamera("Rotate back to face north") { offset, _, heading in offset < 250 && northAligned(heading) }
 
         let overview = app.buttons["Route overview"]

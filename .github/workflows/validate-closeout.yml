@@ -13,6 +13,7 @@ jobs:
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
       VERIFY_MAP: ${{ contains(github.event.head_commit.message, '[verify-map]') }}
       DEMO_UI: ${{ contains(github.event.head_commit.message, '[demo-ui]') }}
+      CAMERA_ONLY: ${{ contains(github.event.head_commit.message, '[camera-only]') }}
     defaults:
       run:
         shell: bash
@@ -48,7 +49,9 @@ jobs:
       - name: Run focused native UI checks
         id: ui
         run: |
-          if [[ "$SECONDARY_UI" == "true" ]]; then
+          if [[ "$CAMERA_ONLY" == "true" ]]; then
+            methods=(ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit)
+          elif [[ "$SECONDARY_UI" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testSearchSubmitFailureAndRetry
               ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination
@@ -130,7 +133,7 @@ jobs:
           assert counts == (int(sys.argv[2]), 0, 0)
           PY
       - name: Collect only approved native demo screenshots
-        if: ${{ !cancelled() && env.SECONDARY_UI != 'true' }}
+        if: ${{ !cancelled() && env.SECONDARY_UI != 'true' && env.CAMERA_ONLY != 'true' }}
         env:
           UI_PASSED: ${{ steps.ui.outcome == 'success' }}
         run: |
