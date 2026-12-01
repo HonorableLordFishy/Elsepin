@@ -78,7 +78,7 @@ struct MapHomeView: View {
     // Only the small test overlay observes this object, never the map itself.
     @State private var pinVisibilityProbe = ValidationPinVisibilityProbe()
     @State private var validationRouteCamera = ""
-    @State private var validationRouteHoldPoint: CGPoint?
+    @State private var validationRouteHoldPoints: [CGPoint] = []
 #endif
 
     private var visualUpdatesEnabled: Bool {
@@ -353,9 +353,12 @@ struct MapHomeView: View {
                 refreshSavedPins(session.savedPins)
 #if ELSEPIN_UI_TESTING
                 if ValidationFixture.scenario == "map-pins" { pinVisibilityProbe.didSettle() }
-                if ValidationFixture.scenario == "paused", let route = session.activeRoute {
-                    // A point on the drawn line, clear of the simulated-location annotation.
-                    validationRouteHoldPoint = proxy.convert(route.track.point(at: 130).coordinate, to: .global)
+                if ValidationFixture.scenario == "paused", let route = session.activeRoute, let journey = session.journey {
+                    // Sample the line ahead of the paused fixture. UI tests use the actual visible map area.
+                    validationRouteHoldPoints = [80.0, 60.0, 100.0].compactMap { offset in
+                        let coordinate = route.track.point(at: journey.travelledMetres + offset).coordinate
+                        return proxy.convert(coordinate, to: .global)
+                    }
                 }
                 if ValidationFixture.scenario == "route-camera", context.camera.distance.isFinite {
                     let offset = RoutePoint(context.camera.centerCoordinate).distance(to: RoutePoint(ValidationFixture.points[0]))
@@ -395,11 +398,11 @@ struct MapHomeView: View {
                     Text(validationRouteCamera).font(.caption)
                         .accessibilityIdentifier("validation.routeCamera")
                         .padding(.top, 210).allowsHitTesting(false)
-                } else if let point = validationRouteHoldPoint {
+                } else if !validationRouteHoldPoints.isEmpty {
                     // Report geometry only. The test touches the actual MapKit line.
-                    Text(verbatim: "\(point.x),\(point.y)")
+                    Text(verbatim: validationRouteHoldPoints.map { "\($0.x),\($0.y)" }.joined(separator: ";"))
                         .foregroundStyle(.clear)
-                        .accessibilityIdentifier("validation.routeHoldPoint")
+                        .accessibilityIdentifier("validation.routeHoldPoints")
                         .allowsHitTesting(false)
                 }
             }
@@ -847,6 +850,9 @@ struct MapHomeView: View {
                             insertAlongRoute: edit.alongRoute)
     }
 
+    private var toolbarSpacing: CGFloat { typeSize.isAccessibilitySize ? 6 : 8 }
+    private var toolbarCapsulePadding: CGFloat { typeSize.isAccessibilitySize ? 2 : 4 }
+
     private var mapTools: some View {
         VStack(spacing: 10) {
             if session.hasSession || session.status.isDropped { StatusBarView(isVisible: visualUpdatesEnabled) }
@@ -857,6 +863,7 @@ struct MapHomeView: View {
                 let distance = JourneyText.distance(max(0, endDistance - journey.travelledMetres))
                 RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
                                     remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining",
+                                    compactStepDistance: stepDistance ? distance : nil,
                                     showsInstruction: step != nil,
                                     readingInstruction: $readingInstruction) {
                     pendingBrowseStop = nil
@@ -883,10 +890,10 @@ struct MapHomeView: View {
                 }.buttonStyle(.plain)
             }
             if !planner.isDrawing {
-                MapToolbarLayout() {
+                MapToolbarLayout(spacing: toolbarSpacing) {
                     controls
                         .accessibilityIdentifier("map.primaryControls")
-                    HStack(spacing: 8) {
+                    HStack(spacing: toolbarSpacing) {
                         undoJumpButton
                         routeJumpButton
                         cameraControls
@@ -942,7 +949,7 @@ struct MapHomeView: View {
                     (session.journey == nil || session.routePaused || session.journey?.state == .waiting))) {
                 SessionSpotNameButton()
             }
-        }.padding(4).locusGlass(.regular, in: Capsule())
+        }.padding(toolbarCapsulePadding).locusGlass(.regular, in: Capsule())
     }
 
     @ViewBuilder private var cameraControls: some View {
@@ -952,7 +959,7 @@ struct MapHomeView: View {
                           label: routeOverview == nil ? "Route overview" : "Return to route detail") { toggleRouteOverview() }
                 followButton
             }
-            .padding(4)
+            .padding(toolbarCapsulePadding)
             .background {
                 Color.clear
                     .locusGlass(.regular, in: Capsule())
@@ -1333,6 +1340,7 @@ private struct InstructionReading: Identifiable {
 private struct RouteDirectionsCard: View {
     let instruction: String
     let remaining: String
+    let compactStepDistance: String?
     let showsInstruction: Bool
     @Binding var readingInstruction: InstructionReading?
     let openSearch: () -> Void
@@ -1349,7 +1357,7 @@ private struct RouteDirectionsCard: View {
                         fallbackWeight: .semibold)
                     .lineLimit(typeSize.isAccessibilitySize || !showsInstruction ? 2 : 3)
                 if showsInstruction {
-                    Text(remaining)
+                    Text(typeSize.isAccessibilitySize ? (compactStepDistance ?? remaining) : remaining)
                         .font(typeSize.isAccessibilitySize ? .caption2 : .footnote.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -1503,7 +1511,7 @@ private struct RouteDirectionsCard: View {
 /// Keep one instance of each control when the toolbar wraps. A conditional pair
 /// of HStacks would recreate menus/favorite dialogs during a width/state change.
 private struct MapToolbarLayout: Layout {
-    private let spacing: CGFloat = 8
+    let spacing: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard subviews.count == 2 else { return .zero }

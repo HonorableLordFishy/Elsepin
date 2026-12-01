@@ -30,15 +30,22 @@ final class ElsepinFlowUITests: XCTestCase {
         if failClear { app.launchArguments.append("--fail-clear") }
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = scenario
         app.launch()
-        XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let startsSession = scenario.hasPrefix("route-identity-") ||
+            ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement",
+             "route-search-coverage", "route-camera", "route-directions-step"].contains(scenario)
+        // A new simulator can present the notification prompt before XCTest
+        // obtains its first snapshot of the validation app.
+        if startsSession {
+            let allow = springboard.alerts.buttons["Allow"]
+            if allow.waitForExistence(timeout: 3) { allow.tap() }
+        }
         for label in ["Allow While Using App", "Allow Once", "Allow", "Keep Only While Using", "Change to Always Allow"] {
             let button = springboard.buttons[label]
             if button.exists { button.tap() }
         }
-        if scenario.hasPrefix("route-identity-") ||
-            ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement",
-             "route-search-coverage", "route-camera", "route-directions-step"].contains(scenario) {
+        XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
+        if startsSession {
             let start = app.buttons["validation.start"]
             if !start.isEnabled, springboard.buttons["Allow"].waitForExistence(timeout: 5) {
                 springboard.buttons["Allow"].tap()
@@ -551,16 +558,29 @@ final class ElsepinFlowUITests: XCTestCase {
         let window = app.windows.firstMatch.frame
         let instructionFrame = app.buttons["map.routeInstruction"].frame
         let pauseFrame = app.buttons["session.pause"].frame
+        let stopFrame = app.buttons["session.stop"].frame
+        let followFrame = app.buttons["map.follow"].frame
+        let navFrame = app.tabBars.firstMatch.frame
+        let tray = app.descendants(matching: .any)["route.controlTray"].firstMatch
+        XCTAssertTrue(tray.waitForExistence(timeout: 5))
+        let trayFrame = tray.frame
         let statusFrame = status.frame
         let distanceFrame = distance.frame
         let details = app.scrollViews["route.detailsScroll"]
         let detailsFrame = details.exists ? details.frame : nil
-        print("ROUTE_SUMMARY_LAYOUT window=\(window) instruction=\(instructionFrame) status=\(statusFrame) total=\(distanceFrame) details=\(String(describing: detailsFrame)) pause=\(pauseFrame)")
+        print("ROUTE_SUMMARY_LAYOUT window=\(window) tray=\(trayFrame) instruction=\(instructionFrame) status=\(statusFrame) total=\(distanceFrame) details=\(String(describing: detailsFrame)) pause=\(pauseFrame) stop=\(stopFrame) tabs=\(navFrame)")
         XCTAssertFalse(statusFrame.isEmpty)
         XCTAssertFalse(distanceFrame.isEmpty)
         XCTAssertTrue(window.contains(statusFrame), "Route status should be visible before scrolling")
         XCTAssertTrue(window.contains(distanceFrame), "Remaining distance should be visible before scrolling")
         XCTAssertLessThanOrEqual(instructionFrame.maxY, statusFrame.minY)
+        XCTAssertLessThanOrEqual(followFrame.maxY, statusFrame.minY, "The map tools and route summary must have separate space")
+        let trayBounds = trayFrame.insetBy(dx: -1, dy: -1)
+        for frame in [statusFrame, distanceFrame, pauseFrame, stopFrame] {
+            XCTAssertTrue(trayBounds.contains(frame), "All fixed route controls must fit inside the tray")
+        }
+        XCTAssertLessThanOrEqual(max(pauseFrame.maxY, stopFrame.maxY), navFrame.minY,
+                                 "Native tabs must not cover route controls")
         XCTAssertLessThanOrEqual(statusFrame.maxY, distanceFrame.minY)
         XCTAssertLessThanOrEqual(distanceFrame.maxY, pauseFrame.minY)
         if let detailsFrame {
@@ -1529,21 +1549,36 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(hint.waitForExistence(timeout: 5))
         let location = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
         XCTAssertTrue(location.waitForExistence(timeout: 10))
-        let projection = app.staticTexts["validation.routeHoldPoint"]
+        let trayHeader = app.buttons["Collapse route details"]
+        XCTAssertTrue(trayHeader.waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch.frame.insetBy(dx: 24, dy: 24)
+        let top = hint.frame.maxY + 12
+        let bottom = trayHeader.frame.minY - 20
+        XCTAssertGreaterThan(bottom, top, "The map should be exposed between the hint and route tray")
+        let visibleMap = CGRect(x: window.minX, y: top, width: window.width, height: bottom - top)
+        let projection = app.staticTexts["validation.routeHoldPoints"]
         XCTAssertTrue(projection.waitForExistence(timeout: 10), "Wait for the route camera to settle")
-        let components = projection.label.split(separator: ",").compactMap { Double($0) }
-        XCTAssertEqual(components.count, 2)
-        let point = CGPoint(x: try XCTUnwrap(components.first), y: try XCTUnwrap(components.last))
-        XCTAssertTrue(app.frame.insetBy(dx: 20, dy: 20).contains(point))
-        XCTAssertFalse(location.frame.insetBy(dx: -12, dy: -12).contains(point),
-                       "The route line should be clear of the moving annotation")
+        func visibleRoutePoint() -> CGPoint? {
+            let annotation = location.frame.insetBy(dx: -16, dy: -16)
+            return projection.label.split(separator: ";").compactMap { entry -> CGPoint? in
+                let values = entry.split(separator: ",").compactMap { Double($0) }
+                guard values.count == 2 else { return nil }
+                return CGPoint(x: values[0], y: values[1])
+            }.first { visibleMap.contains($0) && !annotation.contains($0) }
+        }
+        let projectedTarget = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            visibleRoutePoint() != nil
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [projectedTarget], timeout: 5), .completed,
+                       "Expected a clear route point in \(visibleMap). Points: \(projection.label); annotation: \(location.frame)")
+        let point = try XCTUnwrap(visibleRoutePoint())
         let target = app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY))
         let teleport = app.buttons["Teleport to selected route point"]
         let undo = app.buttons["Undo last route jump"]
         XCTAssertFalse(teleport.exists, "A jump requires selecting a point first")
         target.press(forDuration: 0.8)
-        XCTAssertTrue(teleport.waitForExistence(timeout: 5), "Holding the route line should offer the jump")
+        XCTAssertTrue(teleport.waitForExistence(timeout: 5), "Holding the visible route line at \(point) should offer the jump")
         XCTAssertFalse(hint.exists)
         XCTAssertFalse(undo.exists, "Holding the route line should only prepare the jump")
         teleport.tap()

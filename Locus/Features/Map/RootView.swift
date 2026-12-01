@@ -332,6 +332,10 @@ struct StatusBarView: View {
     @ObservedObject private var computer = CompanionClient.shared
     @State private var showDetails = false
 
+    private var showsUpdateAge: Bool {
+        typeSize != .accessibility5 || session.journey == nil || session.effectivePhase != .active
+    }
+
     var body: some View {
         ForegroundTimeline(enabled: isVisible && !showDetails && (session.lastConfirmedAt != nil || computer.activityStatus != nil)) { _ in
             let phase = session.effectivePhase
@@ -384,7 +388,7 @@ struct StatusBarView: View {
     @ViewBuilder private var statusText: some View {
         let title = Text(typeSize.isAccessibilitySize ? compactStatusTitle : session.statusTitle)
             .font(typeSize.isAccessibilitySize ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
-        if let last = session.lastConfirmedAt {
+        if showsUpdateAge, let last = session.lastConfirmedAt {
             let age = typeSize.isAccessibilitySize
                 ? Text(verbatim: last.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
                 : Text("Updated \(last, style: .relative)")
@@ -449,6 +453,7 @@ struct BottomControlsView: View {
     private let activeTrayInset: CGFloat = 14
     private let activeTrayRadius: CGFloat = 27
     private var activeActionRadius: CGFloat { activeTrayRadius - activeTrayInset }
+    private var compactJourneyControls: Bool { typeSize == .accessibility5 }
 
     private var canCollapse: Bool {
         // Pin/held-location details are already compact. Only substantial
@@ -569,10 +574,11 @@ struct BottomControlsView: View {
                         Text(status)
                             .font(.caption.weight(.semibold))
                             .accessibilityIdentifier("route.activeStatus")
-                        Text("\(remaining) remaining")
-                            .font(.caption)
+                        Text(compactJourneyControls ? "\(remaining) left" : "\(remaining) remaining")
+                            .font(compactJourneyControls ? .caption2 : .caption)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
+                            .accessibilityLabel("\(remaining) remaining")
                             .accessibilityIdentifier("route.remainingDistance")
                     }
                     .fixedSize(horizontal: false, vertical: true)
@@ -588,14 +594,16 @@ struct BottomControlsView: View {
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("route.detailsScroll")
                 }
-                journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(2)
             }
             .padding(.horizontal, activeTrayInset)
             .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 14)
-            .frame(maxHeight: availableHeight)
+            .frame(maxHeight: availableHeight, alignment: .bottom)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(ControlPanelStyle(cornerRadius: preferences.visualStyle == .bloom ? activeTrayRadius : nil))
             .shadow(color: .black.opacity(0.10), radius: 16, y: 6)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("route.controlTray")
         }
     }
 
@@ -705,28 +713,39 @@ struct BottomControlsView: View {
 
     private func journeyActions(trip: JourneyProgress) -> some View {
         VStack(spacing: 8) {
-            let actions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+            let actions = typeSize.isAccessibilitySize && !compactJourneyControls
+                ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
             actions {
                 if session.restoredRouteAwaitingConnection {
-                    Button("Resume route") { showRecovery = true }
-                        .buttonStyle(ShiftActionStyle(immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
-                    Button("Cancel recovery") { session.stopRoute() }
-                        .buttonStyle(ShiftActionStyle(kind: .secondary, immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
+                    Button { showRecovery = true } label: {
+                        recoveryActionLabel("Resume route", icon: "play.fill")
+                    }
+                    .buttonStyle(ShiftActionStyle(immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
+                    .accessibilityLabel("Resume route")
+                    Button { session.stopRoute() } label: {
+                        recoveryActionLabel("Cancel recovery", icon: "xmark")
+                    }
+                    .buttonStyle(ShiftActionStyle(kind: .secondary, immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
+                    .accessibilityLabel("Cancel recovery")
                 }
                 if session.routeActive && !session.routeStopping {
+                    let title = trip.state == .pausing ? "Pausing…" : session.routePaused ? "Resume" : "Pause"
+                    let icon = session.routePaused ? "play.fill" : "pause.fill"
                     Button { session.toggleRoutePause() } label: {
                         Group {
-                        if typeSize.isAccessibilitySize {
-                            Text(trip.state == .pausing ? "Pausing…" : session.routePaused ? "Resume" : "Pause")
-                        } else {
-                        Label(trip.state == .pausing ? "Pausing…" : session.routePaused ? "Resume" : "Pause",
-                              systemImage: session.routePaused ? "play.fill" : "pause.fill")
+                            if compactJourneyControls {
+                                compactJourneyActionTitle(title, icon: icon)
+                            } else if typeSize.isAccessibilitySize {
+                                Text(title)
+                            } else {
+                                Label(title, systemImage: icon)
+                            }
                         }
-                        }
-                            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(ShiftActionStyle(immediatePress: true, cornerRadius: activeActionRadius))
                     .disabled(!session.canEditRouteMovement || trip.state == .pausing || (session.routePaused && session.effectivePhase != .active))
+                    .accessibilityLabel(title)
                     .accessibilityIdentifier("session.pause")
                 }
                 if session.hasSession { stopSpoofing(cornerRadius: activeActionRadius) }
@@ -735,6 +754,22 @@ struct BottomControlsView: View {
             if session.effectivePhase == .disconnected || session.effectivePhase == .unverified {
                 SessionRetryButton().font(.caption.weight(.semibold))
             }
+        }
+    }
+
+    @ViewBuilder private func recoveryActionLabel(_ title: String, icon: String) -> some View {
+        if compactJourneyControls {
+            compactJourneyActionTitle(title, icon: icon)
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+        } else {
+            Text(title)
+        }
+    }
+
+    private func compactJourneyActionTitle(_ title: String, icon: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(title).font(.caption2.weight(.semibold)).fixedSize(horizontal: true, vertical: false)
+            Image(systemName: icon).font(.system(size: 22, weight: .semibold)).accessibilityHidden(true)
         }
     }
 
@@ -955,20 +990,26 @@ struct BottomControlsView: View {
 
     private func stopSpoofing(cornerRadius: CGFloat?) -> some View {
         StopSpoofingButton(isVisible: controlsEnabled) {
-            HStack(spacing: 6) {
-                if session.isStopping { ProgressView().controlSize(.small) }
-                else { Image(systemName: "stop.circle").font(typeSize.isAccessibilitySize ? .system(size: 20) : .subheadline) }
-                if typeSize.isAccessibilitySize {
-                    Text(compactStopTitle)
+            Group {
+                if cornerRadius != nil && compactJourneyControls && !session.isStopping {
+                    compactJourneyActionTitle(compactStopTitle, icon: session.recoveringRoute ? "xmark" : "stop.circle.fill")
                 } else {
-                    ViewThatFits(in: .horizontal) {
-                        Text(session.stopButtonTitle).fixedSize()
-                        Text(compactStopTitle).lineLimit(1)
+                    HStack(spacing: 6) {
+                        if session.isStopping { ProgressView().controlSize(.small) }
+                        else { Image(systemName: "stop.circle").font(typeSize.isAccessibilitySize ? .system(size: 20) : .subheadline) }
+                        if typeSize.isAccessibilitySize {
+                            Text(compactStopTitle)
+                        } else {
+                            ViewThatFits(in: .horizontal) {
+                                Text(session.stopButtonTitle).fixedSize()
+                                Text(compactStopTitle).lineLimit(1)
+                            }
+                        }
                     }
+                    .font(.subheadline.weight(.semibold))
                 }
             }
-                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
+            .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(ShiftActionStyle(kind: .destructive, immediatePress: true,
             compact: cornerRadius == nil, cornerRadius: cornerRadius))
