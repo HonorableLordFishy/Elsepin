@@ -1984,14 +1984,18 @@ extension ElsepinFlowUITests {
 
     func testInterfaceScalePreservesAccessibilityTextAndControls() {
         launch("home-appearance-accessibility", large: true, narrow: false)
-        expectInterfaceScale("Standard")
+        let currentSize = app.staticTexts["appearance.scaleTitle"]
+        XCTAssertEqual(revealLayoutElement(currentSize).label, "Standard")
         let title = app.staticTexts["appearance.previewTitle"]
         let detail = app.staticTexts["appearance.previewDetail"]
         let originalHeight = revealLayoutElement(title).frame.height
         let originalGap = detail.frame.minY - title.frame.maxY
         XCTAssertGreaterThanOrEqual(originalHeight, 44, "The preview should use the largest accessibility text size")
 
-        selectSmallInterfaceScale(towardTop: true)
+        let decrease = revealLayoutElement(app.buttons["Decrease interface size"], towardTop: true)
+        XCTAssertGreaterThanOrEqual(decrease.frame.height, 44)
+        decrease.tap()
+        XCTAssertEqual(revealLayoutElement(currentSize, towardTop: true).label, "Small")
         let smallHeight = revealLayoutElement(title).frame.height
         XCTAssertEqual(smallHeight, originalHeight, accuracy: 1)
         XCTAssertGreaterThan(detail.frame.minY - title.frame.maxY, originalGap)
@@ -2000,7 +2004,7 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(reset.isEnabled)
         XCTAssertGreaterThanOrEqual(reset.frame.height, 44)
         reset.tap()
-        expectInterfaceScale("Standard", towardTop: true)
+        XCTAssertEqual(revealLayoutElement(currentSize, towardTop: true).label, "Standard")
         XCTAssertEqual(revealLayoutElement(title).frame.height, originalHeight, accuracy: 1)
     }
 
@@ -2019,7 +2023,8 @@ extension ElsepinFlowUITests {
     private func expectInterfaceScale(_ title: String, towardTop: Bool = false) {
         let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: towardTop)
         let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: slider)
-        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed,
+                       "Expected \(title), slider reports \(String(describing: slider.value))")
     }
 
     private func selectSmallInterfaceScale(towardTop: Bool = false) {

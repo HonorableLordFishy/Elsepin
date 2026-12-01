@@ -74,24 +74,50 @@ struct AppearanceSettingsView: View {
         .shiftSettingsScreen().loggedNavigationTitle("Appearance").navigationBarTitleDisplayMode(.inline)
     }
 
+    private func sizeStep(_ offset: Int, symbol: String, label: String) -> some View {
+        let next = InterfaceScale(rawValue: preferences.interfaceScale.rawValue + offset)
+        return Button {
+            if let next { preferences.interfaceScale = next }
+        } label: {
+            Image(systemName: symbol)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text(label))
+        .disabled(next == nil)
+    }
+
     private var layoutSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
-                LabeledContent("Interface size", value: preferences.interfaceScale.title)
-                Slider(value: Binding(
-                    get: { Double(preferences.interfaceScale.rawValue) },
-                    set: { value in
-                        if let size = InterfaceScale(rawValue: Int(value.rounded())) {
-                            preferences.interfaceScale = size
+                let size = preferences.interfaceScale
+                let header = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                header {
+                    Text("Interface size")
+                    if !typeSize.isAccessibilitySize { Spacer() }
+                    Text(size.title).foregroundStyle(.secondary)
+                        .accessibilityIdentifier("appearance.scaleTitle")
+                }
+                HStack(spacing: 4) {
+                    sizeStep(-1, symbol: "textformat.size.smaller", label: "Decrease interface size")
+                    Slider(value: Binding(
+                        get: { Double(preferences.interfaceScale.rawValue) },
+                        set: { value in
+                            if let scale = InterfaceScale(rawValue: Int(value.rounded())) {
+                                preferences.interfaceScale = scale
+                            }
                         }
-                    }
-                ), in: Double(InterfaceScale.smallest.rawValue)...Double(InterfaceScale.largest.rawValue),
-                       step: 1, label: { Text("Interface size") },
-                       minimumValueLabel: { Image(systemName: "textformat.size.smaller").accessibilityHidden(true) },
-                       maximumValueLabel: { Image(systemName: "textformat.size.larger").accessibilityHidden(true) })
-                    .frame(minHeight: 44)
-                    .accessibilityValue(preferences.interfaceScale.title)
-                    .accessibilityIdentifier("appearance.interfaceScale")
+                    ), in: Double(InterfaceScale.smallest.rawValue)...Double(InterfaceScale.largest.rawValue),
+                           step: 1, label: { Text("Interface size") })
+                        .labelsHidden()
+                        .frame(minHeight: 44)
+                        .accessibilityValue(size.title)
+                        .accessibilityIdentifier("appearance.interfaceScale")
+                    sizeStep(1, symbol: "textformat.size.larger", label: "Increase interface size")
+                }
             }.padding(.vertical, 4)
             VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
                 Text("Riverside Walk").font(.headline)
