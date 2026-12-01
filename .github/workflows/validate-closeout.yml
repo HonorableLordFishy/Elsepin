@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   simulator:
-    runs-on: xcode-27
+    runs-on: ${{ contains(github.event.head_commit.message, '[macos-26]') && 'macos-26' || 'xcode-27' }}
     timeout-minutes: 55
     env:
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
@@ -104,7 +104,20 @@ jobs:
             "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building > "$log" 2>&1 || failed=true
           awk '/Test Case .* (passed|failed) \(|DEMO_LAYOUT |ROUTE_SUMMARY_LAYOUT /' "$log"
           if [[ -n "${failed:-}" ]]; then
-            grep -E 'Elsepin(Flow|Backup)UITests\.swift:[0-9]+: error:|failed to (launch|install)|exceeded.*time allowance' "$log" | tail -30 || true
+            grep -iE 'Elsepin(Flow|Backup)UITests\.swift:[0-9]+: error:|failed to (launch|install)|exceeded.*time allowance|test runner|encountered an error|early unexpected exit|crash|timed out|testmanagerd' "$log" | tail -40 || true
+            if [[ -d "$result" ]]; then
+              xcrun xcresulttool get test-results summary --path "$result" > "$RUNNER_TEMP/summary.json" || true
+              python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          summary = Path(os.environ["RUNNER_TEMP"]) / "summary.json"
+          if summary.exists() and summary.stat().st_size:
+              result = json.loads(summary.read_text())
+              print("Executed tests:", result.get("totalTestCount", 0))
+              for failure in result.get("testFailures", []):
+                  print(str(failure.get("failureText", ""))[:600])
+          PY
+            fi
             exit 1
           fi
           xcrun xcresulttool get test-results summary --path "$result" > "$RUNNER_TEMP/summary.json"
