@@ -1,7 +1,7 @@
-name: Test Build 102 map
+name: Test Build 103 map interactions
 on:
   push:
-    branches: [codex/build102-simulator]
+    branches: [codex/build103-focused-simulator-qa]
 permissions:
   contents: read
 jobs:
@@ -42,7 +42,7 @@ jobs:
         run: |
           set -o pipefail
           test_selection=()
-          for method in testMovingPauseResumeAndStop; do
+          for method in testMovingPauseResumeAndStop testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls; do
             test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
@@ -84,39 +84,5 @@ jobs:
           result = json.loads((Path(os.environ["RUNNER_TEMP"]) / "summary.json").read_text())
           counts = tuple(result[k] for k in ("passedTests", "failedTests", "skippedTests"))
           print("Passed, failed, skipped:", counts)
-          assert counts == (1, 0, 0)
+          assert counts == (4, 0, 0)
           PY
-      - name: Export selected simulator screenshots
-        if: ${{ !cancelled() }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          xcrun xcresulttool export attachments --path .build/simulator-evidence/UI.xcresult --output-path "$RUNNER_TEMP/attachments"
-          python3 - <<'PY'
-          from pathlib import Path
-          import json, os, shutil, subprocess
-          src = Path(os.environ["RUNNER_TEMP"]) / "attachments"
-          dest = Path("demo-previews")
-          dest.mkdir()
-          wanted = ["01-moving-narrow-light", "map-icons-moving"]
-          for suite in json.loads((src / "manifest.json").read_text()):
-              for attachment in suite.get("attachments", []):
-                  title = attachment.get("suggestedHumanReadableName", "")
-                  for name in wanted:
-                      if title.startswith(name) and "accessibility-tree" not in title:
-                          file = src / Path(attachment["exportedFileName"]).name
-                          data = file.read_bytes()[:12]
-                          if data.startswith(b"\x89PNG\r\n\x1a\n"):
-                              shutil.copyfile(file, dest / (name + ".png"))
-                          elif data.startswith(b"\xff\xd8") or data[4:8] == b"ftyp":
-                              subprocess.run(["sips", "-s", "format", "png", str(file), "--out", str(dest / (name + ".png"))], check=True)
-          assert all((dest / (name + ".png")).is_file() for name in wanted), sorted(p.name for p in dest.iterdir())
-          PY
-      - name: Share demo screenshots for one day
-        if: ${{ !cancelled() && hashFiles('demo-previews/*.png') != '' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: Elsepin-demo-screenshots
-          path: demo-previews/*.png
-          if-no-files-found: error
-          retention-days: 1
