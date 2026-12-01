@@ -62,7 +62,7 @@ private struct MapOptionsSheet: View {
                 } header: {
                     Text("Location marker")
                 } footer: {
-                    Text("Automatic follows your travel mode. A paused route keeps the moving marker.")
+                    Text("Automatic uses the icon for your travel mode.")
                 }
                 Section("Map appearance") {
                     Picker("Map style", selection: $mapStyle) {

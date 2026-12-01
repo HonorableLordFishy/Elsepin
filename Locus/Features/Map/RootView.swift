@@ -560,14 +560,30 @@ struct BottomControlsView: View {
 
     @ViewBuilder private var compactJourneyPanel: some View {
         if let route = session.activeRoute, let trip = session.journey {
+            let status = RouteJourneyPresentation.subtitle(phase: session.effectivePhase, state: trip.state,
+                restored: session.restoredRouteAwaitingConnection, recovering: session.recoveringRoute)
+            let remaining = JourneyText.distance(trip.remainingMetres)
             VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 8 : 10) {
-                // Only details scroll when text or a small window needs space.
-                // Movement/Stop remain outside the scroll view and the map never resizes.
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(status)
+                            .font(.caption.weight(.semibold))
+                            .accessibilityIdentifier("route.activeStatus")
+                        Text("\(remaining) remaining")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("route.remainingDistance")
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .layoutPriority(1)
+                }
+                // The summary and movement actions keep their space when details scroll.
                 ViewThatFits(in: .vertical) {
-                    journeyDetails(route: route, trip: trip)
+                    journeyDetails(route: route, trip: trip, status: status, remaining: remaining)
                         .fixedSize(horizontal: false, vertical: true)
                     ScrollView {
-                        journeyDetails(route: route, trip: trip)
+                        journeyDetails(route: route, trip: trip, status: status, remaining: remaining)
                     }.scrollBounceBehavior(.basedOnSize)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("route.detailsScroll")
@@ -583,24 +599,9 @@ struct BottomControlsView: View {
         }
     }
 
-    private func journeyDetails(route: PlannedRoute, trip: JourneyProgress) -> some View {
-        let status = RouteJourneyPresentation.subtitle(phase: session.effectivePhase, state: trip.state,
-            restored: session.restoredRouteAwaitingConnection, recovering: session.recoveringRoute)
-        let remaining = JourneyText.distance(trip.remainingMetres)
+    private func journeyDetails(route: PlannedRoute, trip: JourneyProgress, status: String, remaining: String) -> some View {
         let showsDestination = session.currentRouteInstruction != nil
         return VStack(alignment: .leading, spacing: 10) {
-            if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(status)
-                        .font(.caption.weight(.semibold))
-                        .accessibilityIdentifier("route.activeStatus")
-                    Text("\(remaining) remaining")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("route.remainingDistance")
-                }
-            }
             let headerLayout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             headerLayout {

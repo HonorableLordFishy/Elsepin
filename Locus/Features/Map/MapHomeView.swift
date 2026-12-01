@@ -78,6 +78,7 @@ struct MapHomeView: View {
     // Only the small test overlay observes this object, never the map itself.
     @State private var pinVisibilityProbe = ValidationPinVisibilityProbe()
     @State private var validationRouteCamera = ""
+    @State private var validationRouteHoldPoint: CGPoint?
 #endif
 
     private var visualUpdatesEnabled: Bool {
@@ -343,6 +344,10 @@ struct MapHomeView: View {
                 refreshSavedPins(session.savedPins)
 #if ELSEPIN_UI_TESTING
                 if ValidationFixture.scenario == "map-pins" { pinVisibilityProbe.didSettle() }
+                if ValidationFixture.scenario == "paused", let route = session.activeRoute {
+                    // A point on the drawn line, clear of the simulated-location annotation.
+                    validationRouteHoldPoint = proxy.convert(route.track.point(at: 130).coordinate, to: .global)
+                }
                 if ValidationFixture.scenario == "route-camera", context.camera.distance.isFinite {
                     let offset = RoutePoint(context.camera.centerCoordinate).distance(to: RoutePoint(ValidationFixture.points[0]))
                     validationRouteCamera = "\(offset),\(context.camera.distance),\(context.camera.heading)"
@@ -381,6 +386,12 @@ struct MapHomeView: View {
                     Text(validationRouteCamera).font(.caption)
                         .accessibilityIdentifier("validation.routeCamera")
                         .padding(.top, 210).allowsHitTesting(false)
+                } else if let point = validationRouteHoldPoint {
+                    // Report geometry only. The test touches the actual MapKit line.
+                    Text(verbatim: "\(point.x),\(point.y)")
+                        .foregroundStyle(.clear)
+                        .accessibilityIdentifier("validation.routeHoldPoint")
+                        .allowsHitTesting(false)
                 }
             }
             .overlay(alignment: .topLeading) {

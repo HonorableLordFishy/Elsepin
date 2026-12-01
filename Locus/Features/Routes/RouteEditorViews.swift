@@ -20,7 +20,7 @@ struct RoutePracticeSheet: View {
             VStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Preview only", systemImage: "eye").font(.headline)
-                    Text("The orange dot follows the route. Your current session keeps running.")
+                    Text("The orange dot follows the route. Previewing leaves your location unchanged.")
                         .shiftSupportingText(.footnote)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

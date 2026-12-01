@@ -377,10 +377,16 @@ private struct ValidationHost: View {
                 if ValidationFixture.scenario == "route-camera", let simulated = session.simulated {
                     Text(simulated.latitude < 40 ? "Previous location held" : "Route location accepted")
                         .accessibilityIdentifier("validation.routeCameraLocation")
-                    if simulated.latitude < 40, session.activeRoute == nil {
-                        Button("Start route fixture") {
-                            _ = session.followRoute(ValidationFixture.route, pairing: pairing, smoothing: false)
-                        }.accessibilityIdentifier("validation.startCameraRoute").frame(minHeight: 44)
+                    if simulated.latitude < 40 {
+                        if session.activeRoute == nil {
+                            Button("Start route fixture") {
+                                _ = session.followRoute(ValidationFixture.route, pairing: pairing, smoothing: false)
+                            }.accessibilityIdentifier("validation.startCameraRoute").frame(minHeight: 44)
+                        } else {
+                            Button("Accept first route location") {
+                                LocationEngine.releaseRouteCameraWrite()
+                            }.accessibilityIdentifier("validation.releaseRouteCameraWrite").frame(minHeight: 44)
+                        }
                     }
                 }
                 if sessionScenario && !runSession {

@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 55
     env:
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
+      VERIFY_MAP: ${{ contains(github.event.head_commit.message, '[verify-map]') }}
     defaults:
       run:
         shell: bash
@@ -57,6 +58,16 @@ jobs:
               ElsepinBackupUITests/testMalformedGPXThroughNativeFilesRetriesWithoutReplacingRoute
               ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings
             )
+          elif [[ "$VERIFY_MAP" == "true" ]]; then
+            methods=(
+              ElsepinFlowUITests/testMovingPauseResumeAndStop
+              ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
+              ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
+              ElsepinFlowUITests/testLargestTextLongRouteAndWrappedControls
+              ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText
+              ElsepinFlowUITests/testDemoIdleMapLibraryAndSettings
+              ElsepinFlowUITests/testDemoActiveTurnInDarkAppearance
+            )
           else
             methods=(
               ElsepinFlowUITests/testMovingPauseResumeAndStop
@@ -86,7 +97,7 @@ jobs:
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
             "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building > "$log" 2>&1 || failed=true
-          awk '/Test Case .* (passed|failed) \(|DEMO_LAYOUT /' "$log"
+          awk '/Test Case .* (passed|failed) \(|DEMO_LAYOUT |ROUTE_SUMMARY_LAYOUT /' "$log"
           if [[ -n "${failed:-}" ]]; then
             grep -E 'ElsepinFlowUITests\.swift:[0-9]+: error:|failed to (launch|install)|exceeded.*time allowance' "$log" | tail -30 || true
             exit 1

@@ -11,6 +11,7 @@ enum LocationEngine {
     private static let lock = NSLock()
     private static var acceptedWrites = 0
     private static var reconnectFailureSent = false
+    @MainActor private static let routeCameraWrite = RouteWakeSignal()
     private struct PlaybackWrite: Encodable {
         let latitude: Double
         let longitude: Double
@@ -48,6 +49,8 @@ enum LocationEngine {
         if !fail { acceptedWrites += 1 }
         return fail
     }
+    @MainActor static func releaseRouteCameraWrite() { routeCameraWrite.signal() }
+
     static var setupCheckIsRunning: Bool { false }
     static func checkConnection(pairingPath: String, deviceIP: String,
                                 cancellation: SetupConnectionCancellation) async -> SetupIssue? {
@@ -61,9 +64,10 @@ enum LocationEngine {
             return .failure(.tunnelUnreachable)
         }
         if ValidationFixture.scenario == "route-camera", latitude > 40 {
-            // Keep the previous synthetic location visible until the test has
-            // checked the new route's camera before its first accepted write.
-            try? await Task.sleep(for: .seconds(25))
+            // Hold the first route write until the test verifies the camera.
+            // Later route writes see the changed revision and proceed normally.
+            await routeCameraWrite.wait(after: 0)
+            guard !Task.isCancelled else { return .failure(.notActive) }
         }
         let observePlayback = ValidationFixture.routePace
         let latency = observePlayback ? playbackLatencyMillis() : 60
