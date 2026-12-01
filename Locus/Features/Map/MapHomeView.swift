@@ -56,9 +56,11 @@ struct MapHomeView: View {
     @State private var drawTool = DrawTool.points
     @State private var followMovement = true
     @State private var courseUp = false
+    @State private var orientationFeedback: OrientationFeedback?
     @State private var lastCameraUpdate = Date.distantPast
     @State private var routeOverview: (detail: MapCameraPosition, followedLocation: Bool)?
     @State private var selection: RouteSeek?
+    @State private var didPlaceRouteJumpMarker = false
     // Correlates discrete diagnostic events only; never drives route movement.
     @State private var markerTrace: RouteDiagnosticAttempt?
     @State private var activePolyline: MKPolyline?
@@ -81,6 +83,17 @@ struct MapHomeView: View {
     private var visualUpdatesEnabled: Bool {
         isVisible && scenePhase == .active && !showSearch && !showMapOptions && browsedRoute == nil && !showPathEditor
             && pinEditor == nil && readingInstruction == nil && !planner.isDrawing
+    }
+
+    private var showsOrientationFeedback: Bool {
+        visualUpdatesEnabled && followMovement && !planner.isPresented && routeJump == nil
+    }
+
+    private var orientationTitle: String { courseUp ? "Facing travel" : "North up" }
+
+    private struct OrientationFeedback: Identifiable {
+        let id = UUID()
+        let title: String
     }
 
     private enum DrawTool: String, CaseIterable, Identifiable {
@@ -472,6 +485,7 @@ struct MapHomeView: View {
             }, onEnded: { touch, cancelled in
                 guard canSelectRouteMarker, session.activeRoute?.id == routeID else { return }
                 if !cancelled, let touch { placeMarker(touch, requireNearRoute: false) }
+                if !cancelled, selection != nil { didPlaceRouteJumpMarker = true }
                 markerDragging = false
                 refreshMarkerDeadline()
                 DeveloperLogStore.shared.record("route_marker_hold_ended", ["cancelled": String(cancelled),
@@ -591,6 +605,7 @@ struct MapHomeView: View {
         .onChange(of: isVisible) { _, visible in if visible { consumeIncomingPlace() } }
         .onChange(of: canAdjustPin) { _, allowed in if !allowed { pinAdjusting = false; adjustedPin = nil } }
         .onDisappear {
+            orientationFeedback = nil
             pinAdjusting = false; adjustedPin = nil
             markerDragging = false; routeTouchMap.map = nil; selection = nil
             session.setMapLocationNeeded(false)
@@ -615,6 +630,7 @@ struct MapHomeView: View {
             routeTouchMap.map = nil
             markerDragging = false
             snapIndex = session.activeRoute.map { (routeID: $0.id, index: RouteSnapIndex(track: $0.track)) }
+            orientationFeedback = nil
             courseUp = false
             if id != nil {
                 routeOverview = nil
@@ -645,6 +661,9 @@ struct MapHomeView: View {
             refreshSavedPins(session.savedPins)
             if followMovement, session.activeRoute != nil { centerOnLocation() }
         }
+        .onChange(of: showsOrientationFeedback) { _, showsFeedback in
+            if !showsFeedback { orientationFeedback = nil }
+        }
         .onChange(of: position.positionedByUser) { _, isUser in
             if isUser { followMovement = false; routeOverview = nil }
         }
@@ -653,6 +672,11 @@ struct MapHomeView: View {
 
     private var timedMap: some View {
         observedRouteMap
+        .task(id: orientationFeedback?.id) {
+            guard let id = orientationFeedback?.id else { return }
+            do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+            if orientationFeedback?.id == id { orientationFeedback = nil }
+        }
         .task(id: selection?.expiresAt) {
             guard let current = selection else { return }
             let delay = max(0, current.expiresAt.timeIntervalSinceNow)
@@ -838,15 +862,27 @@ struct MapHomeView: View {
                         cameraControls
                     }
                 }
-                MapScaleView(scope: mapScope)
-                    .mapControlVisibility(.visible)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, 8)
-                    .allowsHitTesting(false)
-                if session.activeRoute != nil, selection == nil, !typeSize.isAccessibilitySize, !voiceOverEnabled {
+                HStack(spacing: 8) {
+                    MapScaleView(scope: mapScope)
+                        .mapControlVisibility(.visible)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, 8)
+                    if showsOrientationFeedback, let orientationFeedback {
+                        Text(orientationFeedback.title)
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .locusGlass(.regular, in: Capsule())
+                            .layoutPriority(1)
+                            .accessibilityIdentifier("map.orientationFeedback")
+                    }
+                }
+                .allowsHitTesting(false)
+                if canSelectRouteMarker, selection == nil, !didPlaceRouteJumpMarker,
+                   !typeSize.isAccessibilitySize, !voiceOverEnabled {
                     Text("Hold the route to place a jump marker")
                         .font(.footnote).padding(.horizontal, 12).padding(.vertical, 6)
                         .locusGlass(.regular, in: Capsule()).allowsHitTesting(false)
+                        .accessibilityIdentifier("map.routeJumpHint")
                 }
             }
         }
@@ -898,13 +934,20 @@ struct MapHomeView: View {
 
     private var followButton: some View {
         let onRoute = session.activeRoute != nil && session.journey != nil
+        let togglesOrientation = onRoute && followMovement
         let facingTravel = onRoute && followMovement && courseUp
         return Button {
-            if onRoute { courseUp = !facingTravel }
+            guard visualUpdatesEnabled else { return }
+            if togglesOrientation { courseUp.toggle() }
             routeOverview = nil
             followMovement = true
             selection = nil
             centerOnLocation(userInitiated: true)
+            if togglesOrientation {
+                let title = orientationTitle
+                orientationFeedback = OrientationFeedback(title: title)
+                if voiceOverEnabled { UIAccessibility.post(notification: .announcement, argument: title) }
+            }
         } label: {
             Image(systemName: facingTravel ? "location.north.line.fill" : (followMovement ? "location.fill" : "location"))
                 .font(.system(size: 20))
@@ -912,8 +955,8 @@ struct MapHomeView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(onRoute ? (facingTravel ? "Face north" : "Face direction of travel") : "Follow latest location")
-        .accessibilityValue(followMovement ? (facingTravel ? "Following direction of travel" : "Following location") : "Browsing map")
+        .accessibilityLabel(togglesOrientation ? (facingTravel ? "Face north" : "Face direction of travel") : "Follow latest location")
+        .accessibilityValue(followMovement ? (onRoute ? orientationTitle : "Following location") : "Browsing map")
         .accessibilityIdentifier("map.follow")
     }
 
@@ -1267,14 +1310,22 @@ private struct RouteDirectionsCard: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var instructionPreview: some View {
-        HStack(spacing: 12) {
-            Text(instruction)
-                .font(typeSize.isAccessibilitySize ? .subheadline : .title3)
-                .fontWeight(.semibold)
-                .lineLimit(typeSize.isAccessibilitySize ? 2 : 3)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(instruction)
+                    .font(typeSize.isAccessibilitySize ? .subheadline : showsInstruction ? .title3 : .headline)
+                    .fontWeight(.semibold)
+                    .lineLimit(typeSize.isAccessibilitySize || !showsInstruction ? 2 : 3)
+                if showsInstruction {
+                    Text(remaining)
+                        .font(typeSize.isAccessibilitySize ? .caption2 : .footnote.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
         }
@@ -1298,8 +1349,9 @@ private struct RouteDirectionsCard: View {
             searchPreview
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, typeSize.isAccessibilitySize ? 0 : 8)
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .padding(.vertical, 6)
         .hidden()
         .accessibilityHidden(true)
         .overlay {
@@ -1308,7 +1360,8 @@ private struct RouteDirectionsCard: View {
                     VStack(spacing: 0) {
                         Button(action: openSearch) {
                             searchPreview
-                                .padding(.horizontal, 16)
+                                .padding(.leading, 14)
+                                .padding(.trailing, 4)
                                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                                 .contentShape(Rectangle())
                         }
@@ -1323,14 +1376,15 @@ private struct RouteDirectionsCard: View {
                             )
                         } label: {
                             instructionPreview
-                                .padding(.horizontal, 16)
+                                .padding(.leading, 14)
+                                .padding(.trailing, 4)
                                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                                 .contentShape(Rectangle())
                         }
                         .id(Page.directions)
                         .accessibilityHidden(page == .search)
                         .accessibilityLabel(Text(instruction))
-                        .accessibilityValue(typeSize.isAccessibilitySize ? remaining : "")
+                        .accessibilityValue(showsInstruction ? remaining : "")
                         .accessibilityHint(showsInstruction ? "Shows the full instruction" : "Shows route details")
                         .accessibilityIdentifier("map.routeInstruction")
                     }
@@ -1345,22 +1399,13 @@ private struct RouteDirectionsCard: View {
         }
     }
 
-    private var distanceLabel: some View {
-        Text(remaining)
-            .font(typeSize.isAccessibilitySize ? .caption : .footnote.weight(.medium))
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var pageButton: some View {
         Button {
             let target: Page = page == .search ? .directions : .search
             withAnimation(reduceMotion ? nil : .snappy) { page = target }
         } label: {
             Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
-                .font(.body.weight(.medium))
+                .font(.system(size: 20, weight: .medium))
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
@@ -1372,26 +1417,11 @@ private struct RouteDirectionsCard: View {
     }
 
     var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                HStack(spacing: 0) {
-                    pages
-                    pageButton
-                }
-                .padding(.trailing, 4)
-            } else {
-                VStack(spacing: 0) {
-                    pages
-                    Divider().padding(.horizontal, 16).allowsHitTesting(false)
-                    HStack(spacing: 8) {
-                        distanceLabel
-                        pageButton
-                    }
-                    .padding(.leading, 16)
-                    .padding(.trailing, 6)
-                }
-            }
+        HStack(spacing: 0) {
+            pages
+            pageButton
         }
+        .padding(.trailing, 4)
         .buttonStyle(.plain)
         .background {
             Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 22))
@@ -1409,6 +1439,7 @@ private struct RouteDirectionsCard: View {
                             .font(.body)
                             .monospacedDigit()
                             .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("map.fullRouteInstructionDistance")
                     }
                         .frame(maxWidth: 560, alignment: .leading)
                         .padding(24)

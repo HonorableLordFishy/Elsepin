@@ -2,7 +2,7 @@
 
 Development repository for Elsepin, the continuation of Shift.
 
-**Current test build on main is 2.6.1 (96).** Build 96 imports backups and GPX routes through Files, offers path choices in the leg editor, and uses your usual movement speed on the joystick. The [build record](docs/BUILD-HISTORY.md) includes the verified IPA and simulator results.
+**Development closeout: 2.6.1 (105) on `codex/elsepin-closeout`.** Start with this branch for the moving map, camera controls and setup recovery. The [build record](docs/BUILD-HISTORY.md) identifies the previous delivered IPA and its checksum. The [current handoff](docs/CURRENT-WORK.md) lists the remaining phone checks.
 
 **Public release: [2.6.1 (89)](https://github.com/N3moStudio/Elsepin-Releases/releases/tag/v2.6.1).** Build 89 uses the official update channel with build 88's features and fixes. Prism Jumpgate remains the primary icon; the app has eight themes and thirteen icon choices.
 

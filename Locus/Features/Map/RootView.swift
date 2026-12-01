@@ -530,7 +530,7 @@ struct BottomControlsView: View {
 
     @ViewBuilder private var compactJourneyPanel: some View {
         if let route = session.activeRoute, let trip = session.journey {
-            VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 8 : 12) {
+            VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 8 : 10) {
                 // Only details scroll when text or a small window needs space.
                 // Movement/Stop remain outside the scroll view and the map never resizes.
                 ViewThatFits(in: .vertical) {
@@ -545,7 +545,7 @@ struct BottomControlsView: View {
                 journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 16)
+            .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 14)
             .frame(maxHeight: availableHeight)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(ControlPanelStyle(useGlass: preferences.glassPanel))
@@ -557,7 +557,8 @@ struct BottomControlsView: View {
         let status = RouteJourneyPresentation.subtitle(phase: session.effectivePhase, state: trip.state,
             restored: session.restoredRouteAwaitingConnection, recovering: session.recoveringRoute)
         let remaining = JourneyText.distance(trip.remainingMetres)
-        return VStack(alignment: .leading, spacing: 12) {
+        let showsDestination = session.currentRouteInstruction != nil
+        return VStack(alignment: .leading, spacing: 10) {
             if typeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(status)
@@ -572,14 +573,19 @@ struct BottomControlsView: View {
             let headerLayout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             headerLayout {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(route.destination.name).font(.headline)
-                        .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
-                        .multilineTextAlignment(.leading)
-                    if !typeSize.isAccessibilitySize {
-                        Text(status).font(.caption).foregroundStyle(.secondary)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                if showsDestination || !typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if showsDestination {
+                            Text(route.destination.name).font(.headline)
+                                .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        if !typeSize.isAccessibilitySize {
+                            Text(status).font(showsDestination ? .caption : .subheadline.weight(.semibold))
+                                .foregroundStyle(showsDestination ? .secondary : .primary)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
                 HStack(spacing: 8) {
                 Button {
                     // Presentation only: never change the map viewport or route commands.
@@ -653,9 +659,6 @@ struct BottomControlsView: View {
             }
             RouteExtrasControls()
             ArrivalControls()
-            if typeSize.isAccessibilitySize {
-                Text("Hold the route to place a jump marker").font(.caption).foregroundStyle(.secondary)
-            }
             if session.routeRerouting {
                 HStack { ProgressView("Finding route…"); Spacer(); Button("Cancel") { session.cancelReroute() }.frame(minHeight: 44) }.font(.caption)
             } else if session.routeJumping {

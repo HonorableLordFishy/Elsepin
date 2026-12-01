@@ -96,7 +96,13 @@ final class SetupConnectionModel: ObservableObject {
                              configuration: SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: TunnelConfig.targetIP))
     }
 
-    func pairingDidChange() { invalidateIfNeeded(.configurationChanged) }
+    func pairingDidChange() {
+        if issue == .pairingRejected || issue == .pairingRequired {
+            lifecycle.invalidate(.configurationChanged)
+        } else {
+            invalidateIfNeeded(.configurationChanged)
+        }
+    }
 
     func prerequisite(pairing: PairingStore, session: SpoofSession) -> SetupIssue? {
         SetupReadiness.prerequisite(wifiAvailable: wifiAvailable, tunnelDetected: tunnelDetected,

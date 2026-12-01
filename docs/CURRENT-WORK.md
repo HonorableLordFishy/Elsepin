@@ -1,3 +1,14 @@
+# Development closeout – build 105
+
+Resume from `codex/elsepin-closeout` in HonorableLordFishy/Elsepin. This branch starts at the verified build 104 package source and keeps its camera, native tabs and accessible route-jump changes. Use [build history](BUILD-HISTORY.md) for package and test evidence. When integrating into main, retain the product code, test fixtures and native regressions. One-time transfer workflows serve individual delivery runs and are unnecessary for a public release.
+
+## Remaining physical iPhone checks
+
+- Pair your own iPhone, hold a location, start a route, pause, resume and stop. Verify the return to your real location in a second map app.
+- While holding a point, switch away from Wi-Fi. Exercise Keep and Stop separately. Reconnect when prompted and confirm a new session can start after a successful clear.
+- On a route with a turn, check travel-up, north-up, overview and return to detail. With VoiceOver and large text, read the instruction, adjust and cancel a jump, then reach Pause and Stop.
+- Open a GPX route and a JSON backup from iCloud Drive. Cancel and retry, then verify accepted data after relaunch.
+
 # Current update - build 96, 24 November 2026
 
 Build 96 is the current device-test IPA. Files import passed for JSON and GPX on an iPhone 17 simulator. The inline leg path control passed at standard and largest accessibility text sizes. The [build history](BUILD-HISTORY.md) records all 45 UI scenarios, the focused recheck, the package digest and remaining physical-device checks. The official release is 2.6.1 (89).

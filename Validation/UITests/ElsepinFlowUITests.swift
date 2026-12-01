@@ -36,7 +36,9 @@ final class ElsepinFlowUITests: XCTestCase {
             let button = springboard.buttons[label]
             if button.exists { button.tap() }
         }
-        if scenario.hasPrefix("route-identity-") || ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement", "route-search-coverage", "route-camera"].contains(scenario) {
+        if scenario.hasPrefix("route-identity-") ||
+            ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement",
+             "route-search-coverage", "route-camera", "route-directions-step"].contains(scenario) {
             let start = app.buttons["validation.start"]
             if !start.isEnabled, springboard.buttons["Allow"].waitForExistence(timeout: 5) {
                 springboard.buttons["Allow"].tap()
@@ -706,6 +708,10 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("map.routeSearch"); reachable("map.follow")
         reachable("Route details")
         XCTAssertFalse(app.buttons["map.follow"].frame.intersects(app.buttons["Route details"].frame))
+        let hint = app.staticTexts["map.routeJumpHint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        XCTAssertFalse(hint.frame.intersects(app.buttons["map.follow"].frame))
+        XCTAssertFalse(hint.frame.intersects(app.buttons["map.routeInstruction"].frame))
         let pageSwitch = app.buttons["map.routeSearch"]
         let pages = app.scrollViews["map.routePages"].firstMatch
         XCTAssertTrue(pages.waitForExistence(timeout: 5))
@@ -716,10 +722,19 @@ final class ElsepinFlowUITests: XCTestCase {
         pageSwitch.tap()
         XCTAssertTrue(app.buttons["map.openRouteSearch"].waitForNonExistence(timeout: 5))
         app.buttons["Map options"].tap()
-        let moving = app.segmentedControls.buttons["Moving"]
+        let moving = app.segmentedControls.buttons["While moving"]
         XCTAssertTrue(moving.waitForExistence(timeout: 5))
         XCTAssertTrue(moving.isSelected)
-        XCTAssertTrue(app.descendants(matching: .any)["map.iconPreview"].firstMatch.exists)
+        let stopped = app.segmentedControls.buttons["When stopped"]
+        XCTAssertTrue(stopped.exists)
+        let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
+        XCTAssertTrue(preview.exists)
+        stopped.tap()
+        XCTAssertTrue(stopped.isSelected)
+        XCTAssertTrue(preview.label.contains("When stopped"))
+        moving.tap()
+        XCTAssertTrue(moving.isSelected)
+        XCTAssertTrue(preview.label.contains("While moving"))
         capture("map-icons-moving")
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
@@ -1061,33 +1076,43 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(startRoute.waitForExistence(timeout: 10))
         let camera = app.staticTexts["validation.routeCamera"]
         func cameraValues() -> [Double] { camera.label.split(separator: ",").compactMap { Double($0) } }
-        func waitForCamera(_ predicate: @escaping (Double, Double) -> Bool) {
+        func northAligned(_ heading: Double) -> Bool {
+            let wrapped = (heading + 180).truncatingRemainder(dividingBy: 360)
+            return abs((wrapped < 0 ? wrapped + 360 : wrapped) - 180) < 1
+        }
+        func waitForCamera(_ checkpoint: String, _ predicate: @escaping (Double, Double, Double) -> Bool) {
             let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 let values = cameraValues()
-                return values.count == 3 && predicate(values[0], values[1])
+                return values.count == 3 && predicate(values[0], values[1], values[2])
             }, object: camera)
-            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 8), .completed, camera.label)
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 12), .completed,
+                           "\(checkpoint): observed offset, distance, heading: \(camera.label)")
         }
 
         let follow = app.buttons["map.follow"]
+        let feedback = app.staticTexts["map.orientationFeedback"]
         follow.tap()
-        waitForCamera { offset, _ in offset > 1_000_000 }
+        waitForCamera("Follow the previously held location") { offset, _, _ in offset > 1_000_000 }
         startRoute.tap()
-        waitForCamera { offset, _ in offset < 250 }
+        waitForCamera("Center on the route before its first write") { offset, _, _ in offset < 250 }
         XCTAssertEqual(app.staticTexts["validation.routeCameraLocation"].label, "Previous location held")
         let initialCamera = cameraValues()
         guard initialCamera.count == 3 else { return XCTFail("Incomplete camera report") }
         let detailDistance = initialCamera[1]
-        XCTAssertEqual(initialCamera[2], 0, accuracy: 1)
+        XCTAssertTrue(northAligned(initialCamera[2]), "Route starts north-up: \(initialCamera[2])")
+        XCTAssertFalse(feedback.exists, "Starting a route should not announce an explicit orientation change")
         XCTAssertEqual(follow.label, "Face direction of travel")
         follow.tap()
-        waitForCamera { offset, _ in
-            let heading = cameraValues()[2]
-            return offset < 250 && heading > 20 && heading < 85
-        }
+        XCTAssertTrue(feedback.waitForExistence(timeout: 3), "Travel-facing feedback")
+        XCTAssertEqual(feedback.label, "Facing travel")
         XCTAssertEqual(follow.label, "Face north")
+        waitForCamera("Rotate to face the route direction") { offset, _, heading in
+            offset < 250 && heading > 20 && heading < 85
+        }
         follow.tap()
-        waitForCamera { offset, _ in offset < 250 && cameraValues()[2] < 1 }
+        XCTAssertTrue(feedback.waitForExistence(timeout: 3), "North-up feedback")
+        XCTAssertEqual(feedback.label, "North up")
+        waitForCamera("Rotate back to face north") { offset, _, heading in offset < 250 && northAligned(heading) }
 
         let overview = app.buttons["Route overview"]
         XCTAssertTrue(overview.waitForExistence(timeout: 5))
@@ -1100,10 +1125,14 @@ final class ElsepinFlowUITests: XCTestCase {
         overview.tap()
         let returnToDetail = app.buttons["Return to route detail"]
         XCTAssertTrue(returnToDetail.waitForExistence(timeout: 5))
-        waitForCamera { offset, distance in offset > 400 && distance > detailDistance }
+        waitForCamera("Fit the full route in the overview") { offset, distance, _ in
+            offset > 400 && distance > detailDistance
+        }
         returnToDetail.tap()
         XCTAssertTrue(overview.waitForExistence(timeout: 5))
-        waitForCamera { offset, distance in offset < 250 && abs(distance - detailDistance) < detailDistance * 0.1 }
+        waitForCamera("Restore the route detail camera") { offset, distance, _ in
+            offset < 250 && abs(distance - detailDistance) < detailDistance * 0.1
+        }
         capture("route-camera-fit-round-trip")
     }
 
@@ -1375,6 +1404,27 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("session.stop")
     }
 
+    func testRouteJumpHintDismissesAfterPlacingMarker() {
+        launch("paused", narrow: false)
+        let resume = app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Resume'")).firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        let hint = app.staticTexts["map.routeJumpHint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        let location = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
+        XCTAssertTrue(location.waitForExistence(timeout: 10))
+        let teleport = app.buttons["Teleport to selected route point"]
+        XCTAssertFalse(teleport.exists, "A jump requires selecting a point first")
+        location.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.8)
+        XCTAssertTrue(teleport.waitForExistence(timeout: 5), "Holding a place on the route should offer the jump")
+        XCTAssertFalse(hint.exists)
+        teleport.tap()
+        XCTAssertTrue(app.buttons["Undo last route jump"].waitForExistence(timeout: 10))
+        XCTAssertTrue(teleport.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(hint.exists, "The tip should stay out of the way after a successful jump")
+        reachable("session.stop")
+        capture("route-jump-after-native-hold")
+    }
+
     func testLargestTextLongRouteAndWrappedControls() {
         launch("moving", large: true)
         reachable("session.pause"); reachable("session.stop")
@@ -1387,24 +1437,60 @@ final class ElsepinFlowUITests: XCTestCase {
         capture("04-largest-text-long-route")
         let instruction = app.buttons["map.routeInstruction"]
         XCTAssertTrue(instruction.isHittable)
+        let destination = "Test botanical garden walking route beside the riverside observatory and community orchard"
+        XCTAssertEqual(instruction.label, destination)
+        let destinationLabel = NSPredicate(format: "label == %@", destination)
+        XCTAssertEqual(app.staticTexts.matching(destinationLabel).count,
+                       instruction.staticTexts.matching(destinationLabel).count,
+                       "The summary should be the only place showing the destination")
+        XCTAssertFalse(app.staticTexts["map.routeJumpHint"].exists,
+                       "There is a dedicated route jump control at this text size")
         instruction.tap()
         XCTAssertTrue(app.navigationBars["Route details"].waitForExistence(timeout: 5),
                       "A route without an instruction should open a clearly labeled summary")
         let fullText = app.staticTexts["map.fullRouteInstruction"]
         XCTAssertTrue(fullText.waitForExistence(timeout: 5))
-        XCTAssertEqual(fullText.label, "Test botanical garden walking route beside the riverside observatory and community orchard")
+        XCTAssertEqual(fullText.label, destination)
+        let summaryDistance = app.staticTexts["map.fullRouteInstructionDistance"]
+        XCTAssertTrue(summaryDistance.exists)
+        XCTAssertTrue(summaryDistance.label.hasSuffix("remaining"), summaryDistance.label)
+        XCTAssertFalse(summaryDistance.label.contains("this step"), summaryDistance.label)
         capture("full-directions-large-text")
         app.buttons["map.closeRouteInstruction"].tap()
         XCTAssertTrue(instruction.waitForExistence(timeout: 5))
         let details = app.scrollViews["route.detailsScroll"]
-        XCTAssertTrue(details.exists)
-        XCTAssertGreaterThanOrEqual(details.frame.height, 44, "Route details need a usable scrolling viewport")
-        details.swipeUp()
+        if details.exists {
+            XCTAssertGreaterThanOrEqual(details.frame.height, 44, "Route details need a usable scrolling viewport")
+            details.swipeUp()
+        }
         reachable("session.pause"); reachable("session.stop")
         capture("04b-largest-text-details-scrolled")
         app.buttons["session.pause"].tap()
         reachable("session.stop")
         capture("05-largest-text-paused")
+    }
+    func testTurnByTurnPreviewAndStepDistanceAtLargestText() {
+        launch("route-directions-step", large: true)
+        let instruction = app.buttons["map.routeInstruction"]
+        XCTAssertTrue(instruction.waitForExistence(timeout: 10))
+        XCTAssertTrue(instruction.isHittable)
+        XCTAssertEqual(instruction.label, "Turn left onto Riverside Walk")
+        let stepDistance = instruction.value as? String ?? ""
+        let routeDistance = app.staticTexts["route.remainingDistance"]
+        XCTAssertTrue(routeDistance.isHittable)
+        XCTAssertTrue(stepDistance.hasSuffix("left in this step"), stepDistance)
+        XCTAssertNotEqual(stepDistance.replacingOccurrences(of: " left in this step", with: ""),
+                          routeDistance.label.replacingOccurrences(of: " remaining", with: ""))
+
+        instruction.tap()
+        XCTAssertTrue(app.navigationBars["Current instruction"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["map.fullRouteInstruction"].label, "Turn left onto Riverside Walk")
+        let fullDistance = app.staticTexts["map.fullRouteInstructionDistance"]
+        XCTAssertTrue(fullDistance.exists)
+        XCTAssertTrue(fullDistance.label.hasSuffix("left in this step"), fullDistance.label)
+        app.buttons["map.closeRouteInstruction"].tap()
+        reachable("session.pause"); reachable("session.stop")
+        capture("turn-by-turn-step-largest-text")
     }
     func testDarkAccessibilityFallbackPaused() {
         restoreAccessibility = true

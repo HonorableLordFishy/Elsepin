@@ -62,7 +62,7 @@ enum SetupIssue: String, Equatable {
     var setupAction: String {
         switch self {
         case .checkingWiFi: return "Wait a moment."
-        case .wifiRequired: return "Connect in iPhone Settings."
+        case .wifiRequired: return "Open Settings → Wi-Fi and join a network, then return to Elsepin."
         case .vpnRequired, .tunnelUnavailable: return "Reconnect LocalDevVPN, then try again."
         case .pairingRequired: return "Pair this iPhone or import its pairing file."
         case .activeSession: return "Stop your session on the map first."
@@ -70,7 +70,8 @@ enum SetupIssue: String, Equatable {
         case .pairingRejected: return "Import this iPhone’s pairing file or pair again."
         case .serviceUnavailable: return "Enable Developer Mode in iPhone Settings, then reconnect LocalDevVPN."
         case .timedOut: return "Check Wi-Fi and reconnect LocalDevVPN."
-        case .cancelled, .previousCheckRunning: return "Wait for the current check to finish."
+        case .cancelled: return "Tap Try again when you’re ready to check the connection."
+        case .previousCheckRunning: return "Wait for the current check to finish."
         case .verificationExpired, .configurationChanged: return "Check the connection again."
         }
     }

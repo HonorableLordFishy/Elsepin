@@ -59,19 +59,27 @@ enum ValidationFixture {
         if scenario == "route-search-coverage" {
             return makeRoute(searchCorridorPoints, start: "Test search start", end: "Test search destination")
         }
+        if scenario == "route-directions-step" {
+            let firstLeg = RoutePoint(points[0]).distance(to: RoutePoint(points[1]))
+            return makeRoute(points, start: "Test garden entrance", end: longName,
+                             source: .apple(.walking), instructions: [
+                                RouteInstruction(id: 0, text: "Turn left onto Riverside Walk", endDistance: firstLeg)
+                             ])
+        }
         return makeRoute(points, start: "Test garden entrance", end: longName)
     }
     static var replacementRoute: PlannedRoute {
         makeRoute(Array(points.reversed()), start: longName, end: "Test replacement destination")
     }
-    private static func makeRoute(_ points: [CLLocationCoordinate2D], start: String, end: String) -> PlannedRoute {
+    private static func makeRoute(_ points: [CLLocationCoordinate2D], start: String, end: String,
+                                  source: RoutePathSource = .drawn, instructions: [RouteInstruction] = []) -> PlannedRoute {
         let track = RouteTrack(points.map { RoutePoint($0) })!
         return PlannedRoute(name: end,
             origin: RoutePlace(name: start, coordinate: points[0]),
             destination: RoutePlace(name: end, coordinate: points[2]),
-            coordinates: points, track: track, source: .drawn, distance: track.length,
+            coordinates: points, track: track, source: source, distance: track.length,
             notices: ["Synthetic test path only. These are not verified walking directions."],
-            appleTravelTime: nil, instructions: [], calculatedAt: Date())
+            appleTravelTime: nil, instructions: instructions, calculatedAt: Date())
     }
     @MainActor static func prepare() {
         guard enabled, Bundle.main.bundleIdentifier == "com.n3mostudio.elsepin.validation" else {
@@ -234,7 +242,11 @@ private struct ValidationHost: View {
         guard recents.first?.id == expected.id, recents.first?.address == address else { pinAddressReport = "Recent address is stale"; return }
         pinAddressReport = "Saved and recent addresses refreshed"
     }
-    private var sessionScenario: Bool { ValidationFixture.routeIdentityScenario || ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement", "route-search-coverage", "route-camera"].contains(ValidationFixture.scenario) }
+    private var sessionScenario: Bool {
+        ValidationFixture.routeIdentityScenario
+            || ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement",
+                "route-search-coverage", "route-camera", "route-directions-step"].contains(ValidationFixture.scenario)
+    }
 
     private func replaceRoute() async {
         guard session.routeActive else { return }

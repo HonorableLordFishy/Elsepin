@@ -64,6 +64,7 @@ struct SetupFlowView: View {
                 .background(ShiftPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: style.cornerRadius))
 
                 if setupBlocked { issueCard(.activeSession) }
+                else if connection.wifiAvailable == false { issueCard(.wifiRequired) }
                 else if let issue = connection.issue { issueCard(issue) }
 
                 if !setupBlocked {
@@ -120,6 +121,9 @@ struct SetupFlowView: View {
             }
         }
         .onChange(of: pairing.revision) { _, _ in connection.pairingDidChange() }
+        .onChange(of: connection.issue) { _, issue in
+            if issue == .pairingRejected { pairingOptionsExpanded = true }
+        }
         .onChange(of: setupBlocked) { _, blocked in
             if blocked { showImporter = false; connection.cancelCheck(); pairingHost.resetToIdle() }
         }
@@ -214,8 +218,12 @@ struct SetupFlowView: View {
                 guard connection.canFinish(pairing: pairing, session: session) else { return }
                 onFinished()
             }
-        } else if connection.wifiAvailable != true {
-            primaryButton(connection.wifiAvailable == nil ? "Checking Wi-Fi…" : "Connect to Wi-Fi", enabled: false) { }
+        } else if connection.wifiAvailable == nil {
+            ProgressView("Checking Wi-Fi…").frame(minHeight: 52)
+        } else if connection.wifiAvailable == false {
+            // The checklist gives the next action. Monitoring advances this
+            // footer automatically when Wi-Fi returns.
+            EmptyView()
         } else if needsPairing {
             if supportsOnDevicePairing {
                 primaryButton("Pair iPhone") {
@@ -240,7 +248,9 @@ struct SetupFlowView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(issue.title, systemImage: "exclamationmark.circle")
                 .font(.headline).foregroundStyle(LocusTheme.statusWarn)
-            Text(issue.setupAction).font(.subheadline).foregroundStyle(.secondary)
+            Text(issue == .cancelled && connection.nativeCheckOutstanding
+                 ? SetupIssue.previousCheckRunning.setupAction : issue.setupAction)
+                .font(.subheadline).foregroundStyle(.secondary)
         }.fixedSize(horizontal: false, vertical: true)
     }
 }

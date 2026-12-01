@@ -1,5 +1,16 @@
 # Elsepin build history
 
+## Build 104 – delivered private test IPA
+
+Version 2.6.1 (104), package source [2931dace](https://github.com/HonorableLordFishy/Elsepin/commit/2931dace575db23b7ba5b3f1226ae7c9fadae38d). The delivered IPA was 19,664,418 bytes. Its SHA-256 matched the [delivery build](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46695564983) after decryption on Windows.
+
+```
+0c5572816bedca6806fdf81196b9fc8c3f1a711eac757f78d3322b1ace99cee3
+```
+
+[Six navigation tests](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46688071769) passed on an iPhone 17 simulator running iOS 27.2. Both the app and Live Activity extension passed [package validation](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46692201119). Physical location restoration, connection recovery, VoiceOver traversal and external Files providers remain device checks.
+
+
 ## Build 96 - 24 November 2026
 
 The [IPA build](https://github.com/HonorableLordFishy/Elsepin/actions/runs/45472841623) packaged revision `35308addd7372bfe0f08eb17feb1b5fa8f5622cd`. The app and Live Activity extension both report 2.6.1 (96). The verified IPA is 19,510,413 bytes. SHA-256 is `c8857b12bb794f78f08c64b91ffee6dd1ed793f1ac5801c4736d78c9d6b303ae`. Both helper archives matched their source files and the package has all 13 icon choices.

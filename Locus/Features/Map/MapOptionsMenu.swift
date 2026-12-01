@@ -41,16 +41,16 @@ private struct MapOptionsSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Location icon", selection: $usage) {
-                        Text("Held").tag(MapLocationSymbol.Usage.held)
-                        Text("Moving").tag(MapLocationSymbol.Usage.moving)
+                    if textSize.isAccessibilitySize {
+                        usagePicker.pickerStyle(.menu)
+                    } else {
+                        usagePicker.pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                     HStack(spacing: 14) {
                         LocationMarkerBadge(icon: selection.icon(travelMode: mode), style: preferences.visualStyle)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(usage == .moving ? "Moving location" : "Held location")
+                            Text(usage == .moving ? "While moving" : "When stopped")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(selection.title)
                                 .font(.headline)
@@ -59,6 +59,8 @@ private struct MapOptionsSheet: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("map.iconPreview")
                     icons
+                } footer: {
+                    Text("Automatic follows your travel mode.")
                 }
                 Section("Map appearance") {
                     Picker("Map style", selection: $mapStyle) {
@@ -75,6 +77,13 @@ private struct MapOptionsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+        }
+    }
+
+    private var usagePicker: some View {
+        Picker("Location icon", selection: $usage) {
+            Text("When stopped").tag(MapLocationSymbol.Usage.held)
+            Text("While moving").tag(MapLocationSymbol.Usage.moving)
         }
     }
 

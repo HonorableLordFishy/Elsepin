@@ -1,0 +1,82 @@
+name: Validate Elsepin closeout
+on:
+  push:
+    branches: [codex/elsepin-closeout]
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: xcode-27
+    timeout-minutes: 55
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Setup Wi-Fi readiness rules
+        run: swift test --filter SetupReadinessTests
+      - name: Prepare isolated simulator project
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          brew install xcodegen xcbeautify
+          python3 -m venv .build/validation-venv
+          .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
+          .build/validation-venv/bin/python scripts/make_validation_project.py
+          xcodegen generate --spec project.validation.json
+          python3 scripts/prepare_validation_simulator.py
+      - name: Compile isolated simulator app and UI tests
+        run: |
+          set -o pipefail
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation \
+            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO build-for-testing \
+            2>&1 | xcbeautify
+      - name: Verify disposable simulator startup
+        timeout-minutes: 15
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+      - name: Run focused native UI checks
+        run: |
+          methods=(
+            testMovingPauseResumeAndStop
+            testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation
+            testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
+            testLargestTextLongRouteAndWrappedControls
+            testTurnByTurnPreviewAndStepDistanceAtLargestText
+            testRouteJumpHintDismissesAfterPlacingMarker
+            testLargestTextRouteJumpWithoutMapGesture
+            testFirstLaunchCanDeferSetupAndSaveASearchedPin
+          )
+          test_selection=()
+          for method in "${methods[@]}"; do
+            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+          done
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
+          xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
+          result="$RUNNER_TEMP/closeout.xcresult"
+          log="$RUNNER_TEMP/closeout-tests.log"
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -resultBundlePath "$result" \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
+            "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building > "$log" 2>&1 || failed=true
+          awk '/Test Case .* (passed|failed) \(/' "$log"
+          if [[ -n "${failed:-}" ]]; then
+            grep -E 'ElsepinFlowUITests\.swift:[0-9]+: error:|failed to (launch|install)|exceeded.*time allowance' "$log" | tail -30 || true
+            exit 1
+          fi
+          xcrun xcresulttool get test-results summary --path "$result" > "$RUNNER_TEMP/summary.json"
+          python3 - "$RUNNER_TEMP/summary.json" "${#methods[@]}" <<'PY'
+          import json, sys
+          from pathlib import Path
+          result = json.loads(Path(sys.argv[1]).read_text())
+          counts = tuple(result[k] for k in ("passedTests", "failedTests", "skippedTests"))
+          print("Passed, failed, skipped:", counts)
+          assert counts == (int(sys.argv[2]), 0, 0)
+          PY
