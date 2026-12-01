@@ -2,6 +2,56 @@ import XCTest
 @testable import SessionPresentation
 
 final class BackupImportReviewTests: XCTestCase {
+    func testInterfaceScaleRoundTripsAndCanBeImportedIndependently() throws {
+        var current = try context()
+        current.preferences.interfaceScale = .smallest
+        current.preferences.usualSpeeds["walk"] = 3
+        let old = try sample("Shift-Settings-Test")
+        for scale in InterfaceScale.allCases {
+            var backup = old
+            backup.preferences?.interfaceScale = scale
+            let decoded = try LibraryBackup.decode(backup.encoded())
+            XCTAssertEqual(decoded.preferences?.interfaceScale, scale)
+        }
+
+        var backup = old
+        backup.preferences?.interfaceScale = .largest
+        let review = BackupImportReview(backup: backup, current: current)
+        let change = try XCTUnwrap(review.changes.first { $0.key == .interfaceScale })
+        XCTAssertEqual(change.before, "Smallest")
+        XCTAssertEqual(change.after, "Largest")
+        XCTAssertTrue(change.changesValue)
+        XCTAssertFalse(review.defaultSelection.settings.contains(.interfaceScale))
+        let selected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.interfaceScale])).preferences)
+        var expected = current.preferences
+        expected.interfaceScale = .largest
+        XCTAssertEqual(selected, expected)
+        let unselected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.walkSpeed])).preferences)
+        XCTAssertEqual(unselected.interfaceScale, .smallest)
+    }
+
+    func testLegacyTextSizeDoesNotReplaceInterfaceScale() throws {
+        var current = try context()
+        current.preferences.interfaceScale = .small
+        current.preferences.usualSpeeds["walk"] = 3
+        let backup = try sample("Elsepin-Legacy-Appearance-Test")
+        XCTAssertNil(backup.preferences?.interfaceScale)
+        XCTAssertEqual(backup.preferences?.textSize, .large)
+        let review = BackupImportReview(backup: backup, current: current)
+        XCTAssertFalse(review.changes.contains { $0.key == .interfaceScale })
+        let imported = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.interfaceScale, .walkSpeed])).preferences)
+        XCTAssertEqual(imported.interfaceScale, .small)
+    }
+
+    func testUnknownInterfaceScaleIsRejectedBeforeImport() throws {
+        let backup = try sample("Shift-Settings-Test")
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: backup.encoded()) as? [String: Any])
+        var preferences = try XCTUnwrap(json["preferences"] as? [String: Any])
+        preferences["interfaceScale"] = 30
+        json["preferences"] = preferences
+        XCTAssertThrowsError(try LibraryBackup.decode(JSONSerialization.data(withJSONObject: json)))
+    }
+
     func testPinVisibilityRangeRoundTripsAndImportsIndependently() throws {
         var current = try context()
         current.preferences.display?.mapPinVisibilityMiles = 5

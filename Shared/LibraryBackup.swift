@@ -36,6 +36,7 @@ struct BackupPreferences: Codable, Equatable {
     var material: AppearanceMaterial? = nil
     var font: AppearanceFont? = nil
     var textSize: AppearanceTextSize? = nil
+    var interfaceScale: InterfaceScale? = nil
     var isValid: Bool {
         (display?.isValid ?? true) && ["theme", "system", "light", "dark"].contains(appearance) &&
         (shortcuts == PanelShortcut.normalized(shortcuts) ||

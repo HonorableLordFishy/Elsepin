@@ -339,7 +339,7 @@ final class SpoofSession: ObservableObject {
                 showSavedPinsOnMap: preferences.showSavedPinsOnMap, showNamedAreasOnMap: preferences.showNamedAreasOnMap,
                 mapPinSize: preferences.mapPinSize, mapPinVisibilityMiles: preferences.mapPinVisibilityMiles), speedUnit: preferences.speedUnit,
             visualStyle: preferences.visualStyle, material: preferences.appearanceOverrides.material,
-            font: AppearanceFixed.font, textSize: AppearanceFixed.textSize)
+            font: AppearanceFixed.font, textSize: AppearanceFixed.textSize, interfaceScale: preferences.interfaceScale)
     }
     func importLibraryPlaces(_ places: [BackupPlace], settings: BackupPreferences?, updatePlaces: Bool = true) {
         if updatePlaces {
@@ -358,6 +358,7 @@ final class SpoofSession: ObservableObject {
             if let material = settings.material { preferences.appearanceOverrides.material = material }
             else { preferences.glassPanel = settings.glassPanel }
             if let style = settings.visualStyle { preferences.visualStyle = style }
+            if let scale = settings.interfaceScale { preferences.interfaceScale = scale }
             preferences.appearance = "theme"
             if let unit = settings.speedUnit { preferences.speedUnit = unit }
             preferences.panelShortcuts = settings.shortcuts

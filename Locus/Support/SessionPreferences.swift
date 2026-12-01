@@ -47,6 +47,13 @@ final class SessionPreferences: ObservableObject {
             }
         }
     }
+    @Published var interfaceScale: InterfaceScale {
+        didSet {
+            let defaults = self.defaults
+            guard interfaceScale != InterfaceScale.stored(in: defaults) else { return }
+            defaults.set(interfaceScale.rawValue, forKey: InterfaceScale.defaultsKey)
+        }
+    }
     @Published var connectionAlerts: Bool { didSet { save(connectionAlerts, "connectionAlerts") } }
     @Published var connectionCheckSeconds: Int {
         didSet {
@@ -111,6 +118,7 @@ final class SessionPreferences: ObservableObject {
         iconSelection = ShiftAppearanceSelection(defaults: device).icon
         appearanceOverrides = defaults.data(forKey: AppearanceOverrides.defaultsKey)
             .flatMap { try? JSONDecoder().decode(AppearanceOverrides.self, from: $0) } ?? AppearanceOverrides()
+        interfaceScale = InterfaceScale.stored(in: defaults)
         connectionCheckSeconds = SessionTiming.checkSeconds(defaults.object(forKey: "shift.connectionCheckSeconds") as? Int ?? SessionTiming.defaultCheckSeconds)
         panelShortcuts = PanelShortcut.normalized((defaults.stringArray(forKey: "locus.panelShortcuts") ?? []).compactMap(PanelShortcut.init(rawValue:)))
         defaults.register(defaults: [
@@ -167,6 +175,7 @@ final class SessionPreferences: ObservableObject {
         mapPinSize = fresh.mapPinSize
         mapPinVisibilityMiles = fresh.mapPinVisibilityMiles
         appearanceOverrides = fresh.appearanceOverrides; connectionAlerts = fresh.connectionAlerts
+        interfaceScale = fresh.interfaceScale
         connectionCheckSeconds = fresh.connectionCheckSeconds; reminderMinutes = fresh.reminderMinutes
         appearance = fresh.appearance; appLockEnabled = fresh.appLockEnabled
         hideInAppSwitcher = fresh.hideInAppSwitcher; saveRecentLocations = fresh.saveRecentLocations

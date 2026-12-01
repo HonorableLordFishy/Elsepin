@@ -432,6 +432,7 @@ struct StatusBarView: View {
 }
 
 struct BottomControlsView: View {
+    @Environment(\.interfaceScale) private var scale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
@@ -614,7 +615,7 @@ struct BottomControlsView: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             headerLayout {
                 if showsDestination || !typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 2 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                         if showsDestination {
                             Text(route.destination.name).shiftTitle(.headline, fallbackWeight: .semibold)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
@@ -844,7 +845,7 @@ struct BottomControlsView: View {
             } else if let prepared = planner.preparedRoute {
                 HStack(spacing: 8) {
                     traySymbol((prepared.route.travelSections.first?.mode ?? prepared.mode).icon)
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 2 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                         Text(prepared.route.destination.name).font(.subheadline.weight(.semibold)).lineLimit(2)
                         Text(JourneyText.distance(prepared.route.track.length)).font(.caption).foregroundStyle(.secondary)
                     }
@@ -857,7 +858,7 @@ struct BottomControlsView: View {
             } else if !session.joystickActive {
                 HStack(alignment: .center, spacing: 8) {
                     traySymbol(session.pinIsPreview ? "mappin" : session.hasSession ? "location.fill" : "map")
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 2 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                         Text(session.isStopping ? "Stopping session" : session.pinIsPreview ? session.pin.map { session.suggestedFavoriteName(for: $0) } ?? "Dropped pin" : session.isSpoofing ? "Holding location" : session.hasSession || session.lastError != nil ? session.statusTitle : "Where to next?")
                             .font(.subheadline.weight(.semibold))
                         if let point = session.pinIsPreview ? session.pin : session.simulated {

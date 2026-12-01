@@ -20,12 +20,12 @@ enum BackupSettingGroup: String, CaseIterable, Identifiable {
 }
 
 enum BackupSettingKey: String, CaseIterable, Identifiable {
-    case mapPinSize, mapPinVisibilityMiles
+    case interfaceScale, mapPinSize, mapPinVisibilityMiles
     case visualStyle, material, glassPanel, speedUnit, smoothMovement, preferWalkingPaths, shortcuts, walkSpeed, runSpeed, cycleSpeed, eBikeSpeed, driveSpeed, liveActivities, hideLocation, hideIslandLocation, lockScreenProgress, islandProgress, islandTimer, showFindMyStatus, showLife360Status, connectionAlerts, reminderMinutes, connectionCheckSeconds, saveRecentLocations, recentHistoryRetention, mapStyle, showSavedPinsOnMap, showNamedAreasOnMap
     var id: String { rawValue }
     var group: BackupSettingGroup {
         switch self {
-        case .visualStyle, .material, .glassPanel, .mapStyle, .showSavedPinsOnMap, .showNamedAreasOnMap, .mapPinSize, .mapPinVisibilityMiles:
+        case .visualStyle, .material, .glassPanel, .interfaceScale, .mapStyle, .showSavedPinsOnMap, .showNamedAreasOnMap, .mapPinSize, .mapPinVisibilityMiles:
             return .appearanceAndMap
         case .speedUnit, .smoothMovement, .preferWalkingPaths, .shortcuts, .walkSpeed, .runSpeed, .cycleSpeed, .eBikeSpeed, .driveSpeed:
             return .movement
@@ -41,6 +41,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch self {
         case .visualStyle: return "Theme"
         case .material: return "Surfaces"
+        case .interfaceScale: return "Layout size"
         case .glassPanel: return "Liquid Glass (legacy setting)"
         case .speedUnit: return "Speed units"
         case .smoothMovement: return "Smooth movement"
@@ -75,6 +76,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch self {
         case .visualStyle: return p.visualStyle.map { .text($0.title) }
         case .material: return p.material.map { .text($0.rawValue.capitalized) }
+        case .interfaceScale: return p.interfaceScale.map { .text($0.title) }
         case .glassPanel: return p.material == nil ? .boolean(p.glassPanel) : nil
         case .speedUnit: return p.speedUnit.map { .text($0.title) }
         case .smoothMovement: return .boolean(p.smoothMovement)
@@ -130,6 +132,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch self {
         case .visualStyle: current.visualStyle = incoming.visualStyle
         case .material: current.material = incoming.material
+        case .interfaceScale: current.interfaceScale = incoming.interfaceScale
         case .glassPanel:
             current.glassPanel = incoming.glassPanel
             if current.material != nil { current.material = incoming.glassPanel ? .glass : .solid }

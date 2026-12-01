@@ -23,14 +23,34 @@ enum AppearanceMaterial: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// Font design and text size are fixed for every theme. These types remain so older
-/// backups still decode and so exports can state the values older versions expect.
+/// The legacy font and text-size fields remain readable in backups. Exports keep
+/// the values older versions expect, independently of the new layout scale.
 enum AppearanceFont: String, Codable, CaseIterable, Sendable { case theme, system, rounded, serif, monospaced }
 enum AppearanceTextSize: String, Codable, CaseIterable, Sendable { case theme, compact, standard, large }
 
 enum AppearanceFixed {
     static let font = AppearanceFont.rounded
     static let textSize = AppearanceTextSize.compact
+}
+
+enum InterfaceScale: Int, Codable, CaseIterable, Sendable {
+    case smallest = 0, small, standard, large, largest
+
+    static let defaultsKey = "shift.interfaceScale"
+
+    static func stored(in defaults: UserDefaults) -> Self {
+        (defaults.object(forKey: defaultsKey) as? Int).flatMap(Self.init(rawValue:)) ?? .standard
+    }
+
+    var title: String {
+        switch self {
+        case .smallest: return "Smallest"
+        case .small: return "Small"
+        case .standard: return "Standard"
+        case .large: return "Large"
+        case .largest: return "Largest"
+        }
+    }
 }
 
 /// The only user-adjustable surface choice is the material. Older stored `font` and

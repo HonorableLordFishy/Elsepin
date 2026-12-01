@@ -1,3 +1,7 @@
+# Interface size – build 106 candidate
+
+Settings → Appearance → Text & spacing includes a five-stop Interface size slider, a live route preview and a reset to Standard. Smaller sizes add space between primary and secondary text. The preference follows each workspace, survives relaunch, and preserves system accessibility text sizes. The focused simulator workflow exercises the setting in Appearance and Map.
+
 # Development closeout – build 105
 
 Build 105 is verified on the personal `codex/elsepin-closeout` branch. The map, Library, Settings and supporting flows include the December redesign. The last test revision is `bb063fdb`. The iPhone 17 simulator checks covered iOS 26.5 and 27.2. See [build history](BUILD-HISTORY.md) for test coverage, package size, digest and delivery status.

@@ -6,13 +6,14 @@ struct ShiftCanvas: View {
 }
 
 struct ShiftScreen: ViewModifier {
+    @Environment(\.interfaceScale) private var scale
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
             .background { ShiftCanvas() }
             .listStyle(.insetGrouped)
             .listRowSpacing(8)
-            .listSectionSpacing(20)
+            .listSectionSpacing(20 + scale.extraTextSpacing)
             .environment(\.defaultMinListRowHeight, 52)
             .modifier(AppearanceNavigationSurface())
     }
@@ -125,6 +126,7 @@ struct ShiftSettingsCanvas: View {
 }
 
 struct ShiftSettingsScreen: ViewModifier {
+    @Environment(\.interfaceScale) private var scale
     @Environment(\.shiftVisualStyle) private var style
     func body(content: Content) -> some View {
         content
@@ -132,7 +134,7 @@ struct ShiftSettingsScreen: ViewModifier {
             .background { ShiftSettingsCanvas() }
             .listStyle(.insetGrouped)
             .listRowSpacing(style == .afterhours ? 6 : 0)
-            .listSectionSpacing(style == .porcelain ? 28 : 24)
+            .listSectionSpacing((style == .porcelain ? 28 : 24) + scale.extraTextSpacing)
             .environment(\.defaultMinListRowHeight, 56)
             .tint(LocusTheme.accent)
             .modifier(AppearanceNavigationSurface())

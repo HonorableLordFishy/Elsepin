@@ -1,23 +1,42 @@
 // Original new Elsepin implementation. See NEW-ADDITIONS-LICENSE.md.
 import SwiftUI
 
+extension InterfaceScale {
+    func textSize(relativeTo system: DynamicTypeSize) -> DynamicTypeSize {
+        guard !system.isAccessibilitySize else { return system }
+        let sizes: [DynamicTypeSize] = [.xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge]
+        guard let index = sizes.firstIndex(of: system) else { return system }
+        // Standard keeps the one-step reduction used in earlier versions.
+        let adjusted = index - 1 + rawValue - Self.standard.rawValue
+        return sizes[min(max(adjusted, 0), sizes.count - 1)]
+    }
+
+    var extraTextSpacing: CGFloat {
+        CGFloat(max(0, Self.standard.rawValue - rawValue)) * 2
+    }
+}
+
+private struct InterfaceScaleKey: EnvironmentKey {
+    static let defaultValue = InterfaceScale.standard
+}
+
+extension EnvironmentValues {
+    var interfaceScale: InterfaceScale {
+        get { self[InterfaceScaleKey.self] }
+        set { self[InterfaceScaleKey.self] = newValue }
+    }
+}
+
 /// Apply presentation without changing view identity: active touches, navigation,
 /// route drafts and the native map must survive a theme change.
 struct AppearancePresentation: ViewModifier {
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.dynamicTypeSize) private var systemSize
 
-    /// Font design is always rounded; text size is always one step compact.
-    private var font: Font.Design { .rounded }
-    private var textSize: DynamicTypeSize {
-        // Never shrink accessibility categories or cap the user's system size.
-        guard !systemSize.isAccessibilitySize else { return systemSize }
-        let sizes: [DynamicTypeSize] = [.xSmall, .small, .medium, .large, .xLarge, .xxLarge, .xxxLarge]
-        guard let index = sizes.firstIndex(of: systemSize) else { return systemSize }
-        return sizes[max(0, index - 1)]
-    }
     func body(content: Content) -> some View {
-        content.fontDesign(font).dynamicTypeSize(textSize)
+        content.fontDesign(.rounded)
+            .dynamicTypeSize(preferences.interfaceScale.textSize(relativeTo: systemSize))
+            .environment(\.interfaceScale, preferences.interfaceScale)
             .foregroundStyle(ShiftPalette.color(.text, style: preferences.visualStyle))
     }
 }

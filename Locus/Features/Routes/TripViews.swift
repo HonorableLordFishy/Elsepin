@@ -54,6 +54,7 @@ struct ArrivalControls: View {
 }
 
 struct SavedTripsSection: View {
+    @Environment(\.interfaceScale) private var scale
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var library: TripLibrary
@@ -102,7 +103,7 @@ struct SavedTripsSection: View {
                             if !typeSize.isAccessibilitySize {
                                 ShiftRowIcon(symbol: trip.mode.icon).frame(width: 40)
                             }
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                                 Text(trip.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
                                 Text("\(trip.originName) → \(trip.destinationName)")
                                     .font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)

@@ -1338,6 +1338,7 @@ private struct InstructionReading: Identifiable {
 }
 
 private struct RouteDirectionsCard: View {
+    @Environment(\.interfaceScale) private var scale
     let instruction: String
     let remaining: String
     let compactStepDistance: String?
@@ -1351,7 +1352,7 @@ private struct RouteDirectionsCard: View {
 
     private var instructionPreview: some View {
         HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 4 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                 Text(instruction)
                     .shiftTitle(typeSize.isAccessibilitySize ? .subheadline : showsInstruction ? .title3 : .headline,
                         fallbackWeight: .semibold)

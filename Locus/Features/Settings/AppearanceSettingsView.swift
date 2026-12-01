@@ -5,6 +5,7 @@ struct AppearanceSettingsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         List {
+            layoutSection
             Section {
                 ForEach(ShiftVisualStyle.allCases) { style in
                     Button { preferences.visualStyle = style } label: {
@@ -73,6 +74,44 @@ struct AppearanceSettingsView: View {
         .shiftSettingsScreen().loggedNavigationTitle("Appearance").navigationBarTitleDisplayMode(.inline)
     }
 
+    private var layoutSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                LabeledContent("Interface size", value: preferences.interfaceScale.title)
+                Slider(value: Binding(
+                    get: { Double(preferences.interfaceScale.rawValue) },
+                    set: { value in
+                        if let size = InterfaceScale(rawValue: Int(value.rounded())) {
+                            preferences.interfaceScale = size
+                        }
+                    }
+                ), in: Double(InterfaceScale.smallest.rawValue)...Double(InterfaceScale.largest.rawValue),
+                       step: 1, label: { Text("Interface size") },
+                       minimumValueLabel: { Image(systemName: "textformat.size.smaller").accessibilityHidden(true) },
+                       maximumValueLabel: { Image(systemName: "textformat.size.larger").accessibilityHidden(true) })
+                    .frame(minHeight: 44)
+                    .accessibilityValue(preferences.interfaceScale.title)
+                    .accessibilityIdentifier("appearance.interfaceScale")
+            }.padding(.vertical, 4)
+            VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
+                Text("Riverside Walk").font(.headline)
+                    .accessibilityIdentifier("appearance.previewTitle")
+                Text("Walking route · 1.2 mi").shiftSupportingText()
+                    .accessibilityIdentifier("appearance.previewDetail")
+            }
+            .padding(.vertical, 6)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Layout preview")
+            if preferences.interfaceScale != .standard {
+                Button("Reset to Standard") { preferences.interfaceScale = .standard }
+                    .accessibilityIdentifier("appearance.resetScale")
+            }
+        } header: { Text("Text & spacing") } footer: {
+            Text(typeSize.isAccessibilitySize
+                ? "Your iPhone’s accessibility text size takes priority. You can still adjust spacing."
+                : "Smaller sizes leave more space between labels.")
+        }.shiftSettingsRows()
+    }
 }
 
 private struct StyleSwatch: View {

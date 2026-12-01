@@ -101,7 +101,7 @@ enum ValidationFixture {
         }
         if firstLaunch || drawnRoute, ProcessInfo.processInfo.arguments.contains("--preserve-everyday-test-data") { return }
         // The validation bundle has its own sandbox and no App Group entitlement.
-        // Every launch clears only that disposable sandbox, never the shipping app.
+        // Each launch resets fixture data, except when a relaunch checks a saved preference.
         if scenario == "backup-settings" {
             let manager = FileManager.default
             let observation = ValidationBackupHarness.observedExportURL
@@ -112,7 +112,17 @@ enum ValidationFixture {
             do { try ValidationBackupHarness.prepareMalformedBackup() }
             catch { preconditionFailure("Could not stage malformed backup: \(error)") }
         }
-        UserDefaults.standard.removePersistentDomain(forName: Bundle.main.bundleIdentifier!)
+        let defaults = UserDefaults.standard
+        let domain = Bundle.main.bundleIdentifier!
+        if scenario == "home-professional-demo", ProcessInfo.processInfo.arguments.contains("--preserve-interface-scale") {
+            if let keys = defaults.persistentDomain(forName: domain)?.keys {
+                for key in keys where key != InterfaceScale.defaultsKey {
+                    defaults.removeObject(forKey: key)
+                }
+            }
+        } else {
+            defaults.removePersistentDomain(forName: domain)
+        }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appendingPathComponent("Locus"))
         UserDefaults.standard.set(false, forKey: "locus.liveActivities")

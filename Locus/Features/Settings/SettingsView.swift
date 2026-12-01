@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SettingsView: View {
+    @Environment(\.interfaceScale) private var scale
     var isRoot = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -85,7 +86,7 @@ struct SettingsView: View {
                 layout {
                     ShiftAppIconPreview(selection: preferences.iconSelection, size: 70)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                         Text("Appearance").shiftTitle().foregroundStyle(.primary)
                         Text(preferences.visualStyle.title + " · " + (preferences.glassPanel ? "Glass" : "Solid"))
                             .shiftSupportingText()
@@ -101,7 +102,7 @@ struct SettingsView: View {
         NavigationLink { destination(for: item) } label: {
             HStack(spacing: 12) {
                 ShiftSettingsIcon(symbol: item.symbol)
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                     Text(item.title).foregroundStyle(.primary)
                     if item == .report {
                         Text("Automatic details omit locations").shiftSupportingText()
@@ -150,12 +151,13 @@ struct SettingsView: View {
 }
 
 private struct SettingsConnectionSummary: View {
+    @Environment(\.interfaceScale) private var scale
     @EnvironmentObject private var session: SpoofSession
     var body: some View {
         ForegroundTimeline { _ in
             HStack(spacing: 12) {
                 ShiftSettingsIcon(symbol: "antenna.radiowaves.left.and.right")
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                     Text("Connection").font(.body).foregroundStyle(.primary)
                     Text(session.effectivePhase.title).font(.subheadline).foregroundStyle(session.effectivePhase.color)
                         .fixedSize(horizontal: false, vertical: true)
@@ -331,6 +333,7 @@ private struct LocusAboutSettingsView: View {
 }
 
 struct PlacesView: View {
+    @Environment(\.interfaceScale) private var scale
     var isRoot = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
@@ -354,7 +357,7 @@ struct PlacesView: View {
         NavigationStack {
             searchableContent
                 .listRowSpacing(0)
-                .listSectionSpacing(24)
+                .listSectionSpacing(24 + scale.extraTextSpacing)
                 .shiftScreen()
                 .loggedNavigationTitle("Library")
                 .toolbar { if !isRoot { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
@@ -460,7 +463,7 @@ struct PlacesView: View {
             Button { onPlace(place); if !isRoot { dismiss() } } label: {
                 HStack(spacing: 12) {
                     if !typeSize.isAccessibilitySize { SavedPlaceBadge(symbol: place.symbol, tint: place.tint, emoji: place.emoji) }
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                         Text(place.displayName).font(.body.weight(.semibold)).foregroundStyle(.primary)
                         if let folder = place.folder, selectedFolder == nil || category == .favorites {
                             Text(folder).font(.footnote).foregroundStyle(.secondary)

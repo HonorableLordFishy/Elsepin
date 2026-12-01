@@ -44,6 +44,25 @@ final class AppResetTests: XCTestCase {
             XCTAssertTrue(MovementDefaults.loadSmoothMovement(from: defaults), scope.rawValue)
         }
     }
+    func testInterfaceScaleLoadsFromItsWorkspaceAndResetsToStandard() throws {
+        let personal = try storage()
+        let demo = try storage()
+        personal.set(Data(#"{"material":"solid","textSize":"large"}"#.utf8), forKey: AppearanceOverrides.defaultsKey)
+        XCTAssertEqual(InterfaceScale.stored(in: personal), .standard)
+
+        XCTAssertEqual(InterfaceScale.allCases, [.smallest, .small, .standard, .large, .largest])
+        for scale in InterfaceScale.allCases {
+            personal.set(scale.rawValue, forKey: InterfaceScale.defaultsKey)
+            XCTAssertEqual(InterfaceScale.stored(in: personal), scale)
+        }
+        XCTAssertEqual(InterfaceScale.stored(in: demo), .standard)
+
+        AppResetRules.clearPreferences(in: personal, scope: .settings)
+        XCTAssertNil(personal.object(forKey: InterfaceScale.defaultsKey))
+        XCTAssertEqual(InterfaceScale.stored(in: personal), .standard)
+        personal.set(100, forKey: InterfaceScale.defaultsKey)
+        XCTAssertEqual(InterfaceScale.stored(in: personal), .standard)
+    }
     func testSettingsScopeDoesNotDeleteAnyDataOrPairing() {
         XCTAssertEqual(AppResetScope.settings.stages, [.settings, .icon])
         XCTAssertFalse(AppResetScope.keepSetup.stages.contains(.pairingAndSetup))

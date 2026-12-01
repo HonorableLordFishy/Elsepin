@@ -1921,6 +1921,143 @@ final class ElsepinFlowUITests: XCTestCase {
 }
 
 extension ElsepinFlowUITests {
+    func testInterfaceScaleUpdatesLayoutAcrossTabsAndPersists() {
+        launch("home-professional-demo", narrow: false)
+        let map = app.tabBars.buttons["Map"]
+        let library = app.tabBars.buttons["Library"]
+        let settings = app.tabBars.buttons["Settings"]
+        let mapTitle = app.staticTexts["Where to next?"]
+        if !map.isSelected { map.tap() }
+        XCTAssertTrue(mapTitle.waitForExistence(timeout: 5))
+        let standardMapHeight = mapTitle.frame.height
+
+        library.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Riverside Park"].isHittable)
+        revealLayoutElement(app.buttons["Recently Deleted"]).tap()
+        let deleted = app.navigationBars["Recently Deleted"]
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5))
+
+        openInterfaceScale()
+        expectInterfaceScale("Standard")
+        let previewTitle = app.staticTexts["appearance.previewTitle"]
+        let previewDetail = app.staticTexts["appearance.previewDetail"]
+        XCTAssertTrue(previewTitle.waitForExistence(timeout: 5))
+        XCTAssertTrue(previewDetail.waitForExistence(timeout: 5))
+        let standardPreviewHeight = previewTitle.frame.height
+        let standardGap = previewDetail.frame.minY - previewTitle.frame.maxY
+
+        selectSmallInterfaceScale()
+        XCTAssertTrue(settings.isSelected)
+        XCTAssertTrue(app.navigationBars["Appearance"].exists)
+        XCTAssertLessThan(previewTitle.frame.height, standardPreviewHeight)
+        XCTAssertGreaterThan(previewDetail.frame.minY - previewTitle.frame.maxY, standardGap)
+        capture("interface-scale-small-preview")
+
+        map.tap()
+        XCTAssertTrue(mapTitle.waitForExistence(timeout: 5))
+        XCTAssertTrue(map.isSelected)
+        XCTAssertLessThan(mapTitle.frame.height, standardMapHeight)
+        reachable("Saved")
+
+        library.tap()
+        XCTAssertTrue(deleted.waitForExistence(timeout: 5))
+        XCTAssertTrue(library.isSelected)
+        deleted.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        _ = revealLayoutElement(app.buttons["Riverside Park"], towardTop: true)
+
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 5))
+        expectInterfaceScale("Small")
+        app.terminate()
+        app.launchArguments.append("--preserve-interface-scale")
+        app.launch()
+
+        openInterfaceScale()
+        expectInterfaceScale("Small")
+        XCTAssertLessThan(previewTitle.frame.height, standardPreviewHeight)
+        revealLayoutElement(app.buttons["appearance.resetScale"]).tap()
+        expectInterfaceScale("Standard", towardTop: true)
+        XCTAssertEqual(revealLayoutElement(previewTitle).frame.height, standardPreviewHeight, accuracy: 1)
+    }
+
+    func testInterfaceScalePreservesAccessibilityTextAndControls() {
+        launch("home-professional-demo", narrow: false)
+        openInterfaceScale()
+        let previewTitle = app.staticTexts["appearance.previewTitle"]
+        XCTAssertTrue(previewTitle.waitForExistence(timeout: 5))
+        let standardPreviewHeight = previewTitle.frame.height
+        app.tabBars.buttons["Map"].tap()
+        app.terminate()
+
+        launch("moving", large: true, narrow: false, cellular: false)
+        let map = app.tabBars.buttons["Map"]
+        if !map.isSelected { map.tap() }
+        reachable("session.stop")
+        openInterfaceScale()
+        expectInterfaceScale("Standard")
+        let accessibilityTitle = app.staticTexts["appearance.previewTitle"]
+        let accessibilityPreviewHeight = revealLayoutElement(accessibilityTitle).frame.height
+        selectSmallInterfaceScale(towardTop: true)
+        let smallPreviewHeight = revealLayoutElement(accessibilityTitle).frame.height
+        XCTAssertGreaterThan(smallPreviewHeight, standardPreviewHeight * 1.5)
+        XCTAssertEqual(smallPreviewHeight, accessibilityPreviewHeight, accuracy: 1)
+        let reset = revealLayoutElement(app.buttons["appearance.resetScale"])
+        XCTAssertTrue(reset.isEnabled)
+        XCTAssertGreaterThanOrEqual(reset.frame.height, 44)
+        capture("interface-scale-small-largest-text")
+
+        XCTAssertTrue(map.isHittable)
+        map.tap()
+        XCTAssertTrue(map.isSelected)
+        captureRouteDemo("interface-scale-small-largest-text-active-map")
+        app.buttons["map.routeInstruction"].tap()
+        XCTAssertTrue(app.navigationBars["Route details"].waitForExistence(timeout: 5))
+        let detail = app.staticTexts["map.fullRouteInstruction"]
+        XCTAssertTrue(detail.waitForExistence(timeout: 5))
+        XCTAssertTrue(detail.label.hasPrefix("Test botanical garden"))
+        reachable("map.closeRouteInstruction")
+        app.buttons["map.closeRouteInstruction"].tap()
+        reachable("session.pause")
+        reachable("session.stop")
+    }
+
+    private func openInterfaceScale() {
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 10))
+        if !settings.isSelected { settings.tap() }
+        let appearance = app.navigationBars["Appearance"]
+        if !appearance.exists {
+            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+            revealLayoutElement(app.buttons["settings.appearance"]).tap()
+        }
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+    }
+
+    private func expectInterfaceScale(_ title: String, towardTop: Bool = false) {
+        let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: towardTop)
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: slider)
+        XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed)
+    }
+
+    private func selectSmallInterfaceScale(towardTop: Bool = false) {
+        let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: towardTop)
+        XCTAssertTrue(slider.isEnabled)
+        slider.adjust(toNormalizedSliderPosition: 0.25)
+        expectInterfaceScale("Small", towardTop: towardTop)
+    }
+
+    private func revealLayoutElement(_ element: XCUIElement, towardTop: Bool = false) -> XCUIElement {
+        for _ in 0..<4 {
+            if element.exists && element.isHittable { return element }
+            let list = app.collectionViews.firstMatch
+            if towardTop { list.swipeDown() } else { list.swipeUp() }
+        }
+        XCTAssertTrue(element.exists && element.isHittable, "Unreachable layout element: \(element)")
+        return element
+    }
+
     func testDroppedPinAddressSpacingAtStandardTextSize() {
         checkDroppedPinAddressSpacing(large: false)
     }

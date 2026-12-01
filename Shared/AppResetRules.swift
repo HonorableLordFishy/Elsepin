@@ -69,7 +69,7 @@ enum AppResetRules {
         "appLockEnabled", "hideInAppSwitcher", "saveRecentLocations", "recentHistoryRetention", "panelShortcuts",
         "modeSpeeds", "usualSpeeds", "eBikeSpeedMPH", "smoothMovement", "preferWalkingPaths", "tripRecovery", "tripRecoveryAutoResume",
         "keepTroubleshootingEvents", "developerLogEnabled", "widget.selected", "widget.primary", "remoteFindMy.enabled", "remoteFindMy.alerts"
-    ].map { "locus." + $0 } + ["shift.speedUnit", "shift.connectionCheckSeconds", "shift.visualStyle", AppearanceOverrides.defaultsKey, MapLocationSymbol.Usage.held.rawValue, MapLocationSymbol.Usage.moving.rawValue, "shift.appearancePresetMigration.v1", "shift.cloud.findMy", "shift.cloud.life360", "shift.computerChecks.enabled"])
+    ].map { "locus." + $0 } + ["shift.speedUnit", "shift.connectionCheckSeconds", "shift.visualStyle", AppearanceOverrides.defaultsKey, InterfaceScale.defaultsKey, MapLocationSymbol.Usage.held.rawValue, MapLocationSymbol.Usage.moving.rawValue, "shift.appearancePresetMigration.v1", "shift.cloud.findMy", "shift.cloud.life360", "shift.computerChecks.enabled"])
 
     static func canReset(hasSession: Bool, busy: Bool, setupWorkerRunning: Bool, iconChanging: Bool) -> Bool {
         !hasSession && !busy && !setupWorkerRunning && !iconChanging
