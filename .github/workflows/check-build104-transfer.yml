@@ -37,10 +37,7 @@ jobs:
           recipient="$(mktemp "$RUNNER_TEMP/elsepin-recipient.XXXXXXXX")"
           printf '%s\n' "$ELSEPIN_RECIPIENT" > "$recipient"
           test "$(wc -l < "$recipient" | tr -d " ")" = 1
-          grep -Eq '^age1[023456789acdefghjklmnpqrstuvwxyz]{58} and build products
-        if: always()
-        run: rm -rf -- build
- "$recipient"
+          grep -Eq '^age1[023456789acdefghjklmnpqrstuvwxyz]{58}$' "$recipient"
           test -s "$IPA_PATH"
           stage="$(mktemp -d "$RUNNER_TEMP/elsepin-filebin.XXXXXXXX")"
           uploaded=0
@@ -73,7 +70,6 @@ jobs:
           base64 < "$stage/locator.age" | tr -d '\r\n'
           printf '\n'
           announce=1
-
       - name: Delete local synthetic sample
         if: always()
         shell: bash
