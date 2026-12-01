@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     var isRoot = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var updates: AppUpdateController
     @Environment(\.scenePhase) private var scenePhase
@@ -26,7 +27,7 @@ struct SettingsView: View {
                         }.shiftSettingsRows()
                     }
                     settingsIdentity
-                    Section("Your connection") {
+                    Section("Connectivity") {
                         NavigationLink { ConnectionSettingsView() } label: { SettingsConnectionSummary() }
                         setting(.remoteFindMy)
                     }.shiftSettingsRows()
@@ -40,19 +41,19 @@ struct SettingsView: View {
                         setting(.shortcuts)
                         setting(.recovery)
                     }.shiftSettingsRows()
-                    Section("Your data") {
+                    Section("Data & privacy") {
                         setting(.privacy)
                         setting(.backup)
                     }.shiftSettingsRows()
-                    Section("Help & updates") {
-                        setting(.updates, value: updates.availableUpdate == nil ? nil : "New")
+                    Section("Troubleshooting") {
                         setting(.report)
                         setting(.diagnostics)
                         setting(.experimental)
+                    }.shiftSettingsRows()
+                    Section("Elsepin") {
+                        setting(.updates, value: updates.availableUpdate == nil ? nil : "New")
                         setting(.about)
                     }.shiftSettingsRows()
-                    Section { ShiftSignature().frame(maxWidth: .infinity).padding(.vertical, 8) }
-                        .listRowBackground(Color.clear)
                 } else {
                     let matches = SettingsDestination.results(for: search)
                     if matches.isEmpty { ContentUnavailableView.search(text: search).listRowBackground(Color.clear) }
@@ -76,21 +77,23 @@ struct SettingsView: View {
     }
 
     private var settingsIdentity: some View {
-        // Intentionally roomier than the compact settings rows: the user kept
-        // this larger identity card while choosing compact layout elsewhere.
         Section {
             NavigationLink { AppearanceSettingsView() } label: {
-                HStack(alignment: .center, spacing: 18) {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 16))
+                layout {
                     ShiftAppIconPreview(selection: preferences.iconSelection, size: 70)
                         .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("MAKE IT YOURS").font(.caption.weight(.semibold)).tracking(1.5).foregroundStyle(LocusTheme.accent)
-                        Text("Your space. Your way.").font(.title2.weight(.bold)).foregroundStyle(.primary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Appearance").shiftTitle().foregroundStyle(.primary)
                         Text(preferences.visualStyle.title + " · " + (preferences.glassPanel ? "Glass" : "Solid"))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .shiftSupportingText()
                     }.fixedSize(horizontal: false, vertical: true)
-                }.padding(.vertical, 16)
-            }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 16)
+            }.accessibilityIdentifier("settings.appearance")
         }.shiftSettingsRows()
     }
 
@@ -98,9 +101,23 @@ struct SettingsView: View {
         NavigationLink { destination(for: item) } label: {
             HStack(spacing: 12) {
                 ShiftSettingsIcon(symbol: item.symbol)
-                Text(item.title).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.title).foregroundStyle(.primary)
+                    if item == .report {
+                        Text("Automatic details omit locations").shiftSupportingText()
+                    } else if item == .diagnostics {
+                        Text("Developer logs include exact locations").shiftSupportingText()
+                    }
+                    if typeSize.isAccessibilitySize, let value {
+                        Text(value).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
                 Spacer(minLength: 4)
-                if let value { Text(value).font(.subheadline).foregroundStyle(.secondary) }
+                if !typeSize.isAccessibilitySize, let value {
+                    Text(value).font(.subheadline).foregroundStyle(.secondary)
+                }
             }.frame(minHeight: 44)
         }
     }
@@ -114,8 +131,7 @@ struct SettingsView: View {
         case .activity, .notifications:
             List { SessionSettingsSections(category: item == .activity ? .activity : .warnings) }
                 .shiftSettingsScreen().loggedNavigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
-        case .privacy:
-            List { PrivacySettingsSection() }.shiftSettingsScreen().loggedNavigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
+        case .privacy: PrivacySettingsView()
         case .speeds: UsualSpeedsSettingsView()
         case .shortcuts: PanelShortcutsView()
         case .widgets: HomeWidgetsSettingsView()
@@ -337,7 +353,10 @@ struct PlacesView: View {
     var body: some View {
         NavigationStack {
             searchableContent
-                .shiftScreen().loggedNavigationTitle("Library")
+                .listRowSpacing(0)
+                .listSectionSpacing(24)
+                .shiftScreen()
+                .loggedNavigationTitle("Library")
                 .toolbar { if !isRoot { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
                 .fullScreenCover(item: $pinEditor) { draft in PinEditor(draft: draft) }
                 .fullScreenCover(item: $areaEditor) { draft in
@@ -369,17 +388,20 @@ struct PlacesView: View {
             Section {
                 if typeSize.isAccessibilitySize { categoryPicker.pickerStyle(.menu).labelsHidden() }
                 else { categoryPicker.pickerStyle(.segmented) }
-            }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
             if (category == .pins || category == .routes) && !folders.isEmpty {
                 Section {
                     Picker("Folder", selection: $selectedFolder) {
                         Text("All saved items").tag(String?.none)
                         ForEach(folders, id: \.self) { Text($0).tag(Optional($0)) }
                     }
-                }
+                }.shiftSettingsRows()
             }
             if category == .favorites || category == .pins {
-                Section("Pins") {
+                Section {
                     if session.savedPinRecoveryCount > 0 {
                         NavigationLink { SavedPlaceRecoveryView() } label: {
                             Label("Some saved-place data couldn't be read. Review recovery copies.", systemImage: "exclamationmark.triangle")
@@ -389,17 +411,20 @@ struct PlacesView: View {
                     if category == .pins {
                         Button("Add pin", systemImage: "mappin.and.ellipse") {
                             pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
-                        }
+                        }.frame(minHeight: 44)
                     }
                     if shownPins.isEmpty {
                         Text(category == .favorites ? "Star a pin to find it here."
                              : !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No pins match this search."
                              : selectedFolder != nil ? "No pins in this folder."
                              : "Name pins on the map, or add one here.")
-                            .foregroundStyle(.secondary)
+                            .shiftSupportingText()
+                            .padding(.vertical, 4)
                     }
                     ForEach(shownPins) { place in pinRow(place) }
-                }
+                } header: {
+                    if category == .favorites { Text("Pins") }
+                }.shiftSettingsRows()
             }
             if category == .favorites || category == .routes {
                 SavedTripsSection(onChoose: onTrip, favoritesOnly: category == .favorites,
@@ -411,7 +436,9 @@ struct PlacesView: View {
                     areaEditor = NamedAreaDraft(area: area, center: session.pin ?? session.simulated ?? session.realCoordinate)
                 }
             }
-            Section { NavigationLink { RecentlyDeletedView() } label: { Label("Recently Deleted", systemImage: "trash") } }
+            Section {
+                NavigationLink { RecentlyDeletedView() } label: { Label("Recently Deleted", systemImage: "trash") }
+            }.shiftSettingsRows()
         }
     }
     private var categoryPicker: some View {
@@ -426,26 +453,45 @@ struct PlacesView: View {
         }
     }
     private func pinRow(_ place: SavedPlace) -> some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
         return layout {
             Button { onPlace(place); if !isRoot { dismiss() } } label: {
                 HStack(spacing: 12) {
                     if !typeSize.isAccessibilitySize { SavedPlaceBadge(symbol: place.symbol, tint: place.tint, emoji: place.emoji) }
-                    Text(place.displayName).foregroundStyle(.primary).multilineTextAlignment(.leading)
-                    Spacer()
-                }.frame(minHeight: 48).contentShape(Rectangle())
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(place.displayName).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                        if let folder = place.folder, selectedFolder == nil || category == .favorites {
+                            Text(folder).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
+                }.padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.borderless)
-            HStack {
-            Button { session.togglePinFavorite(place) } label: {
-                Image(systemName: place.isFavorite ? "star.fill" : "star").font(.system(size: 20)).frame(width: 44, height: 44)
-            }.buttonStyle(.borderless)
-                .accessibilityLabel(place.isFavorite ? "Unfavorite \(place.displayName)" : "Favorite \(place.displayName)")
-            Menu {
-                Button("Edit pin", systemImage: "pencil") { pinEditor = PinDraft(place: place, center: place.coordinate) }
-                Button("Move to folder…", systemImage: "folder") { folderPlace = place }
-                Button("Delete pin", role: .destructive) { deletingPlace = place }
-            } label: { Image(systemName: "ellipsis").font(.system(size: 20)).frame(width: 44, height: 44) }
-                .buttonStyle(.borderless).accessibilityLabel("Options for \(place.displayName)")
+                .accessibilityLabel(place.displayName)
+                .accessibilityValue(place.folder ?? "")
+            HStack(spacing: 4) {
+                Button { session.togglePinFavorite(place) } label: {
+                    Image(systemName: place.isFavorite ? "star.fill" : "star")
+                        .font(.system(size: 18, weight: .medium))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.borderless)
+                    .accessibilityLabel(place.isFavorite ? "Unfavorite \(place.displayName)" : "Favorite \(place.displayName)")
+                Menu {
+                    Button("Edit pin", systemImage: "pencil") { pinEditor = PinDraft(place: place, center: place.coordinate) }
+                    Button("Move to folder…", systemImage: "folder") { folderPlace = place }
+                    Button("Delete pin", role: .destructive) { deletingPlace = place }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.borderless)
+                    .accessibilityLabel("Options for \(place.displayName)")
             }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {

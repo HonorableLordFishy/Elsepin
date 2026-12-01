@@ -55,6 +55,26 @@ final class ElsepinFlowUITests: XCTestCase {
         let tree = XCTAttachment(string: app.debugDescription)
         tree.name = name + "-accessibility-tree"; tree.lifetime = .keepAlways; add(tree)
     }
+    private func captureRouteDemo(_ name: String) {
+        let instruction = app.buttons["map.routeInstruction"]
+        let pause = app.buttons["session.pause"]
+        let stop = app.buttons["session.stop"]
+        let window = app.windows.firstMatch.frame
+        let tabBar = app.tabBars.firstMatch
+        XCTAssertTrue(instruction.isHittable)
+        reachable("session.pause"); reachable("session.stop")
+        XCTAssertTrue(window.contains(instruction.frame))
+        XCTAssertGreaterThanOrEqual(pause.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(stop.frame.width, 44)
+        XCTAssertFalse(instruction.frame.intersects(pause.frame))
+        XCTAssertFalse(instruction.frame.intersects(stop.frame))
+        XCTAssertFalse(pause.frame.intersects(stop.frame))
+        XCTAssertTrue(tabBar.exists)
+        XCTAssertLessThanOrEqual(max(pause.frame.maxY, stop.frame.maxY), tabBar.frame.minY,
+                                 "Route actions must clear native navigation")
+        print("DEMO_LAYOUT \(name) window=\(window) instruction=\(instruction.frame) pause=\(pause.frame) stop=\(stop.frame) tabs=\(tabBar.frame)")
+        capture(name)
+    }
 
     func testResetReviewShowsLossAndRetentionBeforeConfirming() {
         launch("reset-review", dark: true, narrow: false)
@@ -673,7 +693,7 @@ final class ElsepinFlowUITests: XCTestCase {
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertTrue(settings.isSelected)
-        app.staticTexts["Your space. Your way."].tap()
+        app.buttons["settings.appearance"].tap()
         let appearance = app.navigationBars["Appearance"]
         XCTAssertTrue(appearance.waitForExistence(timeout: 5))
 
@@ -702,6 +722,41 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(routes.isSelected)
         capture(dark ? "native-tabs-dark-reduced-motion" : "native-tabs-light")
     }
+    func testDemoIdleMapLibraryAndSettings() {
+        launch("home-professional-demo", narrow: false)
+        let tabs = app.tabBars.firstMatch
+        let map = tabs.buttons["Map"]
+        let library = tabs.buttons["Library"]
+        let settings = tabs.buttons["Settings"]
+        XCTAssertTrue(map.waitForExistence(timeout: 10))
+        XCTAssertTrue(map.isSelected)
+        reachable("Saved")
+        capture("demo-map-idle-light")
+
+        library.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        XCTAssertTrue(library.isSelected)
+        XCTAssertTrue(app.segmentedControls.buttons["Favorites"].isSelected)
+        XCTAssertTrue(app.buttons["Riverside Park"].isHittable)
+        capture("demo-library-light")
+
+        settings.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(settings.isSelected)
+        XCTAssertTrue(app.buttons["settings.appearance"].isHittable)
+        capture("demo-settings-light")
+    }
+
+    func testDemoActiveTurnInDarkAppearance() {
+        launch("route-directions-step", dark: true, narrow: false)
+        let instruction = app.buttons["map.routeInstruction"]
+        XCTAssertTrue(instruction.waitForExistence(timeout: 10))
+        XCTAssertEqual(instruction.label, "Turn left onto Riverside Walk")
+        XCTAssertTrue((instruction.value as? String ?? "").hasSuffix("left in this step"))
+        XCTAssertTrue(app.tabBars.buttons["Map"].isSelected)
+        captureRouteDemo("demo-route-active-dark")
+    }
+
     func testMovingPauseResumeAndStop() {
         launch("moving", cellular: false)
         reachable("session.pause"); reachable("session.stop")
@@ -712,6 +767,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(hint.waitForExistence(timeout: 5))
         XCTAssertFalse(hint.frame.intersects(app.buttons["map.follow"].frame))
         XCTAssertFalse(hint.frame.intersects(app.buttons["map.routeInstruction"].frame))
+        captureRouteDemo("demo-route-active-light")
         let pageSwitch = app.buttons["map.routeSearch"]
         let pages = app.scrollViews["map.routePages"].firstMatch
         XCTAssertTrue(pages.waitForExistence(timeout: 5))
@@ -1481,13 +1537,17 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(stepDistance.hasSuffix("left in this step"), stepDistance)
         XCTAssertNotEqual(stepDistance.replacingOccurrences(of: " left in this step", with: ""),
                           routeDistance.label.replacingOccurrences(of: " remaining", with: ""))
+        captureRouteDemo("demo-route-turn-largest-text")
 
         instruction.tap()
         XCTAssertTrue(app.navigationBars["Current instruction"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.staticTexts["map.fullRouteInstruction"].label, "Turn left onto Riverside Walk")
+        let fullInstruction = app.staticTexts["map.fullRouteInstruction"]
+        XCTAssertEqual(fullInstruction.label, "Turn left onto Riverside Walk")
+        XCTAssertGreaterThanOrEqual(fullInstruction.frame.height, 60, "The reading sheet should use the map's accessibility text size")
         let fullDistance = app.staticTexts["map.fullRouteInstructionDistance"]
         XCTAssertTrue(fullDistance.exists)
         XCTAssertTrue(fullDistance.label.hasSuffix("left in this step"), fullDistance.label)
+        capture("demo-route-instruction-largest-text")
         app.buttons["map.closeRouteInstruction"].tap()
         reachable("session.pause"); reachable("session.stop")
         capture("turn-by-turn-step-largest-text")

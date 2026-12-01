@@ -40,9 +40,15 @@ struct SetupFlowView: View {
         return available ? "Connected" : "Not connected"
     }
 
+    private var vpnStatus: String {
+        if verified { return "Verified" }
+        if connection.tunnelDetected { return "Tunnel detected" }
+        return connection.vpnInstalled ? "Open to connect" : "Get LocalDevVPN"
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 20) {
                 setupHeading
 
                 VStack(spacing: 0) {
@@ -51,7 +57,7 @@ struct SetupFlowView: View {
                     rowDivider
                     Button { LocalDevVPN.openOrInstall() } label: {
                         connectionRow("LocalDevVPN",
-                            status: verified ? "Verified" : connection.tunnelDetected ? "Tunnel detected" : connection.vpnInstalled ? "Open" : "Get",
+                            status: vpnStatus,
                             symbol: "lock.shield", complete: verified, opensApp: true)
                     }
                     .buttonStyle(.plain)
@@ -61,7 +67,8 @@ struct SetupFlowView: View {
                     connectionRow("iPhone pairing", status: pairing.hasPairingFile ? "Saved" : "Not paired",
                                   symbol: "iphone", complete: pairing.hasPairingFile)
                 }
-                .background(ShiftPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: style.cornerRadius))
+                .background(ShiftPalette.color(.surface, style: style),
+                            in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
 
                 if setupBlocked { issueCard(.activeSession) }
                 else if connection.wifiAvailable == false { issueCard(.wifiRequired) }
@@ -143,26 +150,29 @@ struct SetupFlowView: View {
         if style == .afterhours {
             VStack(spacing: 18) {
                 ShiftAppIconPreview(selection: preferences.iconSelection, size: 88)
-                Text(verified ? "You're ready." : style.heading)
-                    .font(.system(.largeTitle, design: .rounded, weight: .bold)).tracking(-0.7)
-                    .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                setupTitle.multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 16)
         } else {
-            VStack(alignment: .leading, spacing: 22) {
+            VStack(alignment: .leading, spacing: 12) {
                 if style == .glacier { ShiftAppIconPreview(selection: preferences.iconSelection, size: 72) }
-                Text(verified ? "You're ready." : style.heading)
-                    .font(.largeTitle.bold()).tracking(-0.9).fixedSize(horizontal: false, vertical: true)
+                setupTitle
                 if style == .porcelain { ShiftAppIconPreview(selection: preferences.iconSelection, size: 58) }
             }.padding(.vertical, 12)
         }
     }
-    private var rowDivider: some View { Divider().padding(.leading, style == .porcelain ? 16 : 66) }
+    private var setupTitle: some View {
+        Text(verified ? "Connection verified" : "Connect your iPhone")
+            .shiftTitle(.largeTitle).fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+    // Row leading inset + icon width + label gap aligns each rule with the text.
+    private var rowDivider: some View { Divider().padding(.leading, 16 + 38 + 12) }
 
     private func connectionRow(_ title: String, status: String, symbol: String,
                                complete: Bool, opensApp: Bool = false) -> some View {
         HStack(spacing: 12) {
             ShiftRowIcon(symbol: symbol)
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
                 Text(status).font(.subheadline).foregroundStyle(.secondary)
             }.fixedSize(horizontal: false, vertical: true)

@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct PrivacySettingsSection: View {
+struct PrivacySettingsView: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var protection: AppPrivacyController
     @EnvironmentObject private var session: SpoofSession
@@ -16,12 +16,35 @@ struct PrivacySettingsSection: View {
             case .recents: return "Clear recent pins & routes?"
             case .stopSaving: return "Stop saving and clear recent pins & routes?"
             case .favorites: return "Delete all saved pins?"
-            case .trips: return "Delete all saved trips?"
+            case .trips: return "Delete all saved routes?"
             }
         }
     }
 
     var body: some View {
+        List {
+            appPrivacy
+            recentHistory
+            savedLibrary
+        }
+        .shiftSettingsScreen()
+        .loggedNavigationTitle(SettingsDestination.privacy.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .loggedConfirmationDialog(deletion?.title ?? "Clear history?", isPresented: Binding(
+            get: { deletion != nil }, set: { if !$0 { deletion = nil } }
+        ), titleVisibility: .visible) {
+            if let deletion {
+                Button(deletion == .stopSaving ? "Stop saving & clear" : "Delete", role: .destructive) { perform(deletion) }
+            }
+            Button("Cancel", role: .cancel) { deletion = nil }
+        } message: {
+            if deletion == .favorites { Text("Permanently deletes saved pins, including favorites in Recently Deleted. Recent history, saved routes, and an active route are kept. This cannot be undone.") }
+            else if deletion == .trips { Text("Permanently deletes saved routes, including routes in Recently Deleted. Saved pins, recent history, and an active route are kept. This cannot be undone.") }
+            else { Text("This clears recent location history. Your saved pins, saved routes, and an active route are kept.") }
+        }
+    }
+
+    private var appPrivacy: some View {
         Section {
             Toggle("Require Face ID or passcode", isOn: Binding(
                 get: { preferences.appLockEnabled },
@@ -51,7 +74,9 @@ struct PrivacySettingsSection: View {
                 Text("Background reliability is still being tested with these options on.")
             }
         }.shiftSettingsRows()
+    }
 
+    private var recentHistory: some View {
         Section {
             Toggle("Don't save recent pins & routes", isOn: Binding(
                 get: { !preferences.saveRecentLocations },
@@ -68,32 +93,25 @@ struct PrivacySettingsSection: View {
             if let historyError {
                 Text(historyError).font(.footnote).foregroundStyle(LocusTheme.statusWarn)
             }
-            Button("Delete saved pins…", role: .destructive) { deletion = .favorites }
-                .disabled(session.savedPins.isEmpty)
-            Button("Delete saved trips…", role: .destructive) { deletion = .trips }
-                .disabled(library.trips.isEmpty && library.error == nil)
             SettingsHelp(title: "About history", lines: [
                 "Your history stays on this phone. Old recents are removed when Elsepin is running or you reopen it.",
-                "Choosing a time limit also clears old entries that have no date. Saved pins and trips are kept separately.",
+                "Choosing a time limit also clears old entries that have no date.",
                 "Elsepin has no account or analytics. Apple Maps uses Apple services for maps, search, and routes."
             ])
         } header: {
-            Text("History & saved pins")
+            Text("Recent history")
         } footer: {
-            Text("Clearing recents keeps your saved pins and trips.")
+            Text("Clearing recents keeps your saved pins and routes.")
         }.shiftSettingsRows()
-        .loggedConfirmationDialog(deletion?.title ?? "Clear history?", isPresented: Binding(
-            get: { deletion != nil }, set: { if !$0 { deletion = nil } }
-        ), titleVisibility: .visible) {
-            if let deletion {
-                Button(deletion == .stopSaving ? "Stop saving & clear" : "Delete", role: .destructive) { perform(deletion) }
-            }
-            Button("Cancel", role: .cancel) { deletion = nil }
-        } message: {
-            if deletion == .favorites { Text("Permanently deletes saved pins, including favorites in Recently Deleted. Recent pins & routes, trips, and an active route are kept. This cannot be undone.") }
-            else if deletion == .trips { Text("Permanently deletes saved trips, including trips in Recently Deleted. Favorites, recent pins & routes, and an active route are kept. This cannot be undone.") }
-            else { Text("This clears recent location history. Your saved pins, saved trips, and an active route are kept.") }
-        }
+    }
+
+    private var savedLibrary: some View {
+        Section("Saved library") {
+            Button("Delete all saved pins…", role: .destructive) { deletion = .favorites }
+                .disabled(session.savedPins.isEmpty)
+            Button("Delete all saved routes…", role: .destructive) { deletion = .trips }
+                .disabled(library.trips.isEmpty && library.error == nil)
+        }.shiftSettingsRows()
     }
 
     private func perform(_ action: Deletion) {

@@ -21,14 +21,6 @@ enum ShiftVisualStyle: String, CaseIterable, Identifiable, Sendable {
         }
     }
     var cornerRadius: Double { self == .afterhours ? 28 : self == .porcelain ? 13 : 20 }
-    var heading: String {
-        switch self {
-        case .glacier: return "Make your\nnext move."
-        case .afterhours: return "One connection.\nYour next move."
-        case .porcelain: return "Ready.\nSet. Elsepin."
-        case .ion, .ember, .bloom, .blueprint, .titanium: return "Make your\nnext move."
-        }
-    }
     init(storedValue: String?) { self = storedValue.flatMap(Self.resolve) ?? Self.defaultStyle }
     /// Returns nil only for names this version has never known.
     static func resolve(_ raw: String) -> Self? { Self(rawValue: raw) ?? retiredStyles[raw] }
@@ -53,8 +45,8 @@ enum ShiftVisualStyle: String, CaseIterable, Identifiable, Sendable {
             light = [0xA74416, 0xFFFFFF, 0x79523E, 0xFCF4EE, 0xFFFFFF, 0x302019, 0x735A4D]
             night = [0xFF9C68, 0x321B0E, 0xDDB49D, 0x21150F, 0x33231B, 0xFFF2E9, 0xD1B8AA]
         case .bloom:
-            light = [0xA62E76, 0xFFFFFF, 0x81516C, 0xF8EFF3, 0xFFF9FC, 0x352131, 0x755C6D]
-            night = [0xF4A9D7, 0x3A1330, 0xDCB6CF, 0x241820, 0x35252F, 0xFFF0F9, 0xD0B6C6]
+            light = [0x902755, 0xFFF9FB, 0x75475E, 0xF6EEEB, 0xFFFAF7, 0x30212B, 0x6C5261]
+            night = [0xECA8CC, 0x35152A, 0xD7AFC4, 0x21191E, 0x31252C, 0xFFF2F8, 0xCDB1BF]
         case .blueprint:
             light = [0x2151C7, 0xFFFFFF, 0x415C8C, 0xEDF2FF, 0xFFFFFF, 0x132747, 0x526582]
             night = [0xA8C4FF, 0x10275C, 0xB2C4E6, 0x111B30, 0x202F4A, 0xF0F5FF, 0xB6C5DF]

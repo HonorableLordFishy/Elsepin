@@ -4,32 +4,44 @@ import SwiftUI
 struct NamedAreasSection: View {
     var search = ""
     var onEdit: (NamedArea?) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: SpoofSession
     var body: some View {
+        let shownAreas = session.namedAreas.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
         Section {
             Button { onEdit(nil) } label: { Label("Draw a named area", systemImage: "plus").frame(minHeight: 44) }
                 .disabled(session.namedAreas.count >= 100)
             if session.namedAreas.isEmpty {
-                Text("Make Home a whole area. Draw its outline and Elsepin uses the name while your sent location is inside.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                Text("Draw a boundary to name your sent location while it’s inside.")
+                    .shiftSupportingText()
+                    .padding(.vertical, 4)
+            } else if shownAreas.isEmpty {
+                Text("No areas match this search.")
+                    .shiftSupportingText()
+                    .padding(.vertical, 4)
             }
-            ForEach(session.namedAreas.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }) { area in
+            ForEach(shownAreas) { area in
                 Button { onEdit(area) } label: {
                     HStack(spacing: 12) {
-                        ShiftRowIcon(symbol: "square.dashed")
+                        if !typeSize.isAccessibilitySize { ShiftRowIcon(symbol: "square.dashed").frame(width: 40) }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(area.name).foregroundStyle(.primary)
+                            Text(area.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
                             Text("\(area.points.count) corners").font(.footnote).foregroundStyle(.secondary)
-                        }
+                        }.fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
-                    }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                        }
+                    }
+                    .multilineTextAlignment(.leading)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
                 }
                 .swipeActions { Button("Delete", role: .destructive) { session.deleteNamedArea(area) } }
             }
         } footer: {
-            Text("Separate areas can share the same name. Their borders can touch, but their interiors cannot overlap. Names change labels in Elsepin, including its Live Activity; they don’t rename places in Find My.")
-        }
+            Text("Area names appear in Elsepin and its Live Activity. Find My uses its own place labels.")
+        }.shiftSettingsRows()
     }
 }
 

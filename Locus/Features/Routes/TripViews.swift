@@ -84,33 +84,47 @@ struct SavedTripsSection: View {
                 Text(!search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No routes match this search."
                      : folder != nil ? "No routes in this folder."
                      : favoritesOnly ? "Star a saved route to find it here."
-                     : "Create a route here, or save one from the map.").foregroundStyle(.secondary)
+                     : "Create a route here, or save one from the map.")
+                    .shiftSupportingText()
+                    .padding(.vertical, 4)
             }
             if let onCreate, !favoritesOnly {
                 Button("Create a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath", action: onCreate)
                     .frame(minHeight: 44)
             }
             ForEach(shownTrips) { trip in
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 4))
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 4))
                 layout {
-                Button { onChoose(trip) } label: {
-                    HStack {
-                        if !typeSize.isAccessibilitySize { ShiftRowIcon(symbol: trip.mode.icon) }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(trip.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                            Text("\(trip.originName) → \(trip.destinationName)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            Text("\(trip.mode.title) · \(preferences.speedUnit.formatted(mph: trip.speedMPH)) · \(trip.stops.count) stops")
-                                .font(.caption).foregroundStyle(.secondary)
+                    Button { onChoose(trip) } label: {
+                        HStack(spacing: 12) {
+                            if !typeSize.isAccessibilitySize {
+                                ShiftRowIcon(symbol: trip.mode.icon).frame(width: 40)
+                            }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(trip.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                                Text("\(trip.originName) → \(trip.destinationName)")
+                                    .font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                                Text("\(trip.mode.title) · \(preferences.speedUnit.formatted(mph: trip.speedMPH)) · \(trip.stops.count) stops")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 0)
+                            if !typeSize.isAccessibilitySize {
+                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
+                            }
                         }
-                        Spacer()
-                        if !typeSize.isAccessibilitySize { Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary) }
-                    }.multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless).disabled(session.journey != nil || session.isBusy)
-                Menu { tripActions(trip) } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 20)).frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.borderless).accessibilityLabel("Options for \(trip.name)")
+                        .multilineTextAlignment(.leading)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless).disabled(session.journey != nil || session.isBusy)
+                    Menu { tripActions(trip) } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.buttonStyle(.borderless).accessibilityLabel("Options for \(trip.name)")
                 }
                 .contextMenu { tripActions(trip) }
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -128,9 +142,12 @@ struct SavedTripsSection: View {
             }
             if let copyNotice { Label(copyNotice, systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary) }
             if let error = library.error { Text(error).font(.caption).foregroundStyle(LocusTheme.statusWarn) }
-        } header: { Text("Routes") } footer: {
-            Text(session.journey == nil ? "Tap a trip to plan it. Use ••• to copy, edit, or view its history." : "Stop your current route before opening another trip.")
+        } header: {
+            if favoritesOnly { Text("Routes") }
+        } footer: {
+            if session.journey != nil { Text("Stop your current route before opening another.") }
         }
+        .shiftSettingsRows()
         .sheet(item: $historyTrip) { trip in TripEditHistoryView(tripID: trip.id) }
         .sheet(item: $editingPath) { trip in
             PathEditorSheet(title: "Edit path", points: trip.points, hasStops: !trip.stops.isEmpty || !(trip.travelSections ?? []).isEmpty) { points in

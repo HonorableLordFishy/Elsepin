@@ -114,7 +114,9 @@ struct MapHomeView: View {
         switch session.mapStyleIndex {
         case 1: return .hybrid(elevation: .flat)
         case 2: return .imagery(elevation: .flat)
-        default: return .standard(elevation: .flat)
+        default:
+            let emphasis: MapStyle.StandardEmphasis = preferences.visualStyle == .bloom && session.journey != nil ? .muted : .automatic
+            return .standard(elevation: .flat, emphasis: emphasis)
         }
     }
     private var displayedRoute: PlannedRoute? {
@@ -843,13 +845,21 @@ struct MapHomeView: View {
             }
             if session.journey == nil && !planner.isDrawing {
                 Button { showSearch = true } label: {
-                    HStack(spacing: 12) {
-                        ShiftAppMark().foregroundStyle(LocusTheme.accent.gradient).frame(width: 26, height: 26).accessibilityHidden(true)
-                        Text("Where do you want to go?").font(.subheadline.weight(.medium)).foregroundStyle(.primary)
-                        Spacer()
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        ShiftAppMark().foregroundStyle(LocusTheme.accent)
+                            .frame(width: 22, height: 22).accessibilityHidden(true)
+                        Text("Where do you want to go?")
+                            .shiftTitle(typeSize.isAccessibilitySize ? .caption2 : .headline, fallbackWeight: .semibold)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 18).padding(.vertical, 16).locusGlass(.regular, in: Capsule())
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    .frame(minHeight: 50)
+                    .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 17))
                 }.buttonStyle(.plain)
             }
             if !planner.isDrawing {
@@ -865,8 +875,10 @@ struct MapHomeView: View {
                 HStack(spacing: 8) {
                     MapScaleView(scope: mapScope)
                         .mapControlVisibility(.visible)
+                        .fixedSize()
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .locusGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 9))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.leading, 8)
                     if showsOrientationFeedback, let orientationFeedback {
                         Text(orientationFeedback.title)
                             .font(.footnote.weight(.semibold))
@@ -1311,10 +1323,10 @@ private struct RouteDirectionsCard: View {
 
     private var instructionPreview: some View {
         HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(instruction)
-                    .font(typeSize.isAccessibilitySize ? .subheadline : showsInstruction ? .title3 : .headline)
-                    .fontWeight(.semibold)
+                    .shiftTitle(typeSize.isAccessibilitySize ? .subheadline : showsInstruction ? .title3 : .headline,
+                        fallbackWeight: .semibold)
                     .lineLimit(typeSize.isAccessibilitySize || !showsInstruction ? 2 : 3)
                 if showsInstruction {
                     Text(remaining)
@@ -1404,11 +1416,19 @@ private struct RouteDirectionsCard: View {
             let target: Page = page == .search ? .directions : .search
             withAnimation(reduceMotion ? nil : .snappy) { page = target }
         } label: {
-            Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(.primary)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 5) {
+                Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                if typeSize <= .large {
+                    Text(page == .search ? (showsInstruction ? "Directions" : "Route") : "Search")
+                        .font(.footnote.weight(.semibold))
+                        .fixedSize()
+                }
+            }
+            .foregroundStyle(LocusTheme.accent)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel(page == .search
             ? (showsInstruction ? "Show current instruction" : "Show route details")
@@ -1417,14 +1437,15 @@ private struct RouteDirectionsCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
             pages
+            Divider().frame(height: 20).accessibilityHidden(true)
             pageButton
         }
         .padding(.trailing, 4)
         .buttonStyle(.plain)
         .background {
-            Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 22))
+            Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
         .sheet(item: $readingInstruction) { reading in
@@ -1445,6 +1466,7 @@ private struct RouteDirectionsCard: View {
                         .padding(24)
                         .frame(maxWidth: .infinity, alignment: .center)
                 }
+                .dynamicTypeSize(typeSize)
                 .navigationTitle(reading.showsInstruction ? "Current instruction" : "Route details")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

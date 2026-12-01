@@ -56,7 +56,7 @@ struct ProblemReportView: View {
                     Text("Keeps up to 100 events for this app run. Turning it off clears them.").font(.footnote).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("Need the full 48-hour log? Open Export or import at the bottom of Settings.")
+                Text("If you need the full log, open Diagnostics in Settings. It includes exact locations.")
             }.shiftSettingsRows()
         }
         .shiftSettingsScreen().loggedNavigationTitle("Report a problem")

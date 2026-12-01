@@ -336,41 +336,35 @@ struct StatusBarView: View {
         ForegroundTimeline(enabled: isVisible && !showDetails && (session.lastConfirmedAt != nil || computer.activityStatus != nil)) { _ in
             let phase = session.effectivePhase
             Button { showDetails = true } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 Image(systemName: session.showsClosedSessionNotice ? "info.circle" : phase.symbol)
-                    .font(typeSize.isAccessibilitySize ? .system(size: 20, weight: .semibold) : .subheadline.weight(.semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(session.showsClosedSessionNotice ? Color.secondary : phase.color)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(typeSize.isAccessibilitySize ? compactStatusTitle : session.statusTitle)
-                        .font(typeSize.isAccessibilitySize ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
+                VStack(alignment: .leading, spacing: 3) {
+                    statusText
                     if !typeSize.isAccessibilitySize {
-                    if remote.enabled && remote.paired && session.remoteCheckSessionRequested {
-                        Text(remote.state.title).font(.footnote)
-                            .foregroundStyle(remote.state == .match ? Color.green : Color.secondary)
-                    } else if let status = computer.activityStatus {
-                        Text(status.title(at: Date())).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    if let last = session.lastConfirmedAt {
-                        HStack(spacing: 3) {
-                            Text("Updated")
-                            Text(last, style: .relative)
+                        if remote.enabled && remote.paired && session.remoteCheckSessionRequested {
+                            Text(remote.state.title).font(.footnote)
+                                .foregroundStyle(remote.state == .match ? Color.green : Color.secondary)
+                        } else if let status = computer.activityStatus {
+                            Text(status.title(at: Date())).font(.footnote).foregroundStyle(.secondary)
                         }
-                        .font(.footnote).foregroundStyle(.secondary)
-                    } else if phase == .unverified {
-                        Text(session.showsClosedSessionNotice ? "Not running · Tap for details" : "Last location may still be set").font(.footnote).foregroundStyle(.secondary)
-                    }
+                        if session.lastConfirmedAt == nil, phase == .unverified {
+                            Text(session.showsClosedSessionNotice ? "Not running · Tap for details" : "Last location may still be set")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 if session.lowPower {
                     Image(systemName: "battery.25percent").foregroundStyle(LocusTheme.statusWarn)
                         .accessibilityLabel("Low Power Mode")
                 }
                 if phase == .connecting || phase == .stopping { ProgressView().controlSize(.small) }
             }
-            .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52)
-            .locusGlass(.regular, in: Capsule())
-            .contentShape(Capsule())
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .frame(minHeight: 46)
+            .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 16))
             }.buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(session.statusTitle)
@@ -378,6 +372,7 @@ struct StatusBarView: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityHint("Open connection details")
             .accessibilityAction { showDetails = true }
+            .accessibilityIdentifier("map.connectionStatus")
         }
         .sheet(isPresented: $showDetails) {
             NavigationStack { ConnectionDetailsView().toolbar {
@@ -386,7 +381,39 @@ struct StatusBarView: View {
         }
     }
 
+    @ViewBuilder private var statusText: some View {
+        let title = Text(typeSize.isAccessibilitySize ? compactStatusTitle : session.statusTitle)
+            .font(typeSize.isAccessibilitySize ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
+        if let last = session.lastConfirmedAt {
+            let age = typeSize.isAccessibilitySize
+                ? Text(verbatim: last.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
+                : Text("Updated \(last, style: .relative)")
+            let updated = age
+                .font(typeSize.isAccessibilitySize ? .caption2 : .footnote)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    title.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    updated.fixedSize(horizontal: true, vertical: false)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    title
+                    updated
+                }
+            }
+        } else {
+            title
+        }
+    }
+
     private var compactStatusTitle: String {
+        if session.recoveringRoute && session.isBusy { return "Reconnecting route" }
+        if session.restoredRouteAwaitingConnection {
+            return session.automaticRecoveryPending ? "Waiting to resume" : "Route paused"
+        }
+        if session.status.isDropped && !session.hasSession { return "Couldn’t start" }
         if session.showsClosedSessionNotice { return "Session ended" }
         switch session.effectivePhase {
         case .active: return "Update sent"
@@ -419,6 +446,9 @@ struct BottomControlsView: View {
     @State private var handleDrag = ControlTrayDrag()
     @GestureState private var handleTouchActive = false
     @State private var detailHeight: CGFloat = 0
+    private let activeTrayInset: CGFloat = 14
+    private let activeTrayRadius: CGFloat = 27
+    private var activeActionRadius: CGFloat { activeTrayRadius - activeTrayInset }
 
     private var canCollapse: Bool {
         // Pin/held-location details are already compact. Only substantial
@@ -482,7 +512,7 @@ struct BottomControlsView: View {
             .padding(.horizontal, 14).padding(.top, 12)
             .frame(maxHeight: address == nil ? nil : availableHeight)
             .fixedSize(horizontal: false, vertical: address != nil)
-            .modifier(ControlPanelStyle(useGlass: preferences.glassPanel))
+            .modifier(ControlPanelStyle())
             .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
             }
         }
@@ -544,11 +574,11 @@ struct BottomControlsView: View {
                 }
                 journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, activeTrayInset)
             .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 14)
             .frame(maxHeight: availableHeight)
             .fixedSize(horizontal: false, vertical: true)
-            .modifier(ControlPanelStyle(useGlass: preferences.glassPanel))
+            .modifier(ControlPanelStyle(cornerRadius: preferences.visualStyle == .bloom ? activeTrayRadius : nil))
             .shadow(color: .black.opacity(0.10), radius: 16, y: 6)
         }
     }
@@ -560,15 +590,16 @@ struct BottomControlsView: View {
         let showsDestination = session.currentRouteInstruction != nil
         return VStack(alignment: .leading, spacing: 10) {
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(status)
+                        .font(.caption.weight(.semibold))
                         .accessibilityIdentifier("route.activeStatus")
                     Text("\(remaining) remaining")
+                        .font(.caption)
                         .monospacedDigit()
+                        .foregroundStyle(.secondary)
                         .accessibilityIdentifier("route.remainingDistance")
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
             let headerLayout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
@@ -576,7 +607,7 @@ struct BottomControlsView: View {
                 if showsDestination || !typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 2) {
                         if showsDestination {
-                            Text(route.destination.name).font(.headline)
+                            Text(route.destination.name).shiftTitle(.headline, fallbackWeight: .semibold)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
                                 .multilineTextAlignment(.leading)
                         }
@@ -677,9 +708,9 @@ struct BottomControlsView: View {
             actions {
                 if session.restoredRouteAwaitingConnection {
                     Button("Resume route") { showRecovery = true }
-                        .buttonStyle(ShiftActionStyle(immediatePress: true)).frame(minHeight: 44)
+                        .buttonStyle(ShiftActionStyle(immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
                     Button("Cancel recovery") { session.stopRoute() }
-                        .buttonStyle(ShiftActionStyle(kind: .secondary, immediatePress: true)).frame(minHeight: 44)
+                        .buttonStyle(ShiftActionStyle(kind: .secondary, immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
                 }
                 if session.routeActive && !session.routeStopping {
                     Button { session.toggleRoutePause() } label: {
@@ -693,11 +724,11 @@ struct BottomControlsView: View {
                         }
                             .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(ShiftActionStyle(immediatePress: true))
+                    .buttonStyle(ShiftActionStyle(immediatePress: true, cornerRadius: activeActionRadius))
                     .disabled(!session.canEditRouteMovement || trip.state == .pausing || (session.routePaused && session.effectivePhase != .active))
                     .accessibilityIdentifier("session.pause")
                 }
-                if session.hasSession { stopSpoofing }
+                if session.hasSession { stopSpoofing(cornerRadius: activeActionRadius) }
             }
             if session.routeStopping { ProgressView("Ending route…").font(.caption) }
             if session.effectivePhase == .disconnected || session.effectivePhase == .unverified {
@@ -912,6 +943,10 @@ struct BottomControlsView: View {
     }
 
     private var stopSpoofing: some View {
+        stopSpoofing(cornerRadius: nil)
+    }
+
+    private func stopSpoofing(cornerRadius: CGFloat?) -> some View {
         StopSpoofingButton(isVisible: controlsEnabled) {
             HStack(spacing: 6) {
                 if session.isStopping { ProgressView().controlSize(.small) }
@@ -921,7 +956,8 @@ struct BottomControlsView: View {
                 .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(ShiftActionStyle(kind: .destructive, immediatePress: true, compact: true))
+        .buttonStyle(ShiftActionStyle(kind: .destructive, immediatePress: true,
+            compact: cornerRadius == nil, cornerRadius: cornerRadius))
         .disabled(session.isStopping)
         .accessibilityLabel(session.stopButtonTitle)
         .accessibilityIdentifier("session.stop")
@@ -1010,14 +1046,10 @@ private struct PreparedRouteControls: View {
 
 private struct ControlPanelStyle: ViewModifier {
     @Environment(\.shiftVisualStyle) private var style
-    let useGlass: Bool
+    var cornerRadius: CGFloat? = nil
     func body(content: Content) -> some View {
-        if useGlass {
-            content.locusGlass(.regular, allowInLowPower: true, in: RoundedRectangle(cornerRadius: style.cornerRadius + 6))
-        } else {
-            content.background(ShiftPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: style.cornerRadius + 6))
-                .overlay(RoundedRectangle(cornerRadius: style.cornerRadius + 6).stroke(Color.primary.opacity(0.08), lineWidth: 1))
-        }
+        let shape = RoundedRectangle(cornerRadius: cornerRadius ?? style.cornerRadius + 6, style: .continuous)
+        content.locusGlass(.regular, in: shape)
     }
 }
 

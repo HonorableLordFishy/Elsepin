@@ -143,6 +143,18 @@ enum ValidationFixture {
                                      speed: 60, smooth: false, favorite: true) else {
                 preconditionFailure("Could not seed the disposable pace route")
             }
+        } else if scenario == "home-professional-demo" {
+            SavedPlace.save([
+                SavedPlace(name: "Riverside Park", latitude: points[0].latitude, longitude: points[0].longitude,
+                           icon: SavedPlaceSymbol.star.rawValue, color: "mint", favorite: true),
+                SavedPlace(name: "Hudson Greenway", latitude: points[1].latitude, longitude: points[1].longitude,
+                           favorite: true)
+            ], key: "locus.favorites")
+            let loop = makeRoute(points, start: "Riverside Park", end: "Hudson Greenway")
+            guard TripLibrary().save(route: loop, name: "Riverside walk", mode: .walk,
+                                     speed: 1.4, smooth: false, favorite: true) else {
+                preconditionFailure("Could not seed the disposable gallery route")
+            }
         } else if scenario != "empty" && !firstLaunch && !drawnRoute {
             SavedPlace.save([SavedPlace(name: longName, latitude: points[1].latitude,
                 longitude: points[1].longitude, favorite: true)], key: "locus.favorites")

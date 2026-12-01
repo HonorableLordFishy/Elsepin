@@ -13,6 +13,8 @@ struct DeveloperLogExportSection: View {
 
     var body: some View {
         Section {
+            Text("Developer logs include exact locations. Record one when you need to investigate a specific problem.")
+                .shiftSupportingText()
             Toggle("Record developer log", isOn: $recording)
                 .onChange(of: recording) { _, value in
                     DeveloperLogStore.shared.setEnabled(value)
@@ -56,8 +58,8 @@ struct DeveloperLogExportSection: View {
                 "The log resets every 48 hours when Elsepin can run. Files you exported are yours to delete. Storage is capped at 256 MB.",
                 "iOS does not report every force-close or Airplane Mode change. Use Log tools → Mark a test event for those."
             ])
-        } header: { Text("Developer log · 48 hours") } footer: {
-            Text("Includes exact locations. Stored on this phone; shared only when you export it.")
+        } header: { Text("Developer log") } footer: {
+            Text("Logs stay on this iPhone and reset every 48 hours. Export a copy to share it.")
         }.shiftSettingsRows()
         .task { summary = await DeveloperLogStore.shared.summary() }
         .loggedConfirmationDialog("Export a developer log?", isPresented: $confirmExport, titleVisibility: .visible) {

@@ -19,22 +19,70 @@ struct ShiftScreen: ViewModifier {
 }
 
 struct ShiftScreenHeading: View {
+    @Environment(\.shiftVisualStyle) private var style
     let eyebrow: String
     let title: String
     let detail: String
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            ShiftAppMark().foregroundStyle(LocusTheme.accent.gradient)
-                .frame(width: 40, height: 40).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 7) {
-                Text(eyebrow.uppercased()).font(.footnote.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
-                Text(title).font(.system(.largeTitle, weight: .bold)).tracking(-0.9)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Group {
+            if style == .bloom {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).shiftTitle(.largeTitle).accessibilityAddTraits(.isHeader)
+                    Text(detail).shiftSupportingText().fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 14)
+            } else {
+                HStack(alignment: .top, spacing: 16) {
+                    ShiftAppMark().foregroundStyle(LocusTheme.accent.gradient)
+                        .frame(width: 40, height: 40).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text(eyebrow.uppercased()).font(.footnote.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
+                        Text(title).font(.system(.largeTitle, weight: .bold)).tracking(-0.9)
+                        Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                }.padding(.vertical, 10)
             }
-            Spacer(minLength: 0)
-        }.padding(.vertical, 10)
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        }
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
+}
+
+private struct ShiftTitle: ViewModifier {
+    @Environment(\.shiftVisualStyle) private var style
+    let role: Font.TextStyle
+    let fallbackWeight: Font.Weight
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if style == .bloom {
+            content.font(.system(role, weight: .semibold))
+                .tracking(role == .largeTitle ? -0.7 : -0.25)
+                .lineSpacing(1)
+        } else {
+            content.font(.system(role, weight: fallbackWeight))
+        }
+    }
+}
+
+private struct ShiftSupportingText: ViewModifier {
+    @Environment(\.shiftVisualStyle) private var style
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if style == .bloom {
+            content.font(.subheadline).lineSpacing(2)
+                .foregroundStyle(ShiftPalette.color(.muted, style: style))
+        } else {
+            content.font(.subheadline).foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension View {
+    func shiftTitle(_ role: Font.TextStyle = .title2, fallbackWeight: Font.Weight = .bold) -> some View {
+        modifier(ShiftTitle(role: role, fallbackWeight: fallbackWeight))
+    }
+    func shiftSupportingText() -> some View { modifier(ShiftSupportingText()) }
 }
 
 struct ShiftRowIcon: View {
@@ -55,17 +103,20 @@ struct ShiftActionStyle: ButtonStyle {
     // Pilot on the map's action buttons before extending this behavior elsewhere.
     var immediatePress: Bool = false
     var compact: Bool = false
+    var cornerRadius: CGFloat? = nil
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var foreground: Color { kind == .primary ? LocusTheme.onAccent : kind == .destructive ? LocusTheme.danger : .primary }
     private var background: Color { kind == .primary ? LocusTheme.accent : kind == .destructive ? LocusTheme.danger.opacity(0.09) : Color.primary.opacity(0.07) }
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let radius = (style == .bloom ? cornerRadius : nil) ?? CGFloat(style.cornerRadius)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let surface = configuration.label
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 13).frame(minHeight: compact ? 44 : 48)
             .foregroundStyle(foreground)
-            .background(background, in: RoundedRectangle(cornerRadius: style.cornerRadius))
-            .contentShape(RoundedRectangle(cornerRadius: style.cornerRadius))
+            .background(background, in: shape)
+            .contentShape(shape)
         if immediatePress {
             let pressed = enabled && configuration.isPressed
             surface
@@ -141,16 +192,22 @@ struct ShiftSettingsCard<Content: View>: View {
 }
 
 struct ShiftSettingsIcon: View {
+    @Environment(\.shiftVisualStyle) private var style
     let symbol: String
     var color: Color = LocusTheme.accent
     var body: some View {
-        Image(systemName: symbol).font(.system(size: 18, weight: .semibold))
+        let fillShape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        Image(systemName: symbol).font(.system(size: 18, weight: style == .bloom ? .medium : .semibold))
             .foregroundStyle(color)
             .frame(width: 38, height: 38)
-            .background {
-                RoundedRectangle(cornerRadius: 11, style: .continuous).fill(color.opacity(0.10))
+            .background(color.opacity(0.10), in: fillShape)
+            .overlay {
+                if style == .bloom {
+                    fillShape.strokeBorder(color.opacity(0.12), lineWidth: 0.5)
+                } else {
+                    RoundedRectangle(cornerRadius: 13).stroke(color.opacity(0.12), lineWidth: 0.5)
+                }
             }
-            .overlay { RoundedRectangle(cornerRadius: 13).stroke(color.opacity(0.12), lineWidth: 0.5) }
             .accessibilityHidden(true)
     }
 }

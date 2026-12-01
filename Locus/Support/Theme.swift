@@ -30,9 +30,10 @@ struct LocusGlassModifier<S: Shape>: ViewModifier {
 
     func body(content: Content) -> some View {
         if !preferences.glassPanel || reduceTransparency || contrast == .increased || (session.lowPower && !allowInLowPower) {
+            let emphasizesBoundary = preferences.visualStyle == .bloom && contrast == .increased
             content
                 .background(shape.fill(ShiftPalette.color(.surface, style: preferences.visualStyle)))
-                .overlay(shape.stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                .overlay(shape.stroke(Color.primary.opacity(emphasizesBoundary ? 0.46 : 0.08), lineWidth: 1))
                 .contentShape(shape)
         } else if #available(iOS 26.0, *) {
             content

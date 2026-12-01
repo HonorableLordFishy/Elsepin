@@ -2,10 +2,10 @@ import SwiftUI
 import UIKit
 
 struct ShiftStyleTrait: UITraitDefinition {
-    static let defaultValue = ShiftVisualStyle.glacier.rawValue
+    static let defaultValue = ShiftVisualStyle.defaultStyle.rawValue
     static let affectsColorAppearance = true
 }
-private struct ShiftVisualStyleKey: EnvironmentKey { static let defaultValue = ShiftVisualStyle.glacier }
+private struct ShiftVisualStyleKey: EnvironmentKey { static let defaultValue = ShiftVisualStyle.defaultStyle }
 extension ShiftVisualStyleKey: UITraitBridgedEnvironmentKey {
     static func read(from traits: UITraitCollection) -> ShiftVisualStyle {
         ShiftVisualStyle(storedValue: traits[ShiftStyleTrait.self])
