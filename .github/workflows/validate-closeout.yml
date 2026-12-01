@@ -39,6 +39,12 @@ jobs:
           .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
           .build/validation-venv/bin/python scripts/make_validation_project.py
           xcodegen generate --spec project.validation.json
+          if [[ "$ACCESSIBILITY_ONLY" == "true" ]]; then
+            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
+            if xcrun simctl list runtimes available | grep -Fq "iOS $sdk ("; then
+              export VALIDATION_RUNTIME_VERSION="$sdk"
+            fi
+          fi
           python3 scripts/prepare_validation_simulator.py
       - name: Compile isolated simulator app and UI tests
         run: |
