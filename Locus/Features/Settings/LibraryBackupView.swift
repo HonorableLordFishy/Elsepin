@@ -2,6 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryBackupView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var library: TripLibrary
     @StateObject private var input = LibraryBackupInput()
@@ -25,24 +26,28 @@ struct LibraryBackupView: View {
             Section {
                 Button { message = nil; input.chooseFile() } label: {
                     HStack(spacing: 12) {
-                        ShiftSettingsIcon(symbol: "doc")
+                        if !typeSize.isAccessibilitySize { ShiftSettingsIcon(symbol: "doc") }
                         Text("Choose backup file").foregroundStyle(.primary)
                     }.frame(minHeight: 44)
                 }.disabled(inputUnavailable)
-                HStack(spacing: 12) {
-                    ShiftSettingsIcon(symbol: "doc.on.clipboard")
+                let pasteLayout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                pasteLayout {
+                    if !typeSize.isAccessibilitySize { ShiftSettingsIcon(symbol: "doc.on.clipboard") }
                     Text("Paste backup text")
-                    Spacer(minLength: 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityHidden(true)
                     BackupPasteControl { provider in message = nil; input.paste(provider) }
                         .disabled(inputUnavailable)
-                }.frame(minHeight: 44)
+                }.frame(minHeight: 44).padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
                 if input.state.isLoading { ProgressView("Analyzing backup…") }
                 if input.state.preview != nil {
                     Button("Review selected backup") { reviewing = true }.frame(minHeight: 44)
                         .disabled(inputUnavailable)
                 }
-            } header: { Text("Import settings, routes & areas") } footer: {
-                Text("Choose a backup from Files or paste its JSON. [Optional online JSON viewer](https://json.site).")
+            } header: { Text("Import a backup") } footer: {
+                Text("Open an Elsepin JSON backup from Files or paste its text. [Optional online JSON viewer](https://json.site).")
                     .font(.footnote).foregroundStyle(.secondary)
                     // Intercept only this help link. Safari never receives backup
                     // contents from the app; choosing a file and copying are manual.
@@ -69,7 +74,11 @@ struct LibraryBackupView: View {
                 }.shiftSettingsRows()
             }
             if let notice = message ?? input.state.message {
-                Section { Text(notice).font(.footnote).textSelection(.enabled) }.shiftSettingsRows()
+                Section {
+                    Text(notice).shiftSupportingText().textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 4)
+                }.shiftSettingsRows()
             }
             Section {
                 Picker("Backup contents", selection: $exportScope) {
@@ -77,7 +86,7 @@ struct LibraryBackupView: View {
                 }
                 Button { confirmExport = true } label: {
                     HStack(spacing: 12) {
-                        ShiftSettingsIcon(symbol: "square.and.arrow.up")
+                        if !typeSize.isAccessibilitySize { ShiftSettingsIcon(symbol: "square.and.arrow.up") }
                         Text("Export backup").foregroundStyle(.primary)
                     }.frame(minHeight: 44)
                 }.disabled(inputUnavailable)
@@ -171,7 +180,7 @@ private enum BackupExportScope: String, CaseIterable, Identifiable {
     case everything, settings, library
     var id: String { rawValue }
     var title: String {
-        switch self { case .settings: return "Settings"; case .library: return "Saved routes & areas"; case .everything: return "Everything" }
+        switch self { case .settings: return "Settings"; case .library: return "Saved pins, routes & areas"; case .everything: return "Everything" }
     }
     var categories: Set<BackupCategory> {
         switch self { case .settings: return [.settings]; case .library: return [.places, .trips]; case .everything: return Set(BackupCategory.allCases) }

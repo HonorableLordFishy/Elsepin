@@ -44,9 +44,9 @@ struct PlaceSearchResponse {
         }
     }
     static func message(for error: Error) -> String {
-        if (error as? URLError)?.code == .timedOut { return "Search took too long. Try again, or add a city to narrow the area." }
-        if (error as? URLError)?.code == .notConnectedToInternet { return "You're offline. Reconnect and try again; saved pins still work." }
-        return "Map search couldn't finish. Check your connection and try again, or add a city."
+        if (error as? URLError)?.code == .timedOut { return "Search timed out. Try again or add a city." }
+        if (error as? URLError)?.code == .notConnectedToInternet { return "You’re offline. Reconnect to search the map." }
+        return "Map search couldn’t finish. Check your connection and try again."
     }
 }
 

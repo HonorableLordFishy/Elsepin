@@ -18,37 +18,6 @@ struct ShiftScreen: ViewModifier {
     }
 }
 
-struct ShiftScreenHeading: View {
-    @Environment(\.shiftVisualStyle) private var style
-    let eyebrow: String
-    let title: String
-    let detail: String
-    var body: some View {
-        Group {
-            if style == .bloom {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title).shiftTitle(.largeTitle).accessibilityAddTraits(.isHeader)
-                    Text(detail).shiftSupportingText().fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 14)
-            } else {
-                HStack(alignment: .top, spacing: 16) {
-                    ShiftAppMark().foregroundStyle(LocusTheme.accent.gradient)
-                        .frame(width: 40, height: 40).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(eyebrow.uppercased()).font(.footnote.weight(.semibold)).tracking(1).foregroundStyle(.secondary)
-                        Text(title).font(.system(.largeTitle, weight: .bold)).tracking(-0.9)
-                        Text(detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Spacer(minLength: 0)
-                }.padding(.vertical, 10)
-            }
-        }
-        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-    }
-}
-
 private struct ShiftTitle: ViewModifier {
     @Environment(\.shiftVisualStyle) private var style
     let role: Font.TextStyle
@@ -66,14 +35,15 @@ private struct ShiftTitle: ViewModifier {
 }
 
 private struct ShiftSupportingText: ViewModifier {
+    let font: Font
     @Environment(\.shiftVisualStyle) private var style
 
     @ViewBuilder func body(content: Content) -> some View {
         if style == .bloom {
-            content.font(.subheadline).lineSpacing(2)
+            content.font(font).lineSpacing(2)
                 .foregroundStyle(ShiftPalette.color(.muted, style: style))
         } else {
-            content.font(.subheadline).foregroundStyle(.secondary)
+            content.font(font).foregroundStyle(.secondary)
         }
     }
 }
@@ -82,7 +52,9 @@ extension View {
     func shiftTitle(_ role: Font.TextStyle = .title2, fallbackWeight: Font.Weight = .bold) -> some View {
         modifier(ShiftTitle(role: role, fallbackWeight: fallbackWeight))
     }
-    func shiftSupportingText() -> some View { modifier(ShiftSupportingText()) }
+    func shiftSupportingText(_ font: Font = .subheadline) -> some View {
+        modifier(ShiftSupportingText(font: font))
+    }
 }
 
 struct ShiftRowIcon: View {

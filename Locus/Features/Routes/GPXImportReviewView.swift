@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GPXImportReviewView: View {
     @ObservedObject var model: GPXImportReviewModel
+    var onChooseAnother: (() -> Void)? = nil
     var onImport: (GPXSelection) -> Void
     var body: some View {
         NavigationStack {
@@ -10,8 +11,21 @@ struct GPXImportReviewView: View {
                     ProgressView("Reading GPX…").accessibilityIdentifier("gpx.loading")
                 } else if let error = model.error {
                     Section {
-                        Text(error).accessibilityIdentifier("gpx.error")
-                        Button("Try again") { model.retry() }.accessibilityIdentifier("gpx.retry")
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Couldn’t read this GPX")
+                                .shiftTitle(.headline, fallbackWeight: .semibold)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(error).shiftSupportingText()
+                                .accessibilityIdentifier("gpx.error")
+                        }
+                        .padding(.vertical, 4)
+                        if let onChooseAnother {
+                            Button("Choose another file", systemImage: "folder", action: onChooseAnother)
+                                .accessibilityIdentifier("gpx.chooseAnother")
+                        }
+                        Button("Try again", systemImage: "arrow.clockwise") { model.retry() }
+                            .accessibilityHint("Reads the same file again.")
+                            .accessibilityIdentifier("gpx.retry")
                     }
                 } else if let document = model.document {
                     Section("Path") {
@@ -42,7 +56,7 @@ struct GPXImportReviewView: View {
                         Button("Use this path") { if let selection = model.takeSelection() { onImport(selection) } }
                             .disabled(!model.canImport).accessibilityIdentifier("gpx.apply")
                     } footer: {
-                        Text("Opens this path in the route planner. Your saved routes stay unchanged. Importing never starts movement.")
+                        Text("Review the path in the planner before you start. Your saved routes stay unchanged.")
                     }
                 }
             }

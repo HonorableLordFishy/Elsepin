@@ -25,6 +25,7 @@ struct RoutePlannerSheet: View {
     @State private var confirmPathChange = false
     @State private var pendingLiveAddStop = false
     @State private var showImporter = false
+    @State private var reopenGPXImporter = false
     @State private var gpxPickerError: String?
     @StateObject private var gpxImport = GPXImportReviewModel()
     @State private var pendingGPX: GPXSelection?
@@ -281,18 +282,29 @@ struct RoutePlannerSheet: View {
             }
             .sheet(isPresented: $gpxImport.isPresented, onDismiss: {
                 gpxImport.cancel()
+                if reopenGPXImporter {
+                    reopenGPXImporter = false
+                    if library.isCurrentWorkspace && session.journey == nil && !session.isBusy {
+                        showImporter = true
+                    }
+                    return
+                }
                 guard let selection = pendingGPX else { return }
                 pendingGPX = nil
                 guard library.isCurrentWorkspace, session.journey == nil, !session.isBusy else { return }
                 planner.useCustom(selection.points.map(\.coordinate), source: .gpx, name: selection.name)
             }) {
-                GPXImportReviewView(model: gpxImport) { pendingGPX = $0 }
+                GPXImportReviewView(model: gpxImport, onChooseAnother: {
+                    pendingGPX = nil
+                    reopenGPXImporter = true
+                    gpxImport.cancel()
+                }) { pendingGPX = $0 }
             }
             .fileExporter(isPresented: $showExporter, document: exportDocument, contentType: ImportFileTypes.gpx,
                           defaultFilename: "Elsepin-Route.gpx") { result in
                 if case .failure(let error) = result { planner.error = error.localizedDescription }
             }
-            .onDisappear { gpxImport.cancel(); pendingGPX = nil }
+            .onDisappear { gpxImport.cancel(); pendingGPX = nil; reopenGPXImporter = false }
         }
     }
 

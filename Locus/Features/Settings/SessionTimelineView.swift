@@ -33,9 +33,9 @@ struct ProblemMomentSheet: View {
                         Label("Moment saved", systemImage: "checkmark.circle").foregroundStyle(LocusTheme.statusGood)
                         Text(moment.time, format: .dateTime.hour().minute().second())
                     } else if error == nil { ProgressView("Saving this moment…") }
-                    if let error { Text(error).foregroundStyle(LocusTheme.statusWarn) }
+                    if !marked, let error { Text(error).foregroundStyle(LocusTheme.statusWarn) }
                 } footer: {
-                    Text("This marks the time in your local developer log. Nothing is sent automatically. Export the log from Settings → Diagnostics when you're ready to share it.")
+                    Text("The timestamp stays in your local log. You choose whether to export it in Diagnostics.")
                 }.shiftSettingsRows()
                 if marked {
                     Section {
@@ -43,6 +43,7 @@ struct ProblemMomentSheet: View {
                             .lineLimit(3...5)
                             .onChange(of: note) { _, value in if value.count > 300 { note = String(value.prefix(300)) } }
                         Button {
+                            error = nil
                             saving = true
                             Task {
                                 do {
@@ -55,7 +56,8 @@ struct ProblemMomentSheet: View {
                             Text(saving ? "Saving…" : "Save note")
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                         }.disabled(saving || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    } footer: { Text("You can leave without a note; the marked time stays saved. Notes are included in the developer export.") }.shiftSettingsRows()
+                        if let error { Text(error).foregroundStyle(LocusTheme.statusWarn) }
+                    } footer: { Text("Developer exports include any note you add.") }.shiftSettingsRows()
                 }
             }
             .shiftSettingsScreen().loggedNavigationTitle("Something went wrong").navigationBarTitleDisplayMode(.inline)
@@ -85,7 +87,7 @@ struct SessionTimelineView: View {
             Section {
                 ProblemMomentButton()
                 if preparing { ProgressView("Preparing incident log…") }
-                if let exportMessage { Text(exportMessage).font(.footnote).foregroundStyle(.secondary) }
+                if let exportMessage { Text(exportMessage).shiftSupportingText(.footnote) }
                 if let snapshot {
                     if !snapshot.recording { Text("Recording is off. Existing moments stay until this batch resets.").foregroundStyle(LocusTheme.statusWarn) }
                     if snapshot.incomplete { Text("Some events may be missing because the log is full or storage was unavailable.").foregroundStyle(LocusTheme.statusWarn) }
@@ -93,7 +95,7 @@ struct SessionTimelineView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text("Highlights from this 48-hour log batch, starting with this update. Successful location updates are grouped. The full developer export has more detail. Time when Elsepin couldn't run may be missing; we can't reliably detect force-closing or Airplane Mode.")
+                Text("Each batch covers 48 hours. Successful updates are grouped here. The full export has more detail. Gaps can occur when Elsepin can’t run. Their cause may be unknown.")
             }.shiftSettingsRows()
             if let snapshot {
                 Section("Latest first") {
@@ -107,7 +109,7 @@ struct SessionTimelineView: View {
                                 Text("\(entry.count) updates · last at \(entry.lastAt.formatted(date: .omitted, time: .standard))")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            if !entry.detail.isEmpty { Text(entry.detail).font(.footnote).foregroundStyle(.secondary) }
+                            if !entry.detail.isEmpty { Text(entry.detail).shiftSupportingText(.footnote) }
                             if entry.kind == "problem_moment", entry.marker != nil {
                                 Button {
                                     selectedIncident = entry; confirmExport = true

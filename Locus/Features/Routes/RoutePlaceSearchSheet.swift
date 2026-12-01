@@ -54,33 +54,36 @@ struct RoutePlaceSearchSheet: View {
                         Button("Cancel search") { cancelSearch() }.buttonStyle(.borderless)
                     }
                 }
-                if let error { Text(error).foregroundStyle(LocusTheme.statusWarn) }
-                if let resultNote { Text(resultNote).font(.caption).foregroundStyle(.secondary) }
+                if let error { Text(error).shiftSupportingText() }
+                if let resultNote, !searchResults.isEmpty { Text(resultNote).shiftSupportingText() }
                 if query.isEmpty {
-                    ShiftScreenHeading(eyebrow: "Places", title: "Where to?", detail: "Find a place or return to a favorite.")
-                    Section("Use a location") {
-                        if allowsDeviceOrigin {
-                            Button {
-                                showDeviceLocation = true
-                            } label: { Label("Use device location", systemImage: "location.fill") }
-                        }
-                        if let current = session.defaultRouteOrigin, !allowsDeviceOrigin || session.hasSession {
-                            Button { choose(current) } label: { Label(current.name, systemImage: "location") }
-                        }
-                        if let pin = session.pin {
-                            Button { choose(RoutePlace(name: session.suggestedFavoriteName(for: pin), coordinate: pin)) } label: {
-                                Label("Currently dropped pin", systemImage: "mappin")
+                    if allowsDeviceOrigin || session.defaultRouteOrigin != nil || session.pin != nil {
+                        Section("Use a location") {
+                            if allowsDeviceOrigin {
+                                Button {
+                                    showDeviceLocation = true
+                                } label: { Label("Use device location", systemImage: "location.fill") }
+                            }
+                            if let current = session.defaultRouteOrigin, !allowsDeviceOrigin || session.hasSession {
+                                Button { choose(current) } label: { Label(current.name, systemImage: "location") }
+                            }
+                            if let pin = session.pin {
+                                Button { choose(RoutePlace(name: session.suggestedFavoriteName(for: pin), coordinate: pin)) } label: {
+                                    Label("Currently dropped pin", systemImage: "mappin")
+                                }
                             }
                         }
                     }
-                    Section("Recent pins") {
-                        ForEach(session.recents.prefix(8)) { place in
-                            let current = session.savedPin(at: place.coordinate) ?? place
-                            Button { choose(RoutePlace(name: current.displayName, coordinate: current.coordinate)) } label: {
-                                HStack(spacing: 10) {
-                                    placeRow(current.displayName, subtitle: current.address ?? "", kind: "Pin")
-                                    if current.isFavorite && session.savedPin(at: current.coordinate) != nil {
-                                        Image(systemName: "star.fill").font(.caption)
+                    if !session.recents.isEmpty {
+                        Section("Recent pins") {
+                            ForEach(session.recents.prefix(8)) { place in
+                                let current = session.savedPin(at: place.coordinate) ?? place
+                                Button { choose(RoutePlace(name: current.displayName, coordinate: current.coordinate)) } label: {
+                                    HStack(spacing: 10) {
+                                        placeRow(current.displayName, subtitle: current.address ?? "", kind: "Pin")
+                                        if current.isFavorite && session.savedPin(at: current.coordinate) != nil {
+                                            Image(systemName: "star.fill").font(.caption)
+                                        }
                                     }
                                 }
                             }
@@ -111,7 +114,7 @@ struct RoutePlaceSearchSheet: View {
                     }
                 } else {
                     savedMatches
-                    if submittedQuery != nil {
+                    if submittedQuery != nil && !searchResults.isEmpty {
                         Section("Search results") {
                             ForEach(searchResults) { result in
                                 Button { choose(result.place) } label: {
@@ -140,10 +143,15 @@ struct RoutePlaceSearchSheet: View {
                 HStack {
                     Button { searchFocused = false; cancelSearch(); showSearchArea = true } label: {
                         Label(searchArea == nil ? "Choose search area" : "Search in map area", systemImage: "map")
+                            .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     Spacer()
-                    if searchArea != nil { Button("Reset") { changeSearchArea(nil) } }
-                }.font(.caption).buttonStyle(.borderless).frame(minHeight: 44).padding(.horizontal, 16)
+                    if searchArea != nil {
+                        Button { changeSearchArea(nil) } label: {
+                            Text("Reset").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        }
+                    }
+                }.font(.subheadline).buttonStyle(.borderless).frame(minHeight: 44).padding(.horizontal, 16)
                 }.background(ShiftCanvas())
             }
             .onAppear { completer.setRegion(searchArea) }
@@ -180,7 +188,7 @@ struct RoutePlaceSearchSheet: View {
                     }
                 }
                 Button("Cancel", role: .cancel) { selectedPlace = nil }
-            } message: { Text("Teleport shows a pin first. Confirm on the map when you're ready.") }
+            } message: { Text("Confirm the pin on the map before teleporting.") }
             .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
             .alert("Name route", isPresented: $renameTrip) {
                 TextField("Route name", text: $tripName)
@@ -188,12 +196,12 @@ struct RoutePlaceSearchSheet: View {
                     if let trip = selectedTrip, !library.saveRecent(trip, name: tripName) { error = library.error }
                 }
                 Button("Cancel", role: .cancel) { }
-            } message: { Text("Saves this route to Library. You can favorite it there.") }
+            } message: { Text("Saves to your Library.") }
             .sheet(isPresented: $showDeviceLocation, onDismiss: {
                 if let place = pendingDeviceOrigin { pendingDeviceOrigin = nil; choose(place) }
             }) {
                 DeviceOriginSheet { place in pendingDeviceOrigin = place; showDeviceLocation = false }
-                    .presentationDetents([.medium])
+                    .presentationDetents([.medium, .large])
             }
             .onDisappear { searchFocused = false; cancelSearch() }
         }
@@ -201,11 +209,11 @@ struct RoutePlaceSearchSheet: View {
 
     private func placeRow(_ name: String, subtitle: String, symbol: String = "mappin.and.ellipse", kind: String? = nil) -> some View {
         let detail = [kind, subtitle.isEmpty ? nil : subtitle].compactMap { $0 }.joined(separator: " · ")
-        return HStack(spacing: 14) {
+        return HStack(spacing: 12) {
             Image(systemName: symbol).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(name).font(.body.weight(.medium)).foregroundStyle(.primary)
-                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
             }
         }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())
     }
@@ -246,7 +254,7 @@ struct RoutePlaceSearchSheet: View {
                         }
                     }
                 }
-                if places.count > 20 { Text("More matches are available in Saved.").font(.caption).foregroundStyle(.secondary) }
+                if places.count > 20 { Text("Find more pins in Library.").shiftSupportingText() }
             }
         }
         if onChooseTrip != nil {
@@ -261,7 +269,7 @@ struct RoutePlaceSearchSheet: View {
                     }
                 } header: { Text("Saved routes") } footer: {
                     Text(session.journey != nil ? "Stop your current route before opening a saved trip."
-                         : "Opens the saved path and stops. Movement starts only when you tap Start route.")
+                         : "Review the trip before you tap Start route.")
                 }
             }
         }
@@ -318,7 +326,7 @@ struct RoutePlaceSearchSheet: View {
             let nearby = MKLocalPointsOfInterestRequest(coordinateRegion: request.region)
             nearby.pointOfInterestFilter = MKPointOfInterestFilter(including: category.mapCategories)
             fallback = PlaceSearchRequest(pointsOfInterest: nearby)
-            resultNote = category == .food ? "Restaurants in this search area. Check each place for its menu and opening hours." : "Places in this search area."
+            resultNote = category == .food ? "Showing nearby restaurants." : nil
         } else {
             let wider = MKLocalSearch.Request()
             PlaceSearchRequest.configure(wider, query: query)
@@ -366,8 +374,8 @@ struct RoutePlaceSearchSheet: View {
                 guard !matches.isEmpty else {
                     searchResults = []; submittedQuery = fallbackName
                     error = requestedArea == nil
-                        ? "No matching places found. Try adding a city or a more specific address."
-                        : "No matches in this map area. Choose a larger area or tap Reset to search elsewhere."
+                        ? "No matching places. Try a street address or city."
+                        : "No matches here. Enlarge the area or tap Reset."
                     return
                 }
                 if chooseSingleResult, matches.count == 1, let result = matches.first { choose(result.place) }
@@ -402,12 +410,9 @@ private struct DeviceOriginSheet: View {
             List {
                 Section {
                     Text(session.hasSession
-                         ? "During spoofing, use the location recorded before you started. Check its age below."
-                         : "Uses the latest location your phone reports.")
-                    if session.hasSession {
-                        Text("Choosing a start leaves your current session running.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                         ? "Use the location saved before spoofing. Your session stays active."
+                         : "Use your iPhone’s latest location.")
+                        .shiftSupportingText()
                     ForegroundTimeline { context in
                         if let fix = session.deviceLocationFix,
                            session.hasSession || context.timeIntervalSince(fix.timestamp) < 30 {
@@ -431,7 +436,7 @@ private struct DeviceOriginSheet: View {
                             Text("No earlier location is available. Search for your starting address.")
                                 .foregroundStyle(.secondary)
                         } else if waitedForFix {
-                            Text("Your phone hasn't sent a fresh location yet. Allow Location access for Elsepin in iPhone settings, or search for your address.")
+                            Text("No recent location. Check Elsepin’s location access in Settings, or search for an address.")
                                 .foregroundStyle(.secondary)
                         } else { ProgressView("Getting device location…") }
                     }

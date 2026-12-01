@@ -1289,7 +1289,7 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("route-search-coverage", narrow: false)
         let page = app.buttons["map.routeSearch"]
         XCTAssertTrue(page.waitForExistence(timeout: 10))
-        if page.label == "Search" { page.tap() }
+        if page.label == "Show along-route search" { page.tap() }
         let search = app.buttons["map.openRouteSearch"]
         search.tap()
         let category = app.buttons["Coffee"]
@@ -1365,7 +1365,7 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("moving")
         let page = app.buttons["map.routeSearch"]
         XCTAssertTrue(page.waitForExistence(timeout: 10))
-        if page.label == "Search" { page.tap() }
+        if page.label == "Show along-route search" { page.tap() }
         let search = app.buttons["map.openRouteSearch"]
         search.tap()
         let expand = app.buttons["routeSearch.fullMap"]
@@ -1739,7 +1739,7 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("search")
         let field = app.textFields["route.searchField"]
         XCTAssertTrue(field.waitForExistence(timeout: 10)); field.tap(); field.typeText("retry\n")
-        XCTAssertTrue(app.staticTexts["You're offline. Reconnect and try again; saved pins still work."].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["You’re offline. Reconnect to search the map."].waitForExistence(timeout: 10))
         capture("09-search-failed")
         app.buttons["Search for “retry”"].tap()
         XCTAssertTrue(app.staticTexts["Test cafe result for retry"].waitForExistence(timeout: 10))

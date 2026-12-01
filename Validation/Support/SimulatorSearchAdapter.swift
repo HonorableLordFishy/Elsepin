@@ -78,7 +78,7 @@ struct PlaceSearchResponse { let mapItems: [MKMapItem] }
     }
     static func configure(_ request: MKLocalSearch.Request, query: String) { request.naturalLanguageQuery = query }
     static func message(for error: Error) -> String {
-        "You're offline. Reconnect and try again; saved pins still work."
+        "You’re offline. Reconnect to search the map."
     }
 }
 extension PlaceSearchIntent {

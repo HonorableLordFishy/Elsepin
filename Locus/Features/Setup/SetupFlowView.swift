@@ -174,7 +174,7 @@ struct SetupFlowView: View {
             ShiftRowIcon(symbol: symbol)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(status).font(.subheadline).foregroundStyle(.secondary)
+                Text(status).shiftSupportingText()
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if complete {
@@ -198,18 +198,19 @@ struct SetupFlowView: View {
             ProgressView("Finishing the previous pairing attempt…")
         case .advertising:
             VStack(alignment: .leading, spacing: 10) {
-                ProgressView("Waiting to pair…")
-                Text("Settings → Privacy & Security → Developer Mode → Pair with Elsepin")
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Text("In Settings, touch and hold Elsepin in the Dynamic Island for the code. If Live Activities are off, use the notification or return here.")
+                ProgressView("Waiting for iPhone Settings")
+                Text("In Settings, go to Privacy & Security → Developer Mode → Pair with Elsepin. Tap Pair, then enter your iPhone passcode.")
+                    .shiftSupportingText()
+                Text("Touch and hold Elsepin in the Dynamic Island for the code. If Live Activities are off, check the notification or return here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-        case .deviceConnected: ProgressView("Preparing code…")
+        case .deviceConnected: ProgressView("Preparing pairing code")
         case .awaitingPIN(let pin):
             VStack(alignment: .leading, spacing: 8) {
-                Text("Enter in iPhone Settings").font(.headline)
+                Text("Enter this code in the second Settings prompt").font(.headline)
                 Text(pin).font(.system(.largeTitle, design: .monospaced, weight: .bold))
-                    .monospacedDigit().tracking(4).foregroundStyle(LocusTheme.accent).privacySensitive()
+                    .monospacedDigit().tracking(4).lineLimit(1).minimumScaleFactor(0.5)
+                    .foregroundStyle(LocusTheme.accent).privacySensitive()
                     .accessibilityLabel("Pairing code \(pin.map(String.init).joined(separator: " "))")
             }
         }
@@ -260,7 +261,7 @@ struct SetupFlowView: View {
                 .font(.headline).foregroundStyle(LocusTheme.statusWarn)
             Text(issue == .cancelled && connection.nativeCheckOutstanding
                  ? SetupIssue.previousCheckRunning.setupAction : issue.setupAction)
-                .font(.subheadline).foregroundStyle(.secondary)
+                .shiftSupportingText()
         }.fixedSize(horizontal: false, vertical: true)
     }
 }

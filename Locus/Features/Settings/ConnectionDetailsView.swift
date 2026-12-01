@@ -99,11 +99,16 @@ struct ServiceChecksView: View {
                         .frame(minHeight: 44).disabled(companion.fetching || !canCheck)
                 }.shiftSettingsRows()
                 Section("Latest reports") {
+                    let reports = companion.reports.filter { $0.provider != "findmy-person" }
+                    if reports.isEmpty && !companion.fetching {
+                        Text("No reports yet. Open the helper on your computer, then tap Refresh reports.")
+                            .shiftSupportingText()
+                    }
                     ForegroundTimeline { timeline in
-                        ForEach(companion.reports.filter { $0.provider != "findmy-person" }) { report in
+                        ForEach(reports) { report in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(report.providerName).font(.headline)
-                                Text(report.target).font(.caption).foregroundStyle(.secondary)
+                                Text(report.target).shiftSupportingText(.footnote)
                                 CheckEvidenceRow(result: VerificationResult.evaluate(report, history: session.verification.history,
                                     now: timeline, active: session.effectivePhase == .active))
                                 if let timestamp = report.locatedAt {
@@ -118,12 +123,13 @@ struct ServiceChecksView: View {
                 }.shiftSettingsRows()
             }
             Section {
-                Text("Laptop awake · Same Wi-Fi").font(.subheadline).foregroundStyle(.secondary)
                 NavigationLink(companion.paired ? "Setup & help" : "Set up computer checks") { CompanionSetupView() }
+            } footer: {
+                Text("Keep your computer awake and on the same Wi-Fi as this iPhone.")
             }.shiftSettingsRows()
             Section {
                 SettingsHelp(lines: [
-                    "When enabled, checks refresh about once a minute during a location session while iOS lets Elsepin run. Reports also appear in the Live Activity. Keep your laptop awake on the same Wi-Fi.",
+                    "When enabled, checks refresh about once a minute during a location session while iOS lets Elsepin run. Reports also appear in the Live Activity.",
                     "A match means the reported location agreed with what Elsepin sent at that time. An old report does not confirm your current location.",
                     "Find My checks Devices, not People. These service connections are unofficial and may stop working."
                 ])
@@ -205,7 +211,7 @@ private struct CompanionSetupView: View {
                 pendingLink = nil
             }
         } message: { Text("Only import a file from your own Elsepin helper. It lets this iPhone read that computer's selected location reports.") }
-        .loggedAlert("Pairing file", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+        .loggedAlert("Couldn’t use the setup file", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("OK", role: .cancel) { importError = nil }
         } message: { Text(importError ?? "") }
     }

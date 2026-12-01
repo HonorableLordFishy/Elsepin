@@ -16,7 +16,9 @@ struct RecentlyDeletedView: View {
     var body: some View {
         List {
             Section {
-                if visibleItems.isEmpty { Text("Nothing recently deleted").foregroundStyle(.secondary) }
+                if visibleItems.isEmpty {
+                    Text("Nothing recently deleted").shiftSupportingText()
+                }
                 ForEach(visibleItems) { item in
                     if selecting {
                         selectionRow(item)
@@ -41,7 +43,9 @@ struct RecentlyDeletedView: View {
                     }
                 }
                 if let error = bin.error { Text(error).foregroundStyle(LocusTheme.statusWarn) }
-            } footer: { Text(selecting ? "Drag down the circles to select several items. Kept for 30 days." : "Kept for 30 days.") }
+            } footer: {
+                Text(selecting ? "Drag down the circles to select multiple items." : "Deleted items stay here for 30 days.")
+            }
         }
         .gesture(selectionDrag)
         .onPreferenceChange(DeletedSelectionFrames.self) { rowFrames = $0 }
@@ -61,19 +65,23 @@ struct RecentlyDeletedView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if selecting, !visibleItems.isEmpty {
-                HStack {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout())
+                layout {
                     Button(selection.ids.count == visibleItems.count ? "Deselect All" : "Select All") {
                         sweep = nil
                         if selection.ids.count == visibleItems.count { selection.ids = [] }
                         else { selection.selectAll(visibleItems, now: Date()) }
                     }.frame(minHeight: 44)
-                    Spacer()
+                    if !typeSize.isAccessibilitySize { Spacer() }
                     Button(selection.ids.isEmpty ? "Delete All" : "Delete (\(selection.ids.count))", role: .destructive) {
                         sweep = nil
                         deleting = selection.ids.isEmpty ? DeletedItemsDeletion(items: visibleItems)
                             : selection.review(bin.items, now: Date())
                     }.frame(minHeight: 44).disabled(!bin.canEdit)
-                }.font(.subheadline.weight(.semibold)).padding(.horizontal, 20)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.subheadline.weight(.semibold)).padding(.horizontal, 20)
                     .background(ShiftCanvas())
             }
         }

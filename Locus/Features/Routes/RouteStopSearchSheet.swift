@@ -46,22 +46,24 @@ struct RouteStopSearchSheet: View {
                             .frame(minHeight: 44)
                     }
                 }.shiftSettingsRows()
-            }
-            if model.query.isEmpty {
-                Section("Saved places") {
-                    ForEach(session.favorites) { place in
-                        Button(place.displayName) {
-                            choose(RoutePlace(name: place.displayName, coordinate: place.coordinate))
-                        }.frame(minHeight: 44)
-                    }
-                }.shiftSettingsRows()
-                Section("Recent places") {
-                    ForEach(session.recents.prefix(8)) { place in
-                        Button(place.displayName) {
-                            choose(RoutePlace(name: place.displayName, coordinate: place.coordinate))
-                        }.frame(minHeight: 44)
-                    }
-                }.shiftSettingsRows()
+                if !session.favorites.isEmpty {
+                    Section("Saved places") {
+                        ForEach(session.favorites) { place in
+                            Button(place.displayName) {
+                                choose(RoutePlace(name: place.displayName, coordinate: place.coordinate))
+                            }.frame(minHeight: 44)
+                        }
+                    }.shiftSettingsRows()
+                }
+                if !session.recents.isEmpty {
+                    Section("Recent places") {
+                        ForEach(session.recents.prefix(8)) { place in
+                            Button(place.displayName) {
+                                choose(RoutePlace(name: place.displayName, coordinate: place.coordinate))
+                            }.frame(minHeight: 44)
+                        }
+                    }.shiftSettingsRows()
+                }
             }
             if model.isSearching {
                 Section {
@@ -86,7 +88,7 @@ struct RouteStopSearchSheet: View {
                 } header: {
                     Text(model.scope.resultsTitle)
                 } footer: {
-                    Text(browsing ? "Choose Add stop to replan, or Save pin without changing the route. Your current route keeps going until you confirm editing." : "Distance from the path isn't extra travel distance. Adding a stop recalculates your route preview.")
+                    Text(browsing ? "Save a pin while traveling, or add a stop to edit the route. You’ll confirm before travel ends." : "Distance is measured from the route. Add a stop to see the revised trip.")
                 }.shiftSettingsRows()
             }
         }
@@ -106,7 +108,7 @@ struct RouteStopSearchSheet: View {
         .onChange(of: fullMap) { _, shown in if !shown { applyMapChoice() } }
         .onAppear { applyMapChoice() }
         .onDisappear { searchFocused = false; model.cancel() }
-        .confirmationDialog("What would you like to do?", isPresented: Binding(
+        .confirmationDialog(pendingBrowsePlace?.name ?? "Choose a place", isPresented: Binding(
             get: { pendingBrowsePlace != nil },
             set: { if !$0 { pendingBrowsePlace = nil } }), titleVisibility: .visible) {
                 Button("Add stop to route") { applyBrowseChoice(savePin: false) }
@@ -119,8 +121,8 @@ struct RouteStopSearchSheet: View {
                 Button("Cancel", role: .cancel) { pendingBrowsePlace = nil }
             } message: {
                 Text(route.stops.count >= 8
-                     ? "This route already has eight stops. Remove one in the planner before adding another. You can still save this pin."
-                     : "Adding a stop asks before ending travel to edit. Saving a pin leaves the route unchanged.")
+                     ? "This route has eight stops. Remove one in the planner to add another."
+                     : "You’ll confirm before ending travel to add a stop. Saving a pin keeps the route running.")
             }
     }
 
@@ -347,7 +349,7 @@ private struct RouteStopSearchFeedback: View {
                     .font(.subheadline.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("routeSearch.empty")
-                Text(scope.emptyDetail).font(.subheadline).foregroundStyle(.secondary)
+                Text(scope.emptyDetail).shiftSupportingText()
                 if scope != .everywhere {
                     Button(action: searchEverywhere) {
                         Text("Search everywhere")
@@ -356,7 +358,7 @@ private struct RouteStopSearchFeedback: View {
                     }.buttonStyle(.borderless)
                 }
             case .note(let text):
-                Text(text).font(.subheadline).foregroundStyle(.secondary)
+                Text(text).shiftSupportingText()
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -414,9 +416,9 @@ private final class RouteStopSearchModel: ObservableObject {
         }
         var emptyDetail: String {
             switch self {
-            case .alongRoute: "Try another category or choose a map area to search a specific section."
-            case .mapArea: "Try another category or choose a larger map area."
-            case .everywhere: "Try adding a city or a more specific address."
+            case .alongRoute: "Try another category or pick an area on the map."
+            case .mapArea: "Try another category or a larger area."
+            case .everywhere: "Try a street address or city."
             }
         }
     }
@@ -549,11 +551,11 @@ private final class RouteStopSearchModel: ObservableObject {
             if failures == completed {
                 feedback = .note("Map search couldn’t finish. Try again or choose a smaller map area.")
             } else if failures > 0 || completed < regions.count {
-                feedback = .note("Some areas couldn’t be searched. Try again or choose a map area to search a specific section.")
+                feedback = .note("Some areas couldn’t be searched. Retry or choose an area on the map.")
             } else if found.isEmpty {
                 feedback = .noMatches(sampled: alongRoute && corridor.samplesLongRoute)
             } else if alongRoute && corridor.samplesLongRoute {
-                feedback = .note("Results come from sampled sections of this long route. Choose a map area to search one section in detail.")
+                feedback = .note("Showing results from parts of this long route. Choose an area to search it in detail.")
             }
         }
     }

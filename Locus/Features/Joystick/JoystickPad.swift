@@ -20,7 +20,7 @@ struct JoystickPad: View {
 
     var body: some View {
         ZStack {
-            Circle()
+            Color.clear
                 .frame(width: displayRadius * 2 + 28, height: displayRadius * 2 + 28)
                 .locusGlass(.clear, in: Circle())
 
@@ -61,7 +61,7 @@ struct JoystickPad: View {
         )
         .allowsHitTesting(available)
         .accessibilityLabel("Movement joystick")
-        .accessibilityHint("Directions follow the map on screen. Choose a direction to move briefly, or Stop movement.")
+        .accessibilityHint("Each direction moves one short step on the map.")
         .accessibilityRepresentation {
             VStack {
                 directionButton("Move up on map", vector: CGVector(dx: 0, dy: -1))

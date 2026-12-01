@@ -322,8 +322,14 @@ final class ElsepinBackupUITests: XCTestCase {
         XCTAssertEqual(error.label, message)
         XCTAssertFalse(app.buttons["gpx.apply"].exists)
         capture("native-gpx-malformed-retry")
-        app.buttons["gpx.cancel"].tap()
+        let chooseAnother = app.buttons["gpx.chooseAnother"]
+        XCTAssertTrue(chooseAnother.isHittable)
+        chooseAnother.tap()
         XCTAssertTrue(error.waitForNonExistence(timeout: 10))
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 25), "Choose another file should reopen native Files")
+        picker.buttons["Cancel"].tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
         visible(app.buttons["Save changes"]).tap()
         let save = app.alerts["Save trip"]
         XCTAssertTrue(save.waitForExistence(timeout: 10))
@@ -547,8 +553,8 @@ final class ElsepinBackupUITests: XCTestCase {
         }
         assertExportBlocked("Export everything")
         visible(contents).tap()
-        app.buttons["Saved routes & areas"].tap()
-        assertExportBlocked("Export saved routes & areas")
+        app.buttons["Saved pins, routes & areas"].tap()
+        assertExportBlocked("Export saved pins, routes & areas")
         capture("unreadable-trips-export-blocked")
 
         app.buttons["Close backup test"].tap()

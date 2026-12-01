@@ -122,8 +122,12 @@ struct RoutePlaybackControls: View {
                 }
             }
             if !compact && !session.routeStopping {
-                Text("End route holds the last location. Stop spoofing returns control to your iPhone.")
-                    .font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("**End route** holds the last location.")
+                    Text("**Stop spoofing** asks iOS to restore your real location.")
+                }
+                .shiftSupportingText(.footnote)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !compact && session.routeStopping {
                 Text("Waiting for the last location update to finish.")

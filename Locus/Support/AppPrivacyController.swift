@@ -44,7 +44,7 @@ final class AppPrivacyController: NSObject, ObservableObject {
         guard let scene = window.windowScene else { return }
         let cover = UIWindow(windowScene: scene)
         cover.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
-        let host = UIHostingController(rootView: PrivacyCoverView(controller: self))
+        let host = UIHostingController(rootView: PrivacyCoverView(controller: self, preferences: preferences))
         host.view.accessibilityViewIsModal = true
         cover.rootViewController = host
         cover.backgroundColor = UIColor(white: 0.07, alpha: 1)
@@ -212,33 +212,60 @@ final class AppPrivacyController: NSObject, ObservableObject {
 
 private struct PrivacyCoverView: View {
     @ObservedObject var controller: AppPrivacyController
+    @ObservedObject var preferences: SessionPreferences
+
     var body: some View {
-        ZStack {
-            Color(white: 0.07).ignoresSafeArea()
+        ScrollView {
             VStack(spacing: 18) {
-                ShiftAppMark().foregroundStyle(LocusTheme.accent).frame(width: 64, height: 64).accessibilityHidden(true)
-                Text("Elsepin").font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(.white)
-                ShiftSignature().foregroundStyle(.white.opacity(0.7))
+                ShiftAppMark()
+                    .environment(\.shiftIconDesign, preferences.iconSelection.design)
+                    .foregroundStyle(ink(.accent))
+                    .frame(width: 64, height: 64)
+                    .accessibilityHidden(true)
+                Text("Elsepin")
+                    .font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    .accessibilityAddTraits(.isHeader)
                 if controller.access.isLocked, controller.access.activity == .active {
                     Text("Unlock with Face ID or your device passcode.")
-                        .font(.body).foregroundStyle(.white.opacity(0.75))
+                        .font(.body).foregroundStyle(ink(.muted))
                     Button { controller.unlock() } label: {
                         HStack(spacing: 10) {
-                            if controller.isAuthenticating { ProgressView().tint(.white) }
+                            if controller.isAuthenticating {
+                                ProgressView().tint(ink(.onAccent)).accessibilityHidden(true)
+                            }
                             Text(controller.isAuthenticating ? "Authenticating…" : "Unlock")
-                        }.font(.headline).frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle())
+                        }
+                        .font(.headline)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).foregroundStyle(.white)
-                    .background(Color.accentColor, in: RoundedRectangle(cornerRadius: 16))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(ink(.onAccent))
+                    .background(ink(.accent), in: RoundedRectangle(cornerRadius: 16))
                     .disabled(controller.isAuthenticating)
-                    if let error = controller.error { Text(error).font(.footnote).foregroundStyle(.white.opacity(0.8)) }
-                    Text("Locking this screen does not stop an active session.")
-                        .font(.footnote).foregroundStyle(.white.opacity(0.6))
+                    if let error = controller.error {
+                        Text(error).font(.footnote)
+                    }
+                    Text("An active session keeps running while Elsepin is locked.")
+                        .font(.footnote).foregroundStyle(ink(.muted))
                 } else {
-                    Text("App preview hidden").font(.subheadline).foregroundStyle(.white.opacity(0.65))
+                    Text("App preview hidden")
+                        .font(.subheadline).foregroundStyle(ink(.muted))
                 }
-            }.multilineTextAlignment(.center).padding(32).frame(maxWidth: 380)
+            }
+            .multilineTextAlignment(.center)
+            .foregroundStyle(ink(.text))
+            .padding(24)
+            .frame(maxWidth: 380)
+            .frame(maxWidth: .infinity)
         }
+        .defaultScrollAnchor(.center, for: .alignment)
+        .background { ink(.canvas).ignoresSafeArea() }
+    }
+
+    private func ink(_ role: ShiftVisualStyle.Ink) -> Color {
+        ShiftPalette.color(role, style: preferences.visualStyle, dark: true)
     }
 }
 

@@ -2,12 +2,15 @@ name: Validate Elsepin closeout
 on:
   push:
     branches: [codex/elsepin-closeout]
+    paths-ignore: ['**.md']
 permissions:
   contents: read
 jobs:
   simulator:
     runs-on: xcode-27
     timeout-minutes: 55
+    env:
+      SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
     defaults:
       run:
         shell: bash
@@ -43,22 +46,35 @@ jobs:
       - name: Run focused native UI checks
         id: ui
         run: |
-          methods=(
-            testMovingPauseResumeAndStop
-            testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation
-            testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
-            testLargestTextLongRouteAndWrappedControls
-            testTurnByTurnPreviewAndStepDistanceAtLargestText
-            testRouteJumpHintDismissesAfterPlacingMarker
-            testLargestTextRouteJumpWithoutMapGesture
-            testFirstLaunchCanDeferSetupAndSaveASearchedPin
-            testDemoIdleMapLibraryAndSettings
-            testDemoActiveTurnInDarkAppearance
-            testNativeTabsPreserveDrillDownInLightAppearance
-          )
+          if [[ "$SECONDARY_UI" == "true" ]]; then
+            methods=(
+              ElsepinFlowUITests/testSearchSubmitFailureAndRetry
+              ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination
+              ElsepinFlowUITests/testNativeTabsPreserveDrillDownWithDarkReducedMotion
+              ElsepinFlowUITests/testDeletedSelectionAfterLongListScroll
+              ElsepinFlowUITests/testJoystickUsesUsualSpeedsBetweenEditsAndRestarts
+              ElsepinFlowUITests/testRecalculateSavedRouteRetainsStopsAndSavesNewSpeed
+              ElsepinBackupUITests/testMalformedGPXThroughNativeFilesRetriesWithoutReplacingRoute
+              ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings
+            )
+          else
+            methods=(
+              ElsepinFlowUITests/testMovingPauseResumeAndStop
+              ElsepinFlowUITests/testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation
+              ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
+              ElsepinFlowUITests/testLargestTextLongRouteAndWrappedControls
+              ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText
+              ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
+              ElsepinFlowUITests/testLargestTextRouteJumpWithoutMapGesture
+              ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin
+              ElsepinFlowUITests/testDemoIdleMapLibraryAndSettings
+              ElsepinFlowUITests/testDemoActiveTurnInDarkAppearance
+              ElsepinFlowUITests/testNativeTabsPreserveDrillDownInLightAppearance
+            )
+          fi
           test_selection=()
           for method in "${methods[@]}"; do
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+            test_selection+=("-only-testing:LocusValidationUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
           xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
@@ -85,7 +101,7 @@ jobs:
           assert counts == (int(sys.argv[2]), 0, 0)
           PY
       - name: Collect only approved native demo screenshots
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && env.SECONDARY_UI != 'true' }}
         env:
           UI_PASSED: ${{ steps.ui.outcome == 'success' }}
         run: |

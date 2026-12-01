@@ -35,8 +35,10 @@ struct RouteRecalculationSheet: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(mode == item ? .isSelected : [])
                 }
+            } header: {
+                Text("Travel mode")
             } footer: {
-                Text("Applies to every leg. Keeps all stops, names and waits.")
+                Text("Applies to every leg. Stops, names, and waits stay in place.")
             }.shiftSettingsRows()
             Section {
                 LabeledContent("Speed", value: preferences.speedUnit.formatted(mph: chosenSpeed))
@@ -48,7 +50,7 @@ struct RouteRecalculationSheet: View {
                     dismiss()
                 }.accessibilityIdentifier("route.recalculate.confirm")
             } footer: {
-                Text("Drawn and imported paths may change. Your Library copy stays unchanged until you save.")
+                Text("Recalculation can replace a drawn or imported path. Save the draft to update your Library copy.")
             }.shiftSettingsRows()
         }
         .shiftSettingsScreen()

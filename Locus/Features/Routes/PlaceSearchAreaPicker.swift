@@ -44,10 +44,12 @@ struct PlaceSearchAreaPicker: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
-                    Text("Find a city, then move or zoom to the area you want.").font(.caption).foregroundStyle(.secondary)
+                    Text("Move or zoom the map to set the search area.")
+                        .shiftSupportingText()
+                        .multilineTextAlignment(.center)
                     Button("Use this area") { onChoose(region); dismiss() }
                         .buttonStyle(ShiftActionStyle(compact: true)).disabled(!region.searchBounds.isValid)
-                }.padding(12).background(ShiftCanvas())
+                }.padding(.horizontal, 16).padding(.vertical, 10).background(ShiftCanvas())
             }
             .navigationTitle("Search area").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

@@ -50,7 +50,7 @@ private struct MapOptionsSheet: View {
                         LocationMarkerBadge(icon: selection.icon(travelMode: mode), style: preferences.visualStyle)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(usage == .moving ? "While moving" : "When stopped")
+                            Text(usage == .moving ? "Route or joystick marker" : "Held location marker")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(selection.title)
                                 .font(.headline)
@@ -59,8 +59,10 @@ private struct MapOptionsSheet: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("map.iconPreview")
                     icons
+                } header: {
+                    Text("Location marker")
                 } footer: {
-                    Text("Automatic follows your travel mode.")
+                    Text("Automatic follows your travel mode. A paused route keeps the moving marker.")
                 }
                 Section("Map appearance") {
                     Picker("Map style", selection: $mapStyle) {

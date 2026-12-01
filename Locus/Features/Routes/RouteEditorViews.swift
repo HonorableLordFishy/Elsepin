@@ -18,9 +18,13 @@ struct RoutePracticeSheet: View {
         ShiftEditorContainer {
             ScrollView {
             VStack(spacing: 16) {
-                Label("Preview only — this moves the orange dot", systemImage: "eye")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(LocusTheme.statusWarn)
-                    .padding(.horizontal)
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("Preview only", systemImage: "eye").font(.headline)
+                    Text("The orange dot follows the route. Your current session keeps running.")
+                        .shiftSupportingText(.footnote)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
                 Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
                     MapPolyline(coordinates: route.coordinates).stroke(LocusTheme.accent, lineWidth: 5)
                     Marker("Start", systemImage: "circle", coordinate: route.origin.coordinate).tint(.secondary)
@@ -116,8 +120,8 @@ struct RoutePracticeSheet: View {
                         .frame(minWidth: 90, minHeight: 48).contentShape(Rectangle())
                 }.buttonStyle(.plain)
             }
-            Text("Preview speed only speeds up this demonstration. Stops and section settings are included; connection delays and smooth movement are not simulated. Any existing spoofing session continues separately.")
-                .font(.caption2).foregroundStyle(.secondary)
+            Text("The preview includes planned stops and leg settings. It skips connection delays and movement smoothing.")
+                .shiftSupportingText(.footnote)
         }
     }
 }
@@ -155,8 +159,15 @@ struct RouteWaypointEditor: View {
     var body: some View {
         ShiftEditorContainer {
             VStack(spacing: 12) {
-                Text(addingStop ? "Tap the map to add a stop." : "Drag S, F, or a numbered stop. Done finds new directions.")
-                    .font(.subheadline).padding(.horizontal)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(addingStop ? "Tap the map to add a stop" : "Drag the start, finish, or a numbered stop")
+                        .font(.subheadline.weight(.semibold))
+                    if !addingStop {
+                        Text("Tap Done to update the directions.").shiftSupportingText(.footnote)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal)
                 MapReader { proxy in
                     Map(position: $position, interactionModes: [.pan, .zoom]) {
                         MapPolyline(coordinates: route.coordinates).stroke(.gray.opacity(0.6), lineWidth: 4)
@@ -192,7 +203,7 @@ struct RouteWaypointEditor: View {
                             .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                     }.disabled(undoFrames.isEmpty)
                 }.buttonStyle(.borderless).padding(.horizontal)
-                Text("Orange dashed lines show the order only. They are not the route. Reorder or remove stops in the route timeline after saving.")
+                Text("The orange dashed line shows stop order. Reorder or remove stops in the timeline after saving.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
             }.padding(.bottom)
             .shiftScreen().loggedNavigationTitle("Edit route on map").navigationBarTitleDisplayMode(.inline)

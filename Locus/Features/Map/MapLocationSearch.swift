@@ -17,11 +17,20 @@ struct MapLocationSearch: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                 TextField("Find an area or nearby place", text: $query).focused($focused).submitLabel(.search).onSubmit(search)
-                if busy { Button("Cancel") { cancel() } }
-                else { Button("Search", action: search).disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
-            }.padding(12).locusGlass(.regular, in: RoundedRectangle(cornerRadius: 14))
+                if busy {
+                    Button(action: cancel) {
+                        Text("Cancel").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                } else {
+                    Button(action: search) {
+                        Text("Search").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .disabled(query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }.padding(.horizontal, 12).padding(.vertical, 2)
+                .frame(minHeight: 48).locusGlass(.regular, in: RoundedRectangle(cornerRadius: 14))
             if !query.isEmpty {
                 ForEach(session.namedAreas.filter { $0.name.localizedCaseInsensitiveContains(query) }.prefix(4)) { area in
                     if let point = area.points.first { Button { choose(point.coordinate) } label: { Label(area.name, systemImage: "square.dashed").frame(minHeight: 44) } }
@@ -31,7 +40,7 @@ struct MapLocationSearch: View {
                         Label(results[index].name, systemImage: "mappin").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                 }
-                if let error { Text(error).font(.caption).foregroundStyle(LocusTheme.statusWarn) }
+                if let error { Text(error).shiftSupportingText() }
             }
         }.onChange(of: query) { _, _ in cancel(); results = []; error = nil }
             .onDisappear { cancel() }
