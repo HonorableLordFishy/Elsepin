@@ -15,6 +15,7 @@ jobs:
       DEMO_UI: ${{ contains(github.event.head_commit.message, '[demo-ui]') }}
       CAMERA_ONLY: ${{ contains(github.event.head_commit.message, '[camera-only]') }}
       INTERFACE_SIZE: ${{ contains(github.event.head_commit.message, '[interface-size]') }}
+      ACCESSIBILITY_ONLY: ${{ contains(github.event.head_commit.message, '[accessibility-only]') }}
     defaults:
       run:
         shell: bash
@@ -55,7 +56,9 @@ jobs:
       - name: Run focused native UI checks
         id: ui
         run: |
-          if [[ "$INTERFACE_SIZE" == "true" ]]; then
+          if [[ "$INTERFACE_SIZE" == "true" && "$ACCESSIBILITY_ONLY" == "true" ]]; then
+            methods=(ElsepinFlowUITests/testInterfaceScalePreservesAccessibilityTextAndControls)
+          elif [[ "$INTERFACE_SIZE" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testInterfaceScaleUpdatesLayoutAcrossTabsAndPersists
               ElsepinFlowUITests/testInterfaceScalePreservesAccessibilityTextAndControls

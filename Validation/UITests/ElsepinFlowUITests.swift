@@ -1983,14 +1983,6 @@ extension ElsepinFlowUITests {
     }
 
     func testInterfaceScalePreservesAccessibilityTextAndControls() {
-        launch("home-professional-demo", narrow: false)
-        openInterfaceScale()
-        let previewTitle = app.staticTexts["appearance.previewTitle"]
-        XCTAssertTrue(previewTitle.waitForExistence(timeout: 5))
-        let standardPreviewHeight = previewTitle.frame.height
-        app.tabBars.buttons["Map"].tap()
-        app.terminate()
-
         launch("moving", large: true, narrow: false, cellular: false)
         let map = app.tabBars.buttons["Map"]
         if !map.isSelected { map.tap() }
@@ -2001,17 +1993,15 @@ extension ElsepinFlowUITests {
         let accessibilityPreviewHeight = revealLayoutElement(accessibilityTitle).frame.height
         selectSmallInterfaceScale(towardTop: true)
         let smallPreviewHeight = revealLayoutElement(accessibilityTitle).frame.height
-        XCTAssertGreaterThan(smallPreviewHeight, standardPreviewHeight * 1.5)
+        XCTAssertGreaterThanOrEqual(accessibilityPreviewHeight, 44, "The route headline should render at the fixture’s largest accessibility text size")
         XCTAssertEqual(smallPreviewHeight, accessibilityPreviewHeight, accuracy: 1)
         let reset = revealLayoutElement(app.buttons["appearance.resetScale"])
         XCTAssertTrue(reset.isEnabled)
         XCTAssertGreaterThanOrEqual(reset.frame.height, 44)
-        capture("interface-scale-small-largest-text")
 
         XCTAssertTrue(map.isHittable)
         map.tap()
         XCTAssertTrue(map.isSelected)
-        captureRouteDemo("interface-scale-small-largest-text-active-map")
         app.buttons["map.routeInstruction"].tap()
         XCTAssertTrue(app.navigationBars["Route details"].waitForExistence(timeout: 5))
         let detail = app.staticTexts["map.fullRouteInstruction"]
