@@ -1,0 +1,22 @@
+name: Verify final responsiveness reporting
+on:
+  push:
+    branches: [codex/reporting-final-107]
+    paths: [.github/workflows/validate-reporting-final.yml, scripts/responsiveness_ci.py, scripts/tests/test_responsiveness_ci.py]
+permissions:
+  contents: read
+jobs:
+  reporting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check final reporting regressions
+        run: |
+          git diff --check HEAD^ HEAD
+          python3 -m unittest discover -s scripts/tests -v
+          python3 scripts/check_app_identity.py
+          python3 scripts/check_appearance.py
