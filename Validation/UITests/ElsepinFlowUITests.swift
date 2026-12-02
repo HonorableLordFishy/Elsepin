@@ -1041,7 +1041,64 @@ final class ElsepinFlowUITests: XCTestCase {
         captureRouteDemo("demo-route-active-dark")
     }
 
+    private func checkMarkerUsagePicker(initiallyMoving: Bool) {
+        diagnosticPhase("map_options_requested")
+        app.buttons["Map options"].tap()
+        diagnosticPhase("map_options_returned")
+
+        let usagePicker = app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch
+        let stopped = (button: usagePicker.buttons["When stopped"], caption: "Held location marker", phase: "marker_held")
+        let moving = (button: usagePicker.buttons["While moving"], caption: "Route or joystick marker", phase: "marker_moving")
+        let initial = initiallyMoving ? moving : stopped
+        let alternate = initiallyMoving ? stopped : moving
+        XCTAssertTrue(initial.button.waitForExistence(timeout: 5))
+        XCTAssertTrue(initial.button.isSelected)
+        let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
+        XCTAssertTrue(preview.exists)
+
+        for usage in [alternate, initial] {
+            diagnosticPhase("\(usage.phase)_tap_requested")
+            usage.button.tap()
+            diagnosticPhase("\(usage.phase)_tap_returned")
+            let matchingState = XCTNSPredicateExpectation(
+                predicate: NSPredicate { _, _ in
+                    usage.button.isSelected && preview.label.contains(usage.caption)
+                }, object: usage.button
+            )
+            XCTAssertEqual(XCTWaiter.wait(for: [matchingState], timeout: 5), .completed,
+                           "The selected segment and preview should match \(usage.caption)")
+            diagnosticPhase("\(usage.phase)_ready")
+        }
+    }
+
+    func testMovingMarkerUsagePickerRoundTrip() {
+        diagnosticJourney = "marker_active"
+        launch("moving", cellular: false)
+        let pause = app.buttons.matching(NSPredicate(
+            format: "identifier == %@ AND label == %@", "session.pause", "Pause"
+        )).firstMatch
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        checkMarkerUsagePicker(initiallyMoving: true)
+        closeMarkerUsagePicker()
+        capturesFinalState = false
+    }
+
+    func testIdleMarkerUsagePickerRoundTrip() {
+        diagnosticJourney = "marker_idle"
+        launch("home-professional-demo")
+        checkMarkerUsagePicker(initiallyMoving: false)
+        closeMarkerUsagePicker()
+        capturesFinalState = false
+    }
+
+    private func closeMarkerUsagePicker() {
+        diagnosticPhase("map_options_done_requested")
+        app.buttons["Done"].tap()
+        diagnosticPhase("map_options_done_returned")
+    }
+
     func testMovingPauseResumeAndStop() {
+        diagnosticJourney = "marker_paged"
         launch("moving", cellular: false)
         reachable("session.pause"); reachable("session.stop")
         reachable("map.routeSearch"); reachable("map.follow")
@@ -1067,76 +1124,7 @@ final class ElsepinFlowUITests: XCTestCase {
         pageSwitch.tap()
         XCTAssertTrue(search.waitForNonExistence(timeout: 5))
         XCTAssertTrue(directions.isHittable)
-        app.buttons["Map options"].tap()
-        let usagePicker = app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch
-        let moving = usagePicker.buttons["While moving"]
-        XCTAssertTrue(moving.waitForExistence(timeout: 5))
-        XCTAssertTrue(moving.isSelected)
-        let stopped = usagePicker.buttons["When stopped"]
-        XCTAssertTrue(stopped.exists)
-        let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
-        XCTAssertTrue(preview.exists)
-        let heldCaption = "Held location marker"
-        let movingCaption = "Route or joystick marker"
-
-        func usageState(direction: String, phase: String, button: XCUIElement, tap: CGVector? = nil)
-            -> (hittable: Bool, stopped: Bool, moving: Bool, heldPreview: Bool, movingPreview: Bool) {
-            let hittable = button.isHittable
-            let stoppedSelected = stopped.isSelected
-            let movingSelected = moving.isSelected
-            let caption = preview.label
-            let heldPreview = caption.contains(heldCaption)
-            let movingPreview = caption.contains(movingCaption)
-            let pickerFrame = usagePicker.frame
-            let segmentFrame = button.frame
-            var centerX = -1.0
-            var centerY = -1.0
-            if !pickerFrame.isEmpty, !segmentFrame.isEmpty {
-                let x = Double((segmentFrame.midX - pickerFrame.minX) / pickerFrame.width)
-                let y = Double((segmentFrame.midY - pickerFrame.minY) / pickerFrame.height)
-                if x.isFinite, y.isFinite {
-                    centerX = x
-                    centerY = y
-                }
-            }
-            let message = String(
-                format: "ELSEPIN_MARKER_PICKER %@ %@ hittable=%d stopped=%d moving=%d held_preview=%d moving_preview=%d "
-                    + "center_x=%.3f center_y=%.3f tap_x=%.3f tap_y=%.3f\n",
-                locale: Locale(identifier: "en_US_POSIX"),
-                direction, phase, hittable ? 1 : 0, stoppedSelected ? 1 : 0, movingSelected ? 1 : 0,
-                heldPreview ? 1 : 0, movingPreview ? 1 : 0, centerX, centerY,
-                Double(tap?.dx ?? -1), Double(tap?.dy ?? -1)
-            )
-            FileHandle.standardError.write(Data(message.utf8))
-            return (hittable, stoppedSelected, movingSelected, heldPreview, movingPreview)
-        }
-
-        func waitForUsage(_ button: XCUIElement, caption: String) {
-            let selected = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "isSelected == true"), object: button
-            )
-            let updatedPreview = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "label CONTAINS %@", caption), object: preview
-            )
-            _ = XCTWaiter.wait(for: [selected, updatedPreview], timeout: 5)
-        }
-
-        XCTAssertTrue(usageState(direction: "stopped", phase: "before", button: stopped).hittable)
-        stopped.tap()
-        waitForUsage(stopped, caption: heldCaption)
-        let stoppedState = usageState(direction: "stopped", phase: "after", button: stopped)
-        XCTAssertTrue(stoppedState.stopped, "When stopped should become selected")
-        XCTAssertTrue(stoppedState.heldPreview, "The preview should show the held location marker")
-
-        // The English fixture puts While moving in the right half. Tap the native
-        // control at that segment's center independently of its AX-generated hit point.
-        let movingTap = CGVector(dx: 0.75, dy: 0.5)
-        XCTAssertTrue(usageState(direction: "moving", phase: "before", button: moving, tap: movingTap).hittable)
-        usagePicker.coordinate(withNormalizedOffset: movingTap).tap()
-        waitForUsage(moving, caption: movingCaption)
-        let movingState = usageState(direction: "moving", phase: "after", button: moving, tap: movingTap)
-        XCTAssertTrue(movingState.moving, "While moving should become selected")
-        XCTAssertTrue(movingState.movingPreview, "The preview should show the route or joystick marker")
+        checkMarkerUsagePicker(initiallyMoving: true)
         capture("map-icons-moving")
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
