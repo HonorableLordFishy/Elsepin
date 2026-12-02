@@ -25,10 +25,15 @@ FOCUSES = {
     "navigation": [NATIVE, LOADING],
     "performance": [TABS, LAUNCH],
     "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
+    "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",
+                       FLOW + "testMovingMarkerUsagePickerRoundTrip",
+                       FLOW + "testIdleMarkerUsagePickerRoundTrip"],
     "selective-backup": [SELECTIVE_BACKUP],
     "regressions": [
         FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
         FLOW + "testMovingPauseResumeAndStop",
+        FLOW + "testMovingMarkerUsagePickerRoundTrip",
+        FLOW + "testIdleMarkerUsagePickerRoundTrip",
         FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
         FLOW + "testSearchCancellationRejectsLateResults",
         FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",
@@ -47,9 +52,12 @@ map_returned restore_settings_requested restored_appearance restore_library_requ
 restored_deleted back_requested routes_restored capture_begin capture_complete
 teardown_begin teardown_capture_begin teardown_capture_complete terminate_begin teardown_complete
 loading_visible map_usable settings_usable write_protected release_requested route_loaded
+map_options_requested map_options_returned marker_held_tap_requested marker_held_tap_returned
+marker_held_ready marker_moving_tap_requested marker_moving_tap_returned marker_moving_ready
+map_options_done_requested map_options_done_returned
 """.split())
 PHASE = re.compile(
-    r"(?<![A-Za-z0-9_])ELSEPIN_UI_PHASE (native_tabs|startup_control|deferred_library) ([a-z_]+) elapsed_seconds=(\d+(?:\.\d+)?)$"
+    r"(?<![A-Za-z0-9_])ELSEPIN_UI_PHASE (native_tabs|startup_control|deferred_library|marker_paged|marker_active|marker_idle) ([a-z_]+) elapsed_seconds=(\d+(?:\.\d+)?)$"
 )
 MARKER_PICKER = re.compile(
     r"(?<![A-Za-z0-9_])ELSEPIN_MARKER_PICKER (stopped|moving) (before|after) "

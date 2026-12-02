@@ -247,6 +247,33 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertIsNone(shape["metrics"][0]["sample_count"])
         self.assertFalse(shape["metrics"][0]["unit_present"])
 
+    def test_marker_focus_preserves_original_journey_and_two_comparisons(self):
+        expected = {
+            ci.FLOW + "testMovingPauseResumeAndStop",
+            ci.FLOW + "testMovingMarkerUsagePickerRoundTrip",
+            ci.FLOW + "testIdleMarkerUsagePickerRoundTrip",
+        }
+        self.assertEqual(set(ci.FOCUSES["marker-recheck"]), expected)
+        self.assertEqual(len(ci.FOCUSES["marker-recheck"]), 3)
+        full = [test for focus in ("startup", "navigation", "regressions", "selective-backup")
+                for test in ci.FOCUSES[focus]]
+        self.assertEqual(len(full), len(set(full)))
+        self.assertTrue(expected.issubset(full))
+
+    def test_marker_phase_projection_rejects_unrecognized_journeys_and_payloads(self):
+        for journey in ("marker_paged", "marker_active", "marker_idle"):
+            for phase in ("map_options_requested", "map_options_returned",
+                          "marker_held_tap_requested", "marker_held_tap_returned", "marker_held_ready",
+                          "marker_moving_tap_requested", "marker_moving_tap_returned", "marker_moving_ready",
+                          "map_options_done_requested", "map_options_done_returned"):
+                records = ci.safe_log_records([f"ELSEPIN_UI_PHASE {journey} {phase} elapsed_seconds=1.250"])
+                self.assertEqual(records, [("UI_PHASE", {"journey": journey, "phase": phase,
+                                                       "elapsed_seconds": 1.25})])
+        for line in ("ELSEPIN_UI_PHASE marker_PRIVATE marker_held_ready elapsed_seconds=1.0",
+                     "ELSEPIN_UI_PHASE marker_idle PRIVATE elapsed_seconds=1.0",
+                     "ELSEPIN_UI_PHASE marker_idle marker_held_ready elapsed_seconds=1.0 PRIVATE"):
+            self.assertEqual(ci.safe_log_records([line]), [])
+
     def test_log_projection_never_forwards_raw_diagnostics(self):
         lines = [
             "raw diagnostic PRIVATE USER DATA",

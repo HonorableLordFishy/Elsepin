@@ -7,9 +7,9 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 - Integration branch: `codex/responsiveness-107` in [HonorableLordFishy/Elsepin](https://github.com/HonorableLordFishy/Elsepin).
 - Production application inputs are unchanged from **`a90f248c6043846979ba6a338c5236d847643468`**. Its fresh Release device app and Live Activity extension compile passed. Later commits change validation tests, reports, workflow configuration and documentation.
 - Version/build remains **2.6.1 (107)**. Build 107 is **not packaged or delivered**.
-- The latest native check is [46972079875](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46972079875), source `d17a3abdb5fe97023942995b342c7cd4161727a1`, job `143789263421`. Portable checks, generated Release/no-debugger scheme verification, Release simulator compilation and simulator boot passed; installation/UI checks are still in progress. Never infer a pass from a queued or running step.
+- Native check [46972079875](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46972079875), source `d17a3abdb5fe97023942995b342c7cd4161727a1`, job `143789263421`, completed with failure: 745 Swift / 68 Python passed, Release simulator build passed, setup recovered after an install timeout, and startup passed. The warm-launch UI method and required real clock samples passed. The original moving-selector journey failed its selection assertion and hit the case time allowance; it is not resolved.
 - Final report-only corrections are `f2ae304662b50450a2c090a905366edaa2864639`. All **70 Python checks**, identity and appearance checks passed in [46973789765](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46973789765), verification source `5190d20aedee37cc55ef444d58b62501b5770a55`, job `143795508648`.
-- The last complete native suite passed **745 Swift tests and 12 of 13 UI methods**. The remaining movement-selector assertion and launch measurement are being checked now. Selective settings backup/export/import/relaunch is resolved and passed.
+- The last complete native suite passed **745 Swift tests and 12 of 13 UI methods**. Selective settings backup/export/import/relaunch and launch-clock reporting are resolved. The next marker comparison retains the original combined flow and adds short active-route/idle controls; its new test/report changes await verification.
 - Private transfer passed synthetic compatibility checks. The computer receiver is unavailable. Do not start a timed IPA transfer until it reconnects; do not substitute a public package upload.
 - Physical battery/heat, signing/installation and real-device session acceptance are unmeasured. Simulator/source evidence cannot establish these.
 
@@ -31,7 +31,7 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 | [46957599177](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46957599177), app `a90f248c`, job 143736192534 | 745 Swift / 60 Python passed; identity/appearance, fresh production Release compile, Release simulator compile/setup passed. 12/13 UI passed on iPhone 17 / iOS 27.2. Movement assertion failed; native launch samples absent. |
 | Same full UI run | Passed startup, deferred library loading/write protection, native navigation/Back, unreadable trips/settings-only export, setup/save pin, cached search, marker action, stale cancellation, saved-pin address, tab journey, warm launch method and selective settings export/import/relaunch. Backup took 269.267 s including automation. |
 | [46966161960](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46966161960), `d3f4d1e0`, job 143767565937 | 745 Swift / 65 Python passed; compile/setup passed. Startup and warm-launch method passed. Movement still failed at line 1089 after adding a waiter; both native metric exports were empty arrays. |
-| [46972079875](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46972079875), `d17a3abd` | Current focused native run; pending UI outcome. Production compile reused only after an exact tracked-input comparison with a90; simulator targets rebuilt. |
+| [46972079875](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46972079875), `d17a3abd` | 745 Swift / 68 Python passed; Release simulator build passed. First install timed out at 122.452 s; one fresh simulator recovered (install 163.208 s, privacy 2.911 s). Startup passed 85.350 s. Moving-selector assertion at line 1138 failed and the case hit its allowance. Warm-launch UI passed 87.476 s with three real clock samples. Production compile reused only after exact a90 input comparison. |
 | [46973789765](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46973789765), `5190d20a` | 70 Python cases plus identity/appearance passed. Tests cover strict sample requirements, targeted metric recovery, safe diagnostics and continued failure when required data is missing. |
 | [46960660596](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46960660596), `9e19d055` | Linux helper checks pinned to a90: CloudFindMy 107/107; Companion 20 passed, only Windows-specific case skipped; embedded helper archive integrity passed. |
 | [46961898704](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46961898704), `3aee94e1` | Windows Companion 20 passed including account encryption; only POSIX-specific permissions case skipped. Together both platforms cover all 21 cases. |
@@ -40,11 +40,11 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 
 ## Current test corrections and measurement contract
 
-- Movement: the stopped selection/preview already passed. An added waiter alone did not resolve switching back. The current test identifies the owner segmented control, sends one tap to the moving segment center, and still requires selected state, matching preview, marker behavior, Pause/Resume/Stop and cleared-session state. Fixed booleans and normalized coordinates diagnose hit-target versus state/AX issues. No retry, skip or production UI change was added.
+- Movement: neither an added waiter nor a physical center tap resolved the original failure. In d17, stopped selection and preview passed, but both stayed held after the moving tap; slow snapshot queries also contributed to the case allowance failure. The next revision removes repeated diagnostic snapshots, uses scoped native taps and retains both-direction selected-state/preview assertions after the same route paging. Two short tests compare direct active-route and idle picker round trips. Fixed phase timestamps identify where time is spent. No production change, retry, skip or timeout increase is justified yet.
 - Launch: repeated bundle and exact-test exports contained no native launch metrics. The disposable scheme now explicitly uses Release with debugger and coverage off; generated XML is checked.
 - A separate real `XCTClockMetric` surrounds only synchronous `app.launch()`. Fixture seeding, termination and assertions are outside measurement. It is labeled **launch request to ready including XCTest automation**, never native first-frame or production cold-launch time.
 - Passing requires the exact expected UI count, zero skips/failures, xcodebuild exit 0 and at least three finite positive clock samples from one real metric record. Native launch sample completeness is reported separately. The reporter queries the exact test when either native samples or required clock samples are incomplete; partial records are never pooled and whole-test duration is never substituted.
-- Full workflow retains all 13 UI methods. Reuse the twelve existing passes only while production inputs match a90. Production changes require broader validation; simulator test changes always require a fresh simulator build.
+- The complete workflow contains the original 13 UI methods plus two new marker comparisons (15 total). The focused marker batch contains the unchanged original combined behavior and both short comparisons. Reuse the twelve existing passes and launch-clock evidence only while production inputs match a90. Production changes require broader validation; simulator test changes always require a fresh build.
 - Setup uses bounded phases, fixed safe error categories and at most one fresh disposable-device recovery for a timeout or confirmed CoreSimulator 405 shutdown. Exit 149 alone is not retryable. Original device identity/cleanup checks remain.
 - Raw logs, screenshots and xcresults remain on the disposable runner; public output contains only bounded synthetic diagnostics.
 
@@ -59,7 +59,9 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 - Prepared filtering won all 31 pairs in that run; median paired reduction 24.5%. Runner/run timings vary. These are local computations, not app startup or network latency.
 - a90 tab journey: three wall-time samples 10.233008 / 10.540898 / 10.160624 s (mean 10.311510 s), including XCTest automation/waits. Mean app CPU 2.397013 s.
 - Memory samples rose across three iterations: 121,068.480 / 146,709.440 / 164,600.768 kB. This alone establishes neither a leak nor memory savings.
-- No current numeric launch result or physical battery improvement is claimed. Optimize measured work; MapKit/provider/system rendering latency is a separate boundary. Do not promise every operation finishes below 1 ms.
+- d17 launch-request-to-ready clock samples: 13.976899631 / 11.856427519 / 11.805591660 s; mean 12.546306270 s, median 11.856427519 s. This measures the synchronous XCTest launch call in a seeded validation host, including automation. Native event samples are still absent; these are not native first-frame or production cold-launch times and have no matched earlier clock baseline.
+- No physical battery improvement is quantified. Optimize measured work; MapKit/provider/system rendering latency is separate. Do not promise every operation finishes below 1 ms.
+- A bounded tab-path source review found no clear accumulating app-owned task/observer/cache. Longer allocation profiling with warm-up, matched repeated-tab versus Map-idle controls and settled post-idle samples is needed to explain the rising simulator memory observations; do not claim either a leak or a leak-free app from these three measurements.
 
 ## Private build delivery
 
@@ -73,7 +75,8 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 
 ## Remaining work and decisions
 
-- [ ] Finish current native run, inspect actual marker state/clock samples, fix any demonstrated defect and rerun only affected checks.
+- [x] Obtain real launch-clock samples and verify the reporting gate.
+- [ ] Run the focused marker comparison, inspect phase/state evidence and fix any demonstrated defect without dropping the original failing journey.
 - [x] Complete final reporting regression tests; integrate the reviewed correction while preserving active native evidence.
 - [ ] Package and verify build 107 after automated software validation passes and a private receiver is available.
 - [ ] Receive the verified IPA privately and record exact source, build and digest.
