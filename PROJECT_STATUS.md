@@ -4,9 +4,18 @@ Updated: 2 December 2026. This file is the technical continuation checkpoint.
 Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code.
 Preserve historical evidence; update this file after each meaningful change or test result.
 
-## Active focused recheck
+## Latest focused recheck outcome
 
-[Run 46949553719](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46949553719) is queued for exact corrected revision `21c55f87136e7dc6894bd06696ba326d6da4eea6`; job `143706730454`. This is the current run to inspect on continuation. It covers startup, launch/tab measurements and selective backup export/import with the observer restored. No new result is established yet, and no duplicate run was started.
+[Run 46949553719](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46949553719), exact source `21c55f87136e7dc6894bd06696ba326d6da4eea6`, completed with failure in job `143706730454`.
+
+- All **745 Swift tests and 56 Python checks passed**, including the corrected Unicode fixture. Identity/appearance checks passed.
+- Verified production compilation evidence was reused after the source comparison. Release simulator app/test compilation and boot passed.
+- The actual `simctl install` command exited **149** after **8.919 seconds**. Despite the outer installation step's continue-on-error display, the recorded setup result was `command_failed`, not ready. The mandatory readiness check correctly failed and prevented every UI batch from starting.
+- Recovery was correctly skipped because the current helper retries recorded timeouts only, not unclassified nonzero command failures.
+- The bounded log did not retain an underlying installation-error category. Exit149 alone does not identify the cause or prove an application defect. Next diagnose installation stderr through fixed safe categories and the disposable simulator's state before changing app code or blindly repeating the run.
+- No UI recheck result was produced. The earlier 10/11 UI evidence remains; selective backup receipt handling and numeric launch-metric reporting are still unverified on the corrected workflow.
+
+This supersedes the earlier queued-run wording. No additional rerun was launched during this status check.
 
 ## Most recent verification correction
 
