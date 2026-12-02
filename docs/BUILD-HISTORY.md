@@ -1,5 +1,11 @@
 # Elsepin build history
 
+## Build 106 – verified device package, 1 December 2026
+
+The packaged app and Live Activity extension both report **2.6.1 (106)**. The [device package job](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46778504726) built [the verified app revision](https://github.com/HonorableLordFishy/Elsepin/commit/2a430e9540ea4d2fddd0a40c615afb956141a283), checked the archive and produced 19,807,583 bytes. Its SHA-256 digest is `e56172333d190a0f3ada791ad3c79c43210e9b4a15a85a069eb1837755b1ea8b`. The build uses ad-hoc signatures and needs signing for the receiving iPhone. A live pickup was offered to the owner. The public repository contains no IPA artifact.
+
+The interface size slider, preview, tab navigation, relaunch and maximum accessibility text size passed the [focused iPhone 17 simulator checks on iOS 26.5](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46772663238), together with 37 settings and backup checks.
+
 ## Build 105 – verified device package, 1 December 2026
 
 The app and Live Activity extension both report **2.6.1 (105)**. Xcode 27.1 packaged [source bb063fdb](https://github.com/HonorableLordFishy/Elsepin/commit/bb063fdb0b05c983650c9d03beac37cd46790df3). The [package job](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46741922758) verified archive integrity, both bundled helpers and 13 icon choices. The suite passed 697 Swift tests, 27 repository tests, 21 Windows-helper tests and 107 cloud-helper tests. The IPA measured 19,780,976 bytes.
