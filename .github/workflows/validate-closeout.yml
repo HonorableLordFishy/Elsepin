@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 55
     env:
       ROUTE_POLISH: ${{ contains(github.event.head_commit.message, '[route-polish]') }}
+      RECHECK_MARKER_UI: ${{ contains(github.event.head_commit.message, '[recheck-marker-ui]') }}
       RECHECK_ROUTE_UI: ${{ contains(github.event.head_commit.message, '[recheck-route-ui]') }}
       LOADING_LATENCY: ${{ contains(github.event.head_commit.message, '[loading-latency]') }}
       COLD_GEOMETRY: ${{ contains(github.event.head_commit.message, '[cold-geometry]') }}
@@ -35,7 +36,7 @@ jobs:
           git diff --check HEAD^ HEAD
           python3 -m unittest discover -s scripts/tests -v
       - name: Check whether the targeted rerun changed production sources
-        if: env.RECHECK_ROUTE_UI == 'true'
+        if: env.RECHECK_ROUTE_UI == 'true' || env.RECHECK_MARKER_UI == 'true'
         run: |
           if git diff --quiet HEAD^ HEAD -- Locus LocusActivity Shared Tests Vendor project.yml Package.swift; then
             echo "VALIDATION_ONLY=true" >> "$GITHUB_ENV"
@@ -55,7 +56,7 @@ jobs:
             swift test --filter SetupReadinessTests
           fi
       - name: Compare optimized route geometry on this Mac
-        if: env.ROUTE_POLISH == 'true' && env.RECHECK_ROUTE_UI != 'true'
+        if: env.ROUTE_POLISH == 'true' && env.RECHECK_ROUTE_UI != 'true' && env.RECHECK_MARKER_UI != 'true'
         run: |
           set -euo pipefail
           bench="$RUNNER_TEMP/route-index-bench"
@@ -136,7 +137,9 @@ jobs:
       - name: Run focused native UI checks
         id: ui
         run: |
-          if [[ "$COLD_GEOMETRY" == "true" ]]; then
+          if [[ "$RECHECK_MARKER_UI" == "true" ]]; then
+            methods=(ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker)
+          elif [[ "$COLD_GEOMETRY" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testLargeRouteGeometryIsReusedOnReopen
               ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit

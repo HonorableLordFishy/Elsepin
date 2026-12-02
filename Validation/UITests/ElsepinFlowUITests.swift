@@ -1670,14 +1670,15 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(location.waitForExistence(timeout: 10))
         let trayHeader = app.buttons["Collapse route details"]
         XCTAssertTrue(trayHeader.waitForExistence(timeout: 5))
-        let window = app.windows.firstMatch.frame.insetBy(dx: 24, dy: 24)
-        let top = hint.frame.maxY + 12
-        let bottom = trayHeader.frame.minY - 20
-        XCTAssertGreaterThan(bottom, top, "The map should be exposed between the hint and route tray")
-        let visibleMap = CGRect(x: window.minX, y: top, width: window.width, height: bottom - top)
         let projection = app.staticTexts["validation.routeHoldPoints"]
         XCTAssertTrue(projection.waitForExistence(timeout: 10), "Wait for the route camera to settle")
         func visibleRoutePoint() -> CGPoint? {
+            // Re-read the exposed area while the camera and tray finish settling.
+            let window = app.windows.firstMatch.frame.insetBy(dx: 24, dy: 24)
+            let top = hint.frame.maxY + 12
+            let bottom = trayHeader.frame.minY - 20
+            guard bottom > top else { return nil }
+            let visibleMap = CGRect(x: window.minX, y: top, width: window.width, height: bottom - top)
             let annotation = location.frame.insetBy(dx: -16, dy: -16)
             return projection.label.split(separator: ";").compactMap { entry -> CGPoint? in
                 let values = entry.split(separator: ",").compactMap { Double($0) }
@@ -1685,12 +1686,14 @@ final class ElsepinFlowUITests: XCTestCase {
                 return CGPoint(x: values[0], y: values[1])
             }.first { visibleMap.contains($0) && !annotation.contains($0) }
         }
+        var selectedPoint: CGPoint?
         let projectedTarget = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            visibleRoutePoint() != nil
+            selectedPoint = visibleRoutePoint()
+            return selectedPoint != nil
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [projectedTarget], timeout: 5), .completed,
-                       "Expected a clear route point in \(visibleMap). Points: \(projection.label); annotation: \(location.frame)")
-        let point = try XCTUnwrap(visibleRoutePoint())
+        XCTAssertEqual(XCTWaiter.wait(for: [projectedTarget], timeout: 20), .completed,
+                       "Expected a clear route point after camera settling. Points: \(projection.label); annotation: \(location.frame)")
+        let point = try XCTUnwrap(selectedPoint)
         let target = app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: point.x - app.frame.minX, dy: point.y - app.frame.minY))
         let teleport = app.buttons["Teleport to selected route point"]
