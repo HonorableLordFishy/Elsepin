@@ -59,6 +59,8 @@ The earlier comment-only revision `8d62df6` also ran as [46929961717](https://gi
 
 ## Completed simulator diagnostics and current follow-up
 
+Active follow-up: [run 46935428354](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46935428354), exact validation-support revision `0b328be2a873a5b414d3dc9e12e09262df5ba366`. It is queued/running; no result is established yet.
+
 [Run 46933355505](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46933355505), revision `eb150cedb9d94878cb697c9dfbbbfe280a1de663`, passed **745 Swift and 52 Python tests**, identity/appearance checks, production app/extension compilation, Release simulator compilation, boot and setup. Install took 85.235 seconds and privacy setup 19.096 seconds; recovery was not needed.
 
 The UI batch passed **2 of 3** checks: native tab drill-down and native Back completed in 61.098 seconds; the startup control completed in 16.034 seconds. The deferred-library check exceeded its allowance before any loading/write-protection assertions. Its first `XCUIApplication.launch()` took 192.960 seconds and the banner was ready at 198.113 seconds; subsequent launches took about 12 seconds. This is evidence of a launch-stage delay, not proof of a data-loading defect or proof of fresh-simulator overhead. The seven other regression methods and the selective-backup journey did not run.
