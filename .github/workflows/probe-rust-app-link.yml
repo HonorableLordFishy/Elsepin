@@ -1,0 +1,79 @@
+name: Probe Rust archives in the production app link
+
+on:
+  push:
+    branches: [codex/rust-link-probe-107]
+    paths:
+      - '.github/workflows/probe-rust-app-link.yml'
+      - 'scripts/rust-link-probe/**'
+
+permissions:
+  contents: read
+
+jobs:
+  ios-device-link:
+    runs-on: xcode-27
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: probe
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a90f248c6043846979ba6a338c5236d847643468
+          path: production
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: d5873955d1a65d0cef2eb3cb23ec8b98c03682a6
+          path: geometry
+          persist-credentials: false
+          sparse-checkout: scripts/rust-route-index-benchmark
+      - name: Compile and inspect the unsigned ARM64 app link
+        shell: bash
+        run: |
+          set -euo pipefail
+          phase=setup
+          trap 'printf "probe_status=failed phase=%s\n" "$phase" >&2' ERR
+          scratch="$(mktemp -d "$RUNNER_TEMP/elsepin-rust-link.XXXXXXXX")"
+          probe="$GITHUB_WORKSPACE/probe/scripts/rust-link-probe/inspect.mjs"
+          crate="$GITHUB_WORKSPACE/geometry/scripts/rust-route-index-benchmark"
+          production="$GITHUB_WORKSPACE/production"
+
+          phase=geometry_compile
+          export CARGO_TARGET_DIR="$scratch/cargo"
+          (
+            cd "$crate"
+            export IPHONEOS_DEPLOYMENT_TARGET=18.0
+            SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
+            export SDKROOT
+            rustup toolchain install 1.100.0 --profile minimal --target aarch64-apple-ios
+            test "$(rustc +1.100.0 --version | cut -d ' ' -f 2)" = 1.100.0
+            cargo +1.100.0 build --locked --release --target aarch64-apple-ios
+          ) > "$scratch/geometry.log" 2>&1
+
+          phase=project_generation
+          cd "$production"
+          mkdir -p .build/rust-link-probe
+          cp "$CARGO_TARGET_DIR/aarch64-apple-ios/release/libelsepin_route_index_benchmark.a" .build/rust-link-probe/
+          node "$probe" prepare project.yml
+          if ! command -v xcodegen > /dev/null; then
+            brew install xcodegen > "$scratch/xcodegen-install.log" 2>&1
+          fi
+          xcodegen generate > "$scratch/xcodegen.log" 2>&1
+
+          phase=app_build
+          if ! xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$scratch/derived" \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' \
+            LD_GENERATE_MAP_FILE=YES "LD_MAP_FILE_PATH=$scratch/\$(TARGET_NAME)-\$(CURRENT_ARCH).map" \
+            build > "$scratch/xcodebuild.log" 2>&1; then
+            node "$probe" diagnostics "$scratch/xcodebuild.log"
+            printf 'probe_status=failed phase=app_build\n' >&2
+            exit 1
+          fi
+
+          phase=map_verification
+          test -f "$scratch/derived/Build/Products/Release-iphoneos/Locus.app/Locus"
+          node "$probe" verify "$scratch/Locus-arm64.map"
