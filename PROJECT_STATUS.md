@@ -4,6 +4,14 @@ Updated: 2 December 2026. This file is the technical continuation checkpoint.
 Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code.
 Preserve historical evidence; update this file after each meaningful change or test result.
 
+## Active validation and delivery checkpoint
+
+- Native validation: [run 46957599177](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46957599177), source `a90f248c6043846979ba6a338c5236d847643468`, job 143736192534. Production and Release simulator app/test compilation have passed; setup/UI checks remain in progress. The complete selection now contains 13 UI methods, adding existing first-launch setup and Pause/Resume/Stop journeys. Do not treat an in-progress run as passed.
+- All 60 local Python checks, app identity, appearance and packaged-helper integrity checks passed. Companion tests ran 21 cases with one skip. The full cloud helper suite needs its pinned dependencies; its independent `codex/helper-final-107` workflow validates exact app source a90f248c with bounded results.
+- Rust combined-link probe [run 46958394363](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46958394363) passed at probe source `383eef8f3683a55d49be756c94e6e919d966127c`, job 143739124332. It combined production a90f248c with geometry `d5873955d1a65d0cef2eb3cb23ec8b98c03682a6` in a disposable unsigned ARM64 Release app. The link map confirms three anchored geometry exports, 17,665 live idevice symbols and 1,221 live geometry symbols. Eight local probe tests pass. This supersedes the earlier pending link-probe note; runtime integration, ownership/cancellation and physical-device gains remain separate work.
+- Private delivery preparation passed a local encrypted relay round trip using dummy bytes. No IPA or raw artifact was uploaded. A reachable execution environment and confirmed receiver/key files are required before starting the timed cross-host pickup. Do not substitute a public IPA upload.
+- Build 107 is not yet packaged or delivered. Continue to the verified IPA once automated validation and receiver availability are established. Physical battery/heat and real-device session acceptance are still unmeasured.
+
 ## Finalization in progress
 
 The current task includes fixing failed checks, verifying the speed and efficiency changes, and privately delivering a new IPA after validation. Build 107 has not yet been packaged. Preserve the earlier changes and existing local work. No public IPA upload or release is requested.
