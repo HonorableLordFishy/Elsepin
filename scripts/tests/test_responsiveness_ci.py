@@ -150,7 +150,7 @@ class ResponsivenessReportTests(unittest.TestCase):
             prefix + "Like-Test.duration",
             prefix + "-.duration",
             prefix + "-a/b.duration",
-            prefix + "-c.duration",
+            prefix + "-" + chr(0x010D) + ".duration",
             prefix + "-Test.duration\n",
             prefix + "-Test.duration.extra",
             prefix + "-" + "a" * 81 + ".duration",

@@ -4,6 +4,14 @@ Updated: 2 December 2026. This file is the technical continuation checkpoint.
 Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code.
 Preserve historical evidence; update this file after each meaningful change or test result.
 
+## Most recent verification correction
+
+[Run 46941552416](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46941552416) at `2d75541965cbdeba5f827eba1c53dbbed17830ba` failed its portable checks: 55 of 56 Python cases passed, and simulator checks did not start. The launch-identifier negative fixture contained ASCII `c` after console transfer, although the locally passing file contained non-ASCII U+010D. ASCII `c` is correctly accepted by the parser, so the uploaded negative test was wrong.
+
+The fixture now constructs its non-ASCII character with `chr(0x010D)`, preserving the rejection test across console encodings. All 28 isolated setup/reporting tests passed again, and the exact local file was compared with the intended remote file using ASCII-escaped JSON. Future file transfers must preserve Unicode rather than relying on the shell's default output encoding. No production code or UI assertion changed.
+
+The earlier 10/11 passing UI results remain valid. Backup receipt handling and launch-metric reporting still need the focused native recheck; this correction is not a claim that final validation passed.
+
 ## Current source and boundaries
 
 - Repository: [HonorableLordFishy/Elsepin](https://github.com/HonorableLordFishy/Elsepin).
@@ -71,7 +79,7 @@ The 25 setup/reporting tests passed locally after these CI changes. The workflow
 
 ## Latest completed outcome and narrow recheck
 
-**Queued recheck:** [run 46941552416](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46941552416), exact source `2d75541965cbdeba5f827eba1c53dbbed17830ba`. Check this result first on continuation. It runs independently on GitHub; no outcome is established yet. Preserve the 10 passing UI methods from `0b328be` and diagnose the remaining backup/reporting evidence before any further edits.
+**Earlier failed recheck:** [run 46941552416](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46941552416), exact source `2d75541965cbdeba5f827eba1c53dbbed17830ba`. Its portable checks failed before simulator setup; see the most recent verification correction above. Preserve the 10 passing UI methods from `0b328be` and diagnose the remaining backup/reporting evidence before any further edits.
 
 Run `46935428354` passed **745 Swift and 53 Python tests**, reused the verified production compile after its exact-input comparison, and compiled the Release simulator targets. Setup passed without recovery.
 
