@@ -32,10 +32,7 @@ jobs:
         working-directory: scripts/rust-route-index-benchmark
         run: |
           set -euo pipefail
-          # Normalize generated prototype formatting, then check and test it.
-          cargo fmt --all
           cargo fmt --all --check
-          git diff -- src/lib.rs
           cargo test --locked --release
           cargo clippy --locked --all-targets -- -D warnings
           cargo build --locked --release
@@ -74,5 +71,42 @@ jobs:
               /usr/bin/time -l "$bench/measure" "--$mode" > "$bench/$round-$mode.log" 2> "$bench/$round-$mode.resources"
               cat "$bench/$round-$mode.log"
               grep -E 'maximum resident set size|peak memory footprint|real .*user .*sys' "$bench/$round-$mode.resources" || true
+            done
+          done
+      - name: Build iOS device and simulator libraries
+        working-directory: scripts/rust-route-index-benchmark
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: '18.0'
+        run: |
+          set -euo pipefail
+          SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)" cargo build --locked --release --target aarch64-apple-ios
+          SDKROOT="$(xcrun --sdk iphonesimulator --show-sdk-path)" cargo build --locked --release --target aarch64-apple-ios-sim
+      - name: Compile the iOS Simulator Swift caller
+        run: |
+          set -euo pipefail
+          bench="$RUNNER_TEMP/rust-route-index"
+          source=scripts/rust-route-index-benchmark
+          xcrun --sdk iphonesimulator swiftc -O -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
+            -target arm64-apple-ios18.0-simulator -import-objc-header "$source/route_index.h" \
+            "$bench/geometry.swift" "$bench/main.swift" \
+            "$source/target/aarch64-apple-ios-sim/release/libelsepin_route_index_benchmark.a" -o "$bench/measure-ios-sim"
+          codesign --force --sign - "$bench/measure-ios-sim"
+          VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
+      - name: Boot disposable simulator
+        timeout-minutes: 15
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+      - name: Verify and measure inside iOS Simulator
+        run: |
+          set -euo pipefail
+          measure="$RUNNER_TEMP/rust-route-index/measure-ios-sim"
+          xcrun simctl spawn "$VALIDATION_SIMULATOR" "$measure" --verify
+          for round in 1 2 3; do
+            modes=(swift rust)
+            if [[ "$round" == 2 ]]; then modes=(rust swift); fi
+            for mode in "${modes[@]}"; do
+              echo "SIMULATOR TRIAL $round BACKEND $mode"
+              xcrun simctl spawn "$VALIDATION_SIMULATOR" "$measure" "--$mode"
             done
           done

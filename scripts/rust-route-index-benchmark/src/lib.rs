@@ -2,7 +2,7 @@
 
 use std::f64::consts::PI;
 use std::mem::forget;
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;
 use std::slice;
 
@@ -157,9 +157,7 @@ fn mercator_y(latitude: f64) -> f64 {
 }
 
 fn vertices_valid(vertices: &[EPRouteVertex]) -> bool {
-    if !(2..=MAX_VERTICES).contains(&vertices.len())
-        || vertices[0].cumulative_metres != 0.0
-    {
+    if !(2..=MAX_VERTICES).contains(&vertices.len()) || vertices[0].cumulative_metres != 0.0 {
         return false;
     }
 
@@ -170,8 +168,7 @@ fn vertices_valid(vertices: &[EPRouteVertex]) -> bool {
             || vertex.mercator_y.abs() > MAX_PROJECTED_Y
             || !vertex.cumulative_metres.is_finite()
             || vertex.cumulative_metres < 0.0
-            || (i > 0
-                && vertex.cumulative_metres <= vertices[i - 1].cumulative_metres)
+            || (i > 0 && vertex.cumulative_metres <= vertices[i - 1].cumulative_metres)
         {
             return false;
         }
@@ -228,22 +225,8 @@ fn build_segment_node(
             |i, horizontal| segments[i].center_sum(horizontal),
         );
         let middle = (lower + upper) / 2;
-        node.left = build_segment_node(
-            segments,
-            order,
-            nodes,
-            lower,
-            middle,
-            Some(horizontal),
-        );
-        node.right = build_segment_node(
-            segments,
-            order,
-            nodes,
-            middle,
-            upper,
-            Some(horizontal),
-        );
+        node.left = build_segment_node(segments, order, nodes, lower, middle, Some(horizontal));
+        node.right = build_segment_node(segments, order, nodes, middle, upper, Some(horizontal));
         nodes[index] = node;
     }
     index
@@ -252,14 +235,7 @@ fn build_segment_node(
 fn segment_tree(segments: &[Segment]) -> (Vec<usize>, Vec<Node>) {
     let mut order: Vec<usize> = (0..segments.len()).collect();
     let mut nodes = Vec::with_capacity((segments.len() / 2).max(1));
-    build_segment_node(
-        segments,
-        &mut order,
-        &mut nodes,
-        0,
-        segments.len(),
-        None,
-    );
+    build_segment_node(segments, &mut order, &mut nodes, 0, segments.len(), None);
     (order, nodes)
 }
 
@@ -331,9 +307,7 @@ fn block_tree(
 ) -> (Vec<usize>, Vec<Node>) {
     let mut items = Vec::with_capacity(blocks.len());
     for &block in blocks {
-        if block.max_x - block.min_x <= max_width
-            && block.max_y - block.min_y <= max_height
-        {
+        if block.max_x - block.min_x <= max_width && block.max_y - block.min_y <= max_height {
             items.push(block);
         } else {
             for i in block.lower..block.upper {
@@ -377,9 +351,7 @@ impl EPRouteIndex {
                     index: i + 1,
                     x: a.longitude_degrees * PI / 180.0,
                     y: a.mercator_y,
-                    dx: longitude_delta(b.longitude_degrees - a.longitude_degrees)
-                        * PI
-                        / 180.0,
+                    dx: longitude_delta(b.longitude_degrees - a.longitude_degrees) * PI / 180.0,
                     dy: b.mercator_y - a.mercator_y,
                     start_metres: a.cumulative_metres,
                     length: b.cumulative_metres - a.cumulative_metres,
@@ -390,11 +362,7 @@ impl EPRouteIndex {
         let blocks: Vec<Node> = (0..segments.len())
             .step_by(LEAF_SIZE)
             .map(|lower| {
-                Node::from_range(
-                    &segments,
-                    lower,
-                    (lower + LEAF_SIZE).min(segments.len()),
-                )
+                Node::from_range(&segments, lower, (lower + LEAF_SIZE).min(segments.len()))
             })
             .collect();
 
@@ -410,9 +378,7 @@ impl EPRouteIndex {
         let mut scattered = 0;
         for sample in 0..samples {
             let block = blocks[sample * blocks.len() / samples];
-            if block.max_x - block.min_x > max_width
-                || block.max_y - block.min_y > max_height
-            {
+            if block.max_x - block.min_x > max_width || block.max_y - block.min_y > max_height {
                 scattered += 1;
             }
         }
@@ -457,8 +423,7 @@ impl EPRouteIndex {
                 let qy = query_y - segment.y;
                 let denominator = segment.dx * segment.dx + segment.dy * segment.dy;
                 let mut fraction = if denominator > 0.0 {
-                    ((qx * segment.dx + qy * segment.dy) / denominator)
-                        .clamp(0.0, 1.0)
+                    ((qx * segment.dx + qy * segment.dy) / denominator).clamp(0.0, 1.0)
                 } else {
                     0.0
                 };
@@ -634,10 +599,7 @@ pub unsafe extern "C" fn ep_index_nearest(
     }
 
     let range = if has_range == 1 {
-        if !lower_metres.is_finite()
-            || !upper_metres.is_finite()
-            || lower_metres > upper_metres
-        {
+        if !lower_metres.is_finite() || !upper_metres.is_finite() || lower_metres > upper_metres {
             return EP_ROUTE_INVALID_ARGUMENT;
         }
         Some((lower_metres, upper_metres))
@@ -735,9 +697,7 @@ mod tests {
         assert_near(later.metres, 400.0);
         assert_eq!(later.segment_index, 4);
 
-        let boundary = index
-            .nearest(0.0, 0.0, 0.0, Some((400.0, 400.0)))
-            .unwrap();
+        let boundary = index.nearest(0.0, 0.0, 0.0, Some((400.0, 400.0))).unwrap();
         assert_near(boundary.metres, 400.0);
         assert_eq!(boundary.segment_index, 4);
     }
@@ -749,9 +709,7 @@ mod tests {
             vertex(0.01, 0.0, 100.0),
             vertex(0.02, 0.0, 200.0),
         ]);
-        let clipped = index
-            .nearest(0.0, 0.015, 0.0, Some((20.0, 40.0)))
-            .unwrap();
+        let clipped = index.nearest(0.0, 0.015, 0.0, Some((20.0, 40.0))).unwrap();
         assert_near(clipped.metres, 40.0);
         assert_eq!(clipped.segment_index, 1);
         assert!(
@@ -762,28 +720,20 @@ mod tests {
     }
 
     fn next_fraction(seed: &mut u64) -> f64 {
-        *seed = seed
-            .wrapping_mul(6_364_136_223_846_793_005)
-            .wrapping_add(1);
+        *seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         (*seed >> 32) as f64 / u32::MAX as f64
     }
 
-    fn point_inside(
-        vertices: &[EPRouteVertex],
-        end: usize,
-        fraction: f64,
-    ) -> (f64, f64, f64) {
+    fn point_inside(vertices: &[EPRouteVertex], end: usize, fraction: f64) -> (f64, f64, f64) {
         let a = vertices[end - 1];
         let b = vertices[end];
         let y = a.mercator_y + (b.mercator_y - a.mercator_y) * fraction;
         let latitude = y.sinh().atan() * 180.0 / PI;
         let longitude = longitude_delta(
             a.longitude_degrees
-                + longitude_delta(b.longitude_degrees - a.longitude_degrees)
-                    * fraction,
+                + longitude_delta(b.longitude_degrees - a.longitude_degrees) * fraction,
         );
-        let metres = a.cumulative_metres
-            + (b.cumulative_metres - a.cumulative_metres) * fraction;
+        let metres = a.cumulative_metres + (b.cumulative_metres - a.cumulative_metres) * fraction;
         (latitude, longitude, metres)
     }
 
@@ -850,10 +800,7 @@ mod tests {
 
     #[test]
     fn abi_checks_inputs_reports_no_match_and_frees_owned_index() {
-        let vertices = [
-            vertex(0.0, 0.0, 0.0),
-            vertex(0.01, 0.0, 100.0),
-        ];
+        let vertices = [vertex(0.0, 0.0, 0.0), vertex(0.01, 0.0, 100.0)];
         let mut handle = ptr::null_mut();
         // SAFETY: The valid arrays and output variables remain live and
         // disjoint. Invalid null/count cases return before input borrowing.
@@ -871,10 +818,7 @@ mod tests {
             );
             assert!(handle.is_null());
 
-            let malformed = [
-                vertex(0.0, 0.0, 0.0),
-                vertex(0.01, 0.0, 0.0),
-            ];
+            let malformed = [vertex(0.0, 0.0, 0.0), vertex(0.01, 0.0, 0.0)];
             assert_eq!(
                 ep_index_create(malformed.as_ptr(), malformed.len(), &mut handle),
                 EP_ROUTE_INVALID_ARGUMENT
@@ -889,34 +833,26 @@ mod tests {
 
             let mut result = EPNearestResult::default();
             assert_eq!(
-                ep_index_nearest(
-                    handle, 0.0, 0.005, 0.0, 0, 0.0, 0.0, &mut result
-                ),
+                ep_index_nearest(handle, 0.0, 0.005, 0.0, 0, 0.0, 0.0, &mut result),
                 EP_ROUTE_OK
             );
             assert_near(result.metres, 50.0);
             assert_eq!(result.segment_index, 1);
 
             assert_eq!(
-                ep_index_nearest(
-                    handle, f64::NAN, 0.005, 0.0, 0, 0.0, 0.0, &mut result
-                ),
+                ep_index_nearest(handle, f64::NAN, 0.005, 0.0, 0, 0.0, 0.0, &mut result),
                 EP_ROUTE_INVALID_ARGUMENT
             );
             assert_eq!(result, EPNearestResult::default());
 
             assert_eq!(
-                ep_index_nearest(
-                    handle, 0.0, 0.005, 0.0, 1, 110.0, 120.0, &mut result
-                ),
+                ep_index_nearest(handle, 0.0, 0.005, 0.0, 1, 110.0, 120.0, &mut result),
                 EP_ROUTE_NO_MATCH
             );
             assert_eq!(result, EPNearestResult::default());
 
             assert_eq!(
-                ep_index_nearest(
-                    handle, 0.0, 0.005, 0.0, 1, 80.0, 20.0, &mut result
-                ),
+                ep_index_nearest(handle, 0.0, 0.005, 0.0, 1, 80.0, 20.0, &mut result),
                 EP_ROUTE_INVALID_ARGUMENT
             );
             assert_eq!(ep_index_destroy(handle), EP_ROUTE_OK);
