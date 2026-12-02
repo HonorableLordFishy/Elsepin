@@ -57,6 +57,12 @@ Text/naming arrays contain only three batch-duration trials, not individual-oper
 
 The earlier comment-only revision `8d62df6` also ran as [46929961717](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46929961717). It confirmed the same compile error and naming regression. Checkpoint median reductions remained roughly one half; text-filter timings were noisier. Do not present the first run's text-filter percentage as a universal or end-to-end speedup.
 
+## Active simulator rerun
+
+[Run 46933355505](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46933355505), revision `eb150cedb9d94878cb697c9dfbbbfe280a1de663`, includes the bounded setup helper and 31-trial query measurements. Production app sources match `2e05b1` exactly. Portable checks and production compilation have passed again; simulator compilation/setup and UI checks are pending.
+
+The 24 new setup/reporting Python tests also passed locally in an isolated copy of the exact `eb150ced` files. This tests recovery decisions and diagnostic handling, not actual simulator recovery.
+
 ## Validation needed for this change
 
 - [x] Complete portable tests, identity/appearance checks and Release production app/extension compilation.
