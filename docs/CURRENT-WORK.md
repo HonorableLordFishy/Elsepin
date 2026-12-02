@@ -4,7 +4,9 @@ The active technical checkpoint is [PROJECT_STATUS.md](../PROJECT_STATUS.md).
 Work continues from `80c7085050d7b86db98cfd96a67f1be09e7f42cf` on the separate
 `codex/responsiveness-107` branch. Background saved-route loading, checkpoint
 track reuse, prepared saved-name filtering and batched widget IDs are implemented.
-Combined native verification is pending. The previous baseline passed 725 Swift
+Candidate `2e05b1` passed portable checks and production app/extension compilation in
+[run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966).
+Simulator verification is pending. A slower naming-filter experiment was removed. The previous baseline passed 725 Swift
 tests, 28 Python checks and five of six selected UI checks; native tab drill-down
 preservation timed out and now has bounded phase diagnostics.
 

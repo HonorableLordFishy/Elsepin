@@ -13,7 +13,7 @@ Preserve historical evidence; update this file after each meaningful change or t
 - Keep `codex/elsepin-closeout` and other branches intact. Do not reset or overwrite unrelated local edits.
 - Production app and widget remain Swift. The Rust benchmark is experimental, not linked into the application.
 
-## Implemented in this responsiveness change; verification pending
+## Implemented in this responsiveness change
 
 1. Root-owned saved-route loading reads and decodes asynchronously off MainActor. Loading, ready and failed states are explicit. Other synchronous fixtures/tools retain their existing initialization contract.
 2. Library mutation guards reject pre-load, failed-read and stale-workspace writes. Retry preserves the original file; explicit clear invalidates in-flight reads so deleted data cannot reappear.
@@ -51,9 +51,15 @@ Matched Release measurements from the same Mac process:
 
 Text/naming arrays contain only three batch-duration trials, not individual-operation p95 data. These measurements do not establish application launch, tab latency, network speed or battery savings. The validation host also performs its own fixture setup, so its future launch samples must be labeled as validation-harness measurements.
 
+## Current corrected run
+
+[Run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966) tests exact candidate `2e05b115cc07c909104822a39f6e9dea47bc99d9`. Its portable checks and Release production app/extension compilation passed. The Release simulator build and UI checks are still pending. The removed naming experiment also removes its four now-unused helper tests; no existing baseline test or selected UI assertion was dropped.
+
+The earlier comment-only revision `8d62df6` also ran as [46929961717](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46929961717). It confirmed the same compile error and naming regression. Checkpoint median reductions remained roughly one half; text-filter timings were noisier. Do not present the first run's text-filter percentage as a universal or end-to-end speedup.
+
 ## Validation needed for this change
 
-- [ ] Complete portable tests, identity/appearance checks and Release production app/extension compilation.
+- [x] Complete portable tests, identity/appearance checks and Release production app/extension compilation.
 - [ ] Compile and run the Release simulator tests on a single disposable iPhone 17.
 - [ ] Resolve the native tab preservation timeout with phase evidence; preserve native Back and drill-down state.
 - [ ] Verify actual deferred file loading leaves Map/Library/Settings usable, blocks premature writes, preserves original file bytes and widget IDs, then displays the existing route.
