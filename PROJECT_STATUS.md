@@ -71,6 +71,8 @@ The 25 setup/reporting tests passed locally after these CI changes. The workflow
 
 ## Latest completed outcome and narrow recheck
 
+**Queued recheck:** [run 46941552416](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46941552416), exact source `2d75541965cbdeba5f827eba1c53dbbed17830ba`. Check this result first on continuation. It runs independently on GitHub; no outcome is established yet. Preserve the 10 passing UI methods from `0b328be` and diagnose the remaining backup/reporting evidence before any further edits.
+
 Run `46935428354` passed **745 Swift and 53 Python tests**, reused the verified production compile after its exact-input comparison, and compiled the Release simulator targets. Setup passed without recovery.
 
 - Startup control passed (59.943 s, including 50.111 s inside XCTest launch).
