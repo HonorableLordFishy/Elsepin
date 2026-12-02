@@ -18,7 +18,7 @@ const digest = createHash('sha256').update(bytes).digest('hex');
 const sender = spawn(client, [
   'send', '--no-color', '--no-qr', '--code-length', '8', '--force-relay',
   '--rendezvous-server', 'wss://mailbox.mw.leastauthority.com/v1',
-  '--relay-server', 'wss://relay.mw.leastauthority.com',
+  '--relay-server', 'tcp://relay.mw.leastauthority.com:4001',
   '--rename', transferName, packagePath,
 ], { env: clientEnvironment, stdio: ['ignore', 'pipe', 'pipe'] });
 
