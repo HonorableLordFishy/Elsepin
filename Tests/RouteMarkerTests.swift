@@ -210,4 +210,49 @@ final class RouteMarkerTests: XCTestCase {
         XCTAssertEqual(boundary.metres, secondPass)
         XCTAssertEqual(boundary.segmentIndex, 4)
     }
+
+    func testScatteredIndexKeepsOriginalSegmentIdentityAndClipsDistanceWindow() throws {
+        var seed: UInt64 = 107
+        func nextFraction() -> Double {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1
+            return Double(seed >> 32) / Double(UInt32.max)
+        }
+        let points = (0..<1025).map { _ in
+            RoutePoint(latitude: 37 + nextFraction() * 0.05, longitude: -122 + nextFraction() * 0.08)
+        }
+        let track = try XCTUnwrap(RouteTrack(points))
+        let index = RouteSnapIndex(track: track)
+        for end in [1, 17, 103, 511, 900, 1024] {
+            let start = track.cumulative[end - 1]
+            let length = track.cumulative[end] - start
+            let query = points[end - 1].interpolated(to: points[end], fraction: 0.65)
+            let actual = try XCTUnwrap(index.nearest(to: query))
+            let exhaustive = try XCTUnwrap(track.nearest(to: query))
+            XCTAssertEqual(actual.metres, start + length * 0.65, accuracy: 0.00001)
+            XCTAssertEqual(actual.metres, exhaustive.metres, accuracy: 0.00001)
+            XCTAssertEqual(actual.segmentIndex, end)
+            let window = (start + length * 0.2)...(start + length * 0.4)
+            let clipped = try XCTUnwrap(index.nearest(to: query, within: window))
+            XCTAssertEqual(clipped.metres, window.upperBound, accuracy: 0.00001)
+            XCTAssertEqual(clipped.segmentIndex, end)
+        }
+    }
+
+    func testMultiLeafIndexFindsBothWorldCopiesAcrossRepeatedDateLineCrossings() throws {
+        let points = (0..<257).map { i in
+            RoutePoint(latitude: 1 + Double(i) * 0.001, longitude: i.isMultiple(of: 2) ? 179.99 : -179.99)
+        }
+        let track = try XCTUnwrap(RouteTrack(points))
+        let index = RouteSnapIndex(track: track)
+        for end in [1, 17, 93, 181, 256] {
+            for fraction in [0.25, 0.75] {
+                let query = points[end - 1].interpolated(to: points[end], fraction: fraction)
+                let actual = try XCTUnwrap(index.nearest(to: query))
+                let start = track.cumulative[end - 1]
+                let expected = start + (track.cumulative[end] - start) * fraction
+                XCTAssertEqual(actual.metres, expected, accuracy: 0.00001)
+                XCTAssertEqual(actual.segmentIndex, end)
+            }
+        }
+    }
 }

@@ -175,7 +175,6 @@ final class RouteSnapIndex: Sendable {
         }
     }
     private let segments: [Segment]
-    private let order: [Int]
     private let nodes: [Node]
     private let cumulative: [Double]
 
@@ -203,7 +202,6 @@ final class RouteSnapIndex: Sendable {
         let cellFraction = min(1, 4 / sqrt(Double(blocks.count)))
         let maxWidth = (extent.maxX - extent.minX) * cellFraction
         let maxHeight = (extent.maxY - extent.minY) * cellFraction
-        self.segments = segments
         cumulative = track.cumulative
         // Sample the bounds already computed above. When most blocks span
         // multiple cells, partition segments directly and skip block expansion.
@@ -213,14 +211,15 @@ final class RouteSnapIndex: Sendable {
             let block = blocks[sample * blocks.count / samples]
             if block.maxX - block.minX > maxWidth || block.maxY - block.minY > maxHeight { scattered += 1 }
         }
+        let tree: (order: [Int], nodes: [Node])
         if scattered * 2 >= samples {
-            let tree = Self.segmentTree(segments, leafSize: leafSize)
-            order = tree.order
-            nodes = tree.nodes
-            return
+            tree = Self.segmentTree(segments, leafSize: leafSize)
+        } else {
+            tree = Self.blockTree(segments, blocks: blocks, maxWidth: maxWidth, maxHeight: maxHeight, leafSize: leafSize)
         }
-        let tree = Self.blockTree(segments, blocks: blocks, maxWidth: maxWidth, maxHeight: maxHeight, leafSize: leafSize)
-        order = tree.order
+        // Store leaves contiguously so queries do not chase a second array.
+        // Segment.index still identifies the original route segment.
+        self.segments = tree.order.map { segments[$0] }
         nodes = tree.nodes
     }
 
@@ -322,12 +321,14 @@ final class RouteSnapIndex: Sendable {
         var bestDistance = Double.infinity, bestMetres = 0.0, bestIndex = 1
         var radiusSquared = Double.infinity
         let tie = 1e-12
-        func search(_ nodeIndex: Int, x: Double) {
+        func search(_ nodeIndex: Int, lowerBound: Double, x: Double) {
+            // The parent computed this bound to choose traversal order. Check it
+            // against the latest radius, which the first child may have reduced.
+            guard lowerBound <= radiusSquared else { return }
             let node = nodes[nodeIndex]
-            guard node.distanceSquared(x: x, y: queryY) <= radiusSquared else { return }
             if node.left < 0 {
                 for offset in node.lower..<node.upper {
-                    let segment = segments[order[offset]]
+                    let segment = segments[offset]
                     let endMetres = segment.startMetres + segment.length
                     if let range, endMetres < range.lowerBound || segment.startMetres > range.upperBound { continue }
                     let qx = x - segment.x, qy = queryY - segment.y
@@ -355,8 +356,13 @@ final class RouteSnapIndex: Sendable {
             } else {
                 let left = nodes[node.left].distanceSquared(x: x, y: queryY)
                 let right = nodes[node.right].distanceSquared(x: x, y: queryY)
-                if left <= right { search(node.left, x: x); search(node.right, x: x) }
-                else { search(node.right, x: x); search(node.left, x: x) }
+                if left <= right {
+                    search(node.left, lowerBound: left, x: x)
+                    search(node.right, lowerBound: right, x: x)
+                } else {
+                    search(node.right, lowerBound: right, x: x)
+                    search(node.left, lowerBound: left, x: x)
+                }
             }
         }
         // Each segment follows the shortest longitude span. Check adjacent
@@ -364,7 +370,10 @@ final class RouteSnapIndex: Sendable {
         let x = point.longitude * .pi / 180
         // Start with the local world so distant world copies can be pruned
         // immediately when a route does not cross the date line.
-        for shift in [0, -2 * Double.pi, 2 * Double.pi] { search(0, x: x + shift) }
+        for shift in [0, -2 * Double.pi, 2 * Double.pi] {
+            let queryX = x + shift
+            search(0, lowerBound: nodes[0].distanceSquared(x: queryX, y: queryY), x: queryX)
+        }
         return bestDistance.isFinite ? (bestMetres, bestIndex) : nil
     }
 

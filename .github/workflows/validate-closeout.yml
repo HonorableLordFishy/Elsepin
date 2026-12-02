@@ -1,7 +1,7 @@
 name: Validate Elsepin closeout
 on:
   push:
-    branches: [codex/elsepin-closeout]
+    branches: [codex/elsepin-closeout, codex/scattered-index-validation-107]
     paths-ignore: ['**.md']
 permissions:
   contents: read
@@ -30,6 +30,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Check source and portable validation helpers
+        run: |
+          git diff --check HEAD^ HEAD
+          python3 -m unittest discover -s scripts/tests -v
       - name: Check whether the targeted rerun changed production sources
         if: env.RECHECK_ROUTE_UI == 'true'
         run: |
@@ -69,6 +73,12 @@ jobs:
             fi
             git show "$prior:Shared/RouteGeometry.swift" > "$bench/before-projection.swift"
             versions=("$bench/before-projection.swift")
+            verified=914b29d469c747291dd4418bc6705482ca32e483
+            if ! git cat-file -e "$verified^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$verified"
+            fi
+            git show "$verified:Shared/RouteGeometry.swift" > "$bench/last-verified.swift"
+            versions+=("$bench/last-verified.swift")
           elif [[ "$LOADING_LATENCY" == "true" ]]; then
             prior=87c01bf0978bed4b98832ac17e14c3d602e49688
             if ! git cat-file -e "$prior^{commit}" 2>/dev/null; then
