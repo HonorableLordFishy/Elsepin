@@ -1,0 +1,78 @@
+name: Compare experimental Rust route index
+on:
+  push:
+    branches: [codex/rust-index-benchmark-107]
+    paths:
+      - 'scripts/rust-route-index-benchmark/**'
+      - '.github/workflows/benchmark-rust-route-index.yml'
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Record native toolchains
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          swiftc --version
+          rustc --version --verbose
+          cargo --version
+          uname -m
+          sysctl -n machdep.cpu.brand_string
+      - name: Check Rust core and boundary
+        working-directory: scripts/rust-route-index-benchmark
+        run: |
+          set -euo pipefail
+          # Normalize generated prototype formatting, then check and test it.
+          cargo fmt --all
+          cargo fmt --all --check
+          git diff -- src/lib.rs
+          cargo test --locked --release
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo build --locked --release
+      - name: Compile Swift caller and verify matching results
+        run: |
+          set -euo pipefail
+          bench="$RUNNER_TEMP/rust-route-index"
+          source=scripts/rust-route-index-benchmark
+          mkdir -p "$bench"
+          # Same-file access to cached projectedY avoids adding a production API.
+          cat Shared/RouteGeometry.swift "$source/SwiftBridge.swift" > "$bench/geometry.swift"
+          cat "$source/Verify.swift" > "$bench/main.swift"
+          python3 - "$bench/main.swift" <<'PY'
+          import sys
+          from pathlib import Path
+          source = Path("scripts/route-index-benchmark/main.swift").read_text()
+          old = "let index = RouteSnapIndex(track: track)"
+          assert source.count(old) == 1
+          with Path(sys.argv[1]).open("a") as output:
+              output.write("\n" + source.replace(old, "let index = BenchmarkIndex(track: track)"))
+          PY
+          swiftc -O -import-objc-header "$source/route_index.h" "$bench/geometry.swift" "$bench/main.swift" \
+            "$source/target/release/libelsepin_route_index_benchmark.a" -o "$bench/measure"
+          "$bench/measure" --verify
+          swiftc -O Shared/RouteGeometry.swift scripts/route-index-benchmark/main.swift -o "$bench/swift-only"
+          stat -f '%N %z bytes' "$bench/swift-only" "$bench/measure" "$source/target/release/libelsepin_route_index_benchmark.a"
+      - name: Measure fresh processes in alternating order
+        run: |
+          set -euo pipefail
+          bench="$RUNNER_TEMP/rust-route-index"
+          for round in 1 2 3; do
+            modes=(swift rust)
+            if [[ "$round" == 2 ]]; then modes=(rust swift); fi
+            for mode in "${modes[@]}"; do
+              echo "TRIAL $round BACKEND $mode"
+              /usr/bin/time -l "$bench/measure" "--$mode" > "$bench/$round-$mode.log" 2> "$bench/$round-$mode.resources"
+              cat "$bench/$round-$mode.log"
+              grep -E 'maximum resident set size|peak memory footprint|real .*user .*sys' "$bench/$round-$mode.resources" || true
+            done
+          done
