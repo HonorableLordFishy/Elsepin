@@ -259,22 +259,25 @@ struct RouteSectionChoiceSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let original: RouteLegChoice
-    let onSave: (RouteLegChoice, RouteLegPathChoice) -> Void
+    let onSave: (RouteLegChoice, RouteLegPathChoice, Bool) -> Void
     let keepsExactPath: Bool
+    let alternatePathTitle: String?
     @Environment(\.dismiss) private var dismiss
     @State private var mode: TravelMode
     @State private var speed: Double
     @State private var pathChoice = RouteLegPathChoice.keepCurrent
+    @State private var switchPath = false
     @State private var didSave = false
 
     private var needsPathChoice: Bool {
         RouteLegPathPolicy.needsChoice(from: original.mode, to: mode, exactPath: keepsExactPath)
     }
 
-    init(title: String, choice: RouteLegChoice, keepsExactPath: Bool = false,
-         onSave: @escaping (RouteLegChoice, RouteLegPathChoice) -> Void) {
+    init(title: String, choice: RouteLegChoice, keepsExactPath: Bool = false, alternatePathTitle: String? = nil,
+         onSave: @escaping (RouteLegChoice, RouteLegPathChoice, Bool) -> Void) {
         self.title = title; original = choice; self.onSave = onSave
         self.keepsExactPath = keepsExactPath
+        self.alternatePathTitle = alternatePathTitle
         _mode = State(initialValue: choice.mode); _speed = State(initialValue: choice.speedMPH)
     }
     var body: some View {
@@ -293,7 +296,18 @@ struct RouteSectionChoiceSheet: View {
                             }.buttonStyle(.plain).accessibilityAddTraits(mode == item ? .isSelected : [])
                         }
                     }
-                    if needsPathChoice {
+                    if let alternatePathTitle {
+                        Divider()
+                        Toggle(isOn: $switchPath) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(alternatePathTitle).font(.subheadline.weight(.semibold))
+                                Text("Use this path with your selected mode and speed.")
+                                    .font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }.frame(minHeight: 44).tint(LocusTheme.accent)
+                            .accessibilityIdentifier("leg.switchPath")
+                    }
+                    if needsPathChoice && !switchPath {
                         Divider()
                         pathOptions
                     }
@@ -369,7 +383,7 @@ struct RouteSectionChoiceSheet: View {
         guard !didSave else { return }
         didSave = true
         let choice = RouteLegChoice(mode: mode, speedMPH: mode.clampedSpeedMPH(speed))
-        if choice != original { onSave(choice, needsPathChoice ? pathChoice : .keepCurrent) }
+        if choice != original || switchPath { onSave(choice, needsPathChoice ? pathChoice : .keepCurrent, switchPath) }
         dismiss()
     }
 }

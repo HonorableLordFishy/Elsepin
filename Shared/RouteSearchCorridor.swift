@@ -1,95 +1,115 @@
 import Foundation
 
-/// Search regions are hints to the provider. Filter actual returned coordinates
-/// against the path; proximity is never presented as a driving/cycling detour.
+/// Distances always refer to the original itinerary, even when a search starts mid-leg.
 struct RouteSearchCorridor {
-    private static let maxRegions = 11
-    private static let maxDiameter = 200_000.0
-
     struct Region {
         let center: RoutePoint
+        let centreMetres: Double
         let diameter: Double
     }
     struct Match: Equatable {
         let metresAlong: Double
         let metresAway: Double
     }
+
+    /// Visit both ends and then bisect the intervening gaps. The queue grows only
+    /// as requests are made, including for very long imported tracks.
+    struct WindowOrder {
+        private let count: Int
+        private var issued = 0
+        private var gaps: [Range<Int>]
+        private var head = 0
+
+        init(count: Int) {
+            self.count = max(0, count)
+            gaps = count > 2 ? [1..<(count - 1)] : []
+        }
+
+        mutating func next() -> Int? {
+            guard issued < count else { return nil }
+            defer { issued += 1 }
+            if issued == 0 { return 0 }
+            if (count == 2 && issued == 1) || issued == 2 { return count - 1 }
+            let gap = gaps[head]
+            head += 1
+            let middle = gap.lowerBound + gap.count / 2
+            if gap.lowerBound < middle { gaps.append(gap.lowerBound..<middle) }
+            if middle + 1 < gap.upperBound { gaps.append((middle + 1)..<gap.upperBound) }
+            if head >= 64 && head * 2 >= gaps.count {
+                gaps.removeFirst(head)
+                head = 0
+            }
+            return middle
+        }
+    }
+
     let track: RouteTrack
     let index: RouteSnapIndex
+    private(set) var startMetres: Double
     let width: Double
+    var remaining: Double { track.length - startMetres }
 
-    /// `width` is the corridor half-width in metres. The default is deliberately
-    /// generous so along-route category searches are not sparse; callers can narrow it.
-    init(track: RouteTrack, width: Double = 5_000) {
+    init(track: RouteTrack, fromMetres: Double = 0, width: Double = 5_000) {
         self.track = track
         index = RouteSnapIndex(track: track)
+        startMetres = fromMetres.isFinite ? min(track.length, max(0, fromMetres)) : 0
         self.width = width.isFinite ? max(100, min(20_000, width)) : 5_000
     }
 
-    private var maxSpan: Double { Self.maxDiameter - width * 2 }
-    private var regionCount: Int {
-        let desired = Int(ceil(min(track.length / 20_000, Double(Self.maxRegions))))
-        // A single local window is enough for short routes. Once the path
-        // needs multiple windows, give its middle a request of its own.
-        return desired <= 1 ? 1 : max(3, desired)
-    }
-    var samplesLongRoute: Bool { track.length > maxSpan * Double(Self.maxRegions) }
-
-    var regions: [Region] {
-        let count = regionCount
-        let span = track.length / Double(count)
-        if samplesLongRoute {
-            // Move the outside centres inward by half a usable window so each
-            // endpoint still has corridor padding and little coverage is wasted.
-            let step = (track.length - maxSpan) / Double(count - 1)
-            return (0..<count).map { index in
-                Region(center: track.point(at: maxSpan / 2 + Double(index) * step), diameter: Self.maxDiameter)
-            }
-        }
-        return (0..<count).map { bucket in
-            Region(center: track.point(at: (Double(bucket) + 0.5) * span),
-                   diameter: span + width * 2)
-        }
+    mutating func start(at metres: Double) {
+        if metres.isFinite { startMetres = min(track.length, max(0, metres)) }
     }
 
-    /// Search both ends and the middle first, so a deadline or cancellation
-    /// still gives widely spaced sections a chance to return results.
-    var prioritizedRegions: [Region] {
-        let windows = regions
-        var order = [windows.startIndex]
-        var remaining = Array(windows.indices.dropFirst())
-        while !remaining.isEmpty {
-            let next = remaining.indices.max { left, right in
-                let leftGap = order.map { abs(remaining[left] - $0) }.min() ?? 0
-                let rightGap = order.map { abs(remaining[right] - $0) }.min() ?? 0
-                return leftGap < rightGap
-            } ?? remaining.startIndex
-            order.append(remaining.remove(at: next))
-        }
-        return order.map { windows[$0] }
+    var windowCount: Int {
+        guard remaining > 0.001 else { return 0 }
+        // Local windows keep a dense neighborhood near the origin from consuming
+        // every provider result. Every section is reachable in subsequent batches.
+        return Int(ceil(remaining / 8_000))
     }
 
-    /// Prefer nearby places within each section. Take turns between populated
-    /// sections before sorting the selected results in itinerary order.
-    func representativeIndices(for matches: [Match], limit: Int = 30) -> [Int] {
-        guard limit > 0 else { return [] }
-        // Result diversity is independent of the provider request count. One
-        // dense pocket of results can otherwise fill a short route's list.
-        let sectionCount = min(max(3, regionCount), limit)
+    func region(at index: Int) -> Region {
+        let span = remaining / Double(max(1, windowCount))
+        let middle = startMetres + (Double(index) + 0.5) * span
+        return Region(center: track.point(at: middle), centreMetres: middle, diameter: span + width * 2)
+    }
+
+    func nearestMetres(to point: RoutePoint, preferredMetres: Double? = nil) -> Double? {
+        index.nearest(to: point, preferredDistance: preferredMetres ?? startMetres,
+                      within: startMetres...track.length)?.metres
+    }
+
+    func match(_ point: RoutePoint, preferredMetres: Double? = nil) -> Match? {
+        guard remaining > 0.001, let metres = nearestMetres(to: point, preferredMetres: preferredMetres) else { return nil }
+        let away = track.point(at: metres).distance(to: point)
+        guard away <= width else { return nil }
+        // A place behind the cursor can fall inside its circular end cap.
+        // Keep it if the remaining path actually passes the place again.
+        if startMetres > 0, metres <= startMetres + 0.01,
+           let full = index.nearest(to: point, preferredDistance: startMetres),
+           full.metres < startMetres - 1, track.point(at: full.metres).distance(to: point) + 1 < away {
+            return nil
+        }
+        return Match(metresAlong: metres, metresAway: away)
+    }
+
+    /// Retain relevant places across the itinerary, then display them in travel
+    /// order. The input order breaks ties and stays stable between provider pages.
+    func representativeIndices(for matches: [Match], relevance: [Int] = [], limit: Int = 30,
+                               excluding prior: Set<Int> = []) -> [Int] {
+        guard limit > 0, remaining > 0 else { return [] }
+        let sectionCount = min(limit, max(3, min(11, windowCount)))
         var sections = Array(repeating: [Int](), count: sectionCount)
-        let ranked = matches.indices.sorted {
-            let left = matches[$0].metresAway, right = matches[$1].metresAway
-            return left == right ? $0 < $1 : left < right
+        let ranked = matches.indices.filter { !prior.contains($0) }.sorted { left, right in
+            if relevance.count == matches.count, relevance[left] != relevance[right] { return relevance[left] < relevance[right] }
+            let a = matches[left].metresAway, b = matches[right].metresAway
+            return a == b ? left < right : a < b
         }
         for index in ranked {
-            let fraction = min(1, max(0, matches[index].metresAlong / track.length))
-            let section = min(sectionCount - 1, Int(fraction * Double(sectionCount)))
-            sections[section].append(index)
+            let fraction = min(1, max(0, (matches[index].metresAlong - startMetres) / remaining))
+            sections[min(sectionCount - 1, Int(fraction * Double(sectionCount)))].append(index)
         }
-
         var selected: [Int] = []
-        let rounds = min(limit, sections.map(\.count).max() ?? 0)
-        for round in 0..<rounds {
+        for round in 0..<min(limit, sections.map(\.count).max() ?? 0) {
             for section in sections where section.indices.contains(round) && selected.count < limit {
                 selected.append(section[round])
             }
@@ -100,23 +120,34 @@ struct RouteSearchCorridor {
         }
     }
 
-    func match(_ point: RoutePoint) -> Match? {
-        guard let nearest = index.nearest(to: point) else { return nil }
-        let distance = track.point(at: nearest.metres).distance(to: point)
-        guard distance <= width else { return nil }
-        return Match(metresAlong: nearest.metres, metresAway: distance)
+    /// Keep rows already on screen in place when a provider window or a page arrives.
+    func displayIndices(keeping visible: [Int], matches: [Match], relevance: [Int], limit: Int) -> [Int] {
+        guard visible.count < matches.count, visible.count < limit else { return visible }
+        return visible + representativeIndices(for: matches, relevance: relevance, limit: limit - visible.count,
+                                               excluding: Set(visible))
     }
 
-    /// Insert into the current itinerary without changing the order of existing
-    /// stops (including loop routes). Unmatched places retain append behavior.
-    func insertionIndex(for point: RoutePoint, stopMetres: [Double]) -> Int {
-        guard let match = match(point) else { return stopMetres.count }
-        return stopMetres.firstIndex { $0 > match.metresAlong + 1 } ?? stopMetres.count
+    static func insertionIndex(at metres: Double?, stopMetres: [Double]) -> Int {
+        guard let metres, metres.isFinite else { return stopMetres.count }
+        return stopMetres.firstIndex { $0 > metres + 0.01 } ?? stopMetres.count
+    }
+
+    static func normalized(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                     locale: Locale(identifier: "en_US_POSIX"))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    static func relevance(name: String, query: String) -> Int {
+        guard PlaceSearchIntent.category(for: query) == nil else { return 0 }
+        let term = normalized(query), title = normalized(name)
+        if title == term { return 0 }
+        if title.hasPrefix(term) { return 1 }
+        if title.contains(term) { return 2 }
+        return 3
     }
 
     static func isDuplicate(name: String, point: RoutePoint, ofName otherName: String, point other: RoutePoint) -> Bool {
-        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")) ==
-            otherName.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX")) &&
-            point.isValid && other.isValid && point.distance(to: other) <= 40
+        normalized(name) == normalized(otherName) && point.isValid && other.isValid && point.distance(to: other) <= 40
     }
 }

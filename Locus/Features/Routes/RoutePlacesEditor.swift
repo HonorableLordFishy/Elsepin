@@ -8,6 +8,7 @@ struct RoutePlacesEditor: View {
     @State private var places: [TripWaypoint]
     @State private var savePlaces = false
     @State private var addStop = false
+    @State private var insertedMetres: [UUID: Double] = [:]
     static let startID = UUID(uuidString: "A6000000-0000-0000-0000-000000000002")!
 
     init(route: PlannedRoute, waypoints: [TripWaypoint], onSave: @escaping ([TripWaypoint], Bool) -> Void) {
@@ -54,14 +55,15 @@ struct RoutePlacesEditor: View {
                 }
             }
             .navigationDestination(isPresented: $addStop) {
-                RouteStopSearchSheet(route: referenceRoute) { place, alongRoute in
-                    let point = RoutePoint(place.coordinate)
+                RouteStopSearchSheet(route: referenceRoute) { place, metres in
                     let stops = Array(places.dropFirst().dropLast())
-                    let corridor = RouteSearchCorridor(track: referenceRoute.track)
-                    let positions = stops.compactMap { corridor.index.nearest(to: $0.point)?.metres }
-                    let offset = alongRoute && positions.count == stops.count
-                        ? corridor.insertionIndex(for: point, stopMetres: positions) : stops.count
-                    places.insert(TripWaypoint(name: place.name, point: point), at: offset + 1)
+                    let positions = stops.map { stop in
+                        insertedMetres[stop.id] ?? referenceRoute.stops.first { $0.id == stop.id }?.metres ?? referenceRoute.track.length
+                    }
+                    let offset = RouteSearchCorridor.insertionIndex(at: metres, stopMetres: positions)
+                    let waypoint = TripWaypoint(name: place.name, point: RoutePoint(place.coordinate))
+                    insertedMetres[waypoint.id] = metres ?? referenceRoute.track.length
+                    places.insert(waypoint, at: offset + 1)
                 }
             }
         }

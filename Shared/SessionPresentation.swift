@@ -51,6 +51,18 @@ enum SessionPhase: String, Codable, Hashable {
         default: return self
         }
     }
+
+    var explanation: String {
+        switch self {
+        case .idle: return "Choose a place on the map."
+        case .connecting: return "Opening the developer connection."
+        case .active: return "Your phone accepted the last update. Check other apps separately."
+        case .reconnecting: return "Waiting for a fresh location update."
+        case .stopping: return "Waiting for iOS to clear the simulation."
+        case .unverified: return "Open Elsepin to check. Location may still be simulated."
+        case .disconnected: return "Simulation may remain. Open Elsepin to retry or stop."
+        }
+    }
 }
 
 enum SessionTiming {
@@ -116,16 +128,21 @@ struct SessionSnapshot: Codable, Hashable {
         presentedPhase(at: now, systemIsStale: systemIsStale) == .active ? journey : nil
     }
 
-    var explanation: String {
-        switch phase {
-        case .idle: return "Choose a place on the map."
-        case .connecting: return "Opening the developer connection."
-        case .active: return "Your phone accepted the last update. Check other apps separately."
-        case .reconnecting: return "Waiting for a fresh location update."
-        case .stopping: return "Waiting for iOS to clear the simulation."
-        case .unverified: return "Open Elsepin to check. Location may still be simulated."
-        case .disconnected: return "Simulation may remain. Open Elsepin to retry or stop."
+    var explanation: String { phase.explanation }
+
+    /// Names can occur twice in ActivityKit's 4 KB payload. A single Unicode
+    /// grapheme can contain arbitrarily many combining scalars.
+    static func activityName(_ name: String?) -> String? {
+        guard let name else { return nil }
+        var result = ""
+        var budget = 192
+        for character in name.prefix(96) {
+            let size = String(character).utf8.count
+            guard size <= budget else { break }
+            result.append(character)
+            budget -= size
         }
+        return result.isEmpty ? nil : result
     }
 }
 

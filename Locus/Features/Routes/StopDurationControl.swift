@@ -106,6 +106,7 @@ struct StopDurationSheet: View {
         NavigationStack {
             Form {
                 Section { RouteStopWaitControl(seconds: $seconds, signal: $signal) } header: { Text(name) }
+                    .shiftSettingsRows()
                 if signal == nil, stopCount > 1 {
                     Section {
                         Button(hasTrafficLights ? "Apply fixed wait to all \(stopCount) stops" : "Apply to all \(stopCount) stops") {
@@ -118,7 +119,7 @@ struct StopDurationSheet: View {
                         } else {
                             Text("Sets every stop’s wait in this draft to \(duration).")
                         }
-                    }
+                    }.shiftSettingsRows()
                 }
             }
             .shiftSettingsScreen().navigationTitle("Wait at stop").navigationBarTitleDisplayMode(.inline)

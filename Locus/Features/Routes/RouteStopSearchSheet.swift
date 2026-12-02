@@ -1,66 +1,64 @@
 import MapKit
 import SwiftUI
 
-/// Draft itinerary only. Selecting a result rebuilds the preview; it never
-/// redirects an active trip or sends a simulated location.
+private struct RouteStopChoice: Identifiable {
+    let id = UUID()
+    let place: RoutePlace
+    let metres: Double?
+}
+
 struct RouteStopSearchSheet: View {
     let route: PlannedRoute
     let browsing: Bool
-    let onChoose: (RoutePlace, Bool) -> Void
+    let onChoose: (RoutePlace, Double?) -> Void
     let onSavePin: ((RoutePlace) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: SpoofSession
     @StateObject private var model: RouteStopSearchModel
-    @State private var selectedID: UUID?
+    @State private var selectedID: String?
     @State private var fullMap = false
-    @State private var pendingMapPlace: RoutePlace?
-    @State private var pendingBrowsePlace: RoutePlace?
-    @State private var visibleRegion: MKCoordinateRegion?
+    @State private var pendingMapPlace: RouteStopChoice?
+    @State private var pendingBrowsePlace: RouteStopChoice?
+    @State private var pendingBrowseAction: (choice: RouteStopChoice, savePin: Bool)?
+    @State private var nearbySaved: [SavedPlace] = []
+    @State private var nearbyRecents: [SavedPlace] = []
     @State private var resultPosition: MapCameraPosition = .automatic
     @FocusState private var searchFocused: Bool
 
-    init(route: PlannedRoute, browsing: Bool = false, onSavePin: ((RoutePlace) -> Void)? = nil,
-         onChoose: @escaping (RoutePlace, Bool) -> Void) {
+    init(route: PlannedRoute, fromMetres: Double = 0, browsing: Bool = false,
+         onSavePin: ((RoutePlace) -> Void)? = nil, onChoose: @escaping (RoutePlace, Double?) -> Void) {
         self.route = route
         self.browsing = browsing
         self.onChoose = onChoose
         self.onSavePin = onSavePin
-        _model = StateObject(wrappedValue: RouteStopSearchModel(track: route.track))
+        _model = StateObject(wrappedValue: RouteStopSearchModel(route: route, fromMetres: fromMetres))
     }
 
     var body: some View {
         List {
             Section {
-                RouteStopSearchScopeControls(model: model, visibleRegion: visibleRegion, route: route) { region in
-                    resultPosition = .region(region)
-                }
                 resultMap
-                if let selectedID, let result = model.results.first(where: { $0.id == selectedID }) {
-                    resultRow(result)
-                }
+                if let result = model.results.first(where: { $0.id == selectedID }) { resultRow(result) }
             }.shiftSettingsRows()
             if model.query.isEmpty {
                 Section("Find a stop") {
-                    ForEach(["Fast food", "Coffee", "Groceries", "Parks"], id: \.self) { category in
-                        Button(category) { model.query = category; submit() }
-                            .frame(minHeight: 44)
+                    ForEach(["Fast food", "Coffee", "Groceries", "Parks", "Fuel"], id: \.self) { category in
+                        Button(category) { model.query = category; submit() }.frame(minHeight: 44)
                     }
                 }.shiftSettingsRows()
-                if !session.favorites.isEmpty {
+                if !nearbySaved.isEmpty {
                     Section("Saved places") {
-                        ForEach(session.favorites) { place in
-                            Button(place.displayName) {
-                                choose(RoutePlace(name: place.displayName, coordinate: place.coordinate))
-                            }.frame(minHeight: 44)
+                        ForEach(nearbySaved) { place in
+                            Button(place.displayName) { choose(model.choice(for: RoutePlace(name: place.displayName, coordinate: place.coordinate))) }
+                                .frame(minHeight: 44)
                         }
                     }.shiftSettingsRows()
                 }
-                if !session.recents.isEmpty {
+                if !nearbyRecents.isEmpty {
                     Section("Recent places") {
-                        ForEach(session.recents.prefix(8)) { place in
-                            Button(place.displayName) {
-                                choose(RoutePlace(name: place.displayName, coordinate: place.coordinate))
-                            }.frame(minHeight: 44)
+                        ForEach(nearbyRecents.prefix(8)) { place in
+                            Button(place.displayName) { choose(model.choice(for: RoutePlace(name: place.displayName, coordinate: place.coordinate))) }
+                                .frame(minHeight: 44)
                         }
                     }.shiftSettingsRows()
                 }
@@ -68,28 +66,22 @@ struct RouteStopSearchSheet: View {
             if model.isSearching {
                 Section {
                     HStack {
-                        ElsepinProgressLabel("Searching places…", lowPower: session.lowPower)
+                        ProgressView("Searching places…").controlSize(.small)
                         Spacer()
                         Button("Cancel") { model.cancel() }.buttonStyle(.borderless)
                     }.frame(minHeight: 44)
                 }.shiftSettingsRows()
             }
-            if let feedback = model.feedback {
-                Section {
-                    RouteStopSearchFeedback(scope: model.scope, feedback: feedback) {
-                        searchFocused = false
-                        model.scope = .everywhere
-                    }
-                }.shiftSettingsRows()
-            }
             if !model.results.isEmpty {
                 Section {
                     ForEach(model.results) { result in resultRow(result) }
+                    RouteShowMoreResults(model: model)
                 } header: {
-                    Text(model.scope.resultsTitle)
-                } footer: {
-                    Text(browsing ? "Save a pin while traveling, or add a stop to edit the route. You’ll confirm before travel ends." : "Distance is measured from the route. Add a stop to see the revised trip.")
+                    Text("Stops along your route").accessibilityIdentifier("routeSearch.resultsHeader")
                 }.shiftSettingsRows()
+            }
+            if model.feedback != nil || model.moreLabel != nil {
+                Section { RouteStopSearchStatus(model: model) }.shiftSettingsRows()
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -99,44 +91,42 @@ struct RouteStopSearchSheet: View {
             RouteSearchField(query: $model.query, focused: $searchFocused,
                              prompt: "Place, address, or category", submit: submit)
         }
-        .onChange(of: model.scope) { _, _ in selectedID = nil }
-        .onChange(of: model.query) { _, _ in selectedID = nil }
+        .onChange(of: model.query) { _, query in
+            selectedID = nil
+            if query.isEmpty { refreshSavedPlaces() }
+        }
         .navigationDestination(isPresented: $fullMap) {
-            RouteStopMapPicker(route: route, model: model, browsing: browsing,
-                               allowsSavingPin: onSavePin != nil) { place in pendingMapPlace = place }
+            RouteStopMapPicker(model: model, buttonTitle: browsing && onSavePin != nil ? "Choose action" : "Add stop here") {
+                pendingMapPlace = $0
+            }
         }
         .onChange(of: fullMap) { _, shown in if !shown { applyMapChoice() } }
-        .onAppear { applyMapChoice() }
-        .onDisappear { searchFocused = false; model.cancel() }
-        .confirmationDialog(pendingBrowsePlace?.name ?? "Choose a place", isPresented: Binding(
-            get: { pendingBrowsePlace != nil },
-            set: { if !$0 { pendingBrowsePlace = nil } }), titleVisibility: .visible) {
-                Button("Add stop to route") { applyBrowseChoice(savePin: false) }
-                    .accessibilityIdentifier("routeSearch.addStop")
-                    .disabled(route.stops.count >= 8)
-                if onSavePin != nil {
-                    Button("Save pin") { applyBrowseChoice(savePin: true) }
-                        .accessibilityIdentifier("routeSearch.savePin")
-                }
-                Button("Cancel", role: .cancel) { pendingBrowsePlace = nil }
-            } message: {
-                Text(route.stops.count >= 8
-                     ? "This route has eight stops. Remove one in the planner to add another."
-                     : "You’ll confirm before ending travel to add a stop. Saving a pin keeps the route running.")
+        .onAppear {
+            if model.query.isEmpty { refreshSavedPlaces() }
+            applyMapChoice()
+        }
+        .onDisappear { searchFocused = false; if !fullMap { model.cancel() } }
+        .sheet(item: $pendingBrowsePlace, onDismiss: applyBrowseChoice) { choice in
+            PlaceActionPanel(name: choice.place.name,
+                address: route.stops.count >= 8 ? "This route already has eight stops." : "You'll confirm before ending travel to add a stop.",
+                isSaved: session.savedPin(at: choice.place.coordinate) != nil,
+                routeAllowsStop: route.stops.count < 8) { action in
+                pendingBrowseAction = (choice, action == .savePin)
+                pendingBrowsePlace = nil
             }
+        }
     }
 
     private var resultMap: some View {
         Map(position: $resultPosition, selection: $selectedID) {
-            MapPolyline(coordinates: route.coordinates).stroke(LocusTheme.accent, lineWidth: 4)
+            MapPolyline(model.line).stroke(LocusTheme.accent, lineWidth: 4)
             ForEach(model.results) { result in
                 Marker(result.place.name, coordinate: result.place.coordinate).tint(LocusTheme.accentSecondary).tag(result.id)
             }
         }
         .mapStyle(.standard(elevation: .flat)).mapControlVisibility(.hidden)
-        .onMapCameraChange(frequency: .onEnd) { visibleRegion = $0.region }
         .frame(height: 200).clipShape(RoundedRectangle(cornerRadius: 16))
-        .accessibilityLabel("Planned route and matching stops. The same places are listed below.")
+        .accessibilityLabel("Route and matching stops. The same places are listed below.")
         .overlay(alignment: .bottomTrailing) {
             Button { searchFocused = false; fullMap = true } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -147,18 +137,9 @@ struct RouteStopSearchSheet: View {
     }
 
     private func resultRow(_ result: RouteStopSearchModel.Result) -> some View {
-        Button {
-            choose(result.place)
-        } label: {
+        Button { choose(result.choice) } label: {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(result.place.name).font(.body.weight(.medium)).foregroundStyle(.primary)
-                    if !result.address.isEmpty { Text(result.address).font(.caption).foregroundStyle(.secondary) }
-                    if let match = result.match {
-                        Text("\(JourneyText.distance(match.metresAway)) from route · \(JourneyText.distance(match.metresAlong)) after start")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
+                RouteStopResultLabel(result: result, model: model)
                 Spacer(minLength: 4)
                 Image(systemName: browsing ? "mappin.circle.fill" : "plus.circle.fill").foregroundStyle(LocusTheme.accent)
             }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())
@@ -166,127 +147,112 @@ struct RouteStopSearchSheet: View {
             .accessibilityIdentifier("routeSearch.result")
     }
 
-    private func choose(_ place: RoutePlace) {
-        if browsing, onSavePin != nil {
-            pendingBrowsePlace = place
-            return
-        }
-        finishChoice(place)
+    private func choose(_ choice: RouteStopChoice) {
+        if browsing && onSavePin != nil { pendingBrowsePlace = choice }
+        else { finishChoice(choice) }
     }
 
-    private func applyBrowseChoice(savePin: Bool) {
-        guard let place = pendingBrowsePlace else { return }
-        pendingBrowsePlace = nil
-        if savePin {
+    private func applyBrowseChoice() {
+        guard let action = pendingBrowseAction else { return }
+        pendingBrowseAction = nil
+        if action.savePin {
             model.cancel()
-            onSavePin?(place)
+            onSavePin?(action.choice.place)
             dismiss()
-        } else { finishChoice(place) }
+        } else { finishChoice(action.choice) }
     }
 
-    private func finishChoice(_ place: RoutePlace) {
+    private func finishChoice(_ choice: RouteStopChoice) {
         searchFocused = false
+        model.cancel()
+        let place = choice.place
         DeveloperLogStore.shared.record("route_search_choice", ["screen": "Find a stop", "place": place.name,
             "latitude": String(place.coordinate.latitude), "longitude": String(place.coordinate.longitude)])
-        model.cancel()
         session.pushNamedRecent(name: place.name, coordinate: place.coordinate)
-        onChoose(place, model.scope == .alongRoute)
+        onChoose(place, choice.metres)
         dismiss()
     }
 
     private func applyMapChoice() {
-        guard let place = pendingMapPlace else { return }
+        guard let choice = pendingMapPlace else { return }
         pendingMapPlace = nil
-        Task { @MainActor in
-            await Task.yield()
-            choose(place)
-        }
+        Task { @MainActor in await Task.yield(); choose(choice) }
     }
 
-    private func submit() { searchFocused = false; selectedID = nil; model.search() }
+    private func refreshSavedPlaces() {
+        model.refreshProgress(in: session)
+        nearbySaved = model.alongRoute(session.favorites)
+        nearbyRecents = model.alongRoute(session.recents)
+    }
+
+    private func submit() { searchFocused = false; selectedID = nil; model.search(in: session) }
 }
 
 struct RouteStopMapSelection: View {
-    let route: PlannedRoute
-    let onChoose: (RoutePlace) -> Void
+    let onChoose: (RoutePlace, Double) -> Void
     @StateObject private var model: RouteStopSearchModel
-    init(route: PlannedRoute, onChoose: @escaping (RoutePlace) -> Void) {
-        self.route = route; self.onChoose = onChoose
-        _model = StateObject(wrappedValue: RouteStopSearchModel(track: route.track))
+
+    init(route: PlannedRoute, fromMetres: Double = 0, onChoose: @escaping (RoutePlace, Double) -> Void) {
+        self.onChoose = onChoose
+        _model = StateObject(wrappedValue: RouteStopSearchModel(route: route, fromMetres: fromMetres))
     }
-    var body: some View { RouteStopMapPicker(route: route, model: model, browsing: true,
-                                             allowsSavingPin: false, onChoose: onChoose) }
+
+    var body: some View {
+        RouteStopMapPicker(model: model, buttonTitle: "Use this place") { choice in
+            if let metres = choice.metres ?? model.nearestMetres(to: choice.place) { onChoose(choice.place, metres) }
+        }
+    }
 }
 
-/// This map only selects a draft stop. Search and map panning never send location commands.
 private struct RouteStopMapPicker: View {
-    let route: PlannedRoute
     @ObservedObject var model: RouteStopSearchModel
-    let browsing: Bool
-    let allowsSavingPin: Bool
-    let onChoose: (RoutePlace) -> Void
+    let buttonTitle: String
+    let onChoose: (RouteStopChoice) -> Void
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: SpoofSession
     @State private var position: MapCameraPosition = .automatic
-    @State private var pin: RoutePlace?
+    @State private var pin: RouteStopChoice?
     @State private var center: CLLocationCoordinate2D?
-    @State private var visibleRegion: MKCoordinateRegion?
-    @State private var previewLine: MKPolyline?
     @FocusState private var searchFocused: Bool
 
     var body: some View {
         MapReader { proxy in
             Map(position: $position, interactionModes: [.pan, .zoom]) {
-                if let previewLine { MapPolyline(previewLine).stroke(LocusTheme.accent, lineWidth: 4) }
+                MapPolyline(model.line).stroke(LocusTheme.accent, lineWidth: 4)
                 ForEach(model.results) { result in
                     Annotation(result.place.name, coordinate: result.place.coordinate) {
-                        Button { select(result.place) } label: {
-                            Image(systemName: "mappin.circle.fill").font(.title)
-                                .foregroundStyle(LocusTheme.accent).frame(width: 44, height: 44)
+                        Button { select(result.choice) } label: {
+                            Image(systemName: "mappin.circle.fill").font(.title).foregroundStyle(LocusTheme.accent)
+                                .frame(width: 44, height: 44)
                         }.buttonStyle(.plain).accessibilityLabel(result.place.name)
                     }
                 }
-                if let pin { Marker(pin.name, coordinate: pin.coordinate).tint(LocusTheme.accent) }
+                if let pin { Marker(pin.place.name, coordinate: pin.place.coordinate).tint(LocusTheme.accent) }
             }
             .mapStyle(.standard(elevation: .flat)).mapControlVisibility(.hidden)
             .onTapGesture(coordinateSpace: .named("stopPickerMap")) { point in
                 guard let coordinate = proxy.convert(point, from: .named("stopPickerMap")) else { return }
-                pin = RoutePlace(name: "Dropped pin", coordinate: coordinate)
-                searchFocused = false
+                drop(at: coordinate)
             }
             .coordinateSpace(name: "stopPickerMap")
-            .onMapCameraChange(frequency: .onEnd) { center = $0.region.center; visibleRegion = $0.region }
+            .onMapCameraChange(frequency: .onEnd) { center = $0.region.center }
             .overlay(alignment: .top) { searchResults }
-        }
-        .onAppear {
-            if previewLine == nil {
-                previewLine = MKPolyline(coordinates: route.coordinates, count: route.coordinates.count)
-                if model.scope == .mapArea, let area = model.searchArea { position = .region(area) }
-            }
         }
         .loggedNavigationTitle("Choose stop").navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                RouteSearchField(query: $model.query, focused: $searchFocused, prompt: "Search places") {
-                    searchFocused = false; pin = nil; model.search()
-                }
-                RouteStopSearchScopeControls(model: model, visibleRegion: visibleRegion, route: route) { region in
-                    pin = nil; position = .region(region)
-                }
-                    .padding(.horizontal, 12).padding(.bottom, 6)
-            }.background { ShiftSettingsCanvas() }
+            RouteSearchField(query: $model.query, focused: $searchFocused, prompt: "Place, address, or category") {
+                searchFocused = false; pin = nil; model.search(in: session)
+            }
         }
         .onChange(of: model.query) { _, _ in pin = nil }
-        .onChange(of: model.scope) { _, _ in pin = nil }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 6) {
                 HStack {
-                    Text(pin?.name ?? "Tap the map to drop a pin").font(.subheadline).lineLimit(2)
+                    Text(pin?.place.name ?? "Tap the map to drop a pin").font(.subheadline).lineLimit(2)
                     Spacer()
-                    Button("Map center") {
-                        if let center { pin = RoutePlace(name: "Dropped pin", coordinate: center) }
-                    }.font(.caption).frame(minHeight: 44)
+                    Button("Map center") { if let center { drop(at: center) } }.font(.caption).frame(minHeight: 44)
                 }
-                Button(browsing && allowsSavingPin ? "Choose action" : browsing ? "Use this place" : "Add stop here") {
+                Button(buttonTitle) {
                     guard let pin else { return }
                     model.cancel(); onChoose(pin); dismiss()
                 }.buttonStyle(ShiftActionStyle(compact: true)).disabled(pin == nil)
@@ -297,98 +263,74 @@ private struct RouteStopMapPicker: View {
 
     @ViewBuilder private var searchResults: some View {
         if !model.query.isEmpty, pin == nil || searchFocused,
-           model.isSearching || model.feedback != nil || !model.results.isEmpty {
-            VStack(spacing: 0) {
-                if model.isSearching { ProgressView("Searching…").padding(8) }
-                if model.feedback != nil || !model.results.isEmpty {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            if let feedback = model.feedback {
-                                RouteStopSearchFeedback(scope: model.scope, feedback: feedback) {
-                                    searchFocused = false
-                                    model.scope = .everywhere
-                                }.padding(.vertical, 8)
-                            }
-                            if !model.results.isEmpty {
-                                Text(model.scope.resultsTitle)
-                                    .font(.subheadline.weight(.semibold))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 8)
-                                    .accessibilityAddTraits(.isHeader)
-                                ForEach(model.results) { result in
-                                    Button { select(result.place) } label: {
-                                        Text(result.place.name)
-                                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                            .contentShape(Rectangle())
-                                    }.buttonStyle(.plain)
-                                    Divider()
-                                }
-                            }
-                        }.padding(.horizontal, 12)
-                    }.frame(maxHeight: 180)
-                }
-            }.background { ShiftSettingsCanvas() }
+           model.isSearching || model.feedback != nil || model.moreLabel != nil || !model.results.isEmpty {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if model.isSearching { ProgressView("Searching places…").padding(.vertical, 8) }
+                    ForEach(model.results) { result in
+                        Button { select(result.choice) } label: {
+                            RouteStopResultLabel(result: result, model: model)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                        Divider()
+                    }
+                    RouteShowMoreResults(model: model)
+                    RouteStopSearchStatus(model: model)
+                }.padding(.horizontal, 12)
+            }.frame(maxHeight: 180).background { ShiftSettingsCanvas() }
         }
     }
-    private func select(_ place: RoutePlace) {
-        pin = place; searchFocused = false
-        position = .region(MKCoordinateRegion(center: place.coordinate, latitudinalMeters: 1200, longitudinalMeters: 1200))
+
+    private func drop(at coordinate: CLLocationCoordinate2D) {
+        pin = model.choice(for: RoutePlace(name: "Dropped pin", coordinate: coordinate))
+        searchFocused = false
+    }
+
+    private func select(_ choice: RouteStopChoice) {
+        pin = choice; searchFocused = false
+        position = .region(MKCoordinateRegion(center: choice.place.coordinate, latitudinalMeters: 1200, longitudinalMeters: 1200))
     }
 }
 
-private struct RouteStopSearchFeedback: View {
-    let scope: RouteStopSearchModel.Scope
-    let feedback: RouteStopSearchModel.Feedback
-    let searchEverywhere: () -> Void
+private struct RouteStopResultLabel: View {
+    let result: RouteStopSearchModel.Result
+    let model: RouteStopSearchModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            switch feedback {
-            case .noMatches(let sampled):
-                Text(sampled ? "No matches in the sampled route sections" : scope.emptyTitle)
-                    .font(.subheadline.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("routeSearch.empty")
-                Text(scope.emptyDetail).shiftSupportingText()
-                if scope != .everywhere {
-                    Button(action: searchEverywhere) {
-                        Text("Search everywhere")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.borderless)
-                }
-            case .note(let text):
-                Text(text).shiftSupportingText()
-            }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+            Text(result.place.name).font(.body.weight(.medium)).foregroundStyle(.primary)
+            if !result.address.isEmpty { Text(result.address).font(.caption).foregroundStyle(.secondary) }
+            Text(model.proximity(of: result.match)).font(.caption).foregroundStyle(.secondary)
+            if let detour = result.detour { Text(detour).font(.caption).foregroundStyle(.secondary) }
+        }.padding(.vertical, 4)
     }
 }
 
-/// One explicit search area applies to category buttons and full-screen searches.
-/// Panning the stop map doesn't silently replace an area the user chose.
-private struct RouteStopSearchScopeControls: View {
+private struct RouteShowMoreResults: View {
     @ObservedObject var model: RouteStopSearchModel
-    var visibleRegion: MKCoordinateRegion?
-    var route: PlannedRoute?
-    var onChooseArea: (MKCoordinateRegion) -> Void
-    @State private var choosingArea = false
+
     var body: some View {
-        VStack(spacing: 4) {
-            Picker("Search area", selection: $model.scope) {
-                Text(RouteStopSearchModel.Scope.alongRoute.title).tag(RouteStopSearchModel.Scope.alongRoute)
-                Text(RouteStopSearchModel.Scope.everywhere.title).tag(RouteStopSearchModel.Scope.everywhere)
-                if model.searchArea != nil {
-                    Text(RouteStopSearchModel.Scope.mapArea.title).tag(RouteStopSearchModel.Scope.mapArea)
-                }
-            }.pickerStyle(.segmented)
-            Button("Choose map area", systemImage: "map") { choosingArea = true }
-                .buttonStyle(.borderless).font(.subheadline).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        if model.hiddenCount > 0 {
+            Button("Show more results") { model.showMoreResults() }
+                .frame(minHeight: 44).buttonStyle(.borderless)
+                .accessibilityValue("\(model.hiddenCount) more places")
+                .accessibilityIdentifier("routeSearch.moreResults")
         }
-        .sheet(isPresented: $choosingArea) {
-            PlaceSearchAreaPicker(initialRegion: model.searchArea ?? visibleRegion ?? model.defaultSearchArea,
-                                  route: route, fitRouteInitially: model.searchArea == nil) {
-                model.chooseSearchArea($0)
-                onChooseArea($0)
+    }
+}
+
+private struct RouteStopSearchStatus: View {
+    @ObservedObject var model: RouteStopSearchModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let feedback = model.feedback {
+                Text(feedback).shiftSupportingText()
+                    .accessibilityIdentifier(model.results.isEmpty ? "routeSearch.empty" : "routeSearch.note")
+            }
+            if let more = model.moreLabel {
+                Button(more) { model.continueSearch() }
+                    .frame(minHeight: 44).buttonStyle(.borderless).accessibilityIdentifier("routeSearch.more")
             }
         }
     }
@@ -396,167 +338,317 @@ private struct RouteStopSearchScopeControls: View {
 
 @MainActor
 private final class RouteStopSearchModel: ObservableObject {
-    enum Scope: Hashable {
-        case alongRoute, everywhere, mapArea
-
-        var title: String {
-            switch self {
-            case .alongRoute: "Along route"
-            case .mapArea: "Map area"
-            case .everywhere: "Everywhere"
-            }
-        }
-        var resultsTitle: String { "Results · \(title)" }
-        var emptyTitle: String {
-            switch self {
-            case .alongRoute: "No matches along the route"
-            case .mapArea: "No matches in this map area"
-            case .everywhere: "No matching places"
-            }
-        }
-        var emptyDetail: String {
-            switch self {
-            case .alongRoute: "Try another category or pick an area on the map."
-            case .mapArea: "Try another category or a larger area."
-            case .everywhere: "Try a street address or city."
-            }
-        }
-    }
-    enum Feedback {
-        case noMatches(sampled: Bool)
-        case note(String)
-    }
     struct Result: Identifiable {
-        let id = UUID()
+        let id: String
+        let providerID: String?
         let place: RoutePlace
         let address: String
-        let match: RouteSearchCorridor.Match?
+        let match: RouteSearchCorridor.Match
+        let relevance: Int
+        var detour: String?
+        var choice: RouteStopChoice { RouteStopChoice(place: place, metres: match.metresAlong) }
     }
-    @Published var query = "" { didSet { if query != oldValue { clear() } } }
-    @Published var scope = Scope.alongRoute {
+
+    @Published var query = "" {
         didSet {
-            if scope != oldValue {
-                clear()
-                if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { search() }
-            }
+            if query != oldValue { reset() }
         }
     }
-    @Published private(set) var searchArea: MKCoordinateRegion?
     @Published private(set) var results: [Result] = []
+    @Published private(set) var hiddenCount = 0
     @Published private(set) var isSearching = false
-    @Published private(set) var feedback: Feedback?
-    private let corridor: RouteSearchCorridor
+    @Published private(set) var feedback: String?
+    @Published private(set) var line: MKPolyline
+
+    private let route: PlannedRoute
+    private var corridor: RouteSearchCorridor
+    private var order: RouteSearchCorridor.WindowOrder
+    private var nextWindow: Int?
+    private var missed = Set<Int>()
+    private var searched = 0
+    private var found: [Result] = []
+    private var foundIndex: [String: Int] = [:]
+    private var byProvider: [String: Int] = [:]
+    private var byName: [String: [Int]] = [:]
+    private var visibleLimit = 30
+    private var measured = Set<String>()
+    private var started = false
     private var task: Task<Void, Never>?
     private var activeSearch: PlaceSearchRequest?
     private var generation = UUID()
 
-    init(track: RouteTrack) { corridor = RouteSearchCorridor(track: track) }
-
-    var defaultSearchArea: MKCoordinateRegion {
-        if let region = corridor.regions.first {
-            return MKCoordinateRegion(center: region.center.coordinate,
-                latitudinalMeters: region.diameter, longitudinalMeters: region.diameter)
-        }
-        return MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: 0, longitude: 0),
-                                  latitudinalMeters: 20_000, longitudinalMeters: 20_000)
+    init(route: PlannedRoute, fromMetres: Double) {
+        self.route = route
+        let corridor = RouteSearchCorridor(track: route.track, fromMetres: fromMetres)
+        self.corridor = corridor
+        order = RouteSearchCorridor.WindowOrder(count: corridor.windowCount)
+        line = Self.remainingLine(for: corridor)
     }
 
-    func chooseSearchArea(_ region: MKCoordinateRegion) {
-        guard region.searchBounds.isValid else { return }
-        let alreadyInArea = scope == .mapArea
-        searchArea = region
-        scope = .mapArea
-        if alreadyInArea {
-            clear()
-            if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { search() }
-        }
+    private static func remainingLine(for corridor: RouteSearchCorridor) -> MKPolyline {
+        let track = corridor.track
+        let first = track.cumulative.firstIndex { $0 > corridor.startMetres } ?? track.points.endIndex
+        let points = [track.point(at: corridor.startMetres).coordinate] + track.points[first...].map(\.coordinate)
+        return MKPolyline(coordinates: points, count: points.count)
+    }
+
+    func refreshProgress(in session: SpoofSession) {
+        guard session.activeRoute?.id == route.id, let metres = session.journey?.travelledMetres,
+              metres.isFinite, abs(metres - corridor.startMetres) > 0.01 else { return }
+        corridor.start(at: metres)
+        line = Self.remainingLine(for: corridor)
+    }
+
+    var moreLabel: String? {
+        guard started, !isSearching else { return nil }
+        if nextWindow != nil { return "Search more of route" }
+        return missed.isEmpty ? nil : "Retry missed sections"
+    }
+
+    func proximity(of match: RouteSearchCorridor.Match) -> String {
+        let position = JourneyText.distance(max(0, match.metresAlong - corridor.startMetres))
+        let location = corridor.startMetres > 0 ? "\(position) ahead" : "\(position) from start"
+        return "\(JourneyText.distance(match.metresAway)) from route · \(location)"
+    }
+
+    func choice(for place: RoutePlace) -> RouteStopChoice {
+        RouteStopChoice(place: place, metres: corridor.match(RoutePoint(place.coordinate))?.metresAlong)
+    }
+
+    func alongRoute(_ places: [SavedPlace]) -> [SavedPlace] {
+        places.filter { corridor.match(RoutePoint($0.coordinate)) != nil }
+    }
+
+    func nearestMetres(to place: RoutePlace) -> Double? {
+        corridor.nearestMetres(to: RoutePoint(place.coordinate))
     }
 
     func cancel() {
         generation = UUID()
-        activeSearch?.cancel(); activeSearch = nil
-        task?.cancel(); task = nil
-        isSearching = false
+        activeSearch?.cancel()
+        activeSearch = nil
+        task?.cancel()
+        task = nil
+        if isSearching {
+            isSearching = false
+            feedback = "Search paused. \(searched) of \(corridor.windowCount) route sections searched."
+        }
     }
-    private func clear() { cancel(); results = []; feedback = nil }
 
-    func search() {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !isSearching else { return }
+    private func reset() {
+        cancel()
+        results = []
+        feedback = nil
+        found = []
+        foundIndex = [:]
+        byProvider = [:]
+        byName = [:]
+        visibleLimit = 30
+        hiddenCount = 0
+        measured = []
+        missed = []
+        searched = 0
+        started = false
+        order = RouteSearchCorridor.WindowOrder(count: corridor.windowCount)
+        nextWindow = nil
+    }
+
+    func search(in session: SpoofSession) {
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !isSearching else { return }
+        refreshProgress(in: session)
+        reset()
+        started = true
+        nextWindow = order.next()
+        guard nextWindow != nil else { feedback = "You've reached the end of this route."; return }
+        continueSearch()
+    }
+
+    func continueSearch() {
+        guard !isSearching, nextWindow != nil || !missed.isEmpty else { return }
         cancel()
         let ticket = generation
-        let alongRoute = scope == .alongRoute
-        let chosenArea = scope == .mapArea ? searchArea : nil
-        guard scope != .mapArea || chosenArea?.searchBounds.isValid == true else {
-            feedback = .note("Choose a map area first.")
-            return
-        }
-        let regions: [MKCoordinateRegion?] = alongRoute ? corridor.prioritizedRegions.map {
-            MKCoordinateRegion(center: $0.center.coordinate, latitudinalMeters: $0.diameter, longitudinalMeters: $0.diameter)
-        } : [chosenArea]
-        isSearching = true; results = []; feedback = nil
+        feedback = nil
+        isSearching = true
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         task = Task { @MainActor [weak self] in
             guard let self else { return }
-            var found: [Result] = []
-            var failures = 0
-            var completed = 0
-            let deadline = ProcessInfo.processInfo.systemUptime + (alongRoute ? 24 : 5)
-            for region in regions {
+            let deadline = ProcessInfo.processInfo.systemUptime + 24
+            var retries = missed.sorted().makeIterator()
+            for _ in 0..<11 {
                 guard !Task.isCancelled, ticket == generation else { return }
                 let timeLeft = deadline - ProcessInfo.processInfo.systemUptime
-                guard timeLeft > 0 else { break }
+                guard timeLeft > 0.1, let number = nextWindow ?? retries.next() else { break }
+                let window = corridor.region(at: number)
                 let request = MKLocalSearch.Request()
                 PlaceSearchRequest.configure(request, query: text)
-                if let region {
-                    request.region = region
-                    request.regionPriority = .required
-                }
+                request.region = MKCoordinateRegion(center: window.center.coordinate,
+                    latitudinalMeters: window.diameter, longitudinalMeters: window.diameter)
+                request.regionPriority = .required
                 let search = PlaceSearchRequest(request)
                 activeSearch = search
-                completed += 1
+                var throttled = false
                 do {
                     let response = try await search.start(seconds: min(5, timeLeft))
                     guard !Task.isCancelled, ticket == generation else { return }
-                    for item in response.mapItems {
-                        let point = RoutePoint(item.placemark.coordinate)
-                        guard point.isValid else { continue }
-                        guard chosenArea?.containsPlace(point.coordinate) ?? true else { continue }
-                        let match = alongRoute ? corridor.match(point) : nil
-                        guard !alongRoute || match != nil else { continue }
-                        let name = item.name ?? text
-                        guard !found.contains(where: {
-                            RouteSearchCorridor.isDuplicate(name: name, point: point, ofName: $0.place.name, point: RoutePoint($0.place.coordinate))
-                        }) else { continue }
-                        let street = [item.placemark.subThoroughfare, item.placemark.thoroughfare].compactMap { $0 }.joined(separator: " ")
-                        let address = [street, item.placemark.locality, item.placemark.administrativeArea].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-                        found.append(Result(place: RoutePlace(name: name, coordinate: point.coordinate), address: address, match: match))
-                    }
-                    if alongRoute {
-                        // Every place admitted along the route has a corridor match.
-                        let indices = corridor.representativeIndices(for: found.compactMap(\.match))
-                        results = indices.map { found[$0] }
-                    } else {
-                        results = Array(found.prefix(30))
-                    }
+                    accept(response.mapItems, query: text, window: window)
+                    missed.remove(number)
+                    searched += 1
                 } catch {
                     guard !Task.isCancelled, ticket == generation else { return }
-                    if (error as? MKError)?.code == .placemarkNotFound { continue }
-                    failures += 1
-                    DeveloperLogStore.shared.record("route_stop_search_failed", ["domain": (error as NSError).domain, "code": String((error as NSError).code)])
-                    if (error as? MKError)?.code == .loadingThrottled { break }
+                    if (error as? MKError)?.code == .placemarkNotFound {
+                        missed.remove(number)
+                        searched += 1
+                    } else {
+                        missed.insert(number)
+                        throttled = (error as? MKError)?.code == .loadingThrottled
+                        DeveloperLogStore.shared.record("route_stop_search_failed",
+                            ["domain": (error as NSError).domain, "code": String((error as NSError).code)])
+                    }
                 }
+                activeSearch = nil
+                if number == nextWindow { nextWindow = order.next() }
+                if throttled { break }
             }
             guard !Task.isCancelled, ticket == generation else { return }
-            activeSearch = nil; task = nil; isSearching = false
-            if failures == completed {
-                feedback = .note("Map search couldn’t finish. Try again or choose a smaller map area.")
-            } else if failures > 0 || completed < regions.count {
-                feedback = .note("Some areas couldn’t be searched. Retry or choose an area on the map.")
+            publishResults(limit: visibleLimit)
+            isSearching = false
+            if searched == 0 && !missed.isEmpty {
+                feedback = "Map search couldn't reach these route sections. Check your connection and try again."
+            } else if nextWindow != nil || !missed.isEmpty {
+                feedback = "\(searched) of \(corridor.windowCount) route sections searched."
             } else if found.isEmpty {
-                feedback = .noMatches(sampled: alongRoute && corridor.samplesLongRoute)
-            } else if alongRoute && corridor.samplesLongRoute {
-                feedback = .note("Showing results from parts of this long route. Choose an area to search it in detail.")
+                feedback = corridor.startMetres > 0 ? "No matches along the remaining route" : "No matches along the route"
+            }
+            await measureShortlist(ticket: ticket)
+        }
+    }
+
+    private func accept(_ items: [MKMapItem], query: String, window: RouteSearchCorridor.Region) {
+        for item in items {
+            let point = RoutePoint(item.placemark.coordinate)
+            guard let match = corridor.match(point, preferredMetres: window.centreMetres) else { continue }
+            let place = RoutePlace(name: item.name ?? query, coordinate: point.coordinate)
+            let providerID = item.identifier?.rawValue
+            let name = RouteSearchCorridor.normalized(place.name)
+            let fallback = byName[name]?.first { index in
+                let previous = found[index]
+                guard previous.providerID == nil || providerID == nil else { return false }
+                return RouteSearchCorridor.isDuplicate(name: place.name, point: point, ofName: previous.place.name,
+                                                       point: RoutePoint(previous.place.coordinate))
+            }
+            if let duplicate = providerID.flatMap({ byProvider[$0] }) ?? fallback {
+                // Overlapping requests can discover both visits to the same POI.
+                // Prefer the next equally near pass, retaining the marker identity.
+                let previous = found[duplicate]
+                if let providerID { byProvider[providerID] = duplicate }
+                let earlierPass = match.metresAlong < previous.match.metresAlong && match.metresAway <= previous.match.metresAway + 1
+                if earlierPass || (previous.providerID == nil && providerID != nil) {
+                    found[duplicate] = Result(id: previous.id, providerID: previous.providerID ?? providerID,
+                        place: previous.place, address: previous.address, match: earlierPass ? match : previous.match,
+                        relevance: previous.relevance, detour: earlierPass ? nil : previous.detour)
+                    if earlierPass { measured.remove(previous.id) }
+                }
+                continue
+            }
+            let street = [item.placemark.subThoroughfare, item.placemark.thoroughfare].compactMap { $0 }.joined(separator: " ")
+            let address = [street, item.placemark.locality, item.placemark.administrativeArea]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+            let id = providerID.map { "map-\($0)" } ??
+                "\(name)-\(Int((point.latitude * 100_000).rounded()))-\(Int((point.longitude * 100_000).rounded()))"
+            if let providerID { byProvider[providerID] = found.count }
+            byName[name, default: []].append(found.count)
+            foundIndex[id] = found.count
+            found.append(Result(id: id, providerID: providerID, place: place, address: address, match: match,
+                                relevance: RouteSearchCorridor.relevance(name: place.name, query: query)))
+        }
+        // Reserve room for the middle and destination while the first windows
+        // arrive. Previously published places stay in their original rows.
+        let limit = corridor.windowCount > 2 && searched < 2 ? min(visibleLimit, (searched + 1) * 8) : visibleLimit
+        publishResults(limit: limit)
+    }
+
+    func showMoreResults() {
+        visibleLimit += 30
+        publishResults(limit: visibleLimit)
+    }
+
+    private func publishResults(limit: Int) {
+        let visible = results.compactMap { foundIndex[$0.id] }
+        let indices = corridor.displayIndices(keeping: visible, matches: found.map(\.match),
+                                              relevance: found.map(\.relevance), limit: limit)
+        results = indices.map { found[$0] }
+        hiddenCount = found.count - results.count
+    }
+
+    private func representative(_ candidates: [Result], limit: Int) -> [Result] {
+        corridor.representativeIndices(for: candidates.map(\.match), relevance: candidates.map(\.relevance), limit: limit)
+            .map { candidates[$0] }
+    }
+
+    /// A round trip to the place and back to the same route point has a known baseline.
+    /// Publish an estimate only when MapKit supplies both directed legs on the correct network.
+    private func measureShortlist(ticket: UUID) async {
+        let deadline = ProcessInfo.processInfo.systemUptime + 12
+        for candidate in representative(results, limit: 3) {
+            guard !Task.isCancelled, ticket == generation, ProcessInfo.processInfo.systemUptime < deadline else { return }
+            guard candidate.match.metresAway > 25, !measured.contains(candidate.id),
+                  let transport = transport(at: candidate.match.metresAlong) else { continue }
+            measured.insert(candidate.id)
+            let anchor = route.track.point(at: candidate.match.metresAlong).coordinate
+            do {
+                let outbound = try await detourLeg(from: anchor, to: candidate.place.coordinate, by: transport, deadline: deadline)
+                try Task.checkCancellation()
+                let inbound = try await detourLeg(from: candidate.place.coordinate, to: anchor, by: transport, deadline: deadline)
+                guard !Task.isCancelled, ticket == generation,
+                      let index = found.firstIndex(where: { $0.id == candidate.id }) else { return }
+                let distance = JourneyText.distance(outbound.distance + inbound.distance)
+                let duration = JourneyText.duration(outbound.expectedTravelTime + inbound.expectedTravelTime)
+                found[index].detour = "Est. \(duration) out and back · \(distance)"
+                if let row = results.firstIndex(where: { $0.id == candidate.id }) { results[row] = found[index] }
+            } catch {
+                if Task.isCancelled || ticket != generation || (error as? MKError)?.code == .loadingThrottled { return }
             }
         }
+    }
+
+    private func transport(at metres: Double) -> MKDirectionsTransportType? {
+        let network: RouteNetwork
+        switch route.source {
+        case .apple(let value): network = value
+        case .walkingForCycling: network = .walking
+        case .mixedModes:
+            guard let section = route.travelSections.first(where: { $0.endMetres >= metres }),
+                  section.mode.routeNetwork != .cycling else { return nil }
+            network = section.mode.routeNetwork
+        case .mixedCyclingWalking, .drawn, .gpx: return nil
+        }
+        switch network {
+        case .walking: return .walking
+        case .driving: return .automobile
+        case .cycling:
+            if #available(iOS 26, *) { return .cycling }
+            return nil
+        }
+    }
+
+    private func detourLeg(from: CLLocationCoordinate2D, to: CLLocationCoordinate2D,
+                           by transport: MKDirectionsTransportType, deadline: Double) async throws -> MKRoute {
+        let seconds = min(3, deadline - ProcessInfo.processInfo.systemUptime)
+        guard seconds > 0.1 else { throw URLError(.timedOut) }
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: from))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: to))
+        request.transportType = transport
+        request.requestsAlternateRoutes = false
+        let response = try await RouteDirectionsRequest(request).calculate(seconds: seconds)
+        guard let leg = response.routes.first(where: { $0.transportType == transport }),
+              leg.distance.isFinite, leg.distance > 0, leg.expectedTravelTime.isFinite, leg.expectedTravelTime > 0,
+              leg.polyline.pointCount > 1 else { throw URLError(.cannotParseResponse) }
+        let points = leg.polyline.points()
+        guard RoutePoint(points[0].coordinate).distance(to: RoutePoint(from)) <= 100,
+              RoutePoint(points[leg.polyline.pointCount - 1].coordinate).distance(to: RoutePoint(to)) <= 100 else {
+            throw URLError(.cannotParseResponse)
+        }
+        return leg
     }
 }

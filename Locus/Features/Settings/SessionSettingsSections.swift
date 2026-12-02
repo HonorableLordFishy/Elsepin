@@ -14,7 +14,7 @@ struct SessionSettingsSections: View {
                 Toggle(isOn: $preferences.liveActivities) {
                     Label("Enable Live Activities", systemImage: "platter.filled.top.iphone")
                 }
-                ActivityAvailabilityRow(controller: session.activity)
+                if preferences.liveActivities { ActivityAvailabilityRow(controller: session.activity) }
             } footer: {
                 if !preferences.liveActivities {
                     Text("Turn on Live Activities to customize the Lock Screen and Dynamic Island.")
@@ -100,10 +100,12 @@ struct SessionSettingsSections: View {
 
 }
 
-private struct ActivityAvailabilityRow: View {
+struct ActivityAvailabilityRow: View {
     @ObservedObject var controller: SessionActivityController
+    @Environment(\.scenePhase) private var scenePhase
+
     var body: some View {
-        if let issue = controller.issue {
+        if scenePhase == .active, let issue = controller.availabilityIssue {
             Label(issue, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary)
         }
     }
@@ -112,26 +114,33 @@ private struct ActivityAvailabilityRow: View {
 /// Static samples respond to preferences without starting an activity or timer.
 private struct ShiftActivityPreview: View {
     @EnvironmentObject private var preferences: SessionPreferences
+    @State private var onIsland = false
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                ShiftWidgetBrand()
-                Spacer()
-                Text("SAMPLE").font(.footnote.weight(.semibold)).tracking(1)
+        let now = Date(timeIntervalSinceReferenceDate: 0)
+        let sample = SessionSnapshot(phase: .active, startedAt: now, lastConfirmedAt: now, place: preferences.hideLocation ? nil : "Home",
+            lowPower: false, journey: JourneyActivity(state: .moving, progress: 0.42, remainingMetres: 960, estimatedArrival: nil),
+            islandPlace: preferences.hideIslandLocation ? nil : "Home", lockScreenShowsProgress: preferences.lockScreenProgress,
+            islandShowsProgress: preferences.islandProgress, visualStyle: preferences.visualStyle.rawValue,
+            iconDesign: preferences.iconSelection.design.rawValue)
+        let palette = ActivityPalette(sample)
+        VStack(spacing: 12) {
+            Picker("Preview surface", selection: $onIsland) {
+                Text("Lock Screen").tag(false)
+                Text("Dynamic Island").tag(true)
+            }.pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    ActivityBrand(state: sample)
+                    Spacer()
+                    if !onIsland || preferences.islandTimer {
+                        Text("Sent 0:00").font(.caption.monospacedDigit()).foregroundStyle(palette.color(.muted))
+                    }
+                }
+                ActivityContentDetails(state: sample, onIsland: onIsland, systemIsStale: false, now: now)
             }
-            Text(preferences.hideLocation ? "Location hidden" : "Home").font(.title2.bold())
-            Label("iPhone accepted update", systemImage: "checkmark.circle").font(.subheadline)
-            if preferences.lockScreenProgress { ProgressView(value: 0.42).tint(ShiftPalette.color(.accent, style: preferences.visualStyle, dark: true)) }
-            Divider().overlay(Color.white.opacity(0.2))
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Dynamic Island").font(.subheadline.weight(.semibold))
-                if !preferences.hideIslandLocation { Text("Home").font(.subheadline) }
-                if preferences.islandProgress { ProgressView(value: 0.42).tint(.white) }
-                if preferences.islandTimer { Text("Last sent 12 seconds ago").font(.footnote.monospacedDigit()) }
-            }
-        }.foregroundStyle(.white).padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ShiftPalette.color(.canvas, style: preferences.visualStyle, dark: true), in: RoundedRectangle(cornerRadius: 24))
-            .accessibilityElement(children: .combine)
+            .padding(16)
+            .background(onIsland ? Color.black : palette.color(.canvas), in: RoundedRectangle(cornerRadius: 22))
+        }
     }
 }

@@ -20,8 +20,15 @@ private final class ValidationRouteDriver: ObservableObject {
         self.requests.append(.init(start: start, end: end, stops: stops, mode: mode, choices: choices, speed: speed))
         try await Task.sleep(for: .milliseconds(50))
         if self.fail { throw NSError(domain: "ValidationDirections", code: 1) }
-        var result = ValidationFixture.route
-        result.origin = start; result.destination = end
+        // Different vertices, stop distances and instructions distinguish the
+        // recalculated geometry from the saved path during restore and redo.
+        let middle = CLLocationCoordinate2D(latitude: (start.coordinate.latitude + end.coordinate.latitude) / 2 + 0.001,
+                                            longitude: (start.coordinate.longitude + end.coordinate.longitude) / 2)
+        let points = [start.coordinate, middle, end.coordinate]
+        let track = RouteTrack(points.map(RoutePoint.init))!
+        var result = PlannedRoute(name: end.name, origin: start, destination: end, coordinates: points,
+            track: track, source: .apple(mode.routeNetwork), distance: track.length, notices: [], appleTravelTime: nil,
+            instructions: [.init(id: 0, text: "Fixture turn", endDistance: track.length)], calculatedAt: Date())
         result.storedMode = mode
         result.stops = stops.enumerated().map { index, stop in
             RouteStop(id: stop.id, name: stop.name, metres: result.track.length * Double(index + 1) / Double(stops.count + 1),
@@ -102,6 +109,38 @@ private final class ValidationRouteDriver: ObservableObject {
         await waitForDirections()
         check(requests.count == 1 && requests.last?.choices[stops[0].id]?.speedMPH == 85,
               "Saved leg did not request the chosen directions", failures: &failures)
+        if let recalculated = planner.selectedRoute {
+            let cafeID = stops[0].id
+            check(recalculated.track.points != trip.points && planner.pathAlternative?.legID == cafeID,
+                  "Leg recalculation did not preserve an identifiable earlier path", failures: &failures)
+            planner.setWait(cafeID, seconds: 110, signal: nil)
+            planner.renameRoute("Edited route")
+            let requestCount = requests.count
+            let newSpeed = RouteLegChoice(mode: .drive, speedMPH: 52)
+            planner.switchDraftPath(movement: newSpeed, for: cafeID)
+            check(planner.selectedRoute?.track.points == trip.points && planner.selectedRoute?.source == trip.source
+                    && planner.selectedRoute?.instructions == trip.instructions && planner.selectedRoute?.name == "Edited route"
+                    && planner.selectedRoute?.stops.map(\.metres) == trip.stops.map(\.metres)
+                    && planner.selectedRoute?.stops.first?.waitSeconds == 110 && planner.editingTripID == trip.id
+                    && planner.sectionChoice(for: cafeID, defaultMode: .walk) == newSpeed,
+                  "Restoring lost geometry, route identity, or current edits", failures: &failures)
+            check(planner.selectedRoute?.travelSections.first?.id == cafeID
+                    && planner.selectedRoute?.travelSections.first?.speedMPH == 52
+                    && planner.selectedRoute?.travelSections.last?.mode == .walk,
+                  "Restoring did not remap only the changed movement onto the earlier path", failures: &failures)
+            check(planner.prepareSelectedRoute(mode: .walk, speedMPH: 1.4, smoothMovement: true),
+                  "Could not prepare restored route", failures: &failures)
+            planner.discardDraft()
+            planner.editPreparedRoute()
+            check(planner.pathAlternative?.isPrevious == false, "Reopening discarded the recalculated path", failures: &failures)
+            planner.switchDraftPath()
+            check(planner.selectedID == recalculated.id && planner.selectedRoute?.track.points == recalculated.track.points
+                    && planner.selectedRoute?.instructions == recalculated.instructions && planner.selectedRoute?.source == recalculated.source
+                    && planner.selectedRoute?.stops.first?.waitSeconds == 110 && planner.selectedRoute?.travelSections.first?.id == cafeID
+                    && planner.selectedRoute?.travelSections.first?.speedMPH == 52 && requests.count == requestCount,
+                  "Redo lost recalculated geometry, current speed or stop edits, or requested fresh directions", failures: &failures)
+            planner.discardPreparedRoute()
+        } else { failures.append("Missing recalculated leg path") }
 
         planner.useSaved(trip)
         planner.recalculateAllLegs(using: .init(mode: .eBike, speedMPH: 31))
@@ -115,6 +154,13 @@ private final class ValidationRouteDriver: ObservableObject {
         check(planner.editingTripID == trip.id && planner.selectedRoute?.name == trip.name && planner.draftSmoothMovement,
               "Recalculation lost the saved identity, name or smoothing", failures: &failures)
         check(trip.mode == .walk && trip.speedMPH == 1.4, "Library value mutated", failures: &failures)
+        planner.switchDraftPath()
+        check(planner.selectedRoute?.track.points == trip.points && planner.draftMode == .eBike
+                && planner.selectedRoute?.travelSections.map(\.id) == stops.map(\.id) + [RouteLegChoice.destinationID]
+                && planner.selectedRoute?.travelSections.allSatisfy { $0.mode == .eBike && $0.speedMPH == 31 } == true,
+              "All-leg restore lost the selected movement or incoming leg IDs", failures: &failures)
+        planner.addPathStop(name: "Different itinerary", fraction: 0.25, wait: 15)
+        check(planner.pathAlternative == nil, "An itinerary edit retained stale geometry", failures: &failures)
 
         planner.useSaved(trip)
         let previousID = planner.selectedID

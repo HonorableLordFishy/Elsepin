@@ -12,7 +12,6 @@ struct PairOnDeviceView: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
 
     @ScaledMetric(relativeTo: .largeTitle) private var codeSize: CGFloat = 44
     @StateObject private var host = PairOnDeviceService()
@@ -45,11 +44,6 @@ struct PairOnDeviceView: View {
                 pairing.refresh()
             }
         }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active, host.isBusy {
-                _ = host.pin
-            }
-        }
         .onDisappear { host.resetToIdle() }
     }
 
@@ -71,7 +65,7 @@ struct PairOnDeviceView: View {
         VStack(alignment: .leading, spacing: 0) {
             step(1, title: "Start here", detail: "Tap Start pairing. Allow Local Network and Location when asked.")
             step(2, title: "Open iPhone Settings", detail: "Privacy & Security › Developer Mode › Pair with Elsepin. Tap Pair, then enter your unlock passcode.")
-            step(3, title: "Enter the pairing code", detail: "Enter the six-digit code in the second Settings prompt. Find it in the Dynamic Island, the notification, or here.", isLast: true)
+            step(3, title: "Enter the pairing code", detail: "Touch and hold the Dynamic Island for the six digits. If it’s blank, check the pairing notification or return here. Enter the code in the second Settings prompt.", isLast: true)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,8 +136,8 @@ struct PairOnDeviceView: View {
                     .monospacedDigit()
                     .foregroundStyle(LocusTheme.accent)
                     .textSelection(.enabled)
-                    .privacySensitive()
                     .accessibilityLabel("Pairing code \(pin.map(String.init).joined(separator: " "))")
+                    .privacySensitive()
                 Text("Second prompt only — after your unlock passcode.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -170,6 +164,9 @@ struct PairOnDeviceView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.leading)
+            }
+            if preferences.liveActivities, host.isBusy {
+                ActivityAvailabilityRow(controller: session.activity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

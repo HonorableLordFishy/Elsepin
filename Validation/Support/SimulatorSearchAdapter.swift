@@ -44,6 +44,7 @@ struct PlaceSearchResponse { let mapItems: [MKMapItem] }
         } else { try await Task.sleep(for: .milliseconds(150)) }
         if ValidationFixture.scenario == "route-search-coverage" {
             if query == "Coffee" { return .init(mapItems: corridorResults()) }
+            if query == "Many places" { return .init(mapItems: marketsAlongRoute()) }
             if query == "Groceries" || (query == "Parks" && requiredRegion != nil) {
                 return .init(mapItems: [])
             }
@@ -53,6 +54,19 @@ struct PlaceSearchResponse { let mapItems: [MKMapItem] }
         let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: 40.772, longitude: -73.973)))
         item.name = query == "slow" ? "OBSOLETE TEST RESULT" : "Test cafe result for \(query)"
         return PlaceSearchResponse(mapItems: [item])
+    }
+
+    private func marketsAlongRoute() -> [MKMapItem] {
+        guard let requiredRegion else { return [] }
+        let points = ValidationFixture.searchCorridorPoints
+        let start = RoutePoint(points[0]), end = RoutePoint(points[2])
+        return (0..<48).compactMap { number in
+            let point = start.interpolated(to: end, fraction: Double(number + 1) / 49)
+            guard requiredRegion.containsPlace(point.coordinate) else { return nil }
+            let item = MKMapItem(placemark: MKPlacemark(coordinate: point.coordinate))
+            item.name = "Test market \(number + 1)"
+            return item
+        }
     }
 
     private func corridorResults() -> [MKMapItem] {
@@ -85,7 +99,18 @@ extension PlaceSearchIntent {
     var mapCategories: [MKPointOfInterestCategory] { [.restaurant] }
 }
 @MainActor final class PlaceSearchCompleter: ObservableObject {
-    @Published var results: [MKLocalSearchCompletion] = []
-    var query = ""
-    func setRegion(_ region: MKCoordinateRegion?) {}
+    @Published private(set) var results: [PlaceSearchSuggestion] = []
+    var query = "" {
+        didSet {
+            guard ValidationFixture.enabled, query == "suggested" else { results = []; return }
+            results = ["slow", "cafe"].map { value in
+                PlaceSearchSuggestion(label: .init(title: "Suggested \(value)", subtitle: "Test address")) {
+                    let request = MKLocalSearch.Request()
+                    request.naturalLanguageQuery = value
+                    return request
+                }
+            }
+        }
+    }
+    func setRegion(_ region: MKCoordinateRegion?, required: Bool) {}
 }

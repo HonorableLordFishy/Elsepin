@@ -7,13 +7,16 @@ struct RoutePlaceSearchSheet: View {
     let onPreviewTeleport: ((RoutePlace) -> Void)?
     let allowsDeviceOrigin: Bool
     let onChooseTrip: ((SavedTrip) -> Void)?
+    let nearbySearchRegion: MKCoordinateRegion?
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
     @Environment(\.shiftEditorEmbedded) private var embedded
     @StateObject private var completer = PlaceSearchCompleter()
     @State private var query = ""
-    @State private var isResolving = false
+    @State private var resolvingSuggestion: PlaceSearchSuggestion.ID?
+    @State private var frozenSuggestions: [PlaceSearchSuggestion]?
+    @State private var lastResolution: (id: PlaceSearchSuggestion.ID, result: PlaceSearchResult)?
     @State private var error: String?
     @State private var searchTask: Task<Void, Never>?
     @State private var activeSearch: PlaceSearchRequest?
@@ -23,17 +26,19 @@ struct RoutePlaceSearchSheet: View {
     @State private var renameTrip = false
     @State private var tripName = ""
     @State private var resultNote: String?
-    @State private var selectedPlace: RoutePlace?
-    @State private var showPlaceActions = false
+    @State private var selectedPlace: PlaceSearchResult?
+    @State private var pendingAction: (PlaceAction, PlaceSearchResult)?
     @State private var showDeviceLocation = false
     @State private var pendingDeviceOrigin: RoutePlace?
-    @State private var searchResults: [PlaceSearchResult] = []
+    @State private var searchResults: [PlaceSearchResult]?
     @State private var submittedQuery: String?
     @State private var searchArea: MKCoordinateRegion?
     @State private var showSearchArea = false
     @FocusState private var searchFocused: Bool
+    private var isResolving: Bool { searchTask != nil }
 
-    init(title: String, onPreviewTeleport: ((RoutePlace) -> Void)? = nil, allowsDeviceOrigin: Bool = false,
+    init(title: String, nearbySearchRegion: MKCoordinateRegion? = nil,
+         onPreviewTeleport: ((RoutePlace) -> Void)? = nil, allowsDeviceOrigin: Bool = false,
          onChooseTrip: ((SavedTrip) -> Void)? = nil, initialSearchRegion: MKCoordinateRegion? = nil,
          onChoose: @escaping (RoutePlace) -> Void) {
         self.title = title
@@ -41,21 +46,13 @@ struct RoutePlaceSearchSheet: View {
         self.onPreviewTeleport = onPreviewTeleport
         self.allowsDeviceOrigin = allowsDeviceOrigin
         self.onChoose = onChoose
+        self.nearbySearchRegion = nearbySearchRegion
         _searchArea = State(initialValue: initialSearchRegion)
     }
 
     var body: some View {
         ShiftEditorContainer {
             List {
-                if isResolving {
-                    HStack {
-                        ElsepinProgressLabel("Finding place…", lowPower: session.lowPower)
-                        Spacer()
-                        Button("Cancel search") { cancelSearch() }.buttonStyle(.borderless)
-                    }
-                }
-                if let error { Text(error).shiftSupportingText() }
-                if let resultNote, !searchResults.isEmpty { Text(resultNote).shiftSupportingText() }
                 if query.isEmpty {
                     if allowsDeviceOrigin || session.defaultRouteOrigin != nil || session.pin != nil {
                         Section("Use a location") {
@@ -78,7 +75,7 @@ struct RoutePlaceSearchSheet: View {
                         Section("Recent pins") {
                             ForEach(session.recents.prefix(8)) { place in
                                 let current = session.savedPin(at: place.coordinate) ?? place
-                                Button { choose(RoutePlace(name: current.displayName, coordinate: current.coordinate)) } label: {
+                                Button { choose(RoutePlace(name: current.displayName, coordinate: current.coordinate), address: current.address ?? "") } label: {
                                     HStack(spacing: 10) {
                                         placeRow(current.displayName, subtitle: current.address ?? "", kind: "Pin")
                                         if current.isFavorite && session.savedPin(at: current.coordinate) != nil {
@@ -114,56 +111,51 @@ struct RoutePlaceSearchSheet: View {
                     }
                 } else {
                     savedMatches
-                    if submittedQuery != nil && !searchResults.isEmpty {
+                    if let searchResults, !searchResults.isEmpty {
                         Section("Search results") {
                             ForEach(searchResults) { result in
-                                Button { choose(result.place) } label: {
+                                Button { choose(result) } label: {
                                     placeRow(result.place.name, subtitle: result.address)
                                 }
+                                .accessibilityIdentifier("placeSearch.result")
                             }
                         }
-                    } else {
-                        ForEach(completer.results, id: \.self) { completion in
-                            Button {
-                                resolve(MKLocalSearch.Request(completion: completion), chooseSingleResult: true)
-                            } label: {
-                                placeRow(completion.title, subtitle: completion.subtitle)
+                    } else if searchResults == nil {
+                        ForEach(frozenSuggestions ?? completer.results) { suggestion in
+                            Button { selectSuggestion(suggestion) } label: {
+                                placeRow(suggestion.label.title, subtitle: suggestion.label.subtitle,
+                                         symbol: resolvingSuggestion == suggestion.id ? "ellipsis" : "mappin.and.ellipse")
                             }
+                            .accessibilityIdentifier("placeSearch.suggestion")
                         }
                     }
+                    if let resultNote, searchResults?.isEmpty == false { Text(resultNote).shiftSupportingText() }
                     Button("Search for “\(query)”", action: searchAll)
                         .disabled(isResolving || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
+                if let error { Text(error).shiftSupportingText() }
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .top, spacing: 0) {
                 VStack(spacing: 0) {
-                RouteSearchField(query: $query, focused: $searchFocused,
-                                 prompt: "Saved name, address, or place", submit: searchAll)
-                HStack {
-                    Button { searchFocused = false; cancelSearch(); showSearchArea = true } label: {
-                        Label(searchArea == nil ? "Choose search area" : "Search in map area", systemImage: "map")
-                            .frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    Spacer()
-                    if searchArea != nil {
-                        Button { changeSearchArea(nil) } label: {
-                            Text("Reset").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                        }
-                    }
-                }.font(.subheadline).buttonStyle(.borderless).frame(minHeight: 44).padding(.horizontal, 16)
+                    RouteSearchField(query: $query, focused: $searchFocused,
+                                     prompt: "Saved name, address, or place", submit: searchAll)
+                    areaControls
                 }.background(ShiftCanvas())
             }
-            .onAppear { completer.setRegion(searchArea) }
+            .onAppear {
+                completer.setRegion(searchArea ?? nearbyRegion, required: searchArea != nil)
+                completer.query = query
+            }
             .sheet(isPresented: $showSearchArea) {
-                PlaceSearchAreaPicker(initialRegion: searchArea ?? nearbyRegion) { changeSearchArea($0) }
+                PlaceSearchAreaPicker(initialRegion: searchArea ?? nearbyRegion ?? MKCoordinateRegion(.world)) { changeSearchArea($0) }
             }
             .onChange(of: query) { _, value in
                 cancelSearch()
-                searchResults = []
+                searchResults = nil
                 submittedQuery = nil
+                lastResolution = nil
                 selectedPlace = nil
-                showPlaceActions = false
                 completer.query = value
                 resultNote = nil
                 error = nil
@@ -171,24 +163,13 @@ struct RoutePlaceSearchSheet: View {
             .shiftSettingsScreen().loggedNavigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancelSearch(); dismiss() } } } }
-            .loggedConfirmationDialog(selectedPlace?.name ?? "Selected place", isPresented: $showPlaceActions, titleVisibility: .visible) {
-                if let place = selectedPlace, let onPreviewTeleport {
-                    Button("Teleport here") {
-                        session.pushNamedRecent(name: place.name, coordinate: place.coordinate)
-                        onPreviewTeleport(place)
-                        selectedPlace = nil
-                        dismiss()
-                    }
-                    Button("Plan a route here") { openPlanner(place) }
-                    Button(session.savedPin(at: place.coordinate) == nil ? "Save pin" : "Rename pin") {
-                        let saved = session.savedPins.first { $0.id == "\(place.coordinate.latitude),\(place.coordinate.longitude)" }
-                        let draft = PinDraft(place: saved, center: place.coordinate, selectedCoordinate: place.coordinate)
-                        draft.name = saved?.name ?? place.name
-                        pinEditor = draft
-                    }
+            .sheet(item: $selectedPlace, onDismiss: finishPlaceAction) { result in
+                PlaceActionPanel(name: result.place.name, address: result.address,
+                                 isSaved: session.savedPin(at: result.place.coordinate) != nil) { action in
+                    pendingAction = (action, result)
+                    selectedPlace = nil
                 }
-                Button("Cancel", role: .cancel) { selectedPlace = nil }
-            } message: { Text("Confirm the pin on the map before teleporting.") }
+            }
             .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
             .alert("Name route", isPresented: $renameTrip) {
                 TextField("Route name", text: $tripName)
@@ -205,6 +186,39 @@ struct RoutePlaceSearchSheet: View {
             }
             .onDisappear { searchFocused = false; cancelSearch() }
         }
+    }
+
+    private var areaControls: some View {
+        HStack {
+            Button {
+                searchFocused = false
+                cancelSearch()
+                showSearchArea = true
+            } label: {
+                Label(searchArea == nil ? "Search area" : "Search in map area", systemImage: "map")
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }.layoutPriority(1)
+            Spacer()
+            if isResolving {
+                Button { cancelSearch() } label: {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            Text("Searching…").font(.footnote)
+                            Image(systemName: "xmark.circle")
+                        }.fixedSize(horizontal: true, vertical: false)
+                        Image(systemName: "xmark.circle")
+                    }
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Cancel search")
+                .accessibilityHint("A place search is in progress")
+            } else if searchArea != nil {
+                Button { changeSearchArea(nil) } label: {
+                    Text("Reset").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+            }
+        }
+        .font(.subheadline).buttonStyle(.borderless).padding(.horizontal, 16)
     }
 
     private func placeRow(_ name: String, subtitle: String, symbol: String = "mappin.and.ellipse", kind: String? = nil) -> some View {
@@ -224,21 +238,27 @@ struct RoutePlaceSearchSheet: View {
         // Keyboard Search and the list button share one path. A general query
         // never opens a dialog or picks the first business/address implicitly.
         searchFocused = false
+        if submittedQuery == text, searchResults?.isEmpty == false { return }
         let request = MKLocalSearch.Request()
         PlaceSearchRequest.configure(request, query: text)
-        request.region = searchArea ?? nearbyRegion
-        if searchArea != nil { request.regionPriority = .required }
-        resolve(request, chooseSingleResult: false)
+        resolve(request)
     }
 
-    private var nearbyRegion: MKCoordinateRegion {
-        let center = session.pin ?? session.defaultRouteOrigin?.coordinate ?? session.realCoordinate ??
-            CLLocationCoordinate2D(latitude: 0, longitude: 0)
+    private var nearbyRegion: MKCoordinateRegion? {
+        if let nearbySearchRegion, nearbySearchRegion.searchBounds.isValid { return nearbySearchRegion }
+        guard let center = session.pin ?? session.defaultRouteOrigin?.coordinate ?? session.realCoordinate,
+              CLLocationCoordinate2DIsValid(center) else { return nil }
         return MKCoordinateRegion(center: center, latitudinalMeters: 12_000, longitudinalMeters: 12_000)
     }
     private func changeSearchArea(_ area: MKCoordinateRegion?) {
-        cancelSearch(); searchArea = area; completer.setRegion(area)
-        searchResults = []; submittedQuery = nil; resultNote = nil; error = nil
+        cancelSearch()
+        searchArea = area
+        completer.setRegion(area ?? nearbyRegion, required: area != nil)
+        searchResults = nil
+        submittedQuery = nil
+        lastResolution = nil
+        resultNote = nil
+        error = nil
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { searchAll() }
     }
 
@@ -247,7 +267,7 @@ struct RoutePlaceSearchSheet: View {
         if !places.isEmpty {
             Section("Saved pins") {
                 ForEach(places.prefix(20)) { place in
-                    Button { choose(RoutePlace(name: place.displayName, coordinate: place.coordinate)) } label: {
+                    Button { choose(RoutePlace(name: place.displayName, coordinate: place.coordinate), address: place.address ?? "") } label: {
                         HStack(spacing: 10) {
                             placeRow(place.displayName, subtitle: place.address ?? "", kind: "Pin")
                             if place.isFavorite { Image(systemName: "star.fill").font(.caption) }
@@ -283,15 +303,47 @@ struct RoutePlaceSearchSheet: View {
         dismiss()
     }
 
-    private func choose(_ place: RoutePlace) {
+    private func selectSuggestion(_ suggestion: PlaceSearchSuggestion) {
+        guard resolvingSuggestion != suggestion.id else { return }
+        if let lastResolution, lastResolution.id == suggestion.id {
+            choose(lastResolution.result)
+            return
+        }
+        resolve(suggestion.makeRequest(), suggestion: suggestion)
+    }
+
+    private func choose(_ place: RoutePlace, address: String = "") {
+        choose(PlaceSearchResult(place: place, address: address))
+    }
+
+    private func choose(_ result: PlaceSearchResult) {
+        let place = result.place
         DeveloperLogStore.shared.record("route_search_choice", ["screen": title, "place": place.name,
             "latitude": String(place.coordinate.latitude), "longitude": String(place.coordinate.longitude)])
         cancelSearch()
         searchFocused = false
         if onPreviewTeleport != nil {
-            selectedPlace = place
-            showPlaceActions = true
+            selectedPlace = result
         } else { openPlanner(place) }
+    }
+
+    private func finishPlaceAction() {
+        guard let (action, result) = pendingAction else { return }
+        pendingAction = nil
+        let place = result.place
+        switch action {
+        case .showPin:
+            session.pushNamedRecent(name: place.name, coordinate: place.coordinate)
+            onPreviewTeleport?(place)
+            dismiss()
+        case .planRoute, .addStop:
+            openPlanner(place)
+        case .savePin:
+            let saved = session.savedPin(at: place.coordinate)
+            let draft = PinDraft(place: saved, center: place.coordinate, selectedCoordinate: place.coordinate)
+            draft.name = saved?.name ?? place.name
+            pinEditor = draft
+        }
     }
 
     private func openPlanner(_ place: RoutePlace) {
@@ -305,15 +357,21 @@ struct RoutePlaceSearchSheet: View {
     private func cancelSearch() {
         searchGeneration = UUID()
         activeSearch?.cancel()
-        activeSearch = nil
         searchTask?.cancel()
+        finishSearch()
+    }
+
+    private func finishSearch() {
+        activeSearch = nil
         searchTask = nil
-        isResolving = false
+        resolvingSuggestion = nil
+        frozenSuggestions = nil
     }
 
     /// Broad categories use a short nearby query first, then Apple's POI index.
     /// The fallback explicitly labels broader results instead of claiming every restaurant is fast food.
-    @MainActor private func response(_ operation: PlaceSearchRequest, request: MKLocalSearch.Request, general: Bool) async throws -> PlaceSearchResponse {
+    @MainActor private func response(_ operation: PlaceSearchRequest, text: String, region: MKCoordinateRegion?,
+                                     requiredArea: MKCoordinateRegion?, general: Bool) async throws -> PlaceSearchResponse {
         var firstError: Error?
         do {
             let result = try await operation.start()
@@ -322,17 +380,17 @@ struct RoutePlaceSearchSheet: View {
         try Task.checkCancellation()
         guard general else { throw firstError ?? NSError(domain: MKErrorDomain, code: Int(MKError.Code.placemarkNotFound.rawValue)) }
         let fallback: PlaceSearchRequest
-        if let category = PlaceSearchIntent.category(for: query), request.region.span.latitudeDelta > 0 {
-            let nearby = MKLocalPointsOfInterestRequest(coordinateRegion: request.region)
+        if let category = PlaceSearchIntent.category(for: text), let region {
+            let nearby = MKLocalPointsOfInterestRequest(coordinateRegion: region)
             nearby.pointOfInterestFilter = MKPointOfInterestFilter(including: category.mapCategories)
             fallback = PlaceSearchRequest(pointsOfInterest: nearby)
             resultNote = category == .food ? "Showing nearby restaurants." : nil
         } else {
             let wider = MKLocalSearch.Request()
-            PlaceSearchRequest.configure(wider, query: query)
-            if request.region.span.latitudeDelta > 0 {
-                wider.region = searchArea ?? MKCoordinateRegion(center: request.region.center, latitudinalMeters: 40_000, longitudinalMeters: 40_000)
-                if searchArea != nil { wider.regionPriority = .required }
+            PlaceSearchRequest.configure(wider, query: text)
+            if let region {
+                wider.region = requiredArea ?? MKCoordinateRegion(center: region.center, latitudinalMeters: 40_000, longitudinalMeters: 40_000)
+                if requiredArea != nil { wider.regionPriority = .required }
             }
             fallback = PlaceSearchRequest(wider)
         }
@@ -340,26 +398,32 @@ struct RoutePlaceSearchSheet: View {
         return try await fallback.start()
     }
 
-    private func resolve(_ request: MKLocalSearch.Request, chooseSingleResult: Bool) {
+    private func resolve(_ request: MKLocalSearch.Request, suggestion: PlaceSearchSuggestion? = nil) {
+        let visibleSuggestions = frozenSuggestions ?? completer.results
         cancelSearch()
         let requestedArea = searchArea
-        if let requestedArea { request.region = requestedArea; request.regionPriority = .required }
+        let region = requestedArea ?? nearbyRegion
+        if let region {
+            request.region = region
+            request.regionPriority = requestedArea == nil ? .default : .required
+        }
         let generation = searchGeneration
-        let fallbackName = query
+        let fallbackName = suggestion?.label.title ?? query.trimmingCharacters(in: .whitespacesAndNewlines)
         let search = PlaceSearchRequest(request)
         activeSearch = search
-        isResolving = true
+        resolvingSuggestion = suggestion?.id
+        frozenSuggestions = visibleSuggestions
         error = nil
         resultNote = nil
-        DeveloperLogStore.shared.record("place_search_started", ["kind": chooseSingleResult ? "suggestion" : "general"])
+        DeveloperLogStore.shared.record("place_search_started", ["kind": suggestion == nil ? "general" : "suggestion"])
         searchTask = Task { @MainActor in
             do {
-                let response = try await self.response(search, request: request, general: !chooseSingleResult)
+                let response = try await self.response(search, text: fallbackName, region: region,
+                                                       requiredArea: requestedArea, general: suggestion == nil)
                 guard !Task.isCancelled, generation == searchGeneration else { return }
-                isResolving = false
-                activeSearch = nil
                 // Clear the completed task before user selection can cancel it.
-                searchTask = nil
+                finishSearch()
+                var seen = Set<PlaceSearchResult.ID>()
                 let matches = response.mapItems.compactMap { item -> PlaceSearchResult? in
                     let coordinate = item.placemark.coordinate
                     guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
@@ -368,23 +432,29 @@ struct RoutePlaceSearchSheet: View {
                     let street = [item.placemark.subThoroughfare, item.placemark.thoroughfare].compactMap { $0 }.joined(separator: " ")
                     let address = [street, item.placemark.locality, item.placemark.administrativeArea]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-                    return PlaceSearchResult(place: RoutePlace(name: saved?.name ?? item.name ?? fallbackName, coordinate: coordinate), address: address)
+                    let place = RoutePlace(name: saved?.name ?? item.name ?? fallbackName, coordinate: coordinate)
+                    let result = PlaceSearchResult(place: place, address: address, item: item)
+                    return seen.insert(result.id).inserted ? result : nil
                 }
                 DeveloperLogStore.shared.record("place_search_finished", ["results": String(matches.count)])
                 guard !matches.isEmpty else {
-                    searchResults = []; submittedQuery = fallbackName
+                    searchResults = suggestion == nil ? [] : nil
+                    submittedQuery = nil
                     error = requestedArea == nil
                         ? "No matching places. Try a street address or city."
                         : "No matches here. Enlarge the area or tap Reset."
                     return
                 }
-                if chooseSingleResult, matches.count == 1, let result = matches.first { choose(result.place) }
-                else { searchResults = matches; submittedQuery = fallbackName }
+                if let suggestion, matches.count == 1, let result = matches.first {
+                    lastResolution = (suggestion.id, result)
+                    choose(result)
+                } else {
+                    searchResults = matches
+                    submittedQuery = suggestion == nil ? fallbackName : nil
+                }
             } catch {
                 guard !Task.isCancelled, generation == searchGeneration else { return }
-                isResolving = false
-                activeSearch = nil
-                searchTask = nil
+                finishSearch()
                 self.error = PlaceSearchRequest.message(for: error)
                 DeveloperLogStore.shared.record("place_search_failed", ["domain": (error as NSError).domain, "code": String((error as NSError).code)])
             }
@@ -393,9 +463,34 @@ struct RoutePlaceSearchSheet: View {
 }
 
 private struct PlaceSearchResult: Identifiable {
-    let id = UUID()
+    enum ID: Hashable {
+        case mapItem(MKMapItem.Identifier)
+        case place(name: String, latitude: Double, longitude: Double, address: String)
+    }
+    let id: ID
     let place: RoutePlace
     let address: String
+
+    init(place: RoutePlace, address: String, item: MKMapItem? = nil) {
+        self.place = place
+        self.address = address
+        if let identifier = item?.identifier {
+            id = .mapItem(identifier)
+        } else {
+            id = .place(name: item?.name ?? place.name, latitude: place.coordinate.latitude,
+                        longitude: place.coordinate.longitude, address: address)
+        }
+    }
+}
+
+/// MapKit can refresh a suggestion's object while its visible identity stays the same.
+struct PlaceSearchSuggestion: Identifiable {
+    struct Label: Hashable { let title: String; let subtitle: String }
+    struct ID: Hashable { let label: Label; let occurrence: Int }
+    let label: Label
+    var occurrence = 0
+    let makeRequest: () -> MKLocalSearch.Request
+    var id: ID { ID(label: label, occurrence: occurrence) }
 }
 
 private struct DeviceOriginSheet: View {

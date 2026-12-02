@@ -29,6 +29,14 @@ class ValidationSimulatorTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'No available iOS runtime'):
             choose_destination({'runtimes': [self.runtime('27.1', 'iPhone 17', False)]}, '27.1')
 
+    def test_island_checks_use_the_requested_phone(self):
+        se = self.runtime('27.2', 'iPhone SE (3rd generation)')
+        island = self.runtime('27.1', 'iPhone 17')
+        runtime, _ = choose_destination({'runtimes': [se, island]}, '27.1', required_model='iPhone 17')
+        self.assertEqual(runtime, island)
+        with self.assertRaisesRegex(RuntimeError, 'iPhone 17'):
+            choose_destination({'runtimes': [se]}, '27.1', required_model='iPhone 17')
+
     def test_portrait_phone_preferred_over_duo_sdk_match(self):
         phone = self.runtime('27.0', 'iPhone SE (3rd generation)')
         duo = self.runtime('27.1', 'iPhone Duo')

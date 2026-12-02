@@ -20,14 +20,14 @@ enum BackupSettingGroup: String, CaseIterable, Identifiable {
 }
 
 enum BackupSettingKey: String, CaseIterable, Identifiable {
-    case interfaceScale, mapPinSize, mapPinVisibilityMiles
+    case interfaceScale, mapPinSize, mapPinVisibilityMiles, turnJumpLeadSeconds
     case visualStyle, material, glassPanel, speedUnit, smoothMovement, preferWalkingPaths, shortcuts, walkSpeed, runSpeed, cycleSpeed, eBikeSpeed, driveSpeed, liveActivities, hideLocation, hideIslandLocation, lockScreenProgress, islandProgress, islandTimer, showFindMyStatus, showLife360Status, connectionAlerts, reminderMinutes, connectionCheckSeconds, saveRecentLocations, recentHistoryRetention, mapStyle, showSavedPinsOnMap, showNamedAreasOnMap
     var id: String { rawValue }
     var group: BackupSettingGroup {
         switch self {
         case .visualStyle, .material, .glassPanel, .interfaceScale, .mapStyle, .showSavedPinsOnMap, .showNamedAreasOnMap, .mapPinSize, .mapPinVisibilityMiles:
             return .appearanceAndMap
-        case .speedUnit, .smoothMovement, .preferWalkingPaths, .shortcuts, .walkSpeed, .runSpeed, .cycleSpeed, .eBikeSpeed, .driveSpeed:
+        case .speedUnit, .smoothMovement, .turnJumpLeadSeconds, .preferWalkingPaths, .shortcuts, .walkSpeed, .runSpeed, .cycleSpeed, .eBikeSpeed, .driveSpeed:
             return .movement
         case .liveActivities, .hideLocation, .hideIslandLocation, .lockScreenProgress, .islandProgress, .islandTimer, .showFindMyStatus, .showLife360Status:
             return .liveActivities
@@ -45,6 +45,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .glassPanel: return "Liquid Glass (legacy setting)"
         case .speedUnit: return "Speed units"
         case .smoothMovement: return "Smooth movement"
+        case .turnJumpLeadSeconds: return "Jump before a turn"
         case .preferWalkingPaths: return "Prefer walking paths"
         case .shortcuts: return "Panel shortcuts"
         case .walkSpeed: return "Walk preset"
@@ -80,6 +81,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .glassPanel: return p.material == nil ? .boolean(p.glassPanel) : nil
         case .speedUnit: return p.speedUnit.map { .text($0.title) }
         case .smoothMovement: return .boolean(p.smoothMovement)
+        case .turnJumpLeadSeconds: return p.turnJumpLeadSeconds.map { .text("\($0) seconds") }
         case .preferWalkingPaths: return .boolean(p.preferWalkingPaths)
         case .shortcuts: return .text(p.shortcuts.map(\.title).joined(separator: ", "))
         case .walkSpeed: return .number(UsualSpeedRules.value(for: .walk, stored: p.usualSpeeds))
@@ -138,6 +140,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
             if current.material != nil { current.material = incoming.glassPanel ? .glass : .solid }
         case .speedUnit: current.speedUnit = incoming.speedUnit
         case .smoothMovement: current.smoothMovement = incoming.smoothMovement
+        case .turnJumpLeadSeconds: current.turnJumpLeadSeconds = incoming.turnJumpLeadSeconds
         case .preferWalkingPaths: current.preferWalkingPaths = incoming.preferWalkingPaths
         case .shortcuts: current.shortcuts = incoming.shortcuts
         case .walkSpeed: current.usualSpeeds["walk"] = UsualSpeedRules.value(for: .walk, stored: incoming.usualSpeeds)

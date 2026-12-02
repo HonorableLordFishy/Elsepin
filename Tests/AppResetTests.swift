@@ -68,6 +68,18 @@ final class AppResetTests: XCTestCase {
         XCTAssertFalse(AppResetScope.keepSetup.stages.contains(.pairingAndSetup))
         XCTAssertEqual(AppResetScope.full.stages.last, .pairingAndSetup)
     }
+
+    func testTurnJumpLeadIsBoundedPerWorkspaceAndResets() throws {
+        let personal = try storage(), demo = try storage()
+        XCTAssertEqual(TurnJumpLead.stored(in: personal), 4)
+        personal.set(10, forKey: TurnJumpLead.defaultsKey)
+        XCTAssertEqual(TurnJumpLead.stored(in: personal), 8)
+        demo.set(1, forKey: TurnJumpLead.defaultsKey)
+        XCTAssertEqual(TurnJumpLead.stored(in: demo), 2)
+        AppResetRules.clearPreferences(in: personal, scope: .settings)
+        XCTAssertEqual(TurnJumpLead.stored(in: personal), 4)
+        XCTAssertEqual(TurnJumpLead.stored(in: demo), 2)
+    }
     func testEveryBusyConditionIndependentlyBlocksReset() {
         XCTAssertTrue(AppResetRules.canReset(hasSession: false, busy: false, setupWorkerRunning: false, iconChanging: false))
         for n in 0..<4 {

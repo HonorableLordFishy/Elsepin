@@ -28,6 +28,9 @@ struct PlannedRoute: Identifiable {
     var storedMode: TravelMode? = nil
     var travelSections: [RouteTravelSection] = []
     let timingCache = RouteTimingCache()
+    // A seek rerolls traffic lights. Reviewing an approach must not evict the
+    // ordinary ETA profile that already knows which lights this visit passed.
+    let jumpTimingCache = RouteTimingCache()
 
     func supports(_ mode: TravelMode) -> Bool {
         if !travelSections.isEmpty { return RouteTravelSection.valid(travelSections, length: track.length) }
@@ -86,7 +89,8 @@ enum RouteBuilder {
                 if gap > 1 { hasConnector = true }
             }
             for instruction in leg.instructions {
-                instructions.append(instruction.rebased(id: instructions.count, endDistance: distance + instruction.endDistance, from: leg.source))
+                instructions.append(instruction.rebased(id: instructions.count, by: distance,
+                    limit: distance + leg.track.length, from: leg.source))
             }
             distance += leg.track.length
             if !legChoices.isEmpty {
@@ -170,13 +174,23 @@ enum RouteBuilder {
             let coordinates = sample(polyline: route.polyline, every: 12)
             guard let track = RouteTrack(coordinates.map(RoutePoint.init)) else { return nil }
             let metres = track.length
-            let steps = route.steps.filter { !$0.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            let steps = route.steps
             let stepTotal = steps.reduce(0.0) { $0 + max(0, $1.distance) }
+            var geometry = RouteStepGeometry(track: track)
             var cumulative = 0.0
-            let instructions = steps.enumerated().map { index, step -> RouteInstruction in
+            var instructions: [RouteInstruction] = []
+            for step in steps {
                 cumulative += max(0, step.distance)
-                return RouteInstruction(id: index, text: step.instructions,
-                    endDistance: stepTotal > 0 ? metres * cumulative / stepTotal : metres, isTurnByTurn: true)
+                let shape = Self.coordinates(of: step.polyline).map(RoutePoint.init)
+                let span = geometry.consume(shape, reportedDistance: step.distance)
+                guard !step.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                let estimate = stepTotal > 0 ? metres * cumulative / stepTotal : metres
+                let end = span?.upperBound ?? min(metres, max(instructions.last?.endDistance ?? 0, estimate))
+                let maneuver = span.flatMap { span in
+                    shape.first.map { RouteManeuverAnchor(metres: span.lowerBound, point: $0) }
+                }
+                instructions.append(RouteInstruction(id: instructions.count, text: step.instructions,
+                    endDistance: end, isTurnByTurn: true, maneuver: maneuver))
             }
             return PlannedRoute(name: route.name.isEmpty ? network.title : route.name,
                                 origin: start, destination: end, coordinates: coordinates,
@@ -212,9 +226,14 @@ enum RouteBuilder {
     }
 
     static func sample(polyline: MKPolyline, every meters: CLLocationDistance) -> [CLLocationCoordinate2D] {
+        sample(coordinates: coordinates(of: polyline), every: meters)
+    }
+
+    private static func coordinates(of polyline: MKPolyline) -> [CLLocationCoordinate2D] {
+        guard polyline.pointCount > 0 else { return [] }
         var coords = [CLLocationCoordinate2D](repeating: .init(), count: polyline.pointCount)
         polyline.getCoordinates(&coords, range: NSRange(location: 0, length: polyline.pointCount))
-        return sample(coordinates: coords, every: meters)
+        return coords
     }
 
     static func sample(coordinates: [CLLocationCoordinate2D], every meters: CLLocationDistance) -> [CLLocationCoordinate2D] {

@@ -40,6 +40,23 @@ final class RouteLegEditingTests: XCTestCase {
     private let walk = RouteLegChoice(mode: .walk, speedMPH: 3)
     private let bike = RouteLegChoice(mode: .eBike, speedMPH: 10)
 
+    func testRestoringSeveralLegsChecksTheFinalSectionCount() throws {
+        let original = (0..<21).map { index in
+            RouteTravelSection(id: UUID(), startMetres: Double(index * 100),
+                endMetres: Double((index + 1) * 100), mode: .walk, speedMPH: 3)
+        }
+        let firstID = UUID(), lastID = RouteLegChoice.destinationID
+        let edits: [RouteLegEditing.MovementEdit] = [
+            .init(id: firstID, range: 0...50, choice: bike),
+            .init(id: lastID, range: 50...2100, choice: walk)
+        ]
+        XCTAssertNil(RouteLegEditing.replacing(original, edits: [edits[0]], length: 2100, fallback: walk))
+        let restored = try XCTUnwrap(RouteLegEditing.replacing(original, edits: edits, length: 2100, fallback: walk))
+        XCTAssertEqual(restored.map(\.id), [firstID, lastID])
+        XCTAssertEqual(restored.map(\.speedMPH), [10, 3])
+        XCTAssertEqual(restored.map(\.endMetres), [50, 2100])
+    }
+
     func testSwapWithoutStopsPreservesWholeRouteChoiceOrImplicitDefault() {
         let empty = RouteLegEditing.reversed(waypoints: [], choices: [:])
         XCTAssertTrue(empty.waypoints.isEmpty)

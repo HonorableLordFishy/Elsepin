@@ -30,6 +30,9 @@ struct AppearanceSettingsView: View {
                     Text("Solid").tag(AppearanceMaterial.solid)
                     Text("Liquid Glass").tag(AppearanceMaterial.glass)
                 }
+                .accessibilityIdentifier("appearance.surfacePicker")
+                .pickerStyle(.menu)
+                SurfacePreview(style: preferences.visualStyle)
                 NavigationLink {
                     AppIconSettingsView()
                 } label: {
@@ -42,7 +45,7 @@ struct AppearanceSettingsView: View {
                     }.padding(.vertical, 5)
                 }
             } header: { Text("Surfaces & icon") } footer: {
-                Text("Switching themes keeps your surface and icon choices.")
+                Text("Surfaces change floating map controls and place actions.")
             }.shiftSettingsRows()
             Section {
                 HStack {
@@ -137,6 +140,31 @@ struct AppearanceSettingsView: View {
                 ? "Your iPhone’s accessibility text size takes priority. You can still adjust spacing."
                 : "Smaller sizes leave more space between labels.")
         }.shiftSettingsRows()
+    }
+}
+
+private struct SurfacePreview: View {
+    let style: ShiftVisualStyle
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
+        Label("Map controls", systemImage: "location.viewfinder")
+            .font(.subheadline.weight(.semibold))
+            .padding(.vertical, 10)
+            .padding(.horizontal, 16)
+            .locusGlass(.regular, in: Capsule())
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background {
+                LinearGradient(colors: [
+                    ShiftPalette.color(.canvas, style: style),
+                    ShiftPalette.color(.accent, style: style).opacity(0.36)
+                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .clipShape(shape)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Map control preview")
+            .accessibilityIdentifier("appearance.surfacePreview")
     }
 }
 

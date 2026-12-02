@@ -11,9 +11,33 @@ final class SessionActivityController: ObservableObject {
     private var pending: Request?
     private var draining = false
     private var endingIDs: Set<String> = []
+    private var requestedActivity: Activity<LocusActivityAttributes>?
+    private let hasWidgetExtension: Bool = {
+        guard let directory = Bundle.main.builtInPlugInsURL,
+              let plugins = try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return false }
+        return plugins.contains { url in
+            let info = Bundle(url: url)?.object(forInfoDictionaryKey: "NSExtension") as? [String: Any]
+            return info?["NSExtensionPointIdentifier"] as? String == "com.apple.widgetkit-extension"
+        }
+    }()
     private init() {}
 
     var isAuthorized: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
+
+    var availabilityIssue: String? {
+        if !hasWidgetExtension { return "This installation is missing Elsepin’s widget extension. Reinstall with app extensions included." }
+        if !isAuthorized { return "Live Activities are disabled in iPhone Settings for Elsepin." }
+        return issue
+    }
+
+    private var activities: [Activity<LocusActivityAttributes>] {
+        let existing = Activity<LocusActivityAttributes>.activities
+        // Keep the request's actual return value for the first PIN update.
+        // Enumeration can lag a synchronous foreground request.
+        guard let requestedActivity, !existing.contains(where: { $0.id == requestedActivity.id }),
+              requestedActivity.activityState == .active || requestedActivity.activityState == .stale else { return existing }
+        return existing + [requestedActivity]
+    }
 
     /// One serial writer prevents a delayed 'active' update overtaking a stop or
     /// failure. Frequent movement updates are coalesced to the latest snapshot.
@@ -26,7 +50,7 @@ final class SessionActivityController: ObservableObject {
     /// creation is synchronous here; waiting for a PIN would be too late because
     /// the user is then in Settings. Reuse a live container rather than show two.
     func beginPairing(owner: UUID, state: PairingActivity, style: String, icon: String) {
-        let existing = Activity<LocusActivityAttributes>.activities.first {
+        let existing = activities.first {
             !endingIDs.contains($0.id) && ($0.activityState == .active || $0.activityState == .stale)
         }
         let id = existing?.attributes.sessionID ?? owner
@@ -35,6 +59,7 @@ final class SessionActivityController: ObservableObject {
         selection.beginPairing(owner: owner, request: Request(id: id, snapshot: snapshot))
         if existing == nil, isAuthorized {
             create(id: id, snapshot: snapshot)
+            return
         }
         enqueueCurrent()
     }
@@ -63,7 +88,7 @@ final class SessionActivityController: ObservableObject {
     }
 
     private func apply(_ request: Request) async {
-        let existing = Activity<LocusActivityAttributes>.activities
+        let existing = activities
         for activity in existing where request.snapshot == nil || activity.attributes.sessionID != request.id {
             // A synchronous beginPairing may reuse this container while an older
             // end is suspended. Never apply another old write after suspension.
@@ -79,6 +104,7 @@ final class SessionActivityController: ObservableObject {
             endingState.remoteLife360 = nil
             endingState.pairing = nil
             await activity.end(ActivityContent(state: endingState, staleDate: nil), dismissalPolicy: .immediate)
+            if requestedActivity?.id == activity.id { requestedActivity = nil }
             endingIDs.remove(activity.id)
         }
         guard request == selection.current else { return }
@@ -90,12 +116,12 @@ final class SessionActivityController: ObservableObject {
         snapshot.phase = snapshot.presentedPhase(at: Date())
         if snapshot.phase != .active { snapshot.journey = nil }
         guard isAuthorized else {
-            issue = "Live Activities are disabled in iPhone Settings for Elsepin."
+            issue = nil
             DeveloperLogStore.shared.record("live_activity_unavailable", ["reason": "not_authorized"])
             return
         }
         let content = ActivityContent(state: snapshot, staleDate: snapshot.expiresAt)
-        if let activity = Activity<LocusActivityAttributes>.activities.first(where: {
+        if let activity = activities.first(where: {
             $0.attributes.sessionID == request.id && ($0.activityState == .active || $0.activityState == .stale)
         }) {
             // Compare the full evidence payload, including confirmation times
@@ -106,6 +132,7 @@ final class SessionActivityController: ObservableObject {
             }
             await activity.update(content)
             DeveloperLogStore.shared.record("live_activity_update_finished", ["meaning": "API returned; not proof of onscreen rendering"])
+            guard request == selection.current else { return }
             issue = nil
         } else {
             create(id: request.id, snapshot: snapshot)
@@ -114,13 +141,13 @@ final class SessionActivityController: ObservableObject {
 
     private func create(id: UUID, snapshot: SessionSnapshot) {
         do {
-            _ = try Activity.request(attributes: LocusActivityAttributes(sessionID: id),
+            requestedActivity = try Activity.request(attributes: LocusActivityAttributes(sessionID: id),
                 content: ActivityContent(state: snapshot, staleDate: snapshot.expiresAt), pushType: nil)
             DeveloperLogStore.shared.record("live_activity_created")
             issue = nil
         } catch {
             DeveloperLogStore.shared.record("live_activity_request_failed", ["domain": (error as NSError).domain, "code": String((error as NSError).code)])
-            issue = "Live Activity unavailable. Open Elsepin and retry; make sure its app extension was kept during installation."
+            issue = "iOS couldn’t start this Live Activity. Return to Elsepin to check its status."
         }
     }
 }

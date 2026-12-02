@@ -20,7 +20,7 @@ struct RoutePlannerSheet: View {
     @State private var searchEndpoint: Endpoint?
     @State private var stopSearchRoute: PlannedRoute?
     @State private var replacingStopID: UUID?
-    @State private var pendingSearchChoice: (endpoint: Endpoint, place: RoutePlace, alongRoute: Bool)?
+    @State private var pendingSearchChoice: (endpoint: Endpoint, place: RoutePlace, matchedMetres: Double?, routeID: UUID?)?
     @State private var pendingPathChange: PlaceChange?
     @State private var confirmPathChange = false
     @State private var pendingLiveAddStop = false
@@ -44,7 +44,7 @@ struct RoutePlannerSheet: View {
     @State private var pendingEdit: SavedTrip?
     @State private var pendingEditID: UUID?
     @State private var editingSection: SectionEdit?
-    @State private var pendingSectionChoice: (id: UUID, choice: RouteLegChoice, path: RouteLegPathChoice)?
+    @State private var pendingSectionChoice: (leg: SectionEdit, choice: RouteLegChoice, path: RouteLegPathChoice, switchPath: Bool)?
     @State private var pendingLiveSection: TimelinePlace?
     @State private var pendingLivePlace: TimelinePlace?
     @State private var liveMovementExpanded = false
@@ -52,14 +52,12 @@ struct RoutePlannerSheet: View {
     @State private var advancedExpanded = false
     @State private var previewLine: (id: UUID, line: MKPolyline)?
     @State private var previewPosition: MapCameraPosition = .automatic
-    @State private var previewRegion: MKCoordinateRegion?
     @State private var previewCamera: MapCamera?
-    @State private var previewDetail: (position: MapCameraPosition, region: MKCoordinateRegion?)?
-    @State private var endpointSearchArea: MKCoordinateRegion?
+    @State private var previewDetail: MapCameraPosition?
     @State private var confirmStoredRecalculation = false
     @State private var swapBeforeRecalculation = false
     private struct SectionEdit: Identifiable, Hashable {
-        let id: UUID; let title: String; let choice: RouteLegChoice
+        let id: UUID; let routeID: UUID?; let title: String; let choice: RouteLegChoice
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
@@ -84,7 +82,7 @@ struct RoutePlannerSheet: View {
     private struct PlaceChange {
         let endpoint: Endpoint
         let place: RoutePlace
-        let alongRoute: Bool
+        let matchedMetres: Double?
         let replacement: UUID?
         let routeID: UUID?
     }
@@ -160,19 +158,18 @@ struct RoutePlannerSheet: View {
                 // Freeze the route for this navigation visit. Rebuilding the
                 // parent must not replace a mounted search screen's identity.
                 if endpoint == .stop, let route = stopSearchRoute {
-                    RouteStopSearchSheet(route: route) { place, alongRoute in
-                        pendingSearchChoice = (endpoint, place, alongRoute)
+                    RouteStopSearchSheet(route: route) { place, matchedMetres in
+                        pendingSearchChoice = (endpoint, place, matchedMetres, route.id)
                     }
                 } else {
                     RoutePlaceSearchSheet(title: endpoint == .origin ? "Starting point" : endpoint == .stop ? "Add stop" : "Destination",
-                                          allowsDeviceOrigin: endpoint == .origin,
-                                          initialSearchRegion: endpointSearchArea) { place in
-                        pendingSearchChoice = (endpoint, place, false)
+                                          allowsDeviceOrigin: endpoint == .origin) { place in
+                        pendingSearchChoice = (endpoint, place, nil, planner.selectedID)
                     }
                 }
             }
             .onChange(of: searchEndpoint) { _, endpoint in
-                if endpoint == nil { endpointSearchArea = nil; applyPendingSearchChoice() }
+                if endpoint == nil { applyPendingSearchChoice() }
             }
             .navigationDestination(isPresented: $showPractice) {
                 if let route { RoutePracticeSheet(route: route, mode: displayMode, speed: SpeedConversion.metresPerSecond(mph: displaySpeed)) }
@@ -224,8 +221,9 @@ struct RoutePlannerSheet: View {
             }
             .navigationDestination(item: $editingSection) { item in
                 RouteSectionChoiceSheet(title: item.title, choice: item.choice,
-                                        keepsExactPath: route?.source.isAutomatic == false) { choice, path in
-                    pendingSectionChoice = (item.id, choice, path)
+                                        keepsExactPath: route?.source.isAutomatic == false,
+                                        alternatePathTitle: alternatePathTitle(for: item)) { choice, path, switchPath in
+                    pendingSectionChoice = (item, choice, path, switchPath)
                 }
             }
             .onChange(of: editingSection) { _, item in
@@ -419,6 +417,13 @@ struct RoutePlannerSheet: View {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Stop and route options")
             }
+            if !hasJourney, let alternate = planner.pathAlternative {
+                Button(alternate.actionTitle, systemImage: alternate.isPrevious ? "arrow.uturn.backward" : "arrow.uturn.forward") {
+                    planner.switchDraftPath()
+                }.frame(minHeight: 44)
+                    .accessibilityHint("Switches the route geometry and keeps your movement settings.")
+                    .accessibilityIdentifier("planner.switchPath")
+            }
         } header: { Text("Stops") }
         .buttonStyle(.borderless)
         .disabled(!hasJourney && planner.isLoading)
@@ -506,7 +511,13 @@ struct RoutePlannerSheet: View {
 
     private func editTimelineLeg(to place: TimelinePlace) {
         let choice = planner.sectionChoice(for: place.id, defaultMode: planner.draftMode)
-        editingSection = SectionEdit(id: place.id, title: "To \(place.name)", choice: choice)
+        editingSection = SectionEdit(id: place.id, routeID: planner.selectedID, title: "To \(place.name)", choice: choice)
+    }
+
+    private func alternatePathTitle(for item: SectionEdit) -> String? {
+        guard item.routeID == planner.selectedID, let alternate = planner.pathAlternative,
+              alternate.legID == nil || alternate.legID == item.id else { return nil }
+        return alternate.actionTitle
     }
 
     private func timelineLegChoices(to place: TimelinePlace, previousMetres: Double?) -> [RouteLegChoice] {
@@ -617,23 +628,22 @@ struct RoutePlannerSheet: View {
 
     private func routePreview(_ route: PlannedRoute?) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(route == nil ? "Map" : "Route preview")
                         .font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
-                    if !hasJourney, !typeSize.isAccessibilitySize { searchPreviewArea }
-                    Button(previewDetail == nil ? "Fit route" : "Return to route detail",
-                           systemImage: previewDetail == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left") {
-                        togglePreviewFit(route)
+                    if !typeSize.isAccessibilitySize {
+                        if !hasJourney { previewSearchButton }
+                        previewFitButton(route)
                     }
-                    .labelStyle(.iconOnly).font(.system(size: 20)).frame(width: 44, height: 44)
                 }
                 if typeSize.isAccessibilitySize {
-                    if !hasJourney { searchPreviewArea }
+                    if !hasJourney { previewSearchButton }
+                    previewFitButton(route)
                     if route != nil { practicePreviewButton }
                 }
-            }.buttonStyle(.borderless).padding(.horizontal, 12)
+            }.padding(.horizontal, 10)
             Map(position: $previewPosition, interactionModes: [.pan, .zoom]) {
                 if let route, let previewLine, previewLine.id == route.id {
                     MapPolyline(previewLine.line).stroke(LocusTheme.accent, lineWidth: 5)
@@ -662,7 +672,6 @@ struct RoutePlannerSheet: View {
             .mapControlVisibility(.hidden)
             .frame(height: 220)
             .onMapCameraChange(frequency: .onEnd) { context in
-                if context.region.searchBounds.isValid { previewRegion = context.region }
                 if MapViewportSafety.validCamera(latitude: context.camera.centerCoordinate.latitude,
                     longitude: context.camera.centerCoordinate.longitude, distance: context.camera.distance,
                     pitch: context.camera.pitch, heading: context.camera.heading) {
@@ -683,18 +692,31 @@ struct RoutePlannerSheet: View {
         .onChange(of: planner.destination.map { RoutePoint($0.coordinate) }) { _, _ in if route == nil { resetPreviewFit(nil) } }
     }
 
-    private var searchPreviewArea: some View {
-        Button("Search this area") {
-            endpointSearchArea = previewRegion
-            searchEndpoint = planner.origin == nil ? .origin : .destination
-        }
+    private var previewSearchButton: some View {
+        Button {
+            if planner.selectedRoute != nil { openStopSearch() }
+            else { searchEndpoint = planner.origin == nil ? .origin : .destination }
+        } label: { Label("Search", systemImage: "magnifyingglass") }
+        .buttonStyle(PlannerMapControlStyle())
+        .disabled(planner.isLoading || (planner.selectedRoute != nil && timelineStops.count >= 8))
+        .accessibilityLabel(planner.selectedRoute != nil ? "Search along route" : "Search places")
+        .accessibilityIdentifier("planner.searchPlaces")
+    }
+
+    private func previewFitButton(_ route: PlannedRoute?) -> some View {
+        Button {
+            togglePreviewFit(route)
+        } label: {
+            Image(systemName: previewDetail == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
+                .frame(minWidth: 24)
+        }.buttonStyle(PlannerMapControlStyle())
+            .accessibilityLabel(previewDetail == nil ? "Fit route" : "Return to route detail")
     }
 
     private var practicePreviewButton: some View {
         Button { showPractice = true } label: {
             Label("Preview", systemImage: "play.fill").font(.caption.weight(.semibold))
-                .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Capsule())
-        }.buttonStyle(.plain).locusGlass(.regular, in: Capsule())
+        }.buttonStyle(PlannerMapControlStyle())
             .accessibilityLabel("Preview without changing location")
     }
 
@@ -707,8 +729,7 @@ struct RoutePlannerSheet: View {
     private func togglePreviewFit(_ route: PlannedRoute?) {
         if let detail = previewDetail {
             previewDetail = nil
-            previewPosition = detail.position
-            previewRegion = detail.region
+            previewPosition = detail
         } else {
             fitPreview(route, preserveCamera: true)
         }
@@ -731,7 +752,7 @@ struct RoutePlannerSheet: View {
                                detailCenter: center, preserveCamera: preserveCamera)
             } else if let center = points.first ?? session.pin ?? session.defaultRouteOrigin?.coordinate ?? session.realCoordinate {
                 let region = MKCoordinateRegion(center: center, latitudinalMeters: 2000, longitudinalMeters: 2000)
-                previewPosition = .region(region); previewRegion = region
+                previewPosition = .region(region)
             }
         }
     }
@@ -739,14 +760,13 @@ struct RoutePlannerSheet: View {
     private func fitPreviewRect(_ rect: MKMapRect, detailCenter: CLLocationCoordinate2D, preserveCamera: Bool) {
         guard !rect.isNull, rect.size.width.isFinite, rect.size.height.isFinite else { return }
         if preserveCamera, let camera = previewCamera {
-            previewDetail = (.camera(camera), previewRegion)
+            previewDetail = .camera(camera)
         } else {
             let detail = MKCoordinateRegion(center: detailCenter, latitudinalMeters: 2000, longitudinalMeters: 2000)
-            previewDetail = (.region(detail), detail)
+            previewDetail = .region(detail)
         }
         let fitted = rect.insetBy(dx: -max(rect.size.width * 0.18, 1000), dy: -max(rect.size.height * 0.18, 1000))
         previewPosition = .rect(fitted)
-        previewRegion = MKCoordinateRegion(fitted)
     }
 
     // Outside the scrolling list so choosing a mode never hides Show route.
@@ -808,9 +828,9 @@ struct RoutePlannerSheet: View {
         // Run after the navigation update that removed the search destination.
         Task { @MainActor in
             await Task.yield()
-            guard planner.isPresented, !hasJourney else { return }
-            let change = PlaceChange(endpoint: choice.endpoint, place: choice.place, alongRoute: choice.alongRoute,
-                replacement: replacement, routeID: planner.selectedRoute?.id)
+            guard planner.isPresented, !hasJourney, planner.selectedID == choice.routeID else { return }
+            let change = PlaceChange(endpoint: choice.endpoint, place: choice.place, matchedMetres: choice.matchedMetres,
+                replacement: replacement, routeID: choice.routeID)
             if planner.usesStoredPath {
                 guard timelineStops.count <= 8 else {
                     planner.error = "New directions support up to eight stops. Remove stops first, or use Move places on map to keep this path."
@@ -831,7 +851,7 @@ struct RoutePlannerSheet: View {
         case .origin: planner.setOrigin(change.place, mode: displayMode)
         case .stop:
             if let replacement = change.replacement { planner.replaceWaypoint(replacement, with: change.place, mode: displayMode) }
-            else { planner.addWaypoint(change.place, mode: displayMode, speedMPH: displaySpeed, insertAlongRoute: change.alongRoute) }
+            else { planner.addWaypoint(change.place, mode: displayMode, speedMPH: displaySpeed, matchedMetres: change.matchedMetres) }
         case .destination: planner.setDestination(change.place, defaultOrigin: session.defaultRouteOrigin, mode: displayMode)
         }
     }
@@ -864,8 +884,13 @@ struct RoutePlannerSheet: View {
         editingSection = nil
         Task { @MainActor in
             await Task.yield()
-            guard planner.isPresented, !hasJourney else { return }
-            planner.setSectionChoice(pending.choice, for: pending.id, defaultMode: displayMode, pathChoice: pending.path)
+            guard planner.isPresented, !hasJourney, pending.leg.routeID == planner.selectedID else { return }
+            if pending.switchPath {
+                let edit = pending.choice == pending.leg.choice ? nil : pending.choice
+                planner.switchDraftPath(movement: edit, for: pending.leg.id)
+            } else {
+                planner.setSectionChoice(pending.choice, for: pending.leg.id, defaultMode: displayMode, pathChoice: pending.path)
+            }
             if !nextRouteMode { planner.rememberDraft(in: session) }
         }
     }
@@ -914,6 +939,20 @@ struct RoutePlannerSheet: View {
         }
     }
 
+}
+
+private struct PlannerMapControlStyle: ButtonStyle {
+    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
+            .foregroundStyle(LocusTheme.accent)
+            .background(ShiftPalette.color(.surface, style: style), in: Capsule())
+            .overlay(Capsule().strokeBorder(LocusTheme.accent.opacity(0.65), lineWidth: 1))
+            .contentShape(Capsule())
+            .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
+    }
 }
 
 private struct GPXRouteDocument: FileDocument {

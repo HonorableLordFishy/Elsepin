@@ -7,7 +7,7 @@ import subprocess
 def run(*args):
     return subprocess.check_output(args, text=True).strip()
 
-def choose_destination(data, sdk_version, requested_version=None):
+def choose_destination(data, sdk_version, requested_version=None, required_model=None):
     candidates = []
     for runtime in data['runtimes']:
         if not runtime.get('isAvailable') or '.iOS-' not in runtime['identifier']:
@@ -15,7 +15,8 @@ def choose_destination(data, sdk_version, requested_version=None):
         if requested_version and runtime['version'] != requested_version:
             continue
         supported = [t for t in runtime.get('supportedDeviceTypes', [])
-                     if t.get('productFamily') == 'iPhone']
+                     if t.get('productFamily') == 'iPhone'
+                     and (not required_model or t['name'] == required_model)]
         if not supported:
             continue
         # Prefer a small portrait phone over a device-specific Duo runtime.
@@ -30,7 +31,8 @@ def choose_destination(data, sdk_version, requested_version=None):
         candidates.append(((portrait, version), runtime, device_type))
     if not candidates:
         raise RuntimeError('No available iOS runtime with a supported iPhone device type'
-                           + (f' for requested version {requested_version}' if requested_version else ''))
+                           + (f' for requested version {requested_version}' if requested_version else '')
+                           + (f' for {required_model}' if required_model else ''))
     _, runtime, device_type = max(candidates, key=lambda candidate: candidate[0])
     return runtime, device_type
 
@@ -41,7 +43,8 @@ def main():
     (evidence / 'simulator-inventory.json').write_text(inventory)
     sdk = run('xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version')
     runtime, device_type = choose_destination(json.loads(inventory), sdk,
-                                             os.environ.get('VALIDATION_RUNTIME_VERSION'))
+                                             os.environ.get('VALIDATION_RUNTIME_VERSION'),
+                                             os.environ.get('VALIDATION_DEVICE_MODEL'))
     device = run('xcrun', 'simctl', 'create', 'Elsepin disposable validation', device_type['identifier'], runtime['identifier'])
     with open(os.environ['GITHUB_ENV'], 'a') as env:
         env.write('VALIDATION_SIMULATOR=' + device + '\n')

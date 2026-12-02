@@ -37,8 +37,10 @@ struct BackupPreferences: Codable, Equatable {
     var font: AppearanceFont? = nil
     var textSize: AppearanceTextSize? = nil
     var interfaceScale: InterfaceScale? = nil
+    var turnJumpLeadSeconds: Int? = nil
     var isValid: Bool {
         (display?.isValid ?? true) && ["theme", "system", "light", "dark"].contains(appearance) &&
+        (turnJumpLeadSeconds.map(TurnJumpLead.range.contains) ?? true) &&
         (shortcuts == PanelShortcut.normalized(shortcuts) ||
             (shortcuts.contains(where: { $0 == .batterySaver || $0 == .settings }) &&
                 shortcuts.count <= 3 && Set(shortcuts).count == shortcuts.count)) &&

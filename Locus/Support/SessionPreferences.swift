@@ -5,6 +5,13 @@ import WidgetKit
 final class SessionPreferences: ObservableObject {
     static let shared = SessionPreferences()
     @Published var speedUnit: SpeedUnit { didSet { defaults.set(speedUnit.rawValue, forKey: "shift.speedUnit") } }
+    @Published var turnJumpLeadSeconds: Int {
+        didSet {
+            let value = TurnJumpLead.bounded(turnJumpLeadSeconds)
+            if value != turnJumpLeadSeconds { turnJumpLeadSeconds = value }
+            defaults.set(value, forKey: TurnJumpLead.defaultsKey)
+        }
+    }
     @Published var liveActivities: Bool { didSet { save(liveActivities, "liveActivities") } }
     @Published var hideLocation: Bool { didSet { save(hideLocation, "hideLocation") } }
     @Published var hideIslandLocation: Bool { didSet { save(hideIslandLocation, "hideIslandLocation") } }
@@ -113,6 +120,7 @@ final class SessionPreferences: ObservableObject {
         let defaults = suppliedDefaults ?? AppDataWorkspace.defaults
         let device = suppliedDefaults ?? UserDefaults.standard
         speedUnit = SpeedUnit(rawValue: defaults.string(forKey: "shift.speedUnit") ?? "") ?? .mph
+        turnJumpLeadSeconds = TurnJumpLead.stored(in: defaults)
         let branding = ShiftAppearanceSelection(defaults: defaults)
         visualStyle = branding.style
         iconSelection = ShiftAppearanceSelection(defaults: device).icon
@@ -165,6 +173,7 @@ final class SessionPreferences: ObservableObject {
     func reloadAfterReset() {
         let fresh = SessionPreferences(defaults: injectedDefaults)
         speedUnit = fresh.speedUnit
+        turnJumpLeadSeconds = fresh.turnJumpLeadSeconds
         liveActivities = fresh.liveActivities; hideLocation = fresh.hideLocation
         hideIslandLocation = fresh.hideIslandLocation; lockScreenProgress = fresh.lockScreenProgress
         islandProgress = fresh.islandProgress; islandTimer = fresh.islandTimer

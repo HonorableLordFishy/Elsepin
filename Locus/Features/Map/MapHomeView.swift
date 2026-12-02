@@ -21,10 +21,11 @@ struct MapHomeView: View {
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var showSearch = false
     @State private var showMapOptions = false
-    @State private var readingInstruction: InstructionReading?
+    @State private var readingInstruction: ActiveRouteContext?
     private struct ActiveRouteContext: Identifiable {
         let route: PlannedRoute
         let generation: Int
+        var fromMetres: Double = 0
         var id: UUID { route.id }
 
         @MainActor func isCurrent(in session: SpoofSession) -> Bool {
@@ -41,8 +42,8 @@ struct MapHomeView: View {
     @State private var visibleSavedPins: [SavedPlace] = []
     @State private var savedMapAreas: [SavedMapArea] = []
     @State private var pendingBrowsePin: PinDraft?
-    @State private var pendingBrowseStop: (context: ActiveRouteContext, place: RoutePlace, alongRoute: Bool)?
-    @State private var pendingRouteEdit: (trip: SavedTrip, savedID: UUID?, place: RoutePlace, alongRoute: Bool, generation: Int)?
+    @State private var pendingBrowseStop: (context: ActiveRouteContext, place: RoutePlace, matchedMetres: Double?)?
+    @State private var pendingRouteEdit: (trip: SavedTrip, savedID: UUID?, place: RoutePlace, matchedMetres: Double?, generation: Int)?
     @State private var showBrowseStopConfirmation = false
     @State private var pinEditor: PinDraft?
     @State private var pendingDestination: RoutePlace?
@@ -744,6 +745,13 @@ struct MapHomeView: View {
             PathEditorSheet(title: "Edit drawing", points: drawing.points) { edited in drawing.replacePoints(edited); return nil }
         }
         .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
+        .sheet(item: $readingInstruction) { context in
+            RouteDirectionsSheet(route: context.route, generation: context.generation) {
+                selection = nil
+                readingInstruction = nil
+            }
+            .dynamicTypeSize(typeSize)
+        }
         .sheet(item: $routeJump) { context in
             RouteJumpSheet(length: context.route.track.length, initialFraction: session.journey?.fraction ?? 0,
                            canConfirm: canSelectRouteMarker && context.isCurrent(in: session)) { metres in
@@ -765,15 +773,15 @@ struct MapHomeView: View {
             }
         }) { context in
             NavigationStack {
-                RouteStopSearchSheet(route: context.route, browsing: true, onSavePin: { place in
+                RouteStopSearchSheet(route: context.route, fromMetres: context.fromMetres, browsing: true, onSavePin: { place in
                     let saved = session.savedPins.first { $0.id == "\(place.coordinate.latitude),\(place.coordinate.longitude)" }
                     let draft = PinDraft(place: saved, center: place.coordinate, selectedCoordinate: place.coordinate)
                     draft.name = saved?.name ?? place.name
                     // Present the editor after the route-search sheet has dismissed.
                     pendingBrowsePin = draft
-                }) { place, alongRoute in
+                }) { place, matchedMetres in
                     guard context.isCurrent(in: session) else { return }
-                    pendingBrowseStop = (context, place, alongRoute)
+                    pendingBrowseStop = (context, place, matchedMetres)
                 }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { browsedRoute = nil } } }
             }
@@ -788,7 +796,7 @@ struct MapHomeView: View {
             if stopped { finishBrowseStopEditIfReady() }
         }
         .sheet(isPresented: $showSearch, onDismiss: finishPlaceSearch) {
-            RoutePlaceSearchSheet(title: "Where to?", onPreviewTeleport: { place in
+            RoutePlaceSearchSheet(title: "Where to?", nearbySearchRegion: savedPinViewport.rect.map { MKCoordinateRegion($0) }, onPreviewTeleport: { place in
                 pendingPin = place
             }, onChooseTrip: { trip in pendingSavedTrip = trip }) { place in pendingDestination = place }
         }
@@ -814,6 +822,7 @@ struct MapHomeView: View {
     }
 
     private func dismissStaleRouteSearch() {
+        if let readingInstruction, !readingInstruction.isCurrent(in: session) { self.readingInstruction = nil }
         if let browsedRoute, !browsedRoute.isCurrent(in: session) { self.browsedRoute = nil }
         if let choice = pendingBrowseStop, !choice.context.isCurrent(in: session) {
             pendingBrowseStop = nil
@@ -831,10 +840,15 @@ struct MapHomeView: View {
             pendingBrowseStop = nil
             return
         }
+        if let metres = choice.matchedMetres, let journey = session.journey, metres < journey.travelledMetres {
+            pendingBrowseStop = nil
+            session.lastError = "You've passed this place. Search again for a stop ahead."
+            return
+        }
         let trip = route.savedTrip(name: route.name, mode: session.travelMode,
             speed: session.speedMPH(for: session.travelMode), smooth: session.currentSmoothMovement,
             arrival: session.arrivalChoice)
-        pendingRouteEdit = (trip, session.activeSavedTripID, choice.place, choice.alongRoute, choice.context.generation)
+        pendingRouteEdit = (trip, session.activeSavedTripID, choice.place, choice.matchedMetres, choice.context.generation)
         pendingBrowseStop = nil
         session.stopRoute()
         finishBrowseStopEditIfReady()
@@ -847,7 +861,7 @@ struct MapHomeView: View {
         planner.useSaved(edit.trip)
         planner.editingTripID = edit.savedID
         planner.addWaypoint(edit.place, mode: edit.trip.mode, speedMPH: edit.trip.speedMPH,
-                            insertAlongRoute: edit.alongRoute)
+                            matchedMetres: edit.matchedMetres)
     }
 
     private var toolbarSpacing: CGFloat { typeSize.isAccessibilitySize ? 6 : 8 }
@@ -865,9 +879,12 @@ struct MapHomeView: View {
                                     remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining",
                                     compactStepDistance: stepDistance ? distance : nil,
                                     showsInstruction: step != nil,
-                                    readingInstruction: $readingInstruction) {
+                                    openDirections: {
+                                        readingInstruction = ActiveRouteContext(route: route, generation: session.commandGeneration)
+                                    }) {
                     pendingBrowseStop = nil
-                    browsedRoute = ActiveRouteContext(route: route, generation: session.commandGeneration)
+                    browsedRoute = ActiveRouteContext(route: route, generation: session.commandGeneration,
+                                                      fromMetres: journey.travelledMetres)
                 }.id(route.id)
             }
             if session.journey == nil && !planner.isDrawing {
@@ -1330,20 +1347,13 @@ private struct RouteJumpSheet: View {
     }
 }
 
-private struct InstructionReading: Identifiable {
-    let text: String
-    let distance: String
-    let showsInstruction: Bool
-    var id: String { text }
-}
-
 private struct RouteDirectionsCard: View {
     @Environment(\.interfaceScale) private var scale
     let instruction: String
     let remaining: String
     let compactStepDistance: String?
     let showsInstruction: Bool
-    @Binding var readingInstruction: InstructionReading?
+    let openDirections: () -> Void
     let openSearch: () -> Void
     private enum Page: Hashable { case search, directions }
     @State private var page: Page? = .directions
@@ -1411,11 +1421,7 @@ private struct RouteDirectionsCard: View {
                         .accessibilityHidden(page != .search)
                         .accessibilityIdentifier("map.openRouteSearch")
 
-                        Button {
-                            readingInstruction = InstructionReading(
-                                text: instruction, distance: remaining, showsInstruction: showsInstruction
-                            )
-                        } label: {
+                        Button(action: openDirections) {
                             instructionPreview
                                 .padding(.leading, 14)
                                 .padding(.trailing, 4)
@@ -1426,7 +1432,7 @@ private struct RouteDirectionsCard: View {
                         .accessibilityHidden(page == .search)
                         .accessibilityLabel(Text(instruction))
                         .accessibilityValue(showsInstruction ? remaining : "")
-                        .accessibilityHint(showsInstruction ? "Shows the full instruction" : "Shows route details")
+                        .accessibilityHint(showsInstruction ? "Shows all directions" : "Shows route details")
                         .accessibilityIdentifier("map.routeInstruction")
                     }
                     .scrollTargetLayout()
@@ -1476,35 +1482,6 @@ private struct RouteDirectionsCard: View {
         .background {
             Color.clear.locusGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
                 .allowsHitTesting(false).accessibilityHidden(true)
-        }
-        .sheet(item: $readingInstruction) { reading in
-            NavigationStack {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(reading.text)
-                            .font(.title3.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("map.fullRouteInstruction")
-                        Text(reading.distance)
-                            .font(.body)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("map.fullRouteInstructionDistance")
-                    }
-                        .frame(maxWidth: 560, alignment: .leading)
-                        .padding(24)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                }
-                .dynamicTypeSize(typeSize)
-                .navigationTitle(reading.showsInstruction ? "Current instruction" : "Route details")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { readingInstruction = nil }
-                            .accessibilityIdentifier("map.closeRouteInstruction")
-                    }
-                }
-            }
         }
     }
 }

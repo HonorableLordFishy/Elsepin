@@ -36,7 +36,7 @@ struct RoutePoint: Equatable, Codable, Sendable {
 struct RouteTrack {
     let points: [RoutePoint]
     let cumulative: [Double]
-    private let projectedY: [Double]
+    fileprivate let projectedY: [Double]
     var length: Double { cumulative.last ?? 0 }
 
     init?(_ input: [RoutePoint]) {
@@ -152,9 +152,10 @@ struct RouteSnapIndex {
     init(track: RouteTrack) {
         let segments = (1..<track.points.count).map { index in
             let a = track.points[index - 1], b = track.points[index]
-            return Segment(index: index, x: a.longitude * .pi / 180, y: a.mercatorY,
+            let startY = track.projectedY[index - 1]
+            return Segment(index: index, x: a.longitude * .pi / 180, y: startY,
                 dx: RoutePoint.longitudeDelta(b.longitude - a.longitude) * .pi / 180,
-                dy: b.mercatorY - a.mercatorY, startMetres: track.cumulative[index - 1],
+                dy: track.projectedY[index] - startY, startMetres: track.cumulative[index - 1],
                 length: track.cumulative[index] - track.cumulative[index - 1])
         }
         var order = Array(segments.indices)
@@ -191,7 +192,8 @@ struct RouteSnapIndex {
         cumulative = track.cumulative
     }
 
-    func nearest(to point: RoutePoint, preferredDistance: Double = 0) -> (metres: Double, segmentIndex: Int)? {
+    func nearest(to point: RoutePoint, preferredDistance: Double = 0,
+                 within range: ClosedRange<Double>? = nil) -> (metres: Double, segmentIndex: Int)? {
         guard point.isValid, !nodes.isEmpty else { return nil }
         let queryY = point.mercatorY
         var bestSquared = Double.infinity, bestMetres = 0.0, bestIndex = 1
@@ -203,9 +205,16 @@ struct RouteSnapIndex {
             if node.left < 0 {
                 for offset in node.lower..<node.upper {
                     let segment = segments[order[offset]]
+                    let endMetres = segment.startMetres + segment.length
+                    if let range, endMetres < range.lowerBound || segment.startMetres > range.upperBound { continue }
                     let qx = x - segment.x, qy = queryY - segment.y
                     let denominator = segment.dx * segment.dx + segment.dy * segment.dy
-                    let fraction = denominator > 0 ? min(1, max(0, (qx * segment.dx + qy * segment.dy) / denominator)) : 0
+                    var fraction = denominator > 0 ? min(1, max(0, (qx * segment.dx + qy * segment.dy) / denominator)) : 0
+                    if let range {
+                        let lower = (range.lowerBound - segment.startMetres) / segment.length
+                        let upper = (range.upperBound - segment.startMetres) / segment.length
+                        fraction = max(lower, min(upper, fraction))
+                    }
                     let dx = qx - segment.dx * fraction, dy = qy - segment.dy * fraction
                     let squared = dx * dx + dy * dy
                     let metres = segment.startMetres + segment.length * fraction

@@ -56,6 +56,44 @@ final class PairingActivityTests: XCTestCase {
         XCTAssertEqual(selection.current.snapshot?.pairing?.visibleCode(at: now), "123456")
     }
 
+    func testNativeCodeCanRefreshAnExpiredWaitingActivityWithItsOriginalIdentity() throws {
+        var selection = SessionActivitySelection()
+        let owner = UUID()
+        let waiting = PairingActivity(stage: .waiting, now: now)
+        let initial = request(waiting)
+        selection.beginPairing(owner: owner, request: initial)
+        let later = waiting.visibleUntil.addingTimeInterval(10)
+        XCTAssertTrue(waiting.isExpired(at: later))
+        let result = PairingActivity(stage: .code, code: "001234", now: later)
+        XCTAssertTrue(selection.updatePairing(owner: owner, state: result))
+        XCTAssertEqual(selection.current.id, initial.id)
+        let snapshot = try XCTUnwrap(selection.current.snapshot)
+        XCTAssertEqual(snapshot.expiresAt, result.visibleUntil)
+        XCTAssertEqual(snapshot.pairing?.visibleCode(at: later), "001234")
+        XCTAssertNil(snapshot.pairing?.visibleCode(at: result.visibleUntil))
+    }
+
+    func testBothPlaceFieldsFitActivityKitEvenWithComplexUnicodeAndJSONEscapes() throws {
+        let family = "👨‍👩‍👧‍👦"
+        let longCluster = "a" + String(repeating: "\u{301}", count: 700)
+        XCTAssertNil(SessionSnapshot.activityName(longCluster))
+        XCTAssertEqual(SessionSnapshot.activityName("A" + longCluster), "A")
+        XCTAssertEqual(SessionSnapshot.activityName("Home"), "Home")
+        for value in [String(repeating: family, count: 96), String(repeating: "\u{0}", count: 200)] {
+            let name = try XCTUnwrap(SessionSnapshot.activityName(value))
+            XCTAssertLessThanOrEqual(name.utf8.count, 192)
+            XCTAssertTrue(value.hasPrefix(name))
+            let remote = RemoteFindMyActivity(state: .match, reportedAt: now, repliedAt: now)
+            let payload = SessionSnapshot(phase: .active, startedAt: now, lastConfirmedAt: now, expiresAt: now,
+                place: name, lowPower: false, journey: JourneyActivity(state: .moving, progress: 0.5,
+                remainingMetres: 1500, estimatedArrival: now), islandPlace: name, lockScreenShowsProgress: true,
+                islandShowsProgress: true, islandShowsTimer: true, remoteFindMy: remote, connectionCheckSeconds: 10,
+                visualStyle: "afterhours", iconDesign: "titaniumJumpgate", remoteLife360: remote)
+            // Leave room for static attributes and transport overhead as well.
+            XCTAssertLessThan(try JSONEncoder().encode(payload).count, 3500)
+        }
+    }
+
     func testFinishRemovesCodeAndRejectsLateCallback() {
         var selection = SessionActivitySelection()
         let owner = UUID()

@@ -143,14 +143,20 @@ enum RouteMovement {
 struct AcceptedRouteSeek: Equatable {
     let routeID: UUID
     let metres: Double
+    let forwardOnly: Bool
 
-    init?(_ preview: RouteSeek, routeID: UUID?, now: Date) {
+    init?(_ preview: RouteSeek, routeID: UUID?, now: Date, forwardOnly: Bool = false) {
         guard preview.isValid(routeID: routeID, now: now) else { return nil }
         self.routeID = preview.routeID
         metres = preview.metres
+        self.forwardOnly = forwardOnly
     }
 
     func belongs(to routeID: UUID?) -> Bool { self.routeID == routeID }
+
+    func canDispatch(from travelledMetres: Double) -> Bool {
+        !forwardOnly || metres > travelledMetres
+    }
 }
 
 enum RouteRefreshPolicy {
@@ -220,14 +226,23 @@ struct RouteInstruction: Identifiable, Codable, Equatable {
     let text: String
     let endDistance: Double
     var isTurnByTurn: Bool? = nil
+    var maneuver: RouteManeuverAnchor? = nil
 
     func usesStepDistance(routeSource: RoutePathSource) -> Bool {
         // Older saved repeats used a single mixed source for the connector and supplied path.
         isTurnByTurn ?? (routeSource.isAutomatic && text != Self.suppliedPathText)
     }
 
-    func rebased(id: Int, endDistance: Double, from source: RoutePathSource) -> Self {
-        Self(id: id, text: text, endDistance: endDistance, isTurnByTurn: usesStepDistance(routeSource: source))
+    func jumpAnchor(on track: RouteTrack, source: RoutePathSource, previousEnd: Double) -> RouteManeuverAnchor? {
+        guard source.isAutomatic, isTurnByTurn == true, let maneuver,
+              maneuver.metres >= previousEnd - 0.01, maneuver.matches(track, endingAt: endDistance) else { return nil }
+        return maneuver
+    }
+
+    func rebased(id: Int, by offset: Double, limit: Double, from source: RoutePathSource) -> Self {
+        Self(id: id, text: text, endDistance: min(limit, endDistance + offset),
+             isTurnByTurn: usesStepDistance(routeSource: source),
+             maneuver: maneuver.map { RouteManeuverAnchor(metres: $0.metres + offset, point: $0.point) })
     }
 
     static func forRepeat(original: [Self], source: RoutePathSource,
@@ -236,7 +251,7 @@ struct RouteInstruction: Identifiable, Codable, Equatable {
         var instructions: [Self] = []
         if let connector {
             instructions = connector.instructions.enumerated().map { index, step in
-                step.rebased(id: index, endDistance: min(offset, step.endDistance + initialGap), from: connector.source)
+                step.rebased(id: index, by: initialGap, limit: offset, from: connector.source)
             }
             if offset > 0, instructions.last.map({ $0.endDistance < offset - 0.5 }) ?? true {
                 instructions.append(Self(id: instructions.count, text: "Continue to the route start",
@@ -244,7 +259,7 @@ struct RouteInstruction: Identifiable, Codable, Equatable {
             }
         }
         for step in original {
-            instructions.append(step.rebased(id: instructions.count, endDistance: min(totalDistance, step.endDistance + offset), from: source))
+            instructions.append(step.rebased(id: instructions.count, by: offset, limit: totalDistance, from: source))
         }
         if original.isEmpty {
             instructions.append(Self(id: instructions.count,

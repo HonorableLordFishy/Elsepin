@@ -252,10 +252,9 @@ struct AddPathStopSheet: View {
             }
             .shiftScreen().loggedNavigationTitle("Pause along path").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $fullMap) {
-                RouteStopMapSelection(route: route) { place in
-                    guard let nearest = RouteSnapIndex(track: route.track).nearest(to: RoutePoint(place.coordinate)) else { return }
-                    fraction = min(1, max(0, nearest.metres / route.track.length))
-                    let distance = route.track.point(at: nearest.metres).distance(to: RoutePoint(place.coordinate))
+                RouteStopMapSelection(route: route, fromMetres: liveRoute ? session.journey?.travelledMetres ?? 0 : 0) { place, metres in
+                    fraction = min(1, max(0, metres / route.track.length))
+                    let distance = route.track.point(at: metres).distance(to: RoutePoint(place.coordinate))
                     name = distance > 25 ? "Near \(place.name)" : place.name
                     error = nil
                 }

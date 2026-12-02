@@ -2,6 +2,23 @@ import XCTest
 @testable import SessionPresentation
 
 final class BackupImportReviewTests: XCTestCase {
+    func testTurnJumpLeadImportsSelectivelyAndPreservesLegacyChoice() throws {
+        var current = try context()
+        current.preferences.turnJumpLeadSeconds = 7
+        var backup = try sample("Shift-Settings-Test")
+        let legacy = BackupImportReview(backup: backup, current: current)
+        XCTAssertFalse(legacy.changes.contains { $0.key == .turnJumpLeadSeconds })
+        backup.preferences?.turnJumpLeadSeconds = 3
+        let decoded = try LibraryBackup.decode(backup.encoded())
+        let review = BackupImportReview(backup: decoded, current: current)
+        let selected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.turnJumpLeadSeconds])).preferences)
+        var expected = current.preferences
+        expected.turnJumpLeadSeconds = 3
+        XCTAssertEqual(selected, expected)
+        backup.preferences?.turnJumpLeadSeconds = 9
+        XCTAssertThrowsError(try backup.encoded())
+    }
+
     func testInterfaceScaleRoundTripsAndCanBeImportedIndependently() throws {
         var current = try context()
         current.preferences.interfaceScale = .smallest

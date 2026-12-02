@@ -318,7 +318,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let requestsBefore = try XCTUnwrap(savedSnapshot()["directionsRequests"] as? Int)
         app.buttons["Open saved route"].tap()
         let previewHeading = app.staticTexts["Route preview"]
-        let searchAroundPreview = app.buttons["Search this area"]
+        let searchAroundPreview = app.buttons["planner.searchPlaces"]
         XCTAssertTrue(previewHeading.waitForExistence(timeout: 5))
         XCTAssertGreaterThanOrEqual(searchAroundPreview.frame.minY, previewHeading.frame.maxY)
         capture("route-preview-largest-text")
@@ -392,6 +392,40 @@ final class ElsepinFlowUITests: XCTestCase {
             XCTAssertEqual(newStop["name"] as? String, oldStop["name"] as? String)
             XCTAssertEqual(newStop["waitSeconds"] as? Double, oldStop["waitSeconds"] as? Double)
         }
+    }
+
+    func testRestorePreviousPathAfterReopeningKeepsNewSpeed() throws {
+        launchRoutes()
+        let original = try savedSnapshot()
+        let trip = try XCTUnwrap(original["saved"] as? [String: Any])
+        let points = try XCTUnwrap(trip["points"] as? NSArray)
+        let requests = try XCTUnwrap(original["directionsRequests"] as? Int)
+        app.buttons["Open saved route"].tap()
+        let leg = app.buttons["Movement to Test cafe"]
+        routeControl(leg).tap()
+        app.buttons["Drive"].tap()
+        let speed = try setVisibleSpeed("Drive", position: 0.6)
+        routeControl(app.buttons["New directions"]).tap()
+        app.buttons["Done"].tap()
+        let restore = app.buttons["planner.switchPath"]
+        XCTAssertTrue(routeControl(restore).isHittable)
+
+        routeControl(leg).tap()
+        let choice = app.switches["leg.switchPath"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        routeControl(choice).tap()
+        app.buttons["Done"].tap()
+        XCTAssertEqual(routeControl(restore).label, "Use recalculated path")
+        saveRouteChanges()
+        closeRoute()
+
+        let result = try savedSnapshot()
+        let saved = try XCTUnwrap(result["saved"] as? [String: Any])
+        XCTAssertEqual(result["directionsRequests"] as? Int, requests + 1)
+        XCTAssertEqual(try XCTUnwrap(saved["points"] as? NSArray), points)
+        let legs = try XCTUnwrap(saved["travelSections"] as? [[String: Any]])
+        XCTAssertEqual(legs.first?["mode"] as? String, "drive")
+        XCTAssertEqual(try XCTUnwrap(legs.first?["speedMPH"] as? Double), speed, accuracy: 0.11)
     }
 
     func testMixedLegUsesIncomingSettingsAndUnchangedDonePreservesSections() throws {
@@ -1383,7 +1417,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let count = XCTNSPredicateExpectation(predicate: NSPredicate(format: "count == 3"), object: rows)
         XCTAssertEqual(XCTWaiter.wait(for: [count], timeout: 10), .completed, app.debugDescription)
         XCTAssertTrue(app.staticTexts["Searching places…"].waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Results · Along route"].exists)
+        XCTAssertTrue(app.staticTexts["routeSearch.resultsHeader"].exists)
         let labels = rows.allElementsBoundByIndex.map(\.label)
         XCTAssertEqual(labels.count, 3, "Off-route and duplicate provider results must be excluded")
         for (label, name) in zip(labels, ["Start cafe", "Middle cafe", "Destination cafe"]) {
@@ -1393,52 +1427,29 @@ final class ElsepinFlowUITests: XCTestCase {
 
         let field = app.textFields["route.searchField"]
         let empty = app.staticTexts["routeSearch.empty"]
-        let searchEverywhere = app.buttons["Search everywhere"]
-        func submit(_ query: String) {
-            app.buttons["Clear search"].tap()
-            field.tap()
-            field.typeText(query + "\n")
-        }
-        func expectEmpty(_ title: String) {
-            XCTAssertTrue(empty.waitForExistence(timeout: 10))
-            XCTAssertEqual(empty.label, title)
-        }
-        func reveal(_ button: XCUIElement, towardTop: Bool = false) {
-            // Drag in the list gutter to keep the route map from taking the gesture.
-            for _ in 0..<3 where !button.isHittable {
-                let upper = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.38))
-                let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.72))
-                if towardTop { upper.press(forDuration: 0.05, thenDragTo: lower) }
-                else { lower.press(forDuration: 0.05, thenDragTo: upper) }
-            }
-            XCTAssertTrue(button.isHittable, app.debugDescription)
-        }
-        func broadenSearch() {
-            reveal(searchEverywhere)
-            searchEverywhere.tap()
-            XCTAssertTrue(app.staticTexts["Results · Everywhere"].waitForExistence(timeout: 10))
-            XCTAssertEqual(rows.count, 1)
-            XCTAssertTrue(rows.firstMatch.label.contains("Test cafe result for Parks"))
-            XCTAssertEqual(field.value as? String, "Parks")
-        }
+        app.buttons["Clear search"].tap()
+        field.tap()
+        field.typeText("Parks\n")
+        XCTAssertTrue(empty.waitForExistence(timeout: 10))
+        XCTAssertTrue(["No matches along the remaining route", "No matches along the route"].contains(empty.label))
+        XCTAssertFalse(app.buttons["Search everywhere"].exists)
+        XCTAssertFalse(app.buttons["Choose map area"].exists)
+        XCTAssertEqual(field.value as? String, "Parks")
 
-        submit("Parks")
-        expectEmpty("No matches along the route")
-        broadenSearch()
-
-        let mapArea = app.buttons["Choose map area"]
-        reveal(mapArea, towardTop: true)
-        mapArea.tap()
-        let useArea = app.buttons["Use this area"]
-        XCTAssertTrue(useArea.waitForExistence(timeout: 10))
-        useArea.tap()
-        expectEmpty("No matches in this map area")
-        broadenSearch()
-
-        submit("Groceries")
-        expectEmpty("No matching places")
-        XCTAssertFalse(searchEverywhere.exists)
-        capture("route-search-empty-scopes")
+        app.buttons["Clear search"].tap()
+        field.tap()
+        field.typeText("Many places\n")
+        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Searching places…"].waitForNonExistence(timeout: 10))
+        let more = app.buttons["routeSearch.moreResults"]
+        for _ in 0..<12 where !more.isHittable {
+            let bottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.84))
+            let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.32))
+            bottom.press(forDuration: 0.05, thenDragTo: top)
+        }
+        XCTAssertTrue(more.isHittable, app.debugDescription)
+        more.tap()
+        XCTAssertTrue(more.waitForNonExistence(timeout: 5), "The remaining markets fit on the second page")
 
         app.buttons["Done"].tap()
         XCTAssertTrue(app.buttons["session.pause"].waitForExistence(timeout: 5), "Browsing places must keep the route active")
@@ -1462,17 +1473,9 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["routeSearch.addStop"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["routeSearch.savePin"].exists)
         capture("38-route-search-place-actions")
-        XCTAssertTrue(app.buttons["session.stop"].exists, "Choosing an action must not stop travel before confirmation")
-        let cancelChoice = app.buttons["Cancel"]
-        if cancelChoice.exists {
-            cancelChoice.tap()
-        } else {
-            // Native popover confirmation dialogs dismiss by tapping outside;
-            // iOS does not always render their cancel action as a button.
-            app.navigationBars["Along your route"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
+        app.buttons["Close place actions"].tap()
         XCTAssertTrue(app.buttons["routeSearch.addStop"].waitForNonExistence(timeout: 5),
-                      "Dismissing the native dialog must cancel its pending choice")
+                      "Closing the place actions must cancel its pending choice")
         XCTAssertTrue(app.navigationBars["Along your route"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["session.stop"].exists, "Cancelling the place action must keep the active route")
 
@@ -1480,7 +1483,6 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(center.waitForExistence(timeout: 10))
         center.tap()
         app.buttons["Choose action"].tap()
-        // iOS may expose both the native popover action and its SwiftUI child.
         app.buttons["routeSearch.addStop"].firstMatch.tap()
         let confirm = app.buttons["Hold location and add stop"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
@@ -1648,7 +1650,7 @@ final class ElsepinFlowUITests: XCTestCase {
                           routeDistance.replacingOccurrences(of: " remaining", with: ""))
 
         instruction.tap()
-        XCTAssertTrue(app.navigationBars["Current instruction"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Directions"].waitForExistence(timeout: 5))
         capture("demo-route-instruction-largest-text")
         let fullInstruction = app.staticTexts["map.fullRouteInstruction"]
         XCTAssertEqual(fullInstruction.label, "Turn left onto Riverside Walk")
@@ -1660,6 +1662,27 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("session.pause"); reachable("session.stop")
         capture("turn-by-turn-step-largest-text")
     }
+    func testReviewAndJumpBeforeUpcomingTurn() {
+        launch("route-directions-step", narrow: false)
+        let instruction = app.buttons["map.routeInstruction"]
+        XCTAssertTrue(instruction.waitForExistence(timeout: 10))
+        app.buttons["session.pause"].tap()
+        instruction.tap()
+        let future = app.buttons["directions.review.2"]
+        XCTAssertTrue(future.waitForExistence(timeout: 5))
+        future.tap()
+        XCTAssertTrue(app.steppers["directions.leadTime"].exists)
+        let confirm = app.buttons["directions.confirmJump"]
+        XCTAssertTrue(confirm.isEnabled)
+        confirm.tap()
+        XCTAssertTrue(instruction.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Undo last route jump"].waitForExistence(timeout: 8))
+        XCTAssertEqual(instruction.label, "Turn right onto Observatory Path")
+        instruction.tap()
+        XCTAssertTrue(app.staticTexts["directions.step.0"].exists)
+        XCTAssertEqual(app.staticTexts["map.fullRouteInstruction"].label, "Turn right onto Observatory Path")
+    }
+
     func testDarkAccessibilityFallbackPaused() {
         restoreAccessibility = true
         configureAccessibility(true)
@@ -1853,6 +1876,30 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Test cafe result for retry"].waitForExistence(timeout: 10))
         capture("10-search-retried")
     }
+
+    func testSuggestionResolutionKeepsRowsInPlace() {
+        launch("first-launch", narrow: false)
+        app.buttons["Set up later"].tap()
+        app.staticTexts["Where do you want to go?"].tap()
+        let field = app.textFields["route.searchField"]
+        field.tap()
+        field.typeText("suggested")
+        let rows = app.buttons.matching(identifier: "placeSearch.suggestion")
+        let slow = rows.element(boundBy: 0)
+        let cafe = rows.element(boundBy: 1)
+        XCTAssertTrue(cafe.waitForExistence(timeout: 5))
+        let before = cafe.frame
+        slow.tap()
+        XCTAssertTrue(app.buttons["Cancel search"].waitForExistence(timeout: 5))
+        XCTAssertEqual(cafe.frame.midY, before.midY, accuracy: 2)
+        cafe.tap()
+        XCTAssertTrue(app.buttons["placeSearch.showPin"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["placeSearch.planRoute"].exists)
+        XCTAssertTrue(app.buttons["placeSearch.savePin"].exists)
+        app.buttons["placeSearch.showPin"].tap()
+        XCTAssertTrue(app.buttons["Teleport"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+    }
     func testSearchCancellationRejectsLateResults() {
         launch("search")
         let field = app.textFields["route.searchField"]
@@ -2006,6 +2053,21 @@ extension ElsepinFlowUITests {
         reset.tap()
         XCTAssertEqual(revealLayoutElement(currentSize, towardTop: true).label, "Standard")
         XCTAssertEqual(revealLayoutElement(title).frame.height, originalHeight, accuracy: 1)
+    }
+
+    func testSolidAndGlassChangeRenderedMapControlPreview() {
+        launch("home-professional-demo", narrow: false)
+        openInterfaceScale()
+        let selector = app.buttons["appearance.surfacePicker"]
+        let preview = app.descendants(matching: .any).matching(identifier: "appearance.surfacePreview").firstMatch
+        func previewImage(afterChoosing material: String) -> Data {
+            revealLayoutElement(selector).tap()
+            app.buttons[material].tap()
+            return revealLayoutElement(preview).screenshot().pngRepresentation
+        }
+        let solid = previewImage(afterChoosing: "Solid")
+        let glass = previewImage(afterChoosing: "Liquid Glass")
+        XCTAssertFalse(solid == glass, "The map-control preview should visibly change material")
     }
 
     private func openInterfaceScale() {

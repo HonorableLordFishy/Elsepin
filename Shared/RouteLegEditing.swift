@@ -44,14 +44,36 @@ enum RouteLegEditing {
     static func replacing(_ sections: [RouteTravelSection], in range: ClosedRange<Double>,
                           length: Double, id: UUID, choice: RouteLegChoice,
                           fallback: RouteLegChoice) -> [RouteTravelSection]? {
-        guard choice.isValid, fallback.isValid, length.isFinite, length > 0,
-              range.lowerBound.isFinite, range.upperBound.isFinite,
-              range.lowerBound >= 0, range.upperBound <= length else { return nil }
-        let original = sections.isEmpty
+        replacing(sections, edits: [.init(id: id, range: range, choice: choice)], length: length, fallback: fallback)
+    }
+
+    struct MovementEdit {
+        let id: UUID
+        let range: ClosedRange<Double>
+        let choice: RouteLegChoice
+    }
+
+    /// One restored path can need several movement edits. Enforce the section
+    /// limit on the completed result since a later edit may remove fragments.
+    static func replacing(_ sections: [RouteTravelSection], edits: [MovementEdit],
+                          length: Double, fallback: RouteLegChoice) -> [RouteTravelSection]? {
+        guard fallback.isValid, length.isFinite, length > 0 else { return nil }
+        var updated = sections.isEmpty
             ? [RouteTravelSection(id: UUID(), startMetres: 0, endMetres: length,
                                   mode: fallback.mode, speedMPH: fallback.speedMPH)] : sections
-        guard RouteTravelSection.valid(original, length: length) else { return nil }
-        guard range.upperBound > range.lowerBound else { return original }
+        guard RouteTravelSection.valid(updated, length: length) else { return nil }
+        for edit in edits {
+            guard edit.choice.isValid, edit.range.lowerBound.isFinite, edit.range.upperBound.isFinite,
+                  edit.range.lowerBound >= 0, edit.range.upperBound <= length else { return nil }
+            if edit.range.upperBound > edit.range.lowerBound {
+                updated = replacingInterval(in: updated, edit: edit)
+            }
+        }
+        return RouteTravelSection.valid(updated, length: length) ? updated : nil
+    }
+
+    private static func replacingInterval(in original: [RouteTravelSection], edit: MovementEdit) -> [RouteTravelSection] {
+        let range = edit.range
         var result: [RouteTravelSection] = []
         for section in original {
             if section.endMetres <= range.lowerBound || section.startMetres >= range.upperBound {
@@ -71,11 +93,11 @@ enum RouteLegEditing {
             }
         }
         // Preserve the edited leg's identity; split fragments get fresh IDs.
-        for index in result.indices where result[index].id == id { result[index].id = UUID() }
-        result.append(RouteTravelSection(id: id, startMetres: range.lowerBound, endMetres: range.upperBound,
-                                        mode: choice.mode, speedMPH: choice.speedMPH))
+        for index in result.indices where result[index].id == edit.id { result[index].id = UUID() }
+        result.append(RouteTravelSection(id: edit.id, startMetres: range.lowerBound, endMetres: range.upperBound,
+                                        mode: edit.choice.mode, speedMPH: edit.choice.speedMPH))
         result.sort { $0.startMetres < $1.startMetres }
-        return RouteTravelSection.valid(result, length: length) ? result : nil
+        return result
     }
 }
 

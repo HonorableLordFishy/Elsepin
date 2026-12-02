@@ -40,12 +40,9 @@ private struct ShiftSupportingText: ViewModifier {
     @Environment(\.shiftVisualStyle) private var style
 
     @ViewBuilder func body(content: Content) -> some View {
-        if style == .bloom {
-            content.font(font).lineSpacing(2)
-                .foregroundStyle(ShiftPalette.color(.muted, style: style))
-        } else {
-            content.font(font).foregroundStyle(.secondary)
-        }
+        content.font(font)
+            .lineSpacing(style == .bloom ? 2 : 0)
+            .foregroundStyle(ShiftPalette.color(.muted, style: style))
     }
 }
 
@@ -175,13 +172,7 @@ struct ShiftSettingsIcon: View {
             .foregroundStyle(color)
             .frame(width: 38, height: 38)
             .background(color.opacity(0.10), in: fillShape)
-            .overlay {
-                if style == .bloom {
-                    fillShape.strokeBorder(color.opacity(0.12), lineWidth: 0.5)
-                } else {
-                    RoundedRectangle(cornerRadius: 13).stroke(color.opacity(0.12), lineWidth: 0.5)
-                }
-            }
+            .overlay { fillShape.strokeBorder(color.opacity(0.12), lineWidth: 0.5) }
             .accessibilityHidden(true)
     }
 }

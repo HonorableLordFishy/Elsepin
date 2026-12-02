@@ -5,9 +5,9 @@ import MapKit
     private let directions: MKDirections
     private var timedOut = false
     init(_ request: MKDirections.Request) { directions = MKDirections(request: request) }
-    func calculate() async throws -> MKDirections.Response {
+    func calculate(seconds: Double = 15) async throws -> MKDirections.Response {
         let deadline = Task { @MainActor [weak self] in
-            do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             self?.timedOut = true
             self?.directions.cancel()
         }

@@ -107,7 +107,6 @@ final class PairOnDeviceService: ObservableObject {
             let state = PairingActivity(stage: .waiting, now: Date())
             SessionActivityController.shared.beginPairing(owner: owner, state: state,
                 style: preferences.visualStyle.rawValue, icon: preferences.iconSelection.design.rawValue)
-            scheduleActivityExpiry(owner: owner)
         }
 
         requestNotificationPermission()
@@ -257,7 +256,9 @@ final class PairOnDeviceService: ObservableObject {
         guard let owner = activityOwner else { return }
         SessionActivityController.shared.updatePairing(owner: owner,
             state: PairingActivity(stage: stage, code: code, now: Date()))
-        scheduleActivityExpiry(owner: owner)
+        // Waiting contains no credential. Keep its foreground-created container
+        // until a native result or teardown, even if Settings takes five minutes.
+        if stage == .code { scheduleActivityExpiry(owner: owner) }
     }
 
     private func scheduleActivityExpiry(owner: UUID) {

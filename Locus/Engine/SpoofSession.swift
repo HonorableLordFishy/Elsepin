@@ -339,7 +339,8 @@ final class SpoofSession: ObservableObject {
                 showSavedPinsOnMap: preferences.showSavedPinsOnMap, showNamedAreasOnMap: preferences.showNamedAreasOnMap,
                 mapPinSize: preferences.mapPinSize, mapPinVisibilityMiles: preferences.mapPinVisibilityMiles), speedUnit: preferences.speedUnit,
             visualStyle: preferences.visualStyle, material: preferences.appearanceOverrides.material,
-            font: AppearanceFixed.font, textSize: AppearanceFixed.textSize, interfaceScale: preferences.interfaceScale)
+            font: AppearanceFixed.font, textSize: AppearanceFixed.textSize, interfaceScale: preferences.interfaceScale,
+            turnJumpLeadSeconds: preferences.turnJumpLeadSeconds)
     }
     func importLibraryPlaces(_ places: [BackupPlace], settings: BackupPreferences?, updatePlaces: Bool = true) {
         if updatePlaces {
@@ -359,6 +360,7 @@ final class SpoofSession: ObservableObject {
             else { preferences.glassPanel = settings.glassPanel }
             if let style = settings.visualStyle { preferences.visualStyle = style }
             if let scale = settings.interfaceScale { preferences.interfaceScale = scale }
+            if let lead = settings.turnJumpLeadSeconds { preferences.turnJumpLeadSeconds = lead }
             preferences.appearance = "theme"
             if let unit = settings.speedUnit { preferences.speedUnit = unit }
             preferences.panelShortcuts = settings.shortcuts
@@ -919,6 +921,16 @@ final class SpoofSession: ObservableObject {
                     }
                     let target = min(plan.track.length, max(0, seek.selection.metres))
                     let previousPosition = journey?.travelledMetres ?? 0
+                    guard seek.selection.canDispatch(from: previousPosition) else {
+                        pendingSeek = nil
+                        routeJumping = false
+                        journey?.state = RouteRefreshPolicy.stateAfterPause(paused: routePaused, writeInFlight: false,
+                                                                           waitingAtStop: stopProgress.currentID != nil)
+                        seek.trace.record("rejected", ["reason": "approach_already_passed"])
+                        lastError = "You've passed this jump point. Choose another upcoming step."
+                        publishActivity(force: true)
+                        continue
+                    }
                     let previousStops = stopProgress
                     let result = await sendRoutePoint(at: target, plan: plan, pairing: pairing, ticket: ticket, trace: seek.trace)
                     if result == .busy { continue }
@@ -1169,13 +1181,37 @@ final class SpoofSession: ObservableObject {
         publishActivity(force: true)
     }
 
+    func maneuverJumpTarget(routeID: UUID, generation: Int, stepIndex: Int, leadSeconds: Int) -> Double? {
+        guard generation == commandGeneration, let route = activeRoute, route.id == routeID,
+              let journey, route.instructions.indices.contains(stepIndex),
+              let anchor = route.instructions[stepIndex].jumpAnchor(on: route.track, source: route.source,
+                  previousEnd: stepIndex == 0 ? 0 : route.instructions[stepIndex - 1].endDistance),
+              anchor.metres > journey.travelledMetres else { return nil }
+        // An accepted seek resets signal decisions. Use the route's stops and
+        // active section speeds, including any speed overrides made during travel.
+        let profile = route.jumpTimingCache.profile(routeID: route.id, track: route.track, mode: travelMode,
+            speed: cruiseSpeed(for: travelMode), smooth: currentSmoothMovement, stops: route.stops, sections: route.travelSections)
+        guard let target = profile.metres(before: anchor.metres, leadSeconds: leadSeconds),
+              target > max(journey.travelledMetres, pendingRouteTarget ?? 0) else { return nil }
+        return target
+    }
+
+    func jumpBeforeManeuver(routeID: UUID, generation: Int, stepIndex: Int, leadSeconds: Int,
+                            reviewedMetres: Double, pairing: PairingStore) -> Bool {
+        guard let target = maneuverJumpTarget(routeID: routeID, generation: generation,
+            stepIndex: stepIndex, leadSeconds: leadSeconds), abs(reviewedMetres - target) < 0.01 else { return false }
+        return seekRoute(RouteSeek(routeID: routeID, metres: target, expiresAt: Date().addingTimeInterval(30)),
+                         pairing: pairing, forwardOnly: true)
+    }
+
     @discardableResult
-    func seekRoute(_ selection: RouteSeek, pairing: PairingStore, trace suppliedTrace: RouteDiagnosticAttempt? = nil) -> Bool {
+    func seekRoute(_ selection: RouteSeek, pairing: PairingStore, trace suppliedTrace: RouteDiagnosticAttempt? = nil,
+                   forwardOnly: Bool = false) -> Bool {
         let trace = suppliedTrace ?? RouteDiagnosticAttempt(kind: .marker, routeID: selection.routeID)
         trace.record("requested", ["metres": String(selection.metres), "epoch": String(epoch)])
         DeveloperLogStore.shared.record("route_jump_tapped", ["route": selection.routeID.uuidString, "metres": String(selection.metres)])
         guard let plan = activeRoute,
-              let accepted = AcceptedRouteSeek(selection, routeID: plan.id, now: Date()) else {
+              let accepted = AcceptedRouteSeek(selection, routeID: plan.id, now: Date(), forwardOnly: forwardOnly) else {
             trace.record("rejected", ["reason": "marker_expired_invalid_or_route_changed"])
             lastError = "This route marker expired. Hold the route again to choose a point."
             return false
@@ -1785,7 +1821,7 @@ final class SpoofSession: ObservableObject {
             expiry = (operationStartedAt ?? Date()).addingTimeInterval(SessionTiming.operationDeadline)
         default: expiry = nil
         }
-        let place = activityPlaceLabel.map { String($0.prefix(96)) }
+        let place = SessionSnapshot.activityName(activityPlaceLabel)
         let trip = journey.map { value in
             JourneyActivity(state: value.state, progress: value.fraction, remainingMetres: value.remainingMetres,
                             estimatedArrival: journeyRemainingSeconds.map { Date().addingTimeInterval($0) })

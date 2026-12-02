@@ -61,9 +61,15 @@ enum ValidationFixture {
         }
         if scenario == "route-directions-step" {
             let firstLeg = RoutePoint(points[0]).distance(to: RoutePoint(points[1]))
+            let end = firstLeg + RoutePoint(points[1]).distance(to: RoutePoint(points[2]))
             return makeRoute(points, start: "Test garden entrance", end: longName,
                              source: .apple(.walking), instructions: [
-                                RouteInstruction(id: 0, text: "Turn left onto Riverside Walk", endDistance: firstLeg)
+                                RouteInstruction(id: 0, text: "Turn left onto Riverside Walk", endDistance: firstLeg,
+                                    isTurnByTurn: true, maneuver: .init(metres: 0, point: RoutePoint(points[0]))),
+                                RouteInstruction(id: 1, text: "Turn right onto Observatory Path", endDistance: end,
+                                    isTurnByTurn: true, maneuver: .init(metres: firstLeg, point: RoutePoint(points[1]))),
+                                RouteInstruction(id: 2, text: "Arrive at the orchard", endDistance: end,
+                                    isTurnByTurn: true, maneuver: .init(metres: end, point: RoutePoint(points[2])))
                              ])
         }
         return makeRoute(points, start: "Test garden entrance", end: longName)
@@ -224,7 +230,12 @@ enum ValidationFixture {
 
 @main struct ValidationApp: App {
     init() { ValidationFixture.prepare() }
-    var body: some Scene { WindowGroup { ValidationHost() } }
+    var body: some Scene {
+        WindowGroup {
+            if ValidationFixture.scenario == "system-live-activity" { ValidationLiveActivityHarness() }
+            else { ValidationHost() }
+        }
+    }
 }
 
 private struct ValidationHost: View {

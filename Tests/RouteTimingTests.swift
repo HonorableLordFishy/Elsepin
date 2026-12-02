@@ -17,6 +17,23 @@ final class RouteTimingTests: XCTestCase {
         XCTAssertEqual(profile(route).remaining(from: route.length / 2), 20 * 60, accuracy: 0.001)
     }
 
+    func testLeadTimeAcrossSpeedBoundaryAndNearStart() throws {
+        let route = try track([.init(latitude: 0, longitude: 0), .init(latitude: 0, longitude: 0.01)])
+        let boundary = route.length / 2
+        let sections = [RouteTravelSection(id: UUID(), startMetres: 0, endMetres: boundary, mode: .walk, speedMPH: 3),
+                        RouteTravelSection(id: UUID(), startMetres: boundary, endMetres: route.length, mode: .drive, speedMPH: 30)]
+        let estimate = profile(route, sections: sections)
+        let turn = boundary + sections[1].metresPerSecond * 2
+        let target = try XCTUnwrap(estimate.metres(before: turn, leadSeconds: 6))
+        XCTAssertEqual(target, boundary - sections[0].metresPerSecond * 4, accuracy: 0.001)
+        XCTAssertEqual(estimate.metres(before: 0.1, leadSeconds: 4), 0)
+        XCTAssertNil(estimate.metres(before: 0, leadSeconds: 4))
+        XCTAssertNil(estimate.metres(before: .infinity, leadSeconds: 4))
+        XCTAssertNil(estimate.metres(before: route.length + 1, leadSeconds: 4))
+        XCTAssertNil(estimate.metres(before: turn, leadSeconds: 1))
+        XCTAssertNil(estimate.metres(before: turn, leadSeconds: 9))
+    }
+
     func testSmoothEstimateAccountsForCornersAndMatchesPlayback() throws {
         let route = try track([.init(latitude: 0, longitude: 0), .init(latitude: 0, longitude: 0.01), .init(latitude: 0.01, longitude: 0.01)])
         let estimate = profile(route, smooth: true)
@@ -31,6 +48,21 @@ final class RouteTimingTests: XCTestCase {
         XCTAssertEqual(position, route.length, accuracy: 0.001)
         XCTAssertEqual(estimate.seconds, elapsed, accuracy: 2)
         XCTAssertFalse(estimate.approximatedTail)
+    }
+
+    func testSmoothManeuverJumpStartsAtRestOnAFastStraightSection() throws {
+        let route = try track([.init(latitude: 0, longitude: 0), .init(latitude: 0, longitude: 0.10)])
+        let turn = route.length / 2
+        let profile = RouteTimingProfile(track: route, mode: .drive, speed: 30, smooth: true, stops: [], sections: [])
+        let start = try XCTUnwrap(profile.metres(before: turn, leadSeconds: 4))
+        var distance = 0.0, velocity = 0.0
+        for _ in 0..<8 {
+            let step = RouteMotion.step(speed: velocity, target: 30, remaining: route.length, mode: .drive, smooth: true)
+            distance += step.metres
+            velocity = step.speed
+        }
+        XCTAssertEqual(turn - start, distance, accuracy: 0.01)
+        XCTAssertEqual(profile.metres(before: 1, leadSeconds: 4), 0)
     }
 
     func testStopWaitsRemainSeparateFromMovingTime() throws {

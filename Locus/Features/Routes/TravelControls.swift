@@ -142,20 +142,20 @@ struct MovementControlsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { RouteModeMenu(); MovementSpeedControl() }
+                Section { RouteModeMenu(); MovementSpeedControl() }.shiftSettingsRows()
                 if let route = session.activeRoute {
                     Section {
                         Text(route.source.title)
                         if let note = route.source.playbackNote(mode: session.travelMode) { Text(note).foregroundStyle(LocusTheme.statusWarn) }
-                        Text("Walk, run, bike, and e-bike keep the current path. Switching to or from a car offers a new route or a speed-only change.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
+                        Text("Changing between driving and another mode lets you keep this path or find new directions.")
+                            .shiftSupportingText(.footnote)
+                    }.shiftSettingsRows()
                 }
                 if session.routeRerouting {
                     Section {
                         ProgressView("Finding your new route…")
                         Button("Cancel route change") { session.cancelReroute() }
-                    }
+                    }.shiftSettingsRows()
                 }
             }
             .shiftScreen().loggedNavigationTitle("Mode & speed")

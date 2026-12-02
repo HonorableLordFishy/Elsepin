@@ -63,7 +63,7 @@ private struct MapOptionsSheet: View {
                     Text("Location marker")
                 } footer: {
                     Text("Automatic uses the icon for your travel mode.")
-                }
+                }.shiftSettingsRows()
                 Section("Map appearance") {
                     Picker("Map style", selection: $mapStyle) {
                         Text("Standard").tag(0)
@@ -72,8 +72,9 @@ private struct MapOptionsSheet: View {
                     }
                     Toggle("Saved pins", isOn: $preferences.showSavedPinsOnMap)
                     Toggle("Named areas", isOn: $preferences.showNamedAreasOnMap)
-                }
+                }.shiftSettingsRows()
             }
+            .shiftSettingsScreen()
             .navigationTitle("Map options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
