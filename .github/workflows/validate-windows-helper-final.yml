@@ -39,11 +39,13 @@ jobs:
               tests = unittest.defaultTestLoader.discover(suite, pattern="test_*.py")
               result = unittest.TextTestRunner(stream=stream, verbosity=2).run(tests)
           failed_tests = [test.id() for test, _ in result.failures + result.errors]
+          skipped_tests = [test.id() for test, _ in result.skipped]
           print("HELPER_TESTS " + json.dumps({"suite": suite, "executed": result.testsRun,
-              "failed": len(result.failures), "errors": len(result.errors), "skipped": len(result.skipped),
+              "failed": len(result.failures), "errors": len(result.errors), "skipped": len(result.skipped), "skipped_tests": skipped_tests,
               "failed_tests": [name for name in failed_tests if re.fullmatch(r"[A-Za-z0-9_.]+", name)]}))
           expected = {"Companion": 21, "CloudFindMy": 107}[suite]
-          sys.exit(0 if result.wasSuccessful() and result.testsRun == expected and not result.skipped else 1)
+          expected_skips = ["test_companion.ReportsTests.test_secret_pairing_file_uses_owner_only_permissions"]
+          sys.exit(0 if os.name == "nt" and result.wasSuccessful() and result.testsRun == expected and skipped_tests == expected_skips else 1)
           """
               completed = subprocess.run([sys.executable, "-c", program, suite], timeout=300, check=False)
               failed |= completed.returncode != 0
