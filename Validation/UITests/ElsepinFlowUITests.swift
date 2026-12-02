@@ -1075,12 +1075,21 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(stopped.exists)
         let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
         XCTAssertTrue(preview.exists)
-        stopped.tap()
-        XCTAssertTrue(stopped.isSelected)
-        XCTAssertTrue(preview.label.contains("Held location marker"))
-        moving.tap()
-        XCTAssertTrue(moving.isSelected)
-        XCTAssertTrue(preview.label.contains("Route or joystick marker"))
+        // SwiftUI publishes the picker and accessibility preview asynchronously.
+        // Tap once; require both states to settle without retrying the interaction.
+        func selectUsage(_ button: XCUIElement, previewText: String) {
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            let selected = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "isSelected == true"), object: button
+            )
+            let updatedPreview = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "label CONTAINS %@", previewText), object: preview
+            )
+            XCTAssertEqual(XCTWaiter.wait(for: [selected, updatedPreview], timeout: 5), .completed)
+        }
+        selectUsage(stopped, previewText: "Held location marker")
+        selectUsage(moving, previewText: "Route or joystick marker")
         capture("map-icons-moving")
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))

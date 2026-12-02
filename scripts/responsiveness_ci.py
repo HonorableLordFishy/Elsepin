@@ -24,6 +24,7 @@ FOCUSES = {
     "startup": [STARTUP],
     "navigation": [NATIVE, LOADING],
     "performance": [TABS, LAUNCH],
+    "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
     "selective-backup": [SELECTIVE_BACKUP],
     "regressions": [
         FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
@@ -69,6 +70,7 @@ METRIC_DISPLAY_ALIASES = {"Application Launch": "application_launch"}
 APPLICATION_LAUNCH_IDENTIFIER = re.compile(
     r"com\.apple\.dt\.XCTMetric_ApplicationLaunch(?:-[A-Za-z0-9_-]{1,80})?\.duration"
 )
+APPLE_METRIC_IDENTIFIER = re.compile(r"com\.apple\.dt\.XCTMetric_[A-Za-z0-9][A-Za-z0-9_.-]*")
 
 UNITS = {"s", "seconds", "ms", "kB", "MB", "bytes", "kI", "kC", "count", "hitches"}
 NUMBER_FIELDS = {
@@ -211,17 +213,18 @@ def safe_log_records(lines):
     return list(result)
 
 
+def selected_metric_tests(payload, selected):
+    if not isinstance(payload, list):
+        return
+    for test in payload[:30]:
+        if isinstance(test, dict) and (name := known_test(test.get("testIdentifier"))) in selected:
+            yield name, test
+
+
 def metric_records(payload, selected):
     """Project only test IDs, Apple metric IDs, known units and numeric samples."""
     records = []
-    if not isinstance(payload, list):
-        return records
-    for test in payload[:30]:
-        if not isinstance(test, dict):
-            continue
-        name = known_test(test.get("testIdentifier"))
-        if name not in selected:
-            continue
+    for name, test in selected_metric_tests(payload, selected):
         runs = test.get("testRuns")
         if not isinstance(runs, list):
             continue
@@ -263,6 +266,42 @@ def metric_records(payload, selected):
     return records
 
 
+def launch_metric_shape(payload):
+    """Explain the launch projection without exposing unknown strings or sample values."""
+    shape = {
+        "test_record_count": len(payload) if isinstance(payload, list) else None,
+        "launch_run_counts": [], "launch_metric_counts": [], "metrics": [],
+    }
+    for _, test in selected_metric_tests(payload, {LAUNCH}):
+        runs = test.get("testRuns")
+        shape["launch_run_counts"].append(len(runs) if isinstance(runs, list) else None)
+        if not isinstance(runs, list):
+            continue
+        for run in runs[:4]:
+            metrics = run.get("metrics") if isinstance(run, dict) else None
+            shape["launch_metric_counts"].append(len(metrics) if isinstance(metrics, list) else None)
+            if not isinstance(metrics, list):
+                continue
+            for metric in metrics[:16 - len(shape["metrics"])]:
+                if not isinstance(metric, dict):
+                    shape["metrics"].append({"metric_object": False})
+                    continue
+                identifier = metric.get("identifier")
+                unit = metric.get("unitOfMeasurement")
+                values = metric.get("measurements")
+                shape["metrics"].append({
+                    "framework_identifier": identifier if isinstance(identifier, str) and len(identifier) <= 180
+                    and APPLE_METRIC_IDENTIFIER.fullmatch(identifier) else None,
+                    "display_name_matches": metric.get("displayName") == "Application Launch",
+                    "unit": unit if isinstance(unit, str) and unit in UNITS else None,
+                    "unit_present": "unitOfMeasurement" in metric,
+                    "sample_count": len(values) if isinstance(values, list) else None,
+                    "positive_sample_count": sum(number(value) and value > 0 for value in values)
+                    if isinstance(values, list) and len(values) <= 10000 else None,
+                })
+    return shape
+
+
 def numeric_metrics_complete(selected, records):
     required = {
         LAUNCH: {"application_launch", "application_launch_family_duration"},
@@ -292,12 +331,14 @@ def read_json(path):
         return None
 
 
-def xcresult_json(bundle, command, output):
+def xcresult_json(bundle, command, output, *, test_id=None):
+    args = ["xcrun", "xcresulttool", "get", "test-results", command,
+            "--path", str(bundle), "--compact"]
+    if test_id is not None:
+        args.extend(["--test-id", test_id])
     try:
         result = subprocess.run(
-            ["xcrun", "xcresulttool", "get", "test-results", command,
-             "--path", str(bundle), "--compact"],
-            capture_output=True, timeout=90, check=False,
+            args, capture_output=True, timeout=45 if test_id is not None else 90, check=False,
         )
         if result.returncode != 0 or len(result.stdout) > MAX_JSON_BYTES:
             return None
@@ -399,6 +440,12 @@ def report(directory, focus):
                 })
     raw_metrics = xcresult_json(bundle, "metrics", directory / "metrics.json") if bundle.is_dir() else None
     metrics = metric_records(raw_metrics, selected)
+    if LAUNCH in selected and not numeric_metrics_complete([LAUNCH], metrics):
+        emit("UI_LAUNCH_METRIC_SHAPE", {"source": "all_tests", **launch_metric_shape(raw_metrics)})
+        if bundle.is_dir():
+            targeted = xcresult_json(bundle, "metrics", directory / "launch-metrics.json", test_id=LAUNCH + "()")
+            emit("UI_LAUNCH_METRIC_SHAPE", {"source": "launch_test_id", **launch_metric_shape(targeted)})
+            metrics.extend(dict(metric, source="launch_test_id") for metric in metric_records(targeted, [LAUNCH]))
     for metric in metrics:
         emit("UI_METRIC", metric)
     metrics_ok = numeric_metrics_complete(selected, metrics)

@@ -8,7 +8,7 @@ on:
       focus:
         description: UI focus after complete Swift checks and production compilation
         type: choice
-        options: [all, navigation, performance, closeout]
+        options: [all, navigation, performance, closeout, final-recheck]
         default: all
 permissions:
   contents: read
@@ -53,19 +53,20 @@ jobs:
           # Reuse the recorded production compile only when every other tracked
           # input matches that exact revision. Any other change or diff error
           # takes the normal compile path. Simulator builds are never reused.
-          if git diff --quiet eb150cedb9d94878cb697c9dfbbbfe280a1de663 HEAD -- . \
+          if git diff --quiet a90f248c6043846979ba6a338c5236d847643468 HEAD -- . \
             ':(exclude).github/workflows/validate-responsiveness.yml' \
             ':(exclude)scripts/responsiveness_ci.py' \
             ':(exclude)scripts/tests/test_responsiveness_ci.py' \
+            ':(exclude)Validation/UITests/ElsepinFlowUITests.swift' \
             ':(exclude)PROJECT_STATUS.md' \
             ':(exclude)docs/CURRENT-WORK.md' \
             ':(exclude)docs/CHANGE-LEDGER.md'; then
-            echo 'PRODUCTION_COMPILE_REUSED source=eb150cedb9d94878cb697c9dfbbbfe280a1de663 run=46933355505'
-            # The 0b328be follow-up passed all feature checks except the backup
-            # receipt observer. Recheck only metrics/backup for CI-only pushes;
-            # changed app or test sources still take the complete default run.
+            echo 'PRODUCTION_COMPILE_REUSED source=a90f248c6043846979ba6a338c5236d847643468 run=46957599177'
+            # Twelve of thirteen UI cases passed with this app source. Recheck
+            # the moving-picker wait and native launch metric collection. Only
+            # the named test/report inputs can differ; app changes run all cases.
             if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-              echo 'UI_FOCUS=closeout' >> "$GITHUB_ENV"
+              echo 'UI_FOCUS=final-recheck' >> "$GITHUB_ENV"
             fi
             exit 0
           fi
@@ -113,7 +114,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
       - name: Check deferred loading and native navigation
         id: navigation
-        if: success() && steps.startup.outcome == 'success' && env.UI_FOCUS != 'performance' && env.UI_FOCUS != 'closeout'
+        if: success() && steps.startup.outcome == 'success' && env.UI_FOCUS != 'performance' && env.UI_FOCUS != 'closeout' && env.UI_FOCUS != 'final-recheck'
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus navigation --directory "$RUNNER_TEMP/navigation"
@@ -131,6 +132,7 @@ jobs:
         run: |
           focus=regressions
           if [[ "$UI_FOCUS" == "performance" || "$UI_FOCUS" == "closeout" ]]; then focus=performance; fi
+          if [[ "$UI_FOCUS" == "final-recheck" ]]; then focus=final-recheck; fi
           python3 scripts/responsiveness_ci.py run --focus "$focus" --directory "$RUNNER_TEMP/regressions"
       - name: Report bounded regression evidence and numeric metrics
         if: always() && steps.regressions.outcome != 'skipped'
@@ -138,6 +140,7 @@ jobs:
         run: |
           focus=regressions
           if [[ "$UI_FOCUS" == "performance" || "$UI_FOCUS" == "closeout" ]]; then focus=performance; fi
+          if [[ "$UI_FOCUS" == "final-recheck" ]]; then focus=final-recheck; fi
           python3 scripts/responsiveness_ci.py report --focus "$focus" --directory "$RUNNER_TEMP/regressions"
       - name: Check selective settings backup through Files and relaunch
         id: selective_backup

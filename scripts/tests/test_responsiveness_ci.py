@@ -21,6 +21,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("startup", "240", "240", 480),
             ("navigation", "180", "240", 1200),
             ("performance", "180", "240", 1200),
+            ("final-recheck", "180", "240", 1200),
             ("regressions", "180", "240", 1200),
             ("selective-backup", "180", "900", 1200),
         ):
@@ -52,6 +53,7 @@ class ResponsivenessRunTests(unittest.TestCase):
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
         self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
+        self.assertEqual(selected_by_focus["final-recheck"], [ci.FLOW + "testMovingPauseResumeAndStop", ci.LAUNCH])
         self.assertCountEqual(
             selected_by_focus["startup"] + selected_by_focus["navigation"]
             + selected_by_focus["regressions"] + selected_by_focus["selective-backup"],
@@ -186,6 +188,48 @@ class ResponsivenessReportTests(unittest.TestCase):
         data[0]["testRuns"][0]["metrics"][0]["identifier"] = "com.apple.dt.XCTMetric_Clock.time"
         self.assertFalse(ci.numeric_metrics_complete([ci.LAUNCH], ci.metric_records(data, [ci.LAUNCH])))
 
+    def test_launch_shape_reports_counts_without_disclosing_untrusted_fields(self):
+        data = self.metric(values=[0.2, -1, False, "PRIVATE MEASUREMENT", float("nan")])
+        metrics = data[0]["testRuns"][0]["metrics"]
+        metric = metrics[0]
+        unfamiliar = "com.apple.dt.XCTMetric_AppLaunch.timeToFirstFrame"
+        metrics[0] = dict(metric, identifier=unfamiliar)
+        for identifier in (
+            "PRIVATE IDENTIFIER", "com.apple.dt.XCTMetric_PRIVATE\nIDENTIFIER",
+            "com.apple.dt.XCTMetric_/PRIVATE/PATH", "com.apple.dt.XCTMetric_" + chr(0x010D),
+            "com.apple.dt.XCTMetric_" + "a" * 181,
+        ):
+            metrics.append(dict(metric, identifier=identifier, unitOfMeasurement="PRIVATE UNIT"))
+        metrics.extend([metric] * 20)
+        shape = ci.launch_metric_shape(data + self.metric(ci.TABS) + self.metric("Private/test"))
+        self.assertEqual(shape["test_record_count"], 3)
+        self.assertEqual(shape["launch_run_counts"], [1])
+        self.assertEqual(shape["launch_metric_counts"], [len(metrics)])
+        self.assertEqual(len(shape["metrics"]), 16)
+        self.assertEqual(shape["metrics"][0], {
+            "framework_identifier": unfamiliar, "display_name_matches": False,
+            "unit": "s", "unit_present": True, "sample_count": 5, "positive_sample_count": 1,
+        })
+        for entry in shape["metrics"][1:6]:
+            self.assertIsNone(entry["framework_identifier"])
+            self.assertIsNone(entry["unit"])
+            self.assertTrue(entry["unit_present"])
+        self.assertNotIn("PRIVATE", json.dumps(shape))
+        self.assertEqual(ci.metric_records(data, [ci.LAUNCH]), [])
+
+    def test_launch_shape_distinguishes_missing_result_test_and_measurements(self):
+        self.assertIsNone(ci.launch_metric_shape(None)["test_record_count"])
+        self.assertEqual(ci.launch_metric_shape(self.metric(ci.TABS))["launch_run_counts"], [])
+        self.assertEqual(ci.launch_metric_shape([{"testIdentifier": ci.LAUNCH}])["launch_run_counts"], [None])
+        data = self.metric()
+        metric = data[0]["testRuns"][0]["metrics"][0]
+        del metric["measurements"]
+        del metric["unitOfMeasurement"]
+        shape = ci.launch_metric_shape(data)
+        self.assertEqual(shape["launch_metric_counts"], [1])
+        self.assertIsNone(shape["metrics"][0]["sample_count"])
+        self.assertFalse(shape["metrics"][0]["unit_present"])
+
     def test_log_projection_never_forwards_raw_diagnostics(self):
         lines = [
             "raw diagnostic PRIVATE USER DATA",
@@ -278,6 +322,49 @@ class ResponsivenessReportTests(unittest.TestCase):
             summary = {"passedTests": passed, "failedTests": failed, "skippedTests": skipped}
             with patch.object(ci, "xcresult_json", side_effect=[summary, metrics]), redirect_stdout(io.StringIO()):
                 return ci.report(directory, "navigation")
+
+    def final_recheck_report(self, *metric_payloads):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "tests.xcresult").mkdir()
+            (directory / "exit.json").write_text(json.dumps({"exit_code": 0}))
+            (directory / "xcode.log").write_text(
+                "Test Case '-[LocusValidationUITests.ElsepinPerformanceUITests "
+                "testWarmValidationLaunchToResponsiveBaseline]' passed (43.828 seconds).\n"
+            )
+            summary = {"passedTests": 2, "failedTests": 0, "skippedTests": 0}
+            responses = [ci.subprocess.CompletedProcess([], 0, json.dumps(payload).encode())
+                         for payload in (summary, *metric_payloads)]
+            output = io.StringIO()
+            with patch.object(ci.subprocess, "run", side_effect=responses) as run, redirect_stdout(output):
+                status = ci.report(directory, "final-recheck")
+            return status, output.getvalue(), [call.args[0] for call in run.call_args_list]
+
+    def test_launch_report_queries_selected_case_when_bundle_metrics_are_missing(self):
+        status, output, commands = self.final_recheck_report([], self.metric())
+        self.assertEqual(status, 0)
+        self.assertEqual(len(commands), 3)
+        self.assertNotIn("--test-id", commands[1])
+        self.assertEqual(commands[2][:5], ["xcrun", "xcresulttool", "get", "test-results", "metrics"])
+        self.assertEqual(commands[2][-2:], ["--test-id", ci.LAUNCH + "()"])
+        shapes = [json.loads(line.split(" ", 1)[1]) for line in output.splitlines()
+                  if line.startswith("UI_LAUNCH_METRIC_SHAPE ")]
+        self.assertEqual([(shape["source"], shape["test_record_count"]) for shape in shapes],
+                         [("all_tests", 0), ("launch_test_id", 1)])
+        self.assertIn('"samples": [0.8, 0.9, 1.0]', output)
+        self.assertNotIn("PRIVATE", output)
+
+    def test_launch_report_uses_complete_bundle_metrics_without_retry(self):
+        status, output, commands = self.final_recheck_report(self.metric())
+        self.assertEqual(status, 0)
+        self.assertEqual(len(commands), 2)
+        self.assertNotIn("UI_LAUNCH_METRIC_SHAPE", output)
+
+    def test_launch_report_never_pools_partial_results_or_uses_total_test_time(self):
+        status, output, _ = self.final_recheck_report(self.metric(values=[0.4]), self.metric(values=[0.8, 0.9]))
+        self.assertEqual(status, 1)
+        self.assertIn('"total_test_seconds": 43.828', output)
+        self.assertIn('"required_numeric_metrics_present": false', output)
 
     def test_missing_skipped_failed_or_failed_process_never_become_success(self):
         self.assertEqual(self.report_fixture(), 0)
