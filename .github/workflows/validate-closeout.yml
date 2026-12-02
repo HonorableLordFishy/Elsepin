@@ -11,6 +11,7 @@ jobs:
     timeout-minutes: 55
     env:
       ROUTE_POLISH: ${{ contains(github.event.head_commit.message, '[route-polish]') }}
+      RECHECK_ROUTE_UI: ${{ contains(github.event.head_commit.message, '[recheck-route-ui]') }}
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
       VERIFY_MAP: ${{ contains(github.event.head_commit.message, '[verify-map]') }}
       DEMO_UI: ${{ contains(github.event.head_commit.message, '[demo-ui]') }}
@@ -25,7 +26,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      - name: Check whether the targeted rerun changed production sources
+        if: env.RECHECK_ROUTE_UI == 'true'
+        run: |
+          if git diff --quiet HEAD^ HEAD -- Locus LocusActivity Shared Tests Vendor project.yml Package.swift; then
+            echo "VALIDATION_ONLY=true" >> "$GITHUB_ENV"
+          fi
       - name: Check focused Swift rules
+        if: env.VALIDATION_ONLY != 'true'
         run: |
           if [[ "$ROUTE_POLISH" == "true" ]]; then
             swift test --filter '\.(RouteMarkerTests|RouteLegEditingTests|RouteSearchCorridorTests|RouteManeuverTests|RouteTimingTests|RoutePlanningTests|PairingActivityTests|SessionPresentationTests|BackupImportReviewTests|AppResetTests|PersonalizationTests)/'
@@ -35,7 +43,7 @@ jobs:
             swift test --filter SetupReadinessTests
           fi
       - name: Compare optimized route geometry on this Mac
-        if: env.ROUTE_POLISH == 'true'
+        if: env.ROUTE_POLISH == 'true' && env.RECHECK_ROUTE_UI != 'true'
         run: |
           set -euo pipefail
           bench="$RUNNER_TEMP/route-index-bench"
@@ -70,7 +78,7 @@ jobs:
           fi
           python3 scripts/prepare_validation_simulator.py
       - name: Compile production app and Live Activity
-        if: env.ROUTE_POLISH == 'true'
+        if: env.ROUTE_POLISH == 'true' && env.VALIDATION_ONLY != 'true'
         run: |
           set -o pipefail
           xcodegen generate
@@ -94,7 +102,13 @@ jobs:
       - name: Run focused native UI checks
         id: ui
         run: |
-          if [[ "$ROUTE_POLISH" == "true" ]]; then
+          if [[ "$RECHECK_ROUTE_UI" == "true" ]]; then
+            methods=(
+              ElsepinFlowUITests/testRestorePreviousPathAfterReopeningKeepsNewSpeed
+              ElsepinLiveActivityUITests/testExpandedIslandShowsRouteStatus
+              ElsepinLiveActivityUITests/testExpandedPairingShowsSyntheticCode
+            )
+          elif [[ "$ROUTE_POLISH" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testSearchCancellationRejectsLateResults
               ElsepinFlowUITests/testSuggestionResolutionKeepsRowsInPlace

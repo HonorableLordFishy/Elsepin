@@ -3,6 +3,7 @@
 #endif
 import ActivityKit
 import SwiftUI
+import UIKit
 
 /// The app supplies synthetic content only. SpringBoard renders the installed
 /// extension, and no session, pairing service or notification is started.
@@ -10,6 +11,8 @@ struct ValidationLiveActivityHarness: View {
     @State private var owner = UUID()
     @State private var status = "Preparing activity fixture"
     @State private var ready = false
+    @State private var routeUpdates: Task<Void, Never>?
+    @State private var routeBackgroundTask = UIBackgroundTaskIdentifier.invalid
 
     var body: some View {
         VStack(spacing: 18) {
@@ -22,6 +25,7 @@ struct ValidationLiveActivityHarness: View {
 
     @MainActor private func reset() async {
         ready = false
+        stopRouteUpdates()
         SessionActivityController.shared.endPairing(owner: owner)
         SessionActivityController.shared.sync(id: owner, snapshot: nil)
         for _ in 0..<50 {
@@ -41,16 +45,13 @@ struct ValidationLiveActivityHarness: View {
         ready = false
         let controller = SessionActivityController.shared
         let now = Date()
+        stopRouteUpdates()
         if pairing {
             controller.beginPairing(owner: owner, state: PairingActivity(stage: .waiting, now: now),
                                     style: ShiftVisualStyle.bloom.rawValue, icon: ShiftIconSelection().design.rawValue)
             controller.updatePairing(owner: owner, state: PairingActivity(stage: .code, code: "001234", now: now))
         } else {
-            let journey = JourneyActivity(state: .moving, progress: 0.42, remainingMetres: 960, estimatedArrival: nil)
-            let snapshot = SessionSnapshot(phase: .active, startedAt: now, lastConfirmedAt: now,
-                expiresAt: now.addingTimeInterval(SessionTiming.evidenceLifetime(checkSeconds: 15)), lowPower: false,
-                journey: journey, connectionCheckSeconds: 15, visualStyle: ShiftVisualStyle.ion.rawValue)
-            controller.sync(id: owner, snapshot: snapshot)
+            startRouteUpdates(startedAt: now)
         }
         // ActivityKit acceptance is only the prerequisite for the external UI test.
         for _ in 0..<50 {
@@ -68,5 +69,43 @@ struct ValidationLiveActivityHarness: View {
             try? await Task.sleep(for: .milliseconds(100))
         }
         status = "ActivityKit did not accept the fixture"
+    }
+
+    /// A moving route supplies fresh confirmations. A single snapshot expires
+    /// during a busy simulator's Home transition and would correctly show
+    /// "Status unverified" while XCTest is still trying to expand the Island.
+    @MainActor private func startRouteUpdates(startedAt: Date) {
+        let id = owner
+        @MainActor func confirm() {
+            let now = Date()
+            let journey = JourneyActivity(state: .moving, progress: 0.42, remainingMetres: 960, estimatedArrival: nil)
+            let snapshot = SessionSnapshot(phase: .active, startedAt: startedAt, lastConfirmedAt: now,
+                expiresAt: now.addingTimeInterval(SessionTiming.evidenceLifetime(checkSeconds: 15)), lowPower: false,
+                journey: journey, connectionCheckSeconds: 15, visualStyle: ShiftVisualStyle.ion.rawValue)
+            SessionActivityController.shared.sync(id: id, snapshot: snapshot)
+        }
+        confirm()
+        routeBackgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Synthetic route confirmations") {
+            Task { @MainActor in
+                if id == owner { stopRouteUpdates() }
+            }
+        }
+        routeUpdates = Task { @MainActor in
+            for _ in 0..<12 {
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                guard !Task.isCancelled, owner == id else { return }
+                confirm()
+            }
+            stopRouteUpdates()
+        }
+    }
+
+    @MainActor private func stopRouteUpdates() {
+        routeUpdates?.cancel()
+        routeUpdates = nil
+        if routeBackgroundTask != .invalid {
+            UIApplication.shared.endBackgroundTask(routeBackgroundTask)
+            routeBackgroundTask = .invalid
+        }
     }
 }

@@ -402,20 +402,48 @@ final class ElsepinFlowUITests: XCTestCase {
         let requests = try XCTUnwrap(original["directionsRequests"] as? Int)
         app.buttons["Open saved route"].tap()
         let leg = app.buttons["Movement to Test cafe"]
-        routeControl(leg).tap()
+        let plannerBar = app.navigationBars["Plan a route"]
+        let show = app.buttons["Show route"]
+        func openCafeLeg(_ phase: String) {
+            XCTAssertTrue(plannerBar.waitForExistence(timeout: 5), "\(phase): \(app.debugDescription)")
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == true"), object: show)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed, "\(phase): \(app.debugDescription)")
+            // Both visits start near the top of the planner. Keep drags within
+            // the scrolling list, clear of its preview map and fixed footer.
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            let x = app.frame.width - 8
+            let top = plannerBar.frame.maxY + 8
+            let bottom = show.frame.minY - 35
+            let middle = (top + bottom) / 2
+            let upper = origin.withOffset(CGVector(dx: x, dy: middle - app.frame.minY))
+            let lower = origin.withOffset(CGVector(dx: x, dy: bottom - app.frame.minY))
+            for _ in 0..<6 {
+                if leg.exists && leg.isHittable && leg.frame.midY >= top && leg.frame.midY <= bottom {
+                    leg.tap()
+                    XCTAssertTrue(app.navigationBars["Leg movement"].waitForExistence(timeout: 5), "\(phase): \(app.debugDescription)")
+                    return
+                }
+                if leg.exists && leg.frame.midY < top {
+                    upper.press(forDuration: 0.05, thenDragTo: lower)
+                } else {
+                    lower.press(forDuration: 0.05, thenDragTo: upper)
+                }
+            }
+            XCTFail("\(phase): café leg unreachable. \(app.debugDescription)")
+        }
+        openCafeLeg("Open original leg")
         app.buttons["Drive"].tap()
         let speed = try setVisibleSpeed("Drive", position: 0.6)
         routeControl(app.buttons["New directions"]).tap()
         app.buttons["Done"].tap()
-        let restore = app.buttons["planner.switchPath"]
-        XCTAssertTrue(routeControl(restore).isHittable)
-
-        routeControl(leg).tap()
+        // The switch in the reopened editor proves the recalculation finished.
+        // Scrolling to the separate planner action first recycles the café row.
+        openCafeLeg("Reopen recalculated leg")
         let choice = app.switches["leg.switchPath"]
-        XCTAssertTrue(choice.waitForExistence(timeout: 5))
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
         routeControl(choice).tap()
         app.buttons["Done"].tap()
-        XCTAssertEqual(routeControl(restore).label, "Use recalculated path")
+        XCTAssertEqual(routeControl(app.buttons["planner.switchPath"]).label, "Use recalculated path")
         saveRouteChanges()
         closeRoute()
 

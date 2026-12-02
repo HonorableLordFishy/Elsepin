@@ -24,17 +24,14 @@ final class ElsepinLiveActivityUITests: XCTestCase {
     }
 
     func testExpandedPairingShowsSyntheticCode() throws {
-        // Both expected forms are fixed simulator fixtures. No real pairing is possible here.
-        let digits = NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "0 0 1 2 3 4", "001234")
-        try checkExpanded(button: "Show pairing", text: digits, printed: "001234", captureRoute: false)
+        try checkExpanded(button: "Show pairing", printed: "001234", captureRoute: false)
     }
 
     func testExpandedIslandShowsRouteStatus() throws {
-        try checkExpanded(button: "Show route",
-                          text: NSPredicate(format: "label CONTAINS %@", "Following route"), printed: "Following route", captureRoute: true)
+        try checkExpanded(button: "Show route", printed: "Following route", captureRoute: true)
     }
 
-    private func checkExpanded(button: String, text: NSPredicate, printed: String, captureRoute: Bool) throws {
+    private func checkExpanded(button: String, printed: String, captureRoute: Bool) throws {
         app.buttons[button].tap()
         let status = app.staticTexts["activity.fixture.status"]
         let accepted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "ActivityKit accepted"), object: status)
@@ -45,44 +42,57 @@ final class ElsepinLiveActivityUITests: XCTestCase {
            home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "live activit")).firstMatch.exists {
             allow.tap()
         }
-        let content = home.descendants(matching: .any).matching(text).firstMatch
-        if !content.waitForExistence(timeout: 1), try !reads(printed, in: XCUIScreen.main.screenshot()) {
-            // iPhone 17's sensor housing is centered on the top status row in portrait.
-            home.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: home.frame.width / 2, dy: 30)).press(forDuration: 1.1)
-        }
-        // SpringBoard versions expose different accessibility trees for remote
-        // views. Read the rendered pixels even when an AX label exists.
-        let deadline = Date().addingTimeInterval(6)
-        repeat {
-            let screenshot = XCUIScreen.main.screenshot()
-            if try reads(printed, in: screenshot) {
-                if captureRoute {
-                    let image = XCTAttachment(screenshot: screenshot)
-                    image.name = "expanded-route-live-activity"
-                    image.lifetime = .keepAlways
-                    add(image)
+        let screenWidth = home.frame.width
+        let island = home.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: screenWidth / 2, dy: 30))
+        let expected = printed.lowercased().filter { !$0.isWhitespace }
+        var summary: [String] = []
+        // Only visible pixels establish that the Island is already expanded.
+        // SpringBoard can expose its remote AX children while it is collapsed.
+        for attempt in 0...2 {
+            if attempt > 0 { island.press(forDuration: 1.1) }
+            let deadline = Date().addingTimeInterval(attempt == 0 ? 0 : 5)
+            repeat {
+                let screenshot = XCUIScreen.main.screenshot()
+                let lines = try readIsland(in: screenshot, screenWidth: screenWidth)
+                let recognized = lines.joined().lowercased().filter { !$0.isWhitespace }
+                if recognized.contains(expected) {
+                    if captureRoute {
+                        let image = XCTAttachment(screenshot: screenshot)
+                        image.name = "expanded-route-live-activity"
+                        image.lifetime = .keepAlways
+                        add(image)
+                    }
+                    return
                 }
-                return
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
-        } while Date() < deadline
-        XCTFail("SpringBoard did not render the expected legible text in the expanded Island")
+                if captureRoute {
+                    // Only the disposable route case records text. Never add OCR
+                    // output or screenshots of a pairing attempt to diagnostics.
+                    let safe = lines.filter { $0.filter(\.isNumber).count < 6 }.joined(separator: " | ")
+                    let entry = "\(attempt) [\(safe.prefix(160))]"
+                    if summary.last != entry { summary.append(entry) }
+                }
+                if attempt > 0 { RunLoop.current.run(until: Date().addingTimeInterval(0.25)) }
+            } while Date() < deadline
+        }
+        if captureRoute {
+            XCTFail("Expanded route title missing from SpringBoard pixels. OCR before/after long press: \(summary.suffix(4).joined(separator: "; "))")
+        } else {
+            XCTFail("SpringBoard did not render the expected legible pairing code in the expanded Island")
+        }
     }
 
-    private func reads(_ expected: String, in screenshot: XCUIScreenshot) throws -> Bool {
-        func normalized(_ string: String) -> String {
-            string.lowercased().filter { !$0.isWhitespace }
-        }
+    private func readIsland(in screenshot: XCUIScreenshot, screenWidth: CGFloat) throws -> [String] {
         let source = try XCTUnwrap(screenshot.image.cgImage)
-        let body = CGRect(x: home.frame.width * 0.06, y: 48, width: home.frame.width * 0.88, height: 116)
-        let scale = CGFloat(source.width) / home.frame.width
+        // Read the leading and trailing regions, plus the full expanded body.
+        // A short headline can sit above the previous 48-point upper cutoff.
+        let body = CGRect(x: screenWidth * 0.04, y: 10, width: screenWidth * 0.92, height: 190)
+        let scale = CGFloat(source.width) / screenWidth
         let image = try XCTUnwrap(source.cropping(to: body.applying(CGAffineTransform(scaleX: scale, y: scale)).integral))
         let request = VNRecognizeTextRequest()
         request.usesLanguageCorrection = false
         request.recognitionLevel = .accurate
         try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
-        let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-        return normalized(lines.joined()).contains(normalized(expected))
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     }
 }
