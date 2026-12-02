@@ -1,4 +1,4 @@
-name: Verify Mac-only private WSS relay with dummy data
+name: Verify private mixed TCP/WSS relay with dummy data
 
 on:
   push:
@@ -27,24 +27,26 @@ jobs:
             --rev 13e1cf7ba61e1fee72e66dedc86e29bdf7cae304 \
             --features native-tls --root "$RUNNER_TEMP/pickup-client" magic-wormhole-cli
           "$RUNNER_TEMP/pickup-client/bin/wormhole-rs" --version
-      - name: Transfer a synthetic file between separate Mac processes
+      - name: Transfer dummy bytes from native Mac TCP to Winden WSS
         timeout-minutes: 4
         run: |
           set -euo pipefail
           node --input-type=module <<'NODE'
           import { spawn } from 'node:child_process';
           import { createHash } from 'node:crypto';
-          import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+          import { mkdtemp, rm, writeFile } from 'node:fs/promises';
           import { join } from 'node:path';
           import { setTimeout as delay } from 'node:timers/promises';
+          import { createContext, runInContext } from 'node:vm';
           
           const rendezvous = 'wss://mailbox.mw.leastauthority.com/v1';
-          const relay = 'wss://relay.mw.leastauthority.com';
+          const relay = 'tcp://relay.mw.leastauthority.com:4001';
+          const wssRelay = 'wss://relay.mw.leastauthority.com';
           const flags = ['--no-color', '--force-relay', '--rendezvous-server', rendezvous, '--relay-server', relay];
           const client = join(process.env.RUNNER_TEMP, 'pickup-client', 'bin', 'wormhole-rs');
           const scratch = await mkdtemp(join(process.env.RUNNER_TEMP, 'mac-wss-probe-'));
           const filename = 'synthetic-relay-probe.txt';
-          const payload = Buffer.from('Elsepin Mac-only media-free relay connectivity probe.\n');
+          const payload = Buffer.from('Elsepin mixed TCP/WSS relay connectivity probe.\n');
           const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
           
           function startClient(args) {
@@ -72,14 +74,71 @@ jobs:
             return new Error(stage + ' (' + category + ')');
           }
           
+          
+          async function loadWinden() {
+            const assets = [
+              ['https://winden.app/app/main.js', '6c4fb38e9c79b506c2cd5371c30d6c18d0839d72e6655f6ab51a2b88a8768d39'],
+              ['https://winden.app/app/cb7327a525d5723609a8.module.wasm', '097f44f82b84ce3301524e6f444f42995fd80696cff07bee710bf2674a21b9a6'],
+            ];
+            const [bundleBytes, wasm] = await Promise.all(assets.map(async ([url, expected]) => {
+              const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
+              if (!response.ok) throw new Error('Winden asset fetch failed');
+              const bytes = Buffer.from(await response.arrayBuffer());
+              if (digest(bytes) !== expected) throw new Error('Winden asset digest mismatch');
+              return bytes;
+            }));
+            const allowed = new Set([new URL(rendezvous).href, new URL(wssRelay).href]);
+            const scope = {
+              TextDecoder, TextEncoder, ArrayBuffer, Uint8Array, Promise, Blob, File,
+              crypto, performance, clearTimeout, WebAssembly,
+              setTimeout(callback, delay) { return Number(setTimeout(callback, delay)); },
+              WebSocket: class extends WebSocket {
+                constructor(url, protocols) {
+                  if (!allowed.has(new URL(url).href)) throw new Error('Unexpected relay URL');
+                  super(url, protocols);
+                }
+              },
+              console: { log() {}, error() {}, warn() {} },
+            };
+            const sandbox = createContext(scope);
+            runInContext('globalThis.self = globalThis; globalThis.window = globalThis; globalThis.global = globalThis; globalThis.Window = Object;', sandbox);
+            const bundle = bundleBytes.toString('utf8');
+            const module = bundle.indexOf('/***/ "./pkg/index_bg.js":');
+            const delimiter = '/***/ ((module, __webpack_exports__, __webpack_require__) => {';
+            const start = bundle.indexOf(delimiter, module) + delimiter.length;
+            const end = bundle.indexOf('\n/***/ }),', start);
+            if (module < 0 || start <= module || end <= start) throw new Error('Winden binding extraction failed');
+            const create = runInContext('(function(module,__webpack_exports__,__webpack_require__){' + bundle.slice(start, end) + '\n})', sandbox);
+            const bindings = {};
+            create({}, bindings, {
+              r() {},
+              d(target, getters) {
+                for (const [name, get] of Object.entries(getters)) Object.defineProperty(target, name, { get });
+              },
+              hmd(module) { return module; },
+              g: scope,
+            });
+            const compiled = await WebAssembly.compile(wasm);
+            const instance = await WebAssembly.instantiate(compiled, { './index_bg.js': bindings });
+            bindings.__wbg_set_wasm(instance.exports);
+            bindings.init();
+            return bindings;
+          }
+          
           let sender, receiver, timeout;
+          const cancel = new AbortController();
           try {
             const input = join(scratch, filename);
-            const output = join(scratch, 'received');
-            await mkdir(output);
             await writeFile(input, payload, { flag: 'wx' });
+            let winden;
+            try {
+              winden = await loadWinden();
+            } catch (error) {
+              const known = ['Winden asset fetch failed', 'Winden asset digest mismatch', 'Winden binding extraction failed'];
+              throw new Error(known.includes(error.message) ? error.message : 'Winden initialization failed');
+            }
+            console.log('Pinned Winden WASM and its compiled bindings verified.');
             sender = startClient(['send', ...flags, '--no-qr', '--code-length', '8', input]);
-          
             let code;
             for (let attempt = 0; attempt < 90; attempt += 1) {
               code = sender.tail().match(/\b[0-9]+(?:-[a-z]+){8}\b/i)?.[0];
@@ -89,28 +148,56 @@ jobs:
             }
             if (!code) throw failure(sender, 'Rendezvous allocation timed out');
             console.log('Mac sender allocated a private rendezvous.');
-            receiver = startClient(['receive', ...flags, '--noconfirm', '--out-dir', output, code]);
+            const stopped = new Promise((done) => cancel.signal.addEventListener('abort', done, { once: true }));
             const stop = new Promise((_, reject) => {
-              timeout = setTimeout(() => reject(new Error('Mac relay transfer timed out')), 120000);
+              timeout = setTimeout(() => reject(new Error('Mixed relay transfer timed out')), 120000);
             });
-            const successful = async (child, name) => {
-              if (await child.done !== 0) throw failure(child, name + ' exited before completion');
+            receiver = winden.Client.new('lothar.com/wormhole/text-or-file-xfer', rendezvous, wssRelay, 8);
+            const recv = async () => {
+              let offer;
+              try {
+                offer = await winden.receive(receiver, code);
+              } catch {
+                throw new Error('Winden receiver rejected the private rendezvous');
+              }
+              if (offer.get_file_name() !== filename) {
+                await winden.reject_file(offer);
+                throw new Error('Winden receiver did not receive the expected file offer');
+              }
+              const chunks = [];
+              let total = 0;
+              try {
+                await winden.download_file(offer, {
+                  progress() {},
+                  write(bytes) {
+                    total += bytes.byteLength;
+                    if (total <= payload.length) chunks.push(Buffer.from(bytes));
+                  },
+                }, stopped);
+              } catch {
+                throw new Error('Winden receiver failed during WSS file transit');
+              }
+              const received = Buffer.concat(chunks);
+              if (total !== payload.length || !received.equals(payload) || digest(received) !== digest(payload)) {
+                throw new Error('Received synthetic bytes differ from the expected digest or length');
+              }
+              return received;
             };
-            await Promise.race([Promise.all([successful(sender, 'Sender'), successful(receiver, 'Receiver')]), stop]);
-          
-            const received = await readFile(join(output, filename));
-            if (received.length !== payload.length || digest(received) !== digest(payload)) {
-              throw new Error('Received synthetic bytes differ from the expected digest or length');
-            }
-            console.log('Mac-only WSS relay verified: bytes=' + received.length + ' sha256=' + digest(received));
+            const sent = async () => {
+              if (await sender.done !== 0) throw failure(sender, 'Sender exited before completion');
+            };
+            const [, received] = await Promise.race([Promise.all([sent(), recv()]), stop]);
+            console.log('Mixed TCP/WSS relay verified: bytes=' + received.length + ' sha256=' + digest(received));
           } catch (error) {
-            // Child output can contain the phrase. Only report fixed diagnostics above or I/O codes.
-            const safe = ['Sender ', 'Receiver ', 'Rendezvous ', 'Mac relay ', 'Received synthetic '];
-            console.error(safe.some((prefix) => error.message.startsWith(prefix)) ? error.message : 'Probe setup failed');
+            const prefixes = ['Sender ', 'Rendezvous ', 'Mixed relay ', 'Received synthetic ', 'Winden '];
+            console.error(prefixes.some((prefix) => error.message.startsWith(prefix)) ? error.message : 'Probe setup failed');
             process.exitCode = 1;
           } finally {
             if (timeout) clearTimeout(timeout);
-            for (const instance of [sender, receiver]) if (instance && !instance.settled()) instance.child.kill();
+            cancel.abort();
+            if (sender && !sender.settled()) sender.child.kill();
+            receiver?.free();
             await rm(scratch, { recursive: true, force: true });
           }
+          process.exit(process.exitCode ?? 0);
           NODE
