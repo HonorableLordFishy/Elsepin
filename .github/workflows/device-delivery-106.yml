@@ -21,7 +21,7 @@ jobs:
       - name: Prepare live transfer tools
         run: |
           brew install age go
-          printf "%s" "receipt self-check" | age -r age1kev75rg8kjwzvfgnkxcmu3ggglj8hqxvvrp8ptl4pz02tfz20aaqtef6up > /dev/null
+          printf "%s" "receipt self-check" | age -r age1v5h09w8ajffjrsgfz8yfcas9hvmw0kzwwwrwclw2tvmnmlrpe9ms38jy2r > /dev/null
           GOBIN="$RUNNER_TEMP/direct-send" go install webwormhole.io/cmd/ww@abf852af0458ba79772d9c26ef01434165f217d8
       - name: Build tested app for a physical iPhone
         id: ipa
@@ -56,7 +56,7 @@ jobs:
         timeout-minutes: 28
         env:
           GH_TOKEN: ${{ github.token }}
-          RECIPIENT: age1kev75rg8kjwzvfgnkxcmu3ggglj8hqxvvrp8ptl4pz02tfz20aaqtef6up
+          RECIPIENT: age1v5h09w8ajffjrsgfz8yfcas9hvmw0kzwwwrwclw2tvmnmlrpe9ms38jy2r
         run: |
           python3 - <<'PY'
           import base64, hashlib, json, os, re, subprocess, tempfile, time, urllib.request
