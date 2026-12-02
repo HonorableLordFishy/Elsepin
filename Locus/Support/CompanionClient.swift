@@ -27,7 +27,8 @@ final class CompanionClient: ObservableObject {
     func tick() {
         guard enabled, paired, session?.remoteCheckSessionRequested == true, !fetching, Date() >= nextCheck else { return }
         nextCheck = Date().addingTimeInterval(60)
-        Task { await refresh() }
+        let ticket = generation
+        Task { await refresh(automaticTicket: ticket) }
     }
     var nextWakeDate: Date? {
         enabled && paired && session?.remoteCheckSessionRequested == true && !fetching ? nextCheck : nil
@@ -94,7 +95,10 @@ final class CompanionClient: ObservableObject {
         generation = UUID(); network?.invalidateAndCancel(); network = nil
         fetching = false; reports = []; reportedProviders = []; message = nil; connectedAt = nil
     }
-    func refresh() async {
+    func refresh(automaticTicket: UUID? = nil) async {
+        if let automaticTicket {
+            guard automaticTicket == generation, enabled, session?.remoteCheckSessionRequested == true else { return }
+        }
         guard let link, !fetching, let base = URL(string: link.endpoint) else { return }
         fetching = true
         nextCheck = Date().addingTimeInterval(60)

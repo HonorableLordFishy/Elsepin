@@ -57,6 +57,8 @@ class ResponsivenessRunTests(unittest.TestCase):
             + selected_by_focus["regressions"] + selected_by_focus["selective-backup"],
             [
                 ci.STARTUP, ci.NATIVE, ci.LOADING,
+                ci.FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
+                ci.FLOW + "testMovingPauseResumeAndStop",
                 ci.FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
                 ci.FLOW + "testSearchCancellationRejectsLateResults",
                 ci.FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",

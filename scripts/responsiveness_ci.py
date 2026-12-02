@@ -26,6 +26,8 @@ FOCUSES = {
     "performance": [TABS, LAUNCH],
     "selective-backup": [SELECTIVE_BACKUP],
     "regressions": [
+        FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
+        FLOW + "testMovingPauseResumeAndStop",
         FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
         FLOW + "testSearchCancellationRejectsLateResults",
         FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",

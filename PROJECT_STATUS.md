@@ -4,6 +4,16 @@ Updated: 2 December 2026. This file is the technical continuation checkpoint.
 Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code.
 Preserve historical evidence; update this file after each meaningful change or test result.
 
+## Finalization in progress
+
+The current task includes fixing failed checks, verifying the speed and efficiency changes, and privately delivering a new IPA after validation. Build 107 has not yet been packaged. Preserve the earlier changes and existing local work. No public IPA upload or release is requested.
+
+- Simulator setup now emits fixed safe error categories, without raw stderr. One fresh disposable-device retry is allowed for a timeout or the exact CoreSimulator 405 shutdown diagnostic. Exit 149 alone never permits a retry. Existing identity checks, cleanup boundaries and final readiness gate remain mandatory. All 32 isolated setup/reporting tests pass locally.
+- Setup connection monitoring is stopped on background and restarted on foreground; pairing service lifetime remains separate. Queued automatic computer checks are invalidated by Stop/disable before starting network work. Manual connection checks keep their existing behavior. Native compilation and regression validation are pending for these changes.
+- Preserve the pending selective-backup receipt and numeric launch-metric corrections; run the complete current native validation suite for the changed app source.
+- Energy changes remove source-confirmed redundant work. Physical battery, thermal and real-device session acceptance remain unmeasured; simulator timing is not battery-life evidence.
+- Private IPA transport is being verified before a timed transfer starts. Package identity, app/extension versions, archive integrity and digest must be verified before delivery.
+
 ## Latest focused recheck outcome
 
 [Run 46949553719](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46949553719), exact source `21c55f87136e7dc6894bd06696ba326d6da4eea6`, completed with failure in job `143706730454`.
@@ -29,7 +39,7 @@ The earlier 10/11 passing UI results remain valid. Backup receipt handling and l
 
 - Repository: [HonorableLordFishy/Elsepin](https://github.com/HonorableLordFishy/Elsepin).
 - Responsiveness work starts from exact revision `80c7085050d7b86db98cfd96a67f1be09e7f42cf` on `codex/performance-prep-107`. The integration branch is `codex/responsiveness-107`.
-- Build configuration remains 107. No new IPA, signing, release, or publication of official downloads is part of this work.
+- Build configuration remains 107. A verified new IPA is now requested for private delivery. Do not publish a release or upload the raw package publicly.
 - Keep existing geometry/projection caches, route restoration, Settings search, native navigation, pairing, and widget improvements. This is an incremental change, not a restart.
 - Keep `codex/elsepin-closeout` and other branches intact. Do not reset or overwrite unrelated local edits.
 - Production app and widget remain Swift. The Rust benchmark is experimental, not linked into the application.

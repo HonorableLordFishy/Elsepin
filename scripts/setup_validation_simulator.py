@@ -1,4 +1,4 @@
-"""Bound simulator installation and allow one fresh-device retry for a recorded timeout."""
+"""Bound setup and allow one fresh-device retry for a timeout or confirmed shutdown."""
 import argparse
 import json
 import os
@@ -44,10 +44,35 @@ def execute(phase, arguments, timeout, attempt):
         emit(phase, "launch_failed", attempt, time.monotonic() - started)
         raise SetupFailure(phase, "launch_failed") from None
     if result.returncode:
-        emit(phase, "command_failed", attempt, time.monotonic() - started, result.returncode)
-        raise SetupFailure(phase, "command_failed", result.returncode)
+        status = classify_failure(result.stderr)
+        emit(phase, status, attempt, time.monotonic() - started, result.returncode)
+        raise SetupFailure(phase, status, result.returncode)
     emit(phase, "completed", attempt, time.monotonic() - started)
     return result.stdout
+
+
+def classify_failure(stderr):
+    # Never publish arbitrary simctl output (it can contain paths or app data).
+    # Exit 149 alone is ambiguous. Require the exact CoreSimulator state error.
+    if isinstance(stderr, bytes) and len(stderr) <= 65536:
+        lines = stderr.decode("utf-8", errors="replace").splitlines()
+        domain = "An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):"
+        if (domain in lines
+                and "Unable to lookup in current state: Shutdown" in lines):
+            return "device_shutdown"
+        domains = {"com.apple.CoreSimulator.SimError": "core_simulator",
+                   "MIInstallerErrorDomain": "installer",
+                   "IXUserPresentableErrorDomain": "install_presentation",
+                   "NSPOSIXErrorDomain": "posix"}
+        for line in lines:
+            match = re.fullmatch(r"An error was encountered processing the command \(domain=([A-Za-z.]+), code=([0-9]{1,5})\):", line)
+            if match and match[1] in domains:
+                return domains[match[1]] + "_error_" + str(int(match[2]))
+    return "command_failed"
+
+
+def retryable(phase, status):
+    return phase in {"install", "privacy"} and status in {"timed_out", "device_shutdown"}
 
 
 def checked_uuid(value):
@@ -150,8 +175,7 @@ def run_setup(mode, result_path):
         previous = read_result(result_path)
         if (not previous or previous.get("version") != 1
                 or type(previous.get("attempt")) is not int or previous["attempt"] != 1
-                or previous.get("status") != "timed_out"
-                or previous.get("phase") not in {"install", "privacy"}):
+                or not retryable(previous.get("phase"), previous.get("status"))):
             emit("recovery", "retry_not_permitted", 2)
             return 1
     try:
@@ -187,8 +211,7 @@ def run_setup(mode, result_path):
     except SetupFailure as failure:
         emit(failure.phase, failure.status, attempt, exit_code=failure.exit_code)
         write_result(result_path, attempt, failure.phase, failure.status, failure.exit_code)
-        set_retryable(attempt == 1 and failure.status == "timed_out"
-                      and failure.phase in {"install", "privacy"})
+        set_retryable(attempt == 1 and retryable(failure.phase, failure.status))
         if created:
             cleanup_created_device(created)
         return 1

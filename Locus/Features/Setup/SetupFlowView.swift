@@ -115,11 +115,11 @@ struct SetupFlowView: View {
         }
         .onAppear {
             if !SetupGate.isComplete { SetupGate.markInProgress() }
-            connection.startMonitoring()
+            if scenePhase == .active { connection.startMonitoring() }
         }
         .onDisappear { connection.stopMonitoring(); pairingHost.resetToIdle() }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { connection.refreshTunnel() }
+            if phase == .active { connection.startMonitoring() }
             else if phase == .background { connection.leftForeground() }
         }
         .onChange(of: pairingHost.phase) { _, phase in

@@ -123,6 +123,63 @@ class SimulatorSetupTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(setup.read_result(self.result)["status"], "invalid_app_bundle")
 
+    def test_confirmed_shutdown_error_allows_one_verified_fresh_device_recovery(self):
+        diagnostic = (b"An error was encountered processing the command "
+                      b"(domain=com.apple.CoreSimulator.SimError, code=405):\n"
+                      b"Unable to lookup in current state: Shutdown\nPRIVATE PATH\n")
+        for phase in ("install", "privacy"):
+            with self.subTest(phase=phase):
+                def failed(command, **kwargs):
+                    if command[2] == phase:
+                        return subprocess.CompletedProcess(command, 149, b"PRIVATE", diagnostic)
+                    return self.success(command, **kwargs)
+                result, _, output = self.run_mode("install", failed)
+                self.assertEqual(result, 1)
+                self.assertEqual(setup.read_result(self.result)["status"], "device_shutdown")
+                self.assertTrue(self.output.read_text().endswith("retryable=true\n"))
+                result, calls, _ = self.run_mode("recover")
+                self.assertEqual(result, 0)
+                self.assertEqual(calls[0].args[0][2:], ["list", "devices", "--json"])
+                self.assertEqual(setup.read_result(self.result)["attempt"], 2)
+                result, calls, _ = self.run_mode("recover")
+                self.assertEqual(result, 1)
+                self.assertEqual(calls, [])
+
+    def test_exit_149_alone_or_partial_state_message_does_not_authorize_retry(self):
+        for diagnostic in (b"PRIVATE", b"Unable to lookup in current state: Shutdown",
+                           b"An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):\nPRIVATE",
+                           b"An error was encountered processing the command (domain=PRIVATE, code=405):\nUnable to lookup in current state: Shutdown"):
+            def failed(command, **kwargs):
+                return subprocess.CompletedProcess(command, 149, b"PRIVATE", diagnostic)
+            result, _, _ = self.run_mode("install", failed)
+            self.assertEqual(result, 1)
+            self.assertTrue(self.output.read_text().endswith("retryable=false\n"))
+            result, calls, _ = self.run_mode("recover")
+            self.assertEqual(result, 1)
+            self.assertEqual(calls, [])
+
+    def test_error_categories_are_bounded_and_never_publish_raw_messages(self):
+        self.assertEqual(setup.classify_failure(b"An error was encountered processing the command (domain=MIInstallerErrorDomain, code=13):\nPRIVATE"), "installer_error_13")
+        for diagnostic in (None, b"PRIVATE" * 20000,
+                           b"An error was encountered processing the command (domain=PRIVATE, code=13):",
+                           b"An error was encountered processing the command (domain=MIInstallerErrorDomain, code=123456):"):
+            self.assertEqual(setup.classify_failure(diagnostic), "command_failed")
+
+    def test_shutdown_error_during_recovery_cannot_loop_and_cleans_only_new_device(self):
+        self.permit_retry()
+        def fail(command, **kwargs):
+            if command[2] == "install":
+                return subprocess.CompletedProcess(command, 149, b"PRIVATE",
+                    b"An error was encountered processing the command (domain=com.apple.CoreSimulator.SimError, code=405):\nUnable to lookup in current state: Shutdown")
+            return self.success(command, **kwargs)
+        result, calls, _ = self.run_mode("recover", fail)
+        self.assertEqual(result, 1)
+        self.assertEqual([c.args[0][2:] for c in calls[-2:]], [["shutdown", NEW], ["delete", NEW]])
+        self.assertTrue(self.output.read_text().endswith("retryable=false\n"))
+        result, calls, _ = self.run_mode("recover")
+        self.assertEqual(result, 1)
+        self.assertEqual(calls, [])
+
     def test_recovery_uses_same_model_runtime_and_only_publishes_ready_uuid(self):
         self.permit_retry()
         result, calls, _ = self.run_mode("recover")

@@ -26,7 +26,10 @@ final class SetupConnectionModel: ObservableObject {
     }
 
     func startMonitoring() {
-        guard monitor == nil else { return }
+        guard monitor == nil else {
+            refreshTunnel()
+            return
+        }
         if wifiAvailable != nil { wifiAvailable = nil }
         let id = UUID()
         monitorID = id
@@ -87,7 +90,7 @@ final class SetupConnectionModel: ObservableObject {
     }
 
     func leftForeground() {
-        cancelCheck()
+        stopMonitoring()
         if case .verified = lifecycle.state { lifecycle.invalidate(.verificationExpired) }
     }
 

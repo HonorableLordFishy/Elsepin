@@ -92,7 +92,7 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/setup_validation_simulator.py install --result "$RUNNER_TEMP/simulator-setup.json"
-      - name: Recover one disposable simulator after a setup timeout
+      - name: Recover one disposable simulator after timeout or confirmed shutdown
         if: ${{ !cancelled() && steps.install.outcome == 'failure' && steps.install.outputs.retryable == 'true' }}
         timeout-minutes: 12
         run: |
