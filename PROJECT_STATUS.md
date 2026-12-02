@@ -53,22 +53,39 @@ Text/naming arrays contain only three batch-duration trials, not individual-oper
 
 ## Current corrected run
 
-[Run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966) tests exact candidate `2e05b115cc07c909104822a39f6e9dea47bc99d9`. Its 745 Swift and 38 Python checks, identity/appearance checks, Release production app/extension compilation, Release simulator compilation and simulator boot passed. The installation/privacy setup step hit its four-minute outer timeout before UI tests started. Its old output did not distinguish the two setup commands. A bounded setup helper with explicit phases and one timeout-only disposable-device recovery is being prepared; ordinary nonzero setup errors remain failures. The removed naming experiment also removes its four now-unused helper tests; no existing baseline test or selected UI assertion was dropped.
+[Run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966) tests exact candidate `2e05b115cc07c909104822a39f6e9dea47bc99d9`. Its 745 Swift and 38 Python checks, identity/appearance checks, Release production app/extension compilation, Release simulator compilation and simulator boot passed. The installation/privacy setup step hit its four-minute outer timeout before UI tests started. Its old output did not distinguish the two setup commands. The following rerun adds a bounded setup helper with explicit phases and one timeout-only disposable-device recovery; ordinary nonzero setup errors remain failures. The removed naming experiment also removes its four now-unused helper tests; no existing baseline test or selected UI assertion was dropped.
 
 The earlier comment-only revision `8d62df6` also ran as [46929961717](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46929961717). It confirmed the same compile error and naming regression. Checkpoint median reductions remained roughly one half; text-filter timings were noisier. Do not present the first run's text-filter percentage as a universal or end-to-end speedup.
 
-## Active simulator rerun
+## Completed simulator diagnostics and current follow-up
 
-[Run 46933355505](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46933355505), revision `eb150cedb9d94878cb697c9dfbbbfe280a1de663`, includes the bounded setup helper and 31-trial query measurements. Production app sources match `2e05b1` exactly. Portable checks and production compilation have passed again; simulator compilation/setup and UI checks are pending.
+[Run 46933355505](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46933355505), revision `eb150cedb9d94878cb697c9dfbbbfe280a1de663`, passed **745 Swift and 52 Python tests**, identity/appearance checks, production app/extension compilation, Release simulator compilation, boot and setup. Install took 85.235 seconds and privacy setup 19.096 seconds; recovery was not needed.
 
-The 24 new setup/reporting Python tests also passed locally in an isolated copy of the exact `eb150ced` files. This tests recovery decisions and diagnostic handling, not actual simulator recovery.
+The UI batch passed **2 of 3** checks: native tab drill-down and native Back completed in 61.098 seconds; the startup control completed in 16.034 seconds. The deferred-library check exceeded its allowance before any loading/write-protection assertions. Its first `XCUIApplication.launch()` took 192.960 seconds and the banner was ready at 198.113 seconds; subsequent launches took about 12 seconds. This is evidence of a launch-stage delay, not proof of a data-loading defect or proof of fresh-simulator overhead. The seven other regression methods and the selective-backup journey did not run.
+
+The follow-up runs the existing startup control separately first with a 240-second case allowance and 480-second process deadline. Navigation and ordinary regressions retain 180-second default/240-second maximum allowances. This distinguishes initial XCTest startup from the held-load fixture without dropping its assertions. The full selective-backup journey has its own 900-second maximum, matching its existing Swift request and historical passing durations of 243.718 and 304.340 seconds; other cases keep their shorter limits. All 11 distinct selected methods remain required exactly once in the full workflow.
+
+The 25 setup/reporting tests passed locally after these CI changes. The workflow reuses production compilation evidence only if every tracked input outside the six explicitly named CI-support/technical-document paths matches compiled revision `eb150ced`; any other change or comparison error triggers a normal production compile. Simulator app/test compilation always runs again. No application source changed in this follow-up.
+
+## Latest matched Release measurements
+
+Measured in run `46933355505`, with 31 paired trials:
+
+| Local work | Previous | Candidate | Scope |
+| --- | ---: | ---: | --- |
+| Checkpoint validation, 2,000 points, p50 | 167.292 µs | 79.625 µs | Same process, same fixture |
+| Checkpoint validation, 80,000 points, p50 | 17,436.583 µs | 5,737.708 µs | Same process, same fixture |
+| Saved-name filtering, 1,000 rows | 9.657 ms | 7.114 ms | Median batch time divided by 3 complete filters |
+
+Prepared filtering was faster in all 31 pairs; median paired reduction was 27.1%. Each query sample contains three complete filters, so the table reports a batch-derived per-filter average, not individual-interaction p95. Absolute timings vary across runners/runs. These measurements do not establish app launch, tab-rendering or battery improvements.
 
 ## Validation needed for this change
 
 - [x] Complete portable tests, identity/appearance checks and Release production app/extension compilation.
 - [x] Compile the Release simulator app and tests and boot a disposable iPhone 17.
-- [ ] Complete bounded simulator setup and run the selected UI checks.
-- [ ] Resolve the native tab preservation timeout with phase evidence; preserve native Back and drill-down state.
+- [x] Complete bounded simulator setup.
+- [ ] Complete all selected UI checks; latest navigation batch passed two and timed out before the deferred-loading assertions.
+- [x] Verify native Back and drill-down preservation with phase evidence: passed in run 46933355505.
 - [ ] Verify actual deferred file loading leaves Map/Library/Settings usable, blocks premature writes, preserves original file bytes and widget IDs, then displays the existing route.
 - [ ] Run cache/cancellation, marker action, saved-pin address, settings backup/selective import, unreadable-file export and performance journeys.
 - [ ] Retain actual launch and tab metric samples, and matched checkpoint/search benchmark values. The removed naming experiment and its same-latitude regression remain documented above. Query timing now uses 31 paired trials to reduce sensitivity to runner noise.
@@ -80,6 +97,8 @@ The 24 new setup/reporting Python tests also passed locally in an isolated copy 
 - Optimize measured work controlled by Elsepin. Cached computation can be below one millisecond; MapKit provider latency, system rendering and end-to-end interactions are separate measurements.
 - Do not broadly replace observable state, add persistent caches, or rewrite geometry in Rust without an attributable measured gain and correctness coverage.
 - Rust feasibility still requires production static-library compatibility/linking, ownership and cancellation checks, licensing review, and device measurements before integration. Passing standalone benchmarks is not an app rewrite.
+- Rust link inventory: production `project.yml` links `Vendor/idevice/libidevice_ffi.a`, a device-only ARM64 archive. Its blob `1ff0cf88fcd35ae2feee3882982c10015414b946` matches the original Locus snapshot; embedded compiler metadata identifies Rust 1.97.1 and panic-abort objects. The geometry experiment uses pinned Rust 1.100.0 and unwind. The vendored idevice source revision, Cargo resolution/features and original build flags are not pinned by tracked metadata.
+- Next Rust experiment: keep both existing archives in a throwaway unsigned Release `Locus` build for generic iOS, force a reference to `_ep_index_create`, and inspect the link map and panic/personality symbols. The validation simulator excludes production idevice and cannot prove this combination. No combined link test or app integration has run; a passing link would still not prove runtime ownership, cancellation or device performance.
 - In-app local developer tunnel/VPN remains a feasibility task. It requires a supported networking design, entitlements/signing and extension lifecycle proof; it is not implemented.
 - Physical iPhone acceptance remains open: pairing, holding/travelling, Pause/Resume/Stop and verified return to real location, connectivity changes, real Files providers, signing/installation and energy measurements.
 - Simulator and source evidence cannot prove physical battery savings, real pairing, or provider account behavior.

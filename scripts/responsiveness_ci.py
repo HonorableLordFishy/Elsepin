@@ -19,15 +19,17 @@ LOADING = FLOW + "testDeferredLibraryLoadPreservesRoutesAndKeepsTabsUsable"
 NATIVE = FLOW + "testNativeTabsPreserveDrillDownInLightAppearance"
 LAUNCH = PERF + "testWarmValidationLaunchToResponsiveBaseline"
 TABS = PERF + "testRepeatedTabJourneyBaseline"
+SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
 FOCUSES = {
-    "navigation": [STARTUP, NATIVE, LOADING],
-    "performance": [STARTUP, TABS, LAUNCH],
+    "startup": [STARTUP],
+    "navigation": [NATIVE, LOADING],
+    "performance": [TABS, LAUNCH],
+    "selective-backup": [SELECTIVE_BACKUP],
     "regressions": [
         FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
         FLOW + "testSearchCancellationRejectsLateResults",
         FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",
         FLOW + "testSelectedCustomPinRefreshesItsSavedAndRecentAddresses",
-        "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch",
         "ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings",
         TABS, LAUNCH,
     ],
@@ -296,8 +298,9 @@ def run_ui(directory, focus):
         "platform=iOS Simulator,id=" + os.environ["VALIDATION_SIMULATOR"],
         "-derivedDataPath", ".build/simulator-validation", "-resultBundlePath",
         str(directory / "tests.xcresult"), "-parallel-testing-enabled", "NO",
-        "-test-timeouts-enabled", "YES", "-default-test-execution-time-allowance", "180",
-        "-maximum-test-execution-time-allowance", "240",
+        "-test-timeouts-enabled", "YES",
+        "-default-test-execution-time-allowance", "240" if focus == "startup" else "180",
+        "-maximum-test-execution-time-allowance", "900" if focus == "selective-backup" else "240",
     ]
     command += ["-only-testing:LocusValidationUITests/" + test for test in selected]
     command += ["CODE_SIGNING_ALLOWED=NO", "test-without-building"]
@@ -323,7 +326,7 @@ def run_ui(directory, focus):
             reader = threading.Thread(target=retain_and_report, daemon=True)
             reader.start()
             try:
-                outcome["exit_code"] = process.wait(timeout=1200)
+                outcome["exit_code"] = process.wait(timeout=480 if focus == "startup" else 1200)
             except subprocess.TimeoutExpired:
                 outcome["timed_out"] = True
                 outcome["exit_code"] = 124

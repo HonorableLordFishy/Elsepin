@@ -15,7 +15,7 @@ permissions:
 jobs:
   responsiveness:
     runs-on: xcode-27
-    # Leave reporting headroom for both bounded UI batches after compilation.
+    # Leave reporting headroom for the bounded UI batches after compilation.
     timeout-minutes: 90
     env:
       UI_FOCUS: ${{ inputs.focus || 'all' }}
@@ -50,6 +50,19 @@ jobs:
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
       - name: Compile production app and extension
         run: |
+          # Reuse the recorded production compile only when every other tracked
+          # input matches that exact revision. Any other change or diff error
+          # takes the normal compile path. Simulator builds are never reused.
+          if git diff --quiet eb150cedb9d94878cb697c9dfbbbfe280a1de663 HEAD -- . \
+            ':(exclude).github/workflows/validate-responsiveness.yml' \
+            ':(exclude)scripts/responsiveness_ci.py' \
+            ':(exclude)scripts/tests/test_responsiveness_ci.py' \
+            ':(exclude)PROJECT_STATUS.md' \
+            ':(exclude)docs/CURRENT-WORK.md' \
+            ':(exclude)docs/CHANGE-LEDGER.md'; then
+            echo 'PRODUCTION_COMPILE_REUSED source=eb150cedb9d94878cb697c9dfbbbfe280a1de663 run=46933355505'
+            exit 0
+          fi
           set -o pipefail
           xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
@@ -82,9 +95,19 @@ jobs:
         if: ${{ always() && !cancelled() && steps.install.outcome != 'skipped' }}
         run: |
           python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
-      - name: Check deferred loading and native navigation first
+      - name: Check first XCTest launch
+        id: startup
+        timeout-minutes: 10
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus startup --directory "$RUNNER_TEMP/startup"
+      - name: Report bounded startup evidence even after failure
+        if: always() && steps.startup.outcome != 'skipped'
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
+      - name: Check deferred loading and native navigation
         id: navigation
-        if: env.UI_FOCUS != 'performance'
+        if: success() && steps.startup.outcome == 'success' && env.UI_FOCUS != 'performance'
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus navigation --directory "$RUNNER_TEMP/navigation"
@@ -97,7 +120,7 @@ jobs:
       # identical scenarios; these samples do not measure a production cold launch.
       - name: Check search, saved data, marker and performance
         id: regressions
-        if: success() && env.UI_FOCUS != 'navigation'
+        if: success() && steps.startup.outcome == 'success' && env.UI_FOCUS != 'navigation'
         timeout-minutes: 23
         run: |
           focus=regressions
@@ -110,3 +133,14 @@ jobs:
           focus=regressions
           if [[ "$UI_FOCUS" == "performance" ]]; then focus=performance; fi
           python3 scripts/responsiveness_ci.py report --focus "$focus" --directory "$RUNNER_TEMP/regressions"
+      - name: Check selective settings backup through Files and relaunch
+        id: selective_backup
+        if: ${{ !cancelled() && env.UI_FOCUS == 'all' && (steps.regressions.outcome == 'success' || steps.regressions.outcome == 'failure') }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
+      - name: Report bounded selective backup evidence
+        if: ${{ !cancelled() && steps.selective_backup.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"

@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +12,60 @@ SCRIPT = Path(__file__).resolve().parents[1] / "responsiveness_ci.py"
 SPEC = importlib.util.spec_from_file_location("responsiveness_ci", SCRIPT)
 ci = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(ci)
+
+
+class ResponsivenessRunTests(unittest.TestCase):
+    def test_xcodebuild_uses_focused_selections_and_time_allowances(self):
+        selected_by_focus = {}
+        for focus, default, maximum, process_timeout in (
+            ("startup", "240", "240", 480),
+            ("navigation", "180", "240", 1200),
+            ("performance", "180", "240", 1200),
+            ("regressions", "180", "240", 1200),
+            ("selective-backup", "180", "900", 1200),
+        ):
+            with self.subTest(focus=focus), tempfile.TemporaryDirectory() as temp:
+                with (patch.dict(os.environ, {"VALIDATION_SIMULATOR": "disposable-device"}),
+                      patch.object(ci.subprocess, "Popen") as popen,
+                      redirect_stdout(io.StringIO())):
+                    process = popen.return_value
+                    process.stdout = io.BytesIO()
+                    process.wait.return_value = 0
+                    self.assertEqual(ci.run_ui(Path(temp), focus), 0)
+                    process.wait.assert_called_once_with(timeout=process_timeout)
+
+                command = popen.call_args.args[0]
+                for flag, value in (
+                    ("-test-timeouts-enabled", "YES"),
+                    ("-default-test-execution-time-allowance", default),
+                    ("-maximum-test-execution-time-allowance", maximum),
+                ):
+                    self.assertEqual(command[command.index(flag) + 1], value)
+                prefix = "-only-testing:LocusValidationUITests/"
+                selected_by_focus[focus] = [
+                    argument.removeprefix(prefix) for argument in command if argument.startswith(prefix)
+                ]
+
+        self.assertEqual(selected_by_focus["selective-backup"], [
+            "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch",
+        ])
+        self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
+        self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
+        self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
+        self.assertCountEqual(
+            selected_by_focus["startup"] + selected_by_focus["navigation"]
+            + selected_by_focus["regressions"] + selected_by_focus["selective-backup"],
+            [
+                ci.STARTUP, ci.NATIVE, ci.LOADING,
+                ci.FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
+                ci.FLOW + "testSearchCancellationRejectsLateResults",
+                ci.FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",
+                ci.FLOW + "testSelectedCustomPinRefreshesItsSavedAndRecentAddresses",
+                "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch",
+                "ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings",
+                ci.TABS, ci.LAUNCH,
+            ],
+        )
 
 
 class ResponsivenessReportTests(unittest.TestCase):
@@ -161,7 +216,7 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertEqual(ci.failure_category("PRIVATE: Failed matching snapshots, Timed out"),
                          "accessibility_snapshot_timeout")
 
-    def report_fixture(self, passed=3, failed=0, skipped=0, exit_code=0, metrics=None):
+    def report_fixture(self, passed=2, failed=0, skipped=0, exit_code=0, metrics=None):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             (directory / "tests.xcresult").mkdir()
@@ -172,8 +227,8 @@ class ResponsivenessReportTests(unittest.TestCase):
 
     def test_missing_skipped_failed_or_failed_process_never_become_success(self):
         self.assertEqual(self.report_fixture(), 0)
-        self.assertEqual(self.report_fixture(passed=2, skipped=1), 1)
-        self.assertEqual(self.report_fixture(passed=2, failed=1), 1)
+        self.assertEqual(self.report_fixture(passed=1, skipped=1), 1)
+        self.assertEqual(self.report_fixture(passed=1, failed=1), 1)
         self.assertEqual(self.report_fixture(exit_code=65), 1)
         self.assertEqual(self.report_fixture(passed=0), 1)
         with tempfile.TemporaryDirectory() as temp, redirect_stdout(io.StringIO()):
