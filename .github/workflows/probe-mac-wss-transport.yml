@@ -1,0 +1,116 @@
+name: Verify Mac-only private WSS relay with dummy data
+
+on:
+  push:
+    branches: [codex/elsepin-mac-wss-probe]
+    paths: [.github/workflows/probe-mac-wss-transport.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Build the pinned upstream client with WSS TLS enabled
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          cargo install --locked \
+            --git https://github.com/magic-wormhole/magic-wormhole.rs.git \
+            --rev 13e1cf7ba61e1fee72e66dedc86e29bdf7cae304 \
+            --features native-tls --root "$RUNNER_TEMP/pickup-client" magic-wormhole-cli
+          "$RUNNER_TEMP/pickup-client/bin/wormhole-rs" --version
+      - name: Transfer a synthetic file between separate Mac processes
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { spawn } from 'node:child_process';
+          import { createHash } from 'node:crypto';
+          import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+          import { join } from 'node:path';
+          import { setTimeout as delay } from 'node:timers/promises';
+          
+          const rendezvous = 'wss://mailbox.mw.leastauthority.com/v1';
+          const relay = 'wss://relay.mw.leastauthority.com';
+          const flags = ['--no-color', '--force-relay', '--rendezvous-server', rendezvous, '--relay-server', relay];
+          const client = join(process.env.RUNNER_TEMP, 'pickup-client', 'bin', 'wormhole-rs');
+          const scratch = await mkdtemp(join(process.env.RUNNER_TEMP, 'mac-wss-probe-'));
+          const filename = 'synthetic-relay-probe.txt';
+          const payload = Buffer.from('Elsepin Mac-only media-free relay connectivity probe.\n');
+          const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+          
+          function startClient(args) {
+            const child = spawn(client, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+            let tail = '';
+            let settled = false;
+            const append = (data) => { tail = (tail + data.toString()).slice(-4096); };
+            child.stdout.on('data', append);
+            child.stderr.on('data', append);
+            const done = new Promise((resolve) => {
+              child.once('error', () => { settled = true; resolve('spawn_failed'); });
+              child.once('close', (status) => { settled = true; resolve(status ?? 'signal'); });
+            });
+            return { child, done, tail: () => tail, settled: () => settled };
+          }
+          
+          function failure(child, stage) {
+            const categories = [
+              [/tls.{0,30}(not compiled|not enabled|unsupported)/i, 'tls_unavailable'],
+              [/certificate|unknown issuer/i, 'tls_certificate'],
+              [/unexpected argument|invalid value/i, 'arguments'],
+              [/rendezvous|websocket|connection|socket/i, 'relay_connection'],
+            ];
+            const category = categories.find(([pattern]) => pattern.test(child.tail()))?.[1] ?? 'unclassified';
+            return new Error(stage + ' (' + category + ')');
+          }
+          
+          let sender, receiver, timeout;
+          try {
+            const input = join(scratch, filename);
+            const output = join(scratch, 'received');
+            await mkdir(output);
+            await writeFile(input, payload, { flag: 'wx' });
+            sender = startClient(['send', ...flags, '--no-qr', '--code-length', '8', input]);
+          
+            let code;
+            for (let attempt = 0; attempt < 90; attempt += 1) {
+              code = sender.tail().match(/\b[0-9]+(?:-[a-z]+){8}\b/i)?.[0];
+              if (code) break;
+              if (sender.settled()) throw failure(sender, 'Sender exited before rendezvous allocation');
+              await delay(500);
+            }
+            if (!code) throw failure(sender, 'Rendezvous allocation timed out');
+            console.log('Mac sender allocated a private rendezvous.');
+            receiver = startClient(['receive', ...flags, '--noconfirm', '--out-dir', output, code]);
+            const stop = new Promise((_, reject) => {
+              timeout = setTimeout(() => reject(new Error('Mac relay transfer timed out')), 120000);
+            });
+            const successful = async (child, name) => {
+              if (await child.done !== 0) throw failure(child, name + ' exited before completion');
+            };
+            await Promise.race([Promise.all([successful(sender, 'Sender'), successful(receiver, 'Receiver')]), stop]);
+          
+            const received = await readFile(join(output, filename));
+            if (received.length !== payload.length || digest(received) !== digest(payload)) {
+              throw new Error('Received synthetic bytes differ from the expected digest or length');
+            }
+            console.log('Mac-only WSS relay verified: bytes=' + received.length + ' sha256=' + digest(received));
+          } catch (error) {
+            // Child output can contain the phrase. Only report fixed diagnostics above or I/O codes.
+            const safe = ['Sender ', 'Receiver ', 'Rendezvous ', 'Mac relay ', 'Received synthetic '];
+            console.error(safe.some((prefix) => error.message.startsWith(prefix)) ? error.message : 'Probe setup failed');
+            process.exitCode = 1;
+          } finally {
+            if (timeout) clearTimeout(timeout);
+            for (const instance of [sender, receiver]) if (instance && !instance.settled()) instance.child.kill();
+            await rm(scratch, { recursive: true, force: true });
+          }
+          NODE
