@@ -27,10 +27,22 @@ struct PlannedRoute: Identifiable {
     var stops: [RouteStop] = []
     var storedMode: TravelMode? = nil
     var travelSections: [RouteTravelSection] = []
+    let geometry = PlannedRouteGeometry()
     let timingCache = RouteTimingCache()
     // A seek rerolls traffic lights. Reviewing an approach must not evict the
     // ordinary ETA profile that already knows which lights this visit passed.
     let jumpTimingCache = RouteTimingCache()
+
+    @MainActor var preparedSnapIndex: RouteSnapIndex? { geometry.snapIndex }
+    @MainActor var mapPolyline: MKPolyline { geometry.fullLine(for: coordinates) }
+
+    @MainActor func prepareSnapIndex() async -> RouteSnapIndex? {
+        await geometry.prepareIndex(for: track)
+    }
+
+    @MainActor func remainingPolyline(from metres: Double) -> MKPolyline {
+        geometry.remainingLine(track: track, coordinates: coordinates, from: metres)
+    }
 
     func supports(_ mode: TravelMode) -> Bool {
         if !travelSections.isEmpty { return RouteTravelSection.valid(travelSections, length: track.length) }
@@ -42,6 +54,66 @@ struct PlannedRoute: Identifiable {
     }
     func estimate(mode: TravelMode, speed: Double, smooth: Bool) -> Double {
         movingEstimate(mode: mode, speed: speed, smooth: smooth) + stops.reduce(0) { $0 + $1.estimatedWait }
+    }
+}
+
+/// Copies of a plan share its immutable geometry. The main actor owns cache
+/// state while the first snap index builds on a detached task.
+final class PlannedRouteGeometry {
+    @MainActor fileprivate private(set) var snapIndex: RouteSnapIndex?
+    @MainActor private var indexPreparation: Task<RouteSnapIndex, Never>?
+    private var polyline: MKPolyline?
+    private var completeSearchLine: MKPolyline?
+    private var latestSlice: (metres: Double, line: MKPolyline)?
+
+    @MainActor fileprivate func prepareIndex(for track: RouteTrack) async -> RouteSnapIndex? {
+        guard !Task.isCancelled else { return nil }
+        if let snapIndex { return snapIndex }
+        let preparation = indexPreparation ?? Task.detached(priority: .userInitiated) {
+            RouteSnapIndex(track: track)
+        }
+        indexPreparation = preparation
+        let index = await preparation.value
+        // A disappearing view drops its result, but another view may still be
+        // awaiting the same immutable route. Keep the completed value per route.
+        snapIndex = index
+        indexPreparation = nil
+        return Task.isCancelled ? nil : index
+    }
+
+    @MainActor fileprivate func fullLine(for coordinates: [CLLocationCoordinate2D]) -> MKPolyline {
+        if let polyline { return polyline }
+        let line = MKPolyline(coordinates: coordinates, count: coordinates.count)
+        polyline = line
+        return line
+    }
+
+    @MainActor fileprivate func remainingLine(track: RouteTrack, coordinates: [CLLocationCoordinate2D], from metres: Double) -> MKPolyline {
+        let start = metres.isFinite ? min(track.length, max(0, metres)) : 0
+        if start == 0 {
+            if let completeSearchLine { return completeSearchLine }
+            // RouteTrack removes near-duplicate vertices. Share the map line
+            // only when the track and original coordinates agree exactly.
+            let canShareFullLine = coordinates.count == track.points.count && zip(coordinates, track.points).allSatisfy { coordinate, point in
+                coordinate.latitude == point.latitude && coordinate.longitude == point.longitude
+            }
+            let line = canShareFullLine ? fullLine(for: coordinates) : slice(track: track, from: start)
+            completeSearchLine = line
+            return line
+        }
+        if let latestSlice, latestSlice.metres == start { return latestSlice.line }
+        let line = slice(track: track, from: start)
+        latestSlice = (start, line)
+        return line
+    }
+
+    @MainActor private func slice(track: RouteTrack, from metres: Double) -> MKPolyline {
+        let first = track.firstVertex(after: metres)
+        var points: [CLLocationCoordinate2D] = []
+        points.reserveCapacity(track.points.count - first + 1)
+        points.append(track.point(at: metres).coordinate)
+        points.append(contentsOf: track.points[first...].lazy.map(\.coordinate))
+        return MKPolyline(coordinates: points, count: points.count)
     }
 }
 

@@ -233,6 +233,7 @@ enum ValidationFixture {
     var body: some Scene {
         WindowGroup {
             if ValidationFixture.scenario == "system-live-activity" { ValidationLiveActivityHarness() }
+            else if ValidationFixture.scenario == "geometry-latency" { ValidationGeometryHarness() }
             else { ValidationHost() }
         }
     }
@@ -251,6 +252,7 @@ private struct ValidationHost: View {
     @State private var shortcut: LocusShortcut?
     @State private var details = false
     @State private var showSearch = false
+    @State private var searchProviderCount = 0
     @State private var started = false
     @State private var runSession = false
     @State private var permissionsReady = false
@@ -423,8 +425,20 @@ private struct ValidationHost: View {
                     .foregroundStyle(.black)
             }
             .sheet(isPresented: $showSearch) {
-                RoutePlaceSearchSheet(title: "Test search", onChoose: { _ in showSearch = false })
+                RoutePlaceSearchSheet(title: "Test search",
+                    nearbySearchRegion: ValidationFixture.scenario == "search-cache"
+                        ? MKCoordinateRegion(center: ValidationFixture.points[0], latitudinalMeters: 12_000, longitudinalMeters: 12_000) : nil,
+                    onPreviewTeleport: ValidationFixture.scenario == "search-cache" ? { _ in } : nil,
+                    onChoose: { _ in showSearch = false })
                     .environmentObject(library)
+                    .safeAreaInset(edge: .bottom) {
+                        if ValidationFixture.scenario == "search-cache" {
+                            HStack {
+                                Button("Read search count") { searchProviderCount = PlaceSearchRequest.cacheProbeRequests }
+                                Text(String(searchProviderCount)).accessibilityIdentifier("validation.searchProviderCount")
+                            }
+                        }
+                    }
             }
             .sheet(item: $stalePinDraft) { draft in PinEditor(draft: draft) }
             .environmentObject(session).environmentObject(session.recovery)
@@ -471,7 +485,7 @@ private struct ValidationHost: View {
                     preferences.mapPinVisibilityMiles = 20
                     session.selectPin(ValidationFixture.points[1], name: ValidationFixture.longName)
                 }
-                if ValidationFixture.scenario == "search" { showSearch = true }
+                if ["search", "search-cache"].contains(ValidationFixture.scenario) { showSearch = true }
             }
             .task(id: runSession) {
                 guard runSession else { return }

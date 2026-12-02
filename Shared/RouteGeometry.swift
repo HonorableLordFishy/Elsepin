@@ -18,12 +18,16 @@ struct RoutePoint: Equatable, Codable, Sendable {
         return 6_371_000 * 2 * atan2(sqrt(h), sqrt(1 - h))
     }
     func interpolated(to other: RoutePoint, fraction: Double) -> RoutePoint {
+        interpolated(to: other, fraction: fraction, projectedYs: nil)
+    }
+    fileprivate func interpolated(to other: RoutePoint, fraction: Double, projectedYs: (Double, Double)?) -> RoutePoint {
         let t = min(1, max(0, fraction))
         if t == 0 { return self }
         if t == 1 { return other }
         // MapKit draws polyline segments in Mercator space. Use that same
         // line for the distance cursor, marker, and nearest-point calculation.
-        let y = mercatorY + (other.mercatorY - mercatorY) * t
+        let (startY, endY) = projectedYs ?? (mercatorY, other.mercatorY)
+        let y = startY + (endY - startY) * t
         return RoutePoint(latitude: atan(sinh(y)) * 180 / .pi,
                           longitude: Self.longitudeDelta(longitude + Self.longitudeDelta(other.longitude - longitude) * t))
     }
@@ -33,7 +37,7 @@ struct RoutePoint: Equatable, Codable, Sendable {
     }
 }
 
-struct RouteTrack {
+struct RouteTrack: Sendable {
     let points: [RoutePoint]
     let cumulative: [Double]
     fileprivate let projectedY: [Double]
@@ -42,6 +46,8 @@ struct RouteTrack {
     init?(_ input: [RoutePoint]) {
         guard input.count > 1, input.allSatisfy(\.isValid) else { return nil }
         var clean: [RoutePoint] = [], distances: [Double] = []
+        clean.reserveCapacity(input.count)
+        distances.reserveCapacity(input.count)
         for point in input {
             if let previous = clean.last {
                 let distance = previous.distance(to: point)
@@ -62,7 +68,8 @@ struct RouteTrack {
         if target >= length { return points[points.count - 1] }
         let end = segmentEnd(at: target)
         let start = cumulative[end - 1], span = cumulative[end] - start
-        return points[end - 1].interpolated(to: points[end], fraction: (target - start) / span)
+        return points[end - 1].interpolated(to: points[end], fraction: (target - start) / span,
+                                           projectedYs: (projectedY[end - 1], projectedY[end]))
     }
 
     /// Screen bearing of the current polyline segment, including date-line crossings.
@@ -80,6 +87,11 @@ struct RouteTrack {
             if cumulative[mid] <= metres { low = mid + 1 } else { high = mid }
         }
         return low
+    }
+
+    func firstVertex(after metres: Double) -> Int {
+        guard metres < length else { return points.endIndex }
+        return metres < 0 ? points.startIndex : segmentEnd(at: metres)
     }
 
     func nearest(to query: RoutePoint, preferredDistance: Double = 0,
@@ -124,7 +136,7 @@ struct RouteTrack {
 /// A cached Mercator index supplies the nearest segment without rescanning a
 /// long route on every finger movement. The map refines these candidates in
 /// its own screen coordinates before selecting an exact distance cursor.
-struct RouteSnapIndex {
+final class RouteSnapIndex: Sendable {
     private struct Segment {
         let index: Int
         let x: Double, y: Double, dx: Double, dy: Double
@@ -133,6 +145,10 @@ struct RouteSnapIndex {
         var maxX: Double { max(x, x + dx) }
         var minY: Double { min(y, y + dy) }
         var maxY: Double { max(y, y + dy) }
+        // min + max is the sum of the endpoints, in either travel direction.
+        func centerSum(horizontal: Bool) -> Double {
+            horizontal ? x + (x + dx) : y + (y + dy)
+        }
     }
     private struct Node {
         var minX: Double, minY: Double, maxX: Double, maxY: Double
@@ -160,7 +176,9 @@ struct RouteSnapIndex {
         }
         var order = Array(segments.indices)
         var nodes: [Node] = []
-        func build(_ lower: Int, _ upper: Int) -> Int {
+        // Balanced splits leave at least four segments in each non-root leaf.
+        nodes.reserveCapacity(max(1, segments.count / 2))
+        func build(_ lower: Int, _ upper: Int, sortedHorizontally: Bool? = nil) -> Int {
             let first = segments[order[lower]]
             var node = Node(minX: first.minX, minY: first.minY, maxX: first.maxX, maxY: first.maxY,
                             lower: lower, upper: upper)
@@ -173,14 +191,16 @@ struct RouteSnapIndex {
             nodes.append(node)
             if upper - lower > 8 {
                 let horizontal = node.maxX - node.minX >= node.maxY - node.minY
-                let sorted = order[lower..<upper].sorted {
-                    let a = segments[$0], b = segments[$1]
-                    return horizontal ? (a.minX + a.maxX < b.minX + b.maxX) : (a.minY + a.maxY < b.minY + b.maxY)
+                // A slice inherited from a same-axis split is already stably
+                // sorted. Preserve its exact order, including coincident segments.
+                if sortedHorizontally != horizontal {
+                    order[lower..<upper].sort {
+                        segments[$0].centerSum(horizontal: horizontal) < segments[$1].centerSum(horizontal: horizontal)
+                    }
                 }
-                order.replaceSubrange(lower..<upper, with: sorted)
                 let middle = (lower + upper) / 2
-                node.left = build(lower, middle)
-                node.right = build(middle, upper)
+                node.left = build(lower, middle, sortedHorizontally: horizontal)
+                node.right = build(middle, upper, sortedHorizontally: horizontal)
                 nodes[index] = node
             }
             return index

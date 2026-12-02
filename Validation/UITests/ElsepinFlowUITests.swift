@@ -111,6 +111,18 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [passed], timeout: 20), .completed, report.label)
     }
 
+    func testLargeRouteGeometryIsReusedOnReopen() {
+        app = XCUIApplication()
+        app.launchArguments = ["--elsepin-ui-test"]
+        app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "geometry-latency"
+        app.launch()
+        let report = app.staticTexts["validation.geometryLatency"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH 'Passed' OR label BEGINSWITH 'Failed'"), object: report)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 45), .completed)
+        print("GEOMETRY_LATENCY \(report.label)")
+        XCTAssertTrue(report.label.hasPrefix("Passed"), report.label)
+    }
+
     private func routeControl(_ element: XCUIElement) -> XCUIElement {
         for _ in 0..<9 {
             var bottom = app.frame.maxY - 60
@@ -1432,6 +1444,12 @@ final class ElsepinFlowUITests: XCTestCase {
 
     func testRouteSearchCoversStartMiddleAndDestination() {
         launch("route-search-coverage", narrow: false)
+        // Hold the progress cursor so a second search submits identical required regions.
+        let pause = app.buttons["session.pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+        pause.tap()
+        let resume = app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Resume'")).firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
         let page = app.buttons["map.routeSearch"]
         XCTAssertTrue(page.waitForExistence(timeout: 10))
         if page.label == "Show along-route search" { page.tap() }
@@ -1455,6 +1473,19 @@ final class ElsepinFlowUITests: XCTestCase {
 
         let field = app.textFields["route.searchField"]
         let empty = app.staticTexts["routeSearch.empty"]
+        func probe() -> [String] {
+            app.buttons["Clear search"].tap()
+            field.tap()
+            field.typeText("cache probe\n")
+            let first = rows.matching(NSPredicate(format: "label CONTAINS 'Cache probe provider call'")).firstMatch
+            XCTAssertTrue(first.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Cancel"].waitForNonExistence(timeout: 10))
+            return rows.allElementsBoundByIndex.map(\.label)
+        }
+        let initial = probe()
+        XCTAssertGreaterThan(initial.count, 1, "The provider was asked about several route windows")
+        XCTAssertEqual(probe(), initial, "Every repeated window must reuse its original provider response")
+        print("ROUTE_SEARCH_CACHE reused provider ordinals: \(initial)")
         app.buttons["Clear search"].tap()
         field.tap()
         field.typeText("Parks\n")
@@ -1903,6 +1934,45 @@ final class ElsepinFlowUITests: XCTestCase {
         app.buttons["Search for “retry”"].tap()
         XCTAssertTrue(app.staticTexts["Test cafe result for retry"].waitForExistence(timeout: 10))
         capture("10-search-retried")
+    }
+
+    func testRepeatedPlaceSearchReusesProviderResponse() {
+        launch("search-cache", narrow: false)
+        let field = app.textFields["route.searchField"]
+        func enter(_ text: String) {
+            if app.buttons["Clear search"].exists { app.buttons["Clear search"].tap() }
+            field.tap()
+            field.typeText(text)
+        }
+        func expectResult(_ call: Int) {
+            let result = app.buttons["placeSearch.result"].firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 10))
+            XCTAssertTrue(result.label.contains("Cache probe provider call \(call)"), result.label)
+        }
+        enter("cache probe\n")
+        expectResult(1)
+        enter("different\n")
+        XCTAssertTrue(app.staticTexts["Test cafe result for different"].waitForExistence(timeout: 10))
+        enter("CACHE PROBE\n")
+        expectResult(1)
+
+        for _ in 0..<2 {
+            enter("cache hint")
+            let suggestion = app.buttons["placeSearch.suggestion"].firstMatch
+            XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
+            suggestion.tap()
+            let close = app.buttons["Close place actions"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10))
+            let title = app.staticTexts["Cache probe provider call 2"]
+            XCTAssertTrue(title.exists, app.debugDescription)
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        }
+        app.buttons["Read search count"].tap()
+        let calls = app.staticTexts["validation.searchProviderCount"]
+        XCTAssertEqual(calls.label, "2", app.debugDescription)
+        print("PLACE_SEARCH_CACHE counted_provider_starts=\(calls.label) submitted_selections=2 suggestion_selections=2")
+        XCTAssertFalse(app.buttons["session.stop"].exists)
     }
 
     func testSuggestionResolutionKeepsRowsInPlace() {

@@ -16,7 +16,6 @@ struct RoutePlaceSearchSheet: View {
     @State private var query = ""
     @State private var resolvingSuggestion: PlaceSearchSuggestion.ID?
     @State private var frozenSuggestions: [PlaceSearchSuggestion]?
-    @State private var lastResolution: (id: PlaceSearchSuggestion.ID, result: PlaceSearchResult)?
     @State private var error: String?
     @State private var searchTask: Task<Void, Never>?
     @State private var activeSearch: PlaceSearchRequest?
@@ -31,11 +30,11 @@ struct RoutePlaceSearchSheet: View {
     @State private var showDeviceLocation = false
     @State private var pendingDeviceOrigin: RoutePlace?
     @State private var searchResults: [PlaceSearchResult]?
-    @State private var submittedQuery: String?
     @State private var searchArea: MKCoordinateRegion?
     @State private var showSearchArea = false
     @FocusState private var searchFocused: Bool
     private var isResolving: Bool { searchTask != nil }
+    @MainActor private static var recentSearches = PlaceSearchCache<PlaceSearchPage>()
 
     init(title: String, nearbySearchRegion: MKCoordinateRegion? = nil,
          onPreviewTeleport: ((RoutePlace) -> Void)? = nil, allowsDeviceOrigin: Bool = false,
@@ -153,8 +152,6 @@ struct RoutePlaceSearchSheet: View {
             .onChange(of: query) { _, value in
                 cancelSearch()
                 searchResults = nil
-                submittedQuery = nil
-                lastResolution = nil
                 selectedPlace = nil
                 completer.query = value
                 resultNote = nil
@@ -233,15 +230,16 @@ struct RoutePlaceSearchSheet: View {
     }
 
     private func searchAll() {
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = PlaceSearchCacheKey.trimmedQuery(query)
         guard !text.isEmpty, !isResolving else { return }
         // Keyboard Search and the list button share one path. A general query
         // never opens a dialog or picks the first business/address implicitly.
         searchFocused = false
-        if submittedQuery == text, searchResults?.isEmpty == false { return }
-        let request = MKLocalSearch.Request()
-        PlaceSearchRequest.configure(request, query: text)
-        resolve(request)
+        resolve {
+            let request = MKLocalSearch.Request()
+            PlaceSearchRequest.configure(request, query: text)
+            return request
+        }
     }
 
     private var nearbyRegion: MKCoordinateRegion? {
@@ -255,8 +253,6 @@ struct RoutePlaceSearchSheet: View {
         searchArea = area
         completer.setRegion(area ?? nearbyRegion, required: area != nil)
         searchResults = nil
-        submittedQuery = nil
-        lastResolution = nil
         resultNote = nil
         error = nil
         if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { searchAll() }
@@ -305,11 +301,7 @@ struct RoutePlaceSearchSheet: View {
 
     private func selectSuggestion(_ suggestion: PlaceSearchSuggestion) {
         guard resolvingSuggestion != suggestion.id else { return }
-        if let lastResolution, lastResolution.id == suggestion.id {
-            choose(lastResolution.result)
-            return
-        }
-        resolve(suggestion.makeRequest(), suggestion: suggestion)
+        resolve(suggestion: suggestion, makeRequest: suggestion.makeRequest)
     }
 
     private func choose(_ place: RoutePlace, address: String = "") {
@@ -398,23 +390,43 @@ struct RoutePlaceSearchSheet: View {
         return try await fallback.start()
     }
 
-    private func resolve(_ request: MKLocalSearch.Request, suggestion: PlaceSearchSuggestion? = nil) {
+    private func resolve(suggestion: PlaceSearchSuggestion? = nil, makeRequest: () -> MKLocalSearch.Request) {
         let visibleSuggestions = frozenSuggestions ?? completer.results
         cancelSearch()
         let requestedArea = searchArea
         let region = requestedArea ?? nearbyRegion
+        let workspace = AppDataWorkspace.shared.context.generation
+        let access = session.verification.locationAccess
+        // MapKit may implicitly bias a regionless request using the device's location.
+        let key = region.flatMap { region -> PlaceSearchCacheKey? in
+            guard region.searchBounds.isValid else { return nil }
+            let viewport = PlaceSearchCacheKey.Viewport(latitude: region.center.latitude, longitude: region.center.longitude,
+                latitudeDelta: region.span.latitudeDelta, longitudeDelta: region.span.longitudeDelta, required: requestedArea != nil)
+            let key = PlaceSearchCacheKey(query: query, suggestionTitle: suggestion?.label.title,
+                suggestionSubtitle: suggestion?.label.subtitle, viewport: viewport, workspace: workspace, access: access)
+            // Duplicate display labels cannot distinguish two provider completions.
+            if suggestion != nil, visibleSuggestions.lazy.filter({
+                key.matchesSuggestion(title: $0.label.title, subtitle: $0.label.subtitle)
+            }).prefix(2).count != 1 { return nil }
+            return key
+        }
+        error = nil
+        resultNote = nil
+        if let key, let page = Self.recentSearches.value(for: key) {
+            present(page, suggestion: suggestion != nil)
+            return
+        }
+        let request = makeRequest()
         if let region {
             request.region = region
             request.regionPriority = requestedArea == nil ? .default : .required
         }
         let generation = searchGeneration
-        let fallbackName = suggestion?.label.title ?? query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackName = suggestion?.label.title ?? PlaceSearchCacheKey.trimmedQuery(query)
         let search = PlaceSearchRequest(request)
         activeSearch = search
         resolvingSuggestion = suggestion?.id
         frozenSuggestions = visibleSuggestions
-        error = nil
-        resultNote = nil
         DeveloperLogStore.shared.record("place_search_started", ["kind": suggestion == nil ? "general" : "suggestion"])
         searchTask = Task { @MainActor in
             do {
@@ -423,35 +435,33 @@ struct RoutePlaceSearchSheet: View {
                 guard !Task.isCancelled, generation == searchGeneration else { return }
                 // Clear the completed task before user selection can cancel it.
                 finishSearch()
+                guard workspace == AppDataWorkspace.shared.context.generation,
+                      access == session.verification.locationAccess else { return }
                 var seen = Set<PlaceSearchResult.ID>()
                 let matches = response.mapItems.compactMap { item -> PlaceSearchResult? in
                     let coordinate = item.placemark.coordinate
                     guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
                     guard requestedArea?.containsPlace(coordinate) != false else { return nil }
-                    let saved = session.savedPins.first { RoutePoint($0.coordinate).distance(to: RoutePoint(coordinate)) <= 5 && !PlaceLabel.isCoordinate($0.name) }
                     let street = [item.placemark.subThoroughfare, item.placemark.thoroughfare].compactMap { $0 }.joined(separator: " ")
                     let address = [street, item.placemark.locality, item.placemark.administrativeArea]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
-                    let place = RoutePlace(name: saved?.name ?? item.name ?? fallbackName, coordinate: coordinate)
+                    let place = RoutePlace(name: item.name ?? fallbackName, coordinate: coordinate)
                     let result = PlaceSearchResult(place: place, address: address, item: item)
                     return seen.insert(result.id).inserted ? result : nil
                 }
                 DeveloperLogStore.shared.record("place_search_finished", ["results": String(matches.count)])
                 guard !matches.isEmpty else {
                     searchResults = suggestion == nil ? [] : nil
-                    submittedQuery = nil
                     error = requestedArea == nil
                         ? "No matching places. Try a street address or city."
                         : "No matches here. Enlarge the area or tap Reset."
                     return
                 }
-                if let suggestion, matches.count == 1, let result = matches.first {
-                    lastResolution = (suggestion.id, result)
-                    choose(result)
-                } else {
-                    searchResults = matches
-                    submittedQuery = suggestion == nil ? fallbackName : nil
+                let page = PlaceSearchPage(results: matches, note: resultNote)
+                if let key, matches.count <= 40 {
+                    Self.recentSearches.insert(page, for: key)
                 }
+                present(page, suggestion: suggestion != nil)
             } catch {
                 guard !Task.isCancelled, generation == searchGeneration else { return }
                 finishSearch()
@@ -460,6 +470,30 @@ struct RoutePlaceSearchSheet: View {
             }
         }
     }
+
+    private func present(_ page: PlaceSearchPage, suggestion: Bool) {
+        resultNote = page.note
+        // Saved names are current workspace data and can change between two searches.
+        let pins = session.savedPins
+        let matches = pins.isEmpty ? page.results : page.results.map { result in
+            let coordinate = result.place.coordinate
+            guard let pin = pins.first(where: {
+                RoutePoint($0.coordinate).distance(to: RoutePoint(coordinate)) <= 5 && !PlaceLabel.isCoordinate($0.name)
+            }) else { return result }
+            var named = result
+            named.place = RoutePlace(name: pin.name, coordinate: coordinate)
+            if pin.latitude == coordinate.latitude, pin.longitude == coordinate.longitude,
+               let address = pin.address, !address.isEmpty { named.address = address }
+            return named
+        }
+        if suggestion, matches.count == 1, let result = matches.first { choose(result) }
+        else { searchResults = matches }
+    }
+}
+
+private struct PlaceSearchPage {
+    let results: [PlaceSearchResult]
+    let note: String?
 }
 
 private struct PlaceSearchResult: Identifiable {
@@ -468,8 +502,8 @@ private struct PlaceSearchResult: Identifiable {
         case place(name: String, latitude: Double, longitude: Double, address: String)
     }
     let id: ID
-    let place: RoutePlace
-    let address: String
+    var place: RoutePlace
+    var address: String
 
     init(place: RoutePlace, address: String, item: MKMapItem? = nil) {
         self.place = place

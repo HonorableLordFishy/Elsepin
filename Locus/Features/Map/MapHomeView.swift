@@ -135,6 +135,9 @@ struct MapHomeView: View {
     private var canSelectRouteMarker: Bool {
         session.activeRoute != nil && !planner.isDrawing && session.canEditRouteMovement && !session.status.isDropped
     }
+    private var canSnapRouteMarker: Bool {
+        canSelectRouteMarker && snapIndex?.routeID == session.activeRoute?.id
+    }
     private var canAdjustPin: Bool {
         guard let pin = session.pin else { return false }
         return !overlapsHeldLocation(pin) && session.journey == nil && planner.preparedRoute == nil && !planner.isDrawing && !session.isBusy
@@ -489,7 +492,7 @@ struct MapHomeView: View {
 
     private var routePressGesture: RouteMapPressGesture {
         let routeID = session.activeRoute?.id
-        return RouteMapPressGesture(enabled: canSelectRouteMarker,
+        return RouteMapPressGesture(enabled: canSnapRouteMarker,
             canBegin: { touch in
                 guard canSelectRouteMarker, session.activeRoute?.id == routeID,
                       let candidate = markerCandidate(touch) else { return false }
@@ -655,7 +658,7 @@ struct MapHomeView: View {
             selection = nil
             routeTouchMap.map = nil
             markerDragging = false
-            snapIndex = session.activeRoute.map { (routeID: $0.id, index: RouteSnapIndex(track: $0.track)) }
+            if snapIndex?.routeID != id { snapIndex = nil }
             orientationFeedback = nil
             courseUp = false
             if id != nil {
@@ -664,12 +667,17 @@ struct MapHomeView: View {
                 centerOnLocation()
             }
         }
+        .task(id: session.activeRoute?.id) {
+            guard let route = session.activeRoute, let index = await route.prepareSnapIndex(),
+                  !Task.isCancelled, session.activeRoute?.id == route.id else { return }
+            snapIndex = (route.id, index)
+        }
         .onChange(of: session.commandGeneration) { _, _ in dismissStaleRouteSearch() }
         .onChange(of: canSelectRouteMarker) { _, allowed in
             if !allowed { selection = nil; markerDragging = false; routeTouchMap.map = nil }
         }
         .onChange(of: displayedRoute?.id, initial: true) { _, _ in
-            activePolyline = displayedRoute.map { MKPolyline(coordinates: $0.coordinates, count: $0.coordinates.count) }
+            activePolyline = displayedRoute?.mapPolyline
             if session.journey == nil {
                 routeOverview = nil
                 if let route = displayedRoute {
@@ -933,7 +941,7 @@ struct MapHomeView: View {
                     }
                 }
                 .allowsHitTesting(false)
-                if canSelectRouteMarker, selection == nil, !didPlaceRouteJumpMarker,
+                if canSnapRouteMarker, selection == nil, !didPlaceRouteJumpMarker,
                    !typeSize.isAccessibilitySize, !voiceOverEnabled {
                     Text("Hold the route to place a jump marker")
                         .font(.footnote).padding(.horizontal, 12).padding(.vertical, 6)

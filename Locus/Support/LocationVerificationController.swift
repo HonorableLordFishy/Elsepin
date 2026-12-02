@@ -11,6 +11,9 @@ final class LocationVerificationController: NSObject, ObservableObject, @preconc
     // Core Location delivers on the run loop where this MainActor-owned manager
     // is created. Checked preconcurrency preserves synchronous fresh-fix handling.
     private let manager = CLLocationManager()
+    var locationAccess: PlaceSearchCacheKey.LocationAccess {
+        .init(authorization: Int(manager.authorizationStatus.rawValue), accuracy: Int(manager.accuracyAuthorization.rawValue))
+    }
     private var timeout: Task<Void, Never>?
     private var acceptingFixes = false
     override init() {

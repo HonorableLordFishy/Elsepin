@@ -9,12 +9,95 @@ private struct RouteStopChoice: Identifiable {
 
 struct RouteStopSearchSheet: View {
     let route: PlannedRoute
+    var fromMetres: Double = 0
+    var browsing = false
+    var onSavePin: ((RoutePlace) -> Void)? = nil
+    let onChoose: (RoutePlace, Double?) -> Void
+
+    var body: some View {
+        PreparedRouteStopSearch(route: route, fromMetres: fromMetres, title: browsing ? "Along your route" : "Find a stop") { model in
+            RouteStopSearchContent(route: route, browsing: browsing, onChoose: onChoose, onSavePin: onSavePin, model: model)
+        }
+        .id(route.id)
+    }
+}
+
+private struct PreparedRouteStopSearch<Content: View>: View {
+    let route: PlannedRoute
+    let fromMetres: Double
+    let title: String
+    let content: (RouteStopSearchModel) -> Content
+    @EnvironmentObject private var session: SpoofSession
+    @StateObject private var preparation: RouteStopSearchPreparation
+    @State private var waitingQuery = ""
+    @State private var submittedQuery: String?
+    @State private var showsProgress = false
+    @FocusState private var waitingFocused: Bool
+
+    init(route: PlannedRoute, fromMetres: Double, title: String, @ViewBuilder content: @escaping (RouteStopSearchModel) -> Content) {
+        self.route = route
+        self.fromMetres = fromMetres
+        self.title = title
+        self.content = content
+        _preparation = StateObject(wrappedValue: RouteStopSearchPreparation(route: route, fromMetres: fromMetres))
+    }
+
+    var body: some View {
+        Group {
+            if let model = preparation.model, model.routeID == route.id {
+                content(model.search)
+            } else {
+                List {
+                    if showsProgress { ProgressView("Preparing route search").controlSize(.small) }
+                }
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    RouteSearchField(query: $waitingQuery, focused: $waitingFocused,
+                                     prompt: "Place, address, or category") {
+                        submittedQuery = waitingQuery
+                        waitingFocused = false
+                    }
+                }
+                .shiftSettingsScreen()
+                .loggedNavigationTitle(title).navigationBarTitleDisplayMode(.inline)
+                .task(id: route.id) {
+                    showsProgress = false
+                    do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                    showsProgress = true
+                }
+            }
+        }
+        .task(id: route.id) {
+            guard preparation.model?.routeID != route.id, let index = await route.prepareSnapIndex(), !Task.isCancelled else { return }
+            let model = RouteStopSearchModel(route: route, fromMetres: fromMetres, index: index)
+            model.query = waitingQuery
+            if !waitingQuery.isEmpty {
+                if submittedQuery == waitingQuery { model.search(in: session) }
+                else { model.refreshProgress(in: session) }
+            }
+            preparation.model = (route.id, model)
+        }
+    }
+}
+
+@MainActor
+private final class RouteStopSearchPreparation: ObservableObject {
+    @Published var model: (routeID: UUID, search: RouteStopSearchModel)?
+
+    init(route: PlannedRoute, fromMetres: Double) {
+        if let index = route.preparedSnapIndex {
+            model = (route.id, RouteStopSearchModel(route: route, fromMetres: fromMetres, index: index))
+        }
+    }
+}
+
+private struct RouteStopSearchContent: View {
+    let route: PlannedRoute
     let browsing: Bool
     let onChoose: (RoutePlace, Double?) -> Void
     let onSavePin: ((RoutePlace) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: SpoofSession
-    @StateObject private var model: RouteStopSearchModel
+    @ObservedObject var model: RouteStopSearchModel
     @State private var selectedID: String?
     @State private var fullMap = false
     @State private var pendingMapPlace: RouteStopChoice?
@@ -25,13 +108,13 @@ struct RouteStopSearchSheet: View {
     @State private var resultPosition: MapCameraPosition = .automatic
     @FocusState private var searchFocused: Bool
 
-    init(route: PlannedRoute, fromMetres: Double = 0, browsing: Bool = false,
-         onSavePin: ((RoutePlace) -> Void)? = nil, onChoose: @escaping (RoutePlace, Double?) -> Void) {
+    init(route: PlannedRoute, browsing: Bool, onChoose: @escaping (RoutePlace, Double?) -> Void,
+         onSavePin: ((RoutePlace) -> Void)?, model: RouteStopSearchModel) {
         self.route = route
         self.browsing = browsing
         self.onChoose = onChoose
         self.onSavePin = onSavePin
-        _model = StateObject(wrappedValue: RouteStopSearchModel(route: route, fromMetres: fromMetres))
+        self.model = model
     }
 
     var body: some View {
@@ -56,7 +139,7 @@ struct RouteStopSearchSheet: View {
                 }
                 if !nearbyRecents.isEmpty {
                     Section("Recent places") {
-                        ForEach(nearbyRecents.prefix(8)) { place in
+                        ForEach(nearbyRecents) { place in
                             Button(place.displayName) { choose(model.choice(for: RoutePlace(name: place.displayName, coordinate: place.coordinate))) }
                                 .frame(minHeight: 44)
                         }
@@ -119,7 +202,7 @@ struct RouteStopSearchSheet: View {
 
     private var resultMap: some View {
         Map(position: $resultPosition, selection: $selectedID) {
-            MapPolyline(model.line).stroke(LocusTheme.accent, lineWidth: 4)
+            if let line = model.line { MapPolyline(line).stroke(LocusTheme.accent, lineWidth: 4) }
             ForEach(model.results) { result in
                 Marker(result.place.name, coordinate: result.place.coordinate).tint(LocusTheme.accentSecondary).tag(result.id)
             }
@@ -182,25 +265,24 @@ struct RouteStopSearchSheet: View {
     private func refreshSavedPlaces() {
         model.refreshProgress(in: session)
         nearbySaved = model.alongRoute(session.favorites)
-        nearbyRecents = model.alongRoute(session.recents)
+        nearbyRecents = model.alongRoute(session.recents, limit: 8)
     }
 
     private func submit() { searchFocused = false; selectedID = nil; model.search(in: session) }
 }
 
 struct RouteStopMapSelection: View {
+    let route: PlannedRoute
+    var fromMetres: Double = 0
     let onChoose: (RoutePlace, Double) -> Void
-    @StateObject private var model: RouteStopSearchModel
-
-    init(route: PlannedRoute, fromMetres: Double = 0, onChoose: @escaping (RoutePlace, Double) -> Void) {
-        self.onChoose = onChoose
-        _model = StateObject(wrappedValue: RouteStopSearchModel(route: route, fromMetres: fromMetres))
-    }
 
     var body: some View {
-        RouteStopMapPicker(model: model, buttonTitle: "Use this place") { choice in
-            if let metres = choice.metres ?? model.nearestMetres(to: choice.place) { onChoose(choice.place, metres) }
+        PreparedRouteStopSearch(route: route, fromMetres: fromMetres, title: "Choose stop") { model in
+            RouteStopMapPicker(model: model, buttonTitle: "Use this place") { choice in
+                if let metres = choice.metres ?? model.nearestMetres(to: choice.place) { onChoose(choice.place, metres) }
+            }
         }
+        .id(route.id)
     }
 }
 
@@ -218,7 +300,7 @@ private struct RouteStopMapPicker: View {
     var body: some View {
         MapReader { proxy in
             Map(position: $position, interactionModes: [.pan, .zoom]) {
-                MapPolyline(model.line).stroke(LocusTheme.accent, lineWidth: 4)
+                if let line = model.line { MapPolyline(line).stroke(LocusTheme.accent, lineWidth: 4) }
                 ForEach(model.results) { result in
                     Annotation(result.place.name, coordinate: result.place.coordinate) {
                         Button { select(result.choice) } label: {
@@ -258,6 +340,7 @@ private struct RouteStopMapPicker: View {
                 }.buttonStyle(ShiftActionStyle(compact: true)).disabled(pin == nil)
             }.padding(12).background { ShiftSettingsCanvas() }
         }
+        .onAppear { model.prepareLine() }
         .onDisappear { searchFocused = false; model.cancel() }
     }
 
@@ -321,6 +404,7 @@ private struct RouteShowMoreResults: View {
 
 private struct RouteStopSearchStatus: View {
     @ObservedObject var model: RouteStopSearchModel
+    @EnvironmentObject private var session: SpoofSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -329,7 +413,7 @@ private struct RouteStopSearchStatus: View {
                     .accessibilityIdentifier(model.results.isEmpty ? "routeSearch.empty" : "routeSearch.note")
             }
             if let more = model.moreLabel {
-                Button(more) { model.continueSearch() }
+                Button(more) { model.continueSearch(in: session) }
                     .frame(minHeight: 44).buttonStyle(.borderless).accessibilityIdentifier("routeSearch.more")
             }
         }
@@ -338,6 +422,25 @@ private struct RouteStopSearchStatus: View {
 
 @MainActor
 private final class RouteStopSearchModel: ObservableObject {
+    private struct RequestContext: Hashable {
+        let workspace: UUID
+        let access: PlaceSearchCacheKey.LocationAccess
+        let locale = Locale.current
+        let languages = Locale.preferredLanguages
+
+        @MainActor init(_ session: SpoofSession) {
+            workspace = AppDataWorkspace.shared.context.generation
+            access = session.verification.locationAccess
+        }
+    }
+
+    private struct DetourKey: Hashable {
+        let originLatitude: Double, originLongitude: Double
+        let placeLatitude: Double, placeLongitude: Double
+        let transport: MKDirectionsTransportType.RawValue
+        let context: RequestContext
+    }
+
     struct Result: Identifiable {
         let id: String
         let providerID: String?
@@ -358,10 +461,11 @@ private final class RouteStopSearchModel: ObservableObject {
     @Published private(set) var hiddenCount = 0
     @Published private(set) var isSearching = false
     @Published private(set) var feedback: String?
-    @Published private(set) var line: MKPolyline
+    @Published private(set) var line: MKPolyline?
 
     private let route: PlannedRoute
     private var corridor: RouteSearchCorridor
+    private var lineStart: Double?
     private var order: RouteSearchCorridor.WindowOrder
     private var nextWindow: Int?
     private var missed = Set<Int>()
@@ -375,28 +479,31 @@ private final class RouteStopSearchModel: ObservableObject {
     private var started = false
     private var task: Task<Void, Never>?
     private var activeSearch: PlaceSearchRequest?
+    private var regionalResults = PlaceSearchCache<[MKMapItem]>()
+    private var detourEstimates = RecentSearchValues<DetourKey, String>()
+    private var submittedContext: RequestContext?
     private var generation = UUID()
 
-    init(route: PlannedRoute, fromMetres: Double) {
+    init(route: PlannedRoute, fromMetres: Double, index: RouteSnapIndex) {
         self.route = route
-        let corridor = RouteSearchCorridor(track: route.track, fromMetres: fromMetres)
+        let corridor = RouteSearchCorridor(track: route.track, index: index, fromMetres: fromMetres)
         self.corridor = corridor
         order = RouteSearchCorridor.WindowOrder(count: corridor.windowCount)
-        line = Self.remainingLine(for: corridor)
     }
 
-    private static func remainingLine(for corridor: RouteSearchCorridor) -> MKPolyline {
-        let track = corridor.track
-        let first = track.cumulative.firstIndex { $0 > corridor.startMetres } ?? track.points.endIndex
-        let points = [track.point(at: corridor.startMetres).coordinate] + track.points[first...].map(\.coordinate)
-        return MKPolyline(coordinates: points, count: points.count)
+    func prepareLine() {
+        let start = corridor.startMetres
+        guard lineStart != start else { return }
+        lineStart = start
+        line = route.remainingPolyline(from: start)
     }
 
     func refreshProgress(in session: SpoofSession) {
-        guard session.activeRoute?.id == route.id, let metres = session.journey?.travelledMetres,
-              metres.isFinite, abs(metres - corridor.startMetres) > 0.01 else { return }
-        corridor.start(at: metres)
-        line = Self.remainingLine(for: corridor)
+        if session.activeRoute?.id == route.id, let metres = session.journey?.travelledMetres,
+           metres.isFinite, abs(metres - corridor.startMetres) > 0.01 {
+            corridor.start(at: metres)
+        }
+        prepareLine()
     }
 
     var moreLabel: String? {
@@ -415,8 +522,16 @@ private final class RouteStopSearchModel: ObservableObject {
         RouteStopChoice(place: place, metres: corridor.match(RoutePoint(place.coordinate))?.metresAlong)
     }
 
-    func alongRoute(_ places: [SavedPlace]) -> [SavedPlace] {
-        places.filter { corridor.match(RoutePoint($0.coordinate)) != nil }
+    func alongRoute(_ places: [SavedPlace], limit: Int? = nil) -> [SavedPlace] {
+        let matches = { (place: SavedPlace) in self.corridor.match(RoutePoint(place.coordinate)) != nil }
+        guard let limit else { return places.filter(matches) }
+        guard limit > 0 else { return [] }
+        var matched: [SavedPlace] = []
+        for place in places where matches(place) {
+            matched.append(place)
+            if matched.count == limit { break }
+        }
+        return matched
     }
 
     func nearestMetres(to place: RoutePlace) -> Double? {
@@ -449,6 +564,7 @@ private final class RouteStopSearchModel: ObservableObject {
         missed = []
         searched = 0
         started = false
+        submittedContext = nil
         order = RouteSearchCorridor.WindowOrder(count: corridor.windowCount)
         nextWindow = nil
     }
@@ -458,20 +574,25 @@ private final class RouteStopSearchModel: ObservableObject {
         refreshProgress(in: session)
         reset()
         started = true
+        submittedContext = RequestContext(session)
         nextWindow = order.next()
         guard nextWindow != nil else { feedback = "You've reached the end of this route."; return }
-        continueSearch()
+        continueSearch(in: session)
     }
 
-    func continueSearch() {
+    func continueSearch(in session: SpoofSession) {
         guard !isSearching, nextWindow != nil || !missed.isEmpty else { return }
+        let context = RequestContext(session)
+        guard submittedContext == context else { search(in: session); return }
         cancel()
         let ticket = generation
         feedback = nil
         isSearching = true
-        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = PlaceSearchCacheKey.trimmedQuery(query)
         task = Task { @MainActor [weak self] in
             guard let self else { return }
+            guard !Task.isCancelled, ticket == generation else { return }
+            guard context == RequestContext(session) else { reset(); return }
             let deadline = ProcessInfo.processInfo.systemUptime + 24
             var retries = missed.sorted().makeIterator()
             for _ in 0..<11 {
@@ -479,22 +600,37 @@ private final class RouteStopSearchModel: ObservableObject {
                 let timeLeft = deadline - ProcessInfo.processInfo.systemUptime
                 guard timeLeft > 0.1, let number = nextWindow ?? retries.next() else { break }
                 let window = corridor.region(at: number)
-                let request = MKLocalSearch.Request()
-                PlaceSearchRequest.configure(request, query: text)
-                request.region = MKCoordinateRegion(center: window.center.coordinate,
+                let region = MKCoordinateRegion(center: window.center.coordinate,
                     latitudinalMeters: window.diameter, longitudinalMeters: window.diameter)
-                request.regionPriority = .required
-                let search = PlaceSearchRequest(request)
-                activeSearch = search
+                let viewport = PlaceSearchCacheKey.Viewport(latitude: region.center.latitude, longitude: region.center.longitude,
+                    latitudeDelta: region.span.latitudeDelta, longitudeDelta: region.span.longitudeDelta, required: true)
+                let key = PlaceSearchCacheKey(query: text, viewport: viewport, locale: context.locale,
+                    languages: context.languages, workspace: context.workspace, access: context.access)
                 var throttled = false
                 do {
-                    let response = try await search.start(seconds: min(5, timeLeft))
+                    let cached = regionalResults.value(for: key)
+                    let items: [MKMapItem]
+                    if let cached {
+                        items = cached
+                        await Task.yield()
+                    } else {
+                        let request = MKLocalSearch.Request()
+                        PlaceSearchRequest.configure(request, query: text)
+                        request.region = region
+                        request.regionPriority = .required
+                        let search = PlaceSearchRequest(request)
+                        activeSearch = search
+                        items = try await search.start(seconds: min(5, timeLeft)).mapItems
+                    }
                     guard !Task.isCancelled, ticket == generation else { return }
-                    accept(response.mapItems, query: text, window: window)
+                    guard context == RequestContext(session) else { reset(); return }
+                    if cached == nil, items.count <= 40 { regionalResults.insert(items, for: key) }
+                    accept(items, query: text, window: window)
                     missed.remove(number)
                     searched += 1
                 } catch {
                     guard !Task.isCancelled, ticket == generation else { return }
+                    guard context == RequestContext(session) else { reset(); return }
                     if (error as? MKError)?.code == .placemarkNotFound {
                         missed.remove(number)
                         searched += 1
@@ -519,11 +655,12 @@ private final class RouteStopSearchModel: ObservableObject {
             } else if found.isEmpty {
                 feedback = corridor.startMetres > 0 ? "No matches along the remaining route" : "No matches along the route"
             }
-            await measureShortlist(ticket: ticket)
+            await measureShortlist(ticket: ticket, context: context, session: session)
         }
     }
 
     private func accept(_ items: [MKMapItem], query: String, window: RouteSearchCorridor.Region) {
+        var changedExisting = false
         for item in items {
             let point = RoutePoint(item.placemark.coordinate)
             guard let match = corridor.match(point, preferredMetres: window.centreMetres) else { continue }
@@ -543,6 +680,7 @@ private final class RouteStopSearchModel: ObservableObject {
                 if let providerID { byProvider[providerID] = duplicate }
                 let earlierPass = match.metresAlong < previous.match.metresAlong && match.metresAway <= previous.match.metresAway + 1
                 if earlierPass || (previous.providerID == nil && providerID != nil) {
+                    changedExisting = true
                     found[duplicate] = Result(id: previous.id, providerID: previous.providerID ?? providerID,
                         place: previous.place, address: previous.address, match: earlierPass ? match : previous.match,
                         relevance: previous.relevance, detour: earlierPass ? nil : previous.detour)
@@ -564,7 +702,7 @@ private final class RouteStopSearchModel: ObservableObject {
         // Reserve room for the middle and destination while the first windows
         // arrive. Previously published places stay in their original rows.
         let limit = corridor.windowCount > 2 && searched < 2 ? min(visibleLimit, (searched + 1) * 8) : visibleLimit
-        publishResults(limit: limit)
+        publishResults(limit: limit, changedExisting: changedExisting)
     }
 
     func showMoreResults() {
@@ -572,7 +710,13 @@ private final class RouteStopSearchModel: ObservableObject {
         publishResults(limit: visibleLimit)
     }
 
-    private func publishResults(limit: Int) {
+    private func publishResults(limit: Int, changedExisting: Bool = false) {
+        if results.count >= limit || results.count == found.count {
+            if changedExisting { results = results.compactMap { foundIndex[$0.id].map { found[$0] } } }
+            let hidden = found.count - results.count
+            if hiddenCount != hidden { hiddenCount = hidden }
+            return
+        }
         let visible = results.compactMap { foundIndex[$0.id] }
         let indices = corridor.displayIndices(keeping: visible, matches: found.map(\.match),
                                               relevance: found.map(\.relevance), limit: limit)
@@ -587,23 +731,37 @@ private final class RouteStopSearchModel: ObservableObject {
 
     /// A round trip to the place and back to the same route point has a known baseline.
     /// Publish an estimate only when MapKit supplies both directed legs on the correct network.
-    private func measureShortlist(ticket: UUID) async {
+    private func measureShortlist(ticket: UUID, context: RequestContext, session: SpoofSession) async {
+        guard route.source.isAutomatic else { return }
         let deadline = ProcessInfo.processInfo.systemUptime + 12
         for candidate in representative(results, limit: 3) {
             guard !Task.isCancelled, ticket == generation, ProcessInfo.processInfo.systemUptime < deadline else { return }
+            guard context == RequestContext(session) else { return }
             guard candidate.match.metresAway > 25, !measured.contains(candidate.id),
                   let transport = transport(at: candidate.match.metresAlong) else { continue }
             measured.insert(candidate.id)
             let anchor = route.track.point(at: candidate.match.metresAlong).coordinate
+            let place = candidate.place.coordinate
+            let key = DetourKey(originLatitude: anchor.latitude, originLongitude: anchor.longitude,
+                                placeLatitude: place.latitude, placeLongitude: place.longitude,
+                                transport: transport.rawValue, context: context)
             do {
-                let outbound = try await detourLeg(from: anchor, to: candidate.place.coordinate, by: transport, deadline: deadline)
-                try Task.checkCancellation()
-                let inbound = try await detourLeg(from: candidate.place.coordinate, to: anchor, by: transport, deadline: deadline)
-                guard !Task.isCancelled, ticket == generation,
-                      let index = found.firstIndex(where: { $0.id == candidate.id }) else { return }
-                let distance = JourneyText.distance(outbound.distance + inbound.distance)
-                let duration = JourneyText.duration(outbound.expectedTravelTime + inbound.expectedTravelTime)
-                found[index].detour = "Est. \(duration) out and back · \(distance)"
+                let estimate: String
+                if let cached = detourEstimates.value(for: key) {
+                    estimate = cached
+                } else {
+                    let outbound = try await detourLeg(from: anchor, to: place, by: transport, deadline: deadline)
+                    try Task.checkCancellation()
+                    guard context == RequestContext(session) else { return }
+                    let inbound = try await detourLeg(from: place, to: anchor, by: transport, deadline: deadline)
+                    guard !Task.isCancelled, ticket == generation, context == RequestContext(session) else { return }
+                    let distance = JourneyText.distance(outbound.distance + inbound.distance)
+                    let duration = JourneyText.duration(outbound.expectedTravelTime + inbound.expectedTravelTime)
+                    estimate = "Est. \(duration) out and back · \(distance)"
+                    detourEstimates.insert(estimate, for: key)
+                }
+                guard let index = foundIndex[candidate.id] else { continue }
+                found[index].detour = estimate
                 if let row = results.firstIndex(where: { $0.id == candidate.id }) { results[row] = found[index] }
             } catch {
                 if Task.isCancelled || ticket != generation || (error as? MKError)?.code == .loadingThrottled { return }

@@ -11,6 +11,7 @@ struct PlaceSearchResponse { let mapItems: [MKMapItem] }
     private var cancelled = false
     private var pendingSlowResponse: CheckedContinuation<Void, Never>?
     private static var retryAttempts = 0
+    private(set) static var cacheProbeRequests = 0
     init(_ request: MKLocalSearch.Request) {
         query = request.naturalLanguageQuery ?? ""
         requiredRegion = request.regionPriority == .required ? request.region : nil
@@ -29,6 +30,8 @@ struct PlaceSearchResponse { let mapItems: [MKMapItem] }
     }
     func start(seconds: Double = 7) async throws -> PlaceSearchResponse {
         guard ValidationFixture.enabled else { throw URLError(.unsupportedURL) }
+        let cacheProbe = query.caseInsensitiveCompare("cache probe") == .orderedSame
+        if cacheProbe { Self.cacheProbeRequests += 1 }
         // 'retry' fails both normal and broader lookup once, then succeeds.
         if query == "retry" {
             Self.retryAttempts += 1
@@ -51,8 +54,12 @@ struct PlaceSearchResponse { let mapItems: [MKMapItem] }
         }
         // Keep search results away from named fixture pins: the real search flow
         // deliberately substitutes a saved name at matching coordinates.
-        let item = MKMapItem(placemark: MKPlacemark(coordinate: CLLocationCoordinate2D(latitude: 40.772, longitude: -73.973)))
+        let fallback = CLLocationCoordinate2D(latitude: 40.772, longitude: -73.973)
+        let coordinate = cacheProbe && ValidationFixture.scenario == "route-search-coverage"
+            ? requiredRegion?.center ?? fallback : fallback
+        let item = MKMapItem(placemark: MKPlacemark(coordinate: coordinate))
         item.name = query == "slow" ? "OBSOLETE TEST RESULT" : "Test cafe result for \(query)"
+        if cacheProbe { item.name = "Cache probe provider call \(Self.cacheProbeRequests)" }
         return PlaceSearchResponse(mapItems: [item])
     }
 
@@ -102,8 +109,9 @@ extension PlaceSearchIntent {
     @Published private(set) var results: [PlaceSearchSuggestion] = []
     var query = "" {
         didSet {
-            guard ValidationFixture.enabled, query == "suggested" else { results = []; return }
-            results = ["slow", "cafe"].map { value in
+            guard ValidationFixture.enabled, query == "suggested" || query == "cache hint" else { results = []; return }
+            let values = query == "suggested" ? ["slow", "cafe"] : ["cache probe"]
+            results = values.map { value in
                 PlaceSearchSuggestion(label: .init(title: "Suggested \(value)", subtitle: "Test address")) {
                     let request = MKLocalSearch.Request()
                     request.naturalLanguageQuery = value

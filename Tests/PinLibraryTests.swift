@@ -38,6 +38,43 @@ final class PinLibraryTests: XCTestCase {
         let future = RecentRoute(trip: fixtureTrip(), visitedAt: now.addingTimeInterval(20))
         XCTAssertTrue(RecentRoute.kept([future], retention: .forever, enabled: true, now: now).isEmpty)
     }
+    func testValidatedHistoryRefreshAfterRetentionChangeClockRollbackAndOptOut() {
+        let now = Date(timeIntervalSince1970: 2_000_000)
+        let today = RecentRoute(trip: fixtureTrip(), visitedAt: now)
+        let yesterday = RecentRoute(trip: fixtureTrip(), visitedAt: now.addingTimeInterval(-86_400))
+        var malformed = yesterday
+        malformed.trip.id = UUID()
+        malformed.trip.points = []
+        let admitted = RecentRoute.kept([yesterday, today, malformed, today], retention: .forever, enabled: true, now: now)
+        XCTAssertEqual(admitted, [today, yesterday])
+        XCTAssertEqual(RecentRoute.pruningValidated(admitted, retention: .oneDay, enabled: true, now: now), [today])
+        XCTAssertEqual(RecentRoute.pruningValidated(admitted, retention: .forever, enabled: true,
+            now: now.addingTimeInterval(-1)), [yesterday])
+        XCTAssertTrue(RecentRoute.pruningValidated(admitted, retention: .forever, enabled: false, now: now).isEmpty)
+    }
+
+    func testLargeValidatedHistoryRefreshMatchesFullValidation() {
+        let now = Date(timeIntervalSince1970: 2_000_000)
+        let entries = (0..<10).map { routeIndex -> RecentRoute in
+            var trip = fixtureTrip()
+            let latitude = 40.72 + Double(routeIndex) / 100
+            trip.points = (0..<10_000).map { index in
+                RoutePoint(latitude: latitude, longitude: -74 + Double(index) / 100_000)
+            }
+            return RecentRoute(trip: trip, visitedAt: now.addingTimeInterval(-Double(routeIndex)))
+        }
+        let admitted = RecentRoute.kept(entries, retention: .oneDay, enabled: true, now: now)
+        XCTAssertEqual(admitted.count, 10)
+        let start = ProcessInfo.processInfo.systemUptime
+        let revalidated = RecentRoute.kept(admitted, retention: .oneDay, enabled: true, now: now)
+        let middle = ProcessInfo.processInfo.systemUptime
+        let refreshed = RecentRoute.pruningValidated(admitted, retention: .oneDay, enabled: true, now: now)
+        let end = ProcessInfo.processInfo.systemUptime
+        XCTAssertEqual(refreshed, revalidated)
+        print(String(format: "RECENT_HISTORY_REFRESH routes=10 points=100000 full_validation_ms=%.3f retention_ms=%.3f",
+                     (middle - start) * 1000, (end - middle) * 1000))
+    }
+
     func testCategorySearchPreservesSpecificAddresses() {
         XCTAssertEqual(PlaceSearchIntent.category(for: "  Fast Foods "), .food)
         XCTAssertEqual(PlaceSearchIntent.query("fast food"), "fast food restaurants")

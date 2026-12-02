@@ -327,17 +327,20 @@ struct SavedTrip: Identifiable, Codable, Equatable {
         return copy
     }
 
-    var isValid: Bool {
+    var isValid: Bool { validatedTrack != nil }
+
+    /// Opening a saved trip consumes the same track used to validate its stops and instructions.
+    var validatedTrack: RouteTrack? {
         guard version == 1, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               name.count <= 120, (folder.map { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.count <= 60 } ?? true),
-              points.count <= 100_000, let track = RouteTrack(points),
-              speedMPH.isFinite, mode.speedRangeMPH.contains(speedMPH), stops.count <= 20,
+              points.count <= 100_000, speedMPH.isFinite, mode.speedRangeMPH.contains(speedMPH), stops.count <= 20,
               Set(stops.map(\.id)).count == stops.count,
+              let track = RouteTrack(points),
               stops.allSatisfy({ $0.isValid(length: track.length) }),
               zip(stops, stops.dropFirst()).allSatisfy({ pair in pair.0.metres <= pair.1.metres }),
               Set(instructions.map(\.id)).count == instructions.count,
-              instructions.allSatisfy({ $0.endDistance.isFinite && $0.endDistance >= 0 && $0.endDistance <= track.length + 1 }) else { return false }
-        if let travelSections, !RouteTravelSection.valid(travelSections, length: track.length) { return false }
-        return true
+              instructions.allSatisfy({ $0.endDistance.isFinite && $0.endDistance >= 0 && $0.endDistance <= track.length + 1 }) else { return nil }
+        if let travelSections, !RouteTravelSection.valid(travelSections, length: track.length) { return nil }
+        return track
     }
 }

@@ -147,6 +147,9 @@ struct RoutePlannerSheet: View {
             .onChange(of: planner.selectedID) { _, _ in
                 if !hasJourney && !nextRouteMode { planner.rememberDraft(in: session) }
             }
+            .task(id: route?.id) {
+                if let route { _ = await route.prepareSnapIndex() }
+            }
             .confirmationDialog("Replace this saved path with new directions?", isPresented: $confirmStoredRecalculation, titleVisibility: .visible) {
                 Button("Recalculate directions") {
                     if swapBeforeRecalculation { planner.swap(mode: displayMode) }
@@ -738,7 +741,7 @@ struct RoutePlannerSheet: View {
     private func fitPreview(_ route: PlannedRoute?, preserveCamera: Bool) {
         if let route {
             if previewLine?.id != route.id {
-                previewLine = (route.id, MKPolyline(coordinates: route.coordinates, count: route.coordinates.count))
+                previewLine = (route.id, route.mapPolyline)
             }
             let metres = hasJourney ? session.journey?.travelledMetres ?? 0 : 0
             if let rect = previewLine?.line.boundingMapRect {

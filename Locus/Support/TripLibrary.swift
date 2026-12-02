@@ -228,7 +228,7 @@ final class TripLibrary: ObservableObject {
 
 extension SavedTrip {
     var plannedRoute: PlannedRoute? {
-        guard isValid, let track = RouteTrack(points), let first = points.first, let last = points.last else { return nil }
+        guard let track = validatedTrack, let first = points.first, let last = points.last else { return nil }
         return PlannedRoute(name: name, origin: RoutePlace(name: originName, coordinate: first.coordinate),
             destination: RoutePlace(name: destinationName, coordinate: last.coordinate), coordinates: points.map(\.coordinate),
             track: track, source: source, distance: track.length,

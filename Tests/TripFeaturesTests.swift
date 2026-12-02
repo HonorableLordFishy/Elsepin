@@ -6,6 +6,18 @@ final class TripFeaturesTests: XCTestCase {
     private let b = RoutePoint(latitude: 0, longitude: 0.01)
     private let c = RoutePoint(latitude: 0.01, longitude: 0.01)
 
+    func testOpeningASavedTripReturnsOnlyItsCurrentValidatedTrack() throws {
+        var trip = fixtureTrip()
+        trip.points = [a, a, b, c]
+        trip.stops = []
+        trip.instructions = []
+        let path = try XCTUnwrap(trip.validatedTrack)
+        XCTAssertEqual(path.points, [a, b, c])
+        trip.stops = [RouteStop(name: "Beyond finish", metres: path.length + 100, waitSeconds: 2)]
+        XCTAssertNil(trip.validatedTrack)
+        XCTAssertFalse(trip.isValid)
+    }
+
     func testAccelerationAndBrakingAreBounded() {
         let first = RouteMotion.step(speed: 0, target: 15, remaining: 1000, mode: .eBike, smooth: true)
         XCTAssertEqual(first.speed, 0.65, accuracy: 0.0001)

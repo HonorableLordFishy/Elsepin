@@ -1991,8 +1991,8 @@ final class SpoofSession: ObservableObject {
         recentRouteStore.save(recentRoutes)
     }
     func refreshRecentHistory() {
-        let kept = RecentRoute.kept(recentRoutes, retention: preferences.recentHistoryRetention, enabled: preferences.saveRecentLocations)
-        if kept != recentRoutes { recentRoutes = kept; recentRouteStore.save(kept) }
+        let kept = RecentRoute.pruningValidated(recentRoutes, retention: preferences.recentHistoryRetention, enabled: preferences.saveRecentLocations)
+        if kept.count != recentRoutes.count { recentRoutes = kept; recentRouteStore.save(kept) }
         let loaded = SavedPlace.loadRecents(retention: preferences.recentHistoryRetention, saveEnabled: preferences.saveRecentLocations)
         if loaded != recents { recents = loaded }
         refreshSavedPlaceRecoveryCounts()

@@ -148,4 +148,46 @@ final class RouteMarkerTests: XCTestCase {
             XCTAssertLessThanOrEqual(candidates.count, 6)
         }
     }
+
+    func testCachedInterpolationAndStrictVertexBounds() throws {
+        let track = try XCTUnwrap(RouteTrack([
+            RoutePoint(latitude: 81, longitude: 179), RoutePoint(latitude: 83, longitude: -179),
+            RoutePoint(latitude: 82, longitude: -175)
+        ]))
+        for end in 1..<track.points.count {
+            let start = track.cumulative[end - 1], length = track.cumulative[end] - start
+            XCTAssertEqual(track.firstVertex(after: start), end)
+            XCTAssertEqual(track.point(at: start), track.points[end - 1])
+            for fraction in [0.01, 0.25, 0.9] {
+                let actual = track.point(at: start + length * fraction)
+                let expected = track.points[end - 1].interpolated(to: track.points[end], fraction: fraction)
+                XCTAssertEqual(actual.latitude, expected.latitude, accuracy: 1e-11)
+                XCTAssertEqual(actual.longitude, expected.longitude, accuracy: 1e-11)
+            }
+        }
+        XCTAssertEqual(track.firstVertex(after: -1), 0)
+        XCTAssertEqual(track.firstVertex(after: track.length), track.points.endIndex)
+        XCTAssertEqual(track.firstVertex(after: .nan), track.points.endIndex)
+        XCTAssertEqual(track.firstVertex(after: .infinity), track.points.endIndex)
+    }
+
+    func testSpatialSplitsPreserveRepeatedTraversalWithinDistanceWindow() throws {
+        let outward = (0...40).map { i in
+            RoutePoint(latitude: 32 + sin(Double(i) / 5) * 0.001, longitude: -110 + Double(i) * 0.0001)
+        }
+        let track = try XCTUnwrap(RouteTrack(outward + outward.dropLast().reversed()))
+        let index = RouteSnapIndex(track: track)
+        for end in [3, 17, 32] {
+            let query = outward[end - 1].interpolated(to: outward[end], fraction: 0.3)
+            let early = track.cumulative[end - 1] + (track.cumulative[end] - track.cumulative[end - 1]) * 0.3
+            let late = track.length - early
+            let unrestricted = try XCTUnwrap(index.nearest(to: query, preferredDistance: late))
+            let restricted = try XCTUnwrap(index.nearest(to: query, preferredDistance: late, within: 0...(track.length / 2)))
+            XCTAssertEqual(unrestricted.metres, late, accuracy: 0.00001)
+            XCTAssertEqual(restricted.metres, early, accuracy: 0.00001)
+            XCTAssertEqual(restricted.segmentIndex, end)
+        }
+        XCTAssertNil(index.nearest(to: RoutePoint(latitude: .nan, longitude: 0)))
+        XCTAssertNil(index.nearest(to: outward[0], within: (track.length + 1)...(track.length + 2)))
+    }
 }

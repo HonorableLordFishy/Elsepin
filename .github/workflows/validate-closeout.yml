@@ -12,6 +12,8 @@ jobs:
     env:
       ROUTE_POLISH: ${{ contains(github.event.head_commit.message, '[route-polish]') }}
       RECHECK_ROUTE_UI: ${{ contains(github.event.head_commit.message, '[recheck-route-ui]') }}
+      LOADING_LATENCY: ${{ contains(github.event.head_commit.message, '[loading-latency]') }}
+      SIMULATOR_CONFIGURATION: ${{ contains(github.event.head_commit.message, '[loading-latency]') && 'Release' || 'Debug' }}
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
       VERIFY_MAP: ${{ contains(github.event.head_commit.message, '[verify-map]') }}
       DEMO_UI: ${{ contains(github.event.head_commit.message, '[demo-ui]') }}
@@ -35,7 +37,9 @@ jobs:
       - name: Check focused Swift rules
         if: env.VALIDATION_ONLY != 'true'
         run: |
-          if [[ "$ROUTE_POLISH" == "true" ]]; then
+          if [[ "$LOADING_LATENCY" == "true" ]]; then
+            swift test -c release --filter '\.(RouteInteractionTests|RouteMarkerTests|RouteMapGeometryTests|RouteSearchCorridorTests|RouteManeuverTests|RouteTimingTests|TripFeaturesTests|PinLibraryTests|PlaceSearchCacheTests)/'
+          elif [[ "$ROUTE_POLISH" == "true" ]]; then
             swift test --filter '\.(RouteMarkerTests|RouteLegEditingTests|RouteSearchCorridorTests|RouteManeuverTests|RouteTimingTests|RoutePlanningTests|PairingActivityTests|SessionPresentationTests|BackupImportReviewTests|AppResetTests|PersonalizationTests)/'
           elif [[ "$INTERFACE_SIZE" == "true" ]]; then
             swift test --filter 'AppResetTests|BackupImportReviewTests'
@@ -53,7 +57,16 @@ jobs:
             git fetch --no-tags --depth=1 origin "$baseline"
           fi
           git show "$baseline:Shared/RouteGeometry.swift" > "$bench/previous.swift"
-          for implementation in "$bench/previous.swift" Shared/RouteGeometry.swift; do
+          versions=("$bench/previous.swift")
+          if [[ "$LOADING_LATENCY" == "true" ]]; then
+            prior=87c01bf0978bed4b98832ac17e14c3d602e49688
+            if ! git cat-file -e "$prior^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$prior"
+            fi
+            git show "$prior:Shared/RouteGeometry.swift" > "$bench/build107.swift"
+            versions+=("$bench/build107.swift")
+          fi
+          for implementation in "${versions[@]}" Shared/RouteGeometry.swift; do
             swiftc -O "$implementation" scripts/route-index-benchmark/main.swift -o "$bench/measure"
             echo "$implementation"
             "$bench/measure"
@@ -89,7 +102,7 @@ jobs:
       - name: Compile isolated simulator app and UI tests
         run: |
           set -o pipefail
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration "$SIMULATOR_CONFIGURATION" \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation \
             -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO build-for-testing \
@@ -102,7 +115,14 @@ jobs:
       - name: Run focused native UI checks
         id: ui
         run: |
-          if [[ "$RECHECK_ROUTE_UI" == "true" ]]; then
+          if [[ "$LOADING_LATENCY" == "true" ]]; then
+            methods=(
+              ElsepinFlowUITests/testLargeRouteGeometryIsReusedOnReopen
+              ElsepinFlowUITests/testRepeatedPlaceSearchReusesProviderResponse
+              ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination
+              ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
+            )
+          elif [[ "$RECHECK_ROUTE_UI" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testRestorePreviousPathAfterReopeningKeepsNewSpeed
               ElsepinLiveActivityUITests/testExpandedIslandShowsRouteStatus
@@ -174,17 +194,17 @@ jobs:
           for method in "${methods[@]}"; do
             test_selection+=("-only-testing:LocusValidationUITests/$method")
           done
-          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/" + os.environ["SIMULATOR_CONFIGURATION"] + "-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
           xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
           result="$RUNNER_TEMP/closeout.xcresult"
           log="$RUNNER_TEMP/closeout-tests.log"
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration "$SIMULATOR_CONFIGURATION" \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -resultBundlePath "$result" \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
             "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building > "$log" 2>&1 || failed=true
-          awk '/Test Case .* (passed|failed) \(|DEMO_LAYOUT |ROUTE_SUMMARY_LAYOUT /' "$log"
+          awk '/Test Case .* (passed|failed) \(|DEMO_LAYOUT |ROUTE_SUMMARY_LAYOUT |GEOMETRY_LATENCY |PLACE_SEARCH_CACHE |ROUTE_SEARCH_CACHE /' "$log"
           if [[ -n "${failed:-}" ]]; then
             grep -iE 'Elsepin(Flow|Backup|LiveActivity)UITests\.swift:[0-9]+: error:|failed to (launch|install)|exceeded.*time allowance|test runner|encountered an error|early unexpected exit|crash|timed out|testmanagerd' "$log" | tail -40 || true
             if [[ -d "$result" ]]; then

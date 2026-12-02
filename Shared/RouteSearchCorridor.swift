@@ -49,9 +49,9 @@ struct RouteSearchCorridor {
     let width: Double
     var remaining: Double { track.length - startMetres }
 
-    init(track: RouteTrack, fromMetres: Double = 0, width: Double = 5_000) {
+    init(track: RouteTrack, index: RouteSnapIndex? = nil, fromMetres: Double = 0, width: Double = 5_000) {
         self.track = track
-        index = RouteSnapIndex(track: track)
+        self.index = index ?? RouteSnapIndex(track: track)
         startMetres = fromMetres.isFinite ? min(track.length, max(0, fromMetres)) : 0
         self.width = width.isFinite ? max(100, min(20_000, width)) : 5_000
     }

@@ -4,6 +4,112 @@
 import SwiftUI
 import MapKit
 
+struct ValidationGeometryHarness: View {
+    @State private var report = "Measuring route geometry"
+
+    var body: some View {
+        ScrollView { Text(report).accessibilityIdentifier("validation.geometryLatency") }
+            .task { report = await measureGeometry() }
+    }
+
+    @MainActor private func measureGeometry() async -> String {
+        let count = 80_000
+        let coordinates = (0..<count).map { index in
+            CLLocationCoordinate2D(latitude: 37 + sin(Double(index) / 140) * 0.003,
+                                   longitude: -122 + Double(index) * 0.00001)
+        }
+        guard let route = makeRoute(coordinates) else { return "Failed: large route fixture was invalid" }
+        let anchor = route.track.length * 0.43
+        var renamed = route
+        renamed.name = "Renamed fixture"
+        let copy = renamed
+        guard route.preparedSnapIndex == nil else { return "Failed: the fixture index was built eagerly" }
+        let indexStart = DispatchTime.now().uptimeNanoseconds
+        let firstWaiter = Task { await route.prepareSnapIndex() }
+        let secondWaiter = Task { await copy.prepareSnapIndex() }
+        guard let index = await firstWaiter.value, let joined = await secondWaiter.value, index === joined else {
+            return "Failed: concurrent callers did not share the route index"
+        }
+        let indexCold = milliseconds(since: indexStart)
+        let (line, fullCold) = timed { route.mapPolyline }
+        let (zeroSlice, zeroCold) = timed { route.remainingPolyline(from: 0) }
+        let (slice, sliceCold) = timed { route.remainingPolyline(from: anchor) }
+
+        func window() -> (RouteSearchCorridor, MKPolyline) {
+            (RouteSearchCorridor(track: copy.track, index: index, fromMetres: anchor),
+             copy.remainingPolyline(from: anchor))
+        }
+        var repeatedFull: [Double] = [], repeatedWindow: [Double] = []
+        for _ in 0..<100 {
+            let ((repeatIndex, repeatLine, repeatZero), fullTime) = timed {
+                (copy.preparedSnapIndex, copy.mapPolyline, copy.remainingPolyline(from: 0))
+            }
+            let ((corridor, repeatSlice), windowTime) = timed(window)
+            guard repeatIndex === index, repeatLine === line, repeatZero === zeroSlice,
+                  corridor.index === index, corridor.startMetres == anchor, repeatSlice === slice else {
+                return "Failed: copying or reopening rebuilt route geometry"
+            }
+            repeatedFull.append(fullTime)
+            repeatedWindow.append(windowTime)
+        }
+
+        let track = route.track
+        let first = track.cumulative.firstIndex { $0 > anchor } ?? track.points.endIndex
+        let expected = [track.point(at: anchor).coordinate] + track.points[first...].map(\.coordinate)
+        guard line === zeroSlice, line.pointCount == count, sameLine(slice, as: expected),
+              sameLine(route.remainingPolyline(from: track.length), as: [track.points[count - 1].coordinate]) else {
+            return "Failed: cached line or interior and final slices changed vertices"
+        }
+        let suffix = Array(coordinates.suffix(3))
+        guard let replacement = makeRoute([suffix[0]] + suffix), replacement.id != route.id else {
+            return "Failed: replacement geometry was unavailable"
+        }
+        let obsoleteWaiter = Task { await replacement.prepareSnapIndex() }
+        obsoleteWaiter.cancel()
+        guard await obsoleteWaiter.value == nil, replacement.preparedSnapIndex == nil,
+              let replacementIndex = await replacement.prepareSnapIndex(), replacementIndex !== index,
+              let destination = replacementIndex.nearest(to: RoutePoint(suffix[2])),
+              abs(destination.metres - replacement.track.length) < 0.001, replacement.mapPolyline !== line,
+              replacement.mapPolyline.pointCount == 4,
+              sameLine(replacement.remainingPolyline(from: 0), as: suffix),
+              sameLine(replacement.remainingPolyline(from: replacement.track.cumulative[1]), as: Array(suffix.dropFirst())) else {
+            return "Failed: canceled or replacement geometry carried over stale data"
+        }
+
+        let full = repeatedFull.sorted(), part = repeatedWindow.sorted()
+        return String(format: "Passed. 80,000 points. Off-main cold index %.3f ms elapsed. Main actor cold map line %.3f ms, full search line %.3f ms, remaining line %.3f ms. Warm full setup %.4f ms median / %.4f ms p95. Warm remaining setup %.4f ms median / %.4f ms p95.",
+                      indexCold, fullCold, zeroCold, sliceCold, full[49], full[94], part[49], part[94])
+    }
+
+    private func makeRoute(_ coordinates: [CLLocationCoordinate2D]) -> PlannedRoute? {
+        guard let first = coordinates.first, let last = coordinates.last,
+              let track = RouteTrack(coordinates.map(RoutePoint.init)) else { return nil }
+        return PlannedRoute(name: "Geometry fixture", origin: RoutePlace(name: "Start", coordinate: first),
+            destination: RoutePlace(name: "End", coordinate: last), coordinates: coordinates,
+            track: track, source: .drawn, distance: track.length, notices: [], appleTravelTime: nil,
+            instructions: [], calculatedAt: Date())
+    }
+
+    private func sameLine(_ line: MKPolyline, as coordinates: [CLLocationCoordinate2D]) -> Bool {
+        let reference = MKPolyline(coordinates: coordinates, count: coordinates.count)
+        guard line.pointCount == reference.pointCount else { return false }
+        return withExtendedLifetime((line, reference)) {
+            let actual = line.points(), expected = reference.points()
+            return (0..<line.pointCount).allSatisfy { actual[$0].x == expected[$0].x && actual[$0].y == expected[$0].y }
+        }
+    }
+
+    private func timed<T>(_ work: () -> T) -> (T, Double) {
+        let start = DispatchTime.now().uptimeNanoseconds
+        let value = work()
+        return (value, milliseconds(since: start))
+    }
+
+    private func milliseconds(since start: UInt64) -> Double {
+        Double(DispatchTime.now().uptimeNanoseconds - start) / 1_000_000
+    }
+}
+
 /// Exercise the production planner with deterministic directions. No pairing,
 /// location write or Apple routing response is claimed by these checks.
 @MainActor
