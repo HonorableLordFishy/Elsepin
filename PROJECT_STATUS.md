@@ -88,6 +88,7 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 
 ## Earlier failure history
 
+- 46979685841 (`b9ed6a36`): preflight passed 71/72 Python cases; the existing exact full-suite expectation still listed 13 methods after adding two marker controls. Its expected list and actual marker CLI-selection coverage were corrected before any simulator work; the redundant newly added selection-only test was consolidated into that existing CLI test. No app input changed.
 - 46949553719 (`21c55f87`): simulator install exited 149; readiness gate correctly blocked UI. Later diagnostic/recovery work and successful setup supersede this blocker.
 - 46941552416 (`2d755419`): one Python negative fixture was corrupted by console encoding; constructing U+010D explicitly resolved it.
 - 46935428354 (`0b328be2`): 10/11 UI passed; selective backup lacked its observer. a90 subsequently passed the complete backup journey.

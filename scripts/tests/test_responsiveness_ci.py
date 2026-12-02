@@ -22,6 +22,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("navigation", "180", "240", 1200),
             ("performance", "180", "240", 1200),
             ("final-recheck", "180", "240", 1200),
+            ("marker-recheck", "180", "240", 1200),
             ("regressions", "180", "240", 1200),
             ("selective-backup", "180", "900", 1200),
         ):
@@ -54,6 +55,11 @@ class ResponsivenessRunTests(unittest.TestCase):
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
         self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
         self.assertEqual(selected_by_focus["final-recheck"], [ci.FLOW + "testMovingPauseResumeAndStop", ci.LAUNCH])
+        self.assertEqual(selected_by_focus["marker-recheck"], [
+            ci.FLOW + "testMovingPauseResumeAndStop",
+            ci.FLOW + "testMovingMarkerUsagePickerRoundTrip",
+            ci.FLOW + "testIdleMarkerUsagePickerRoundTrip",
+        ])
         self.assertCountEqual(
             selected_by_focus["startup"] + selected_by_focus["navigation"]
             + selected_by_focus["regressions"] + selected_by_focus["selective-backup"],
@@ -61,6 +67,8 @@ class ResponsivenessRunTests(unittest.TestCase):
                 ci.STARTUP, ci.NATIVE, ci.LOADING,
                 ci.FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
                 ci.FLOW + "testMovingPauseResumeAndStop",
+                ci.FLOW + "testMovingMarkerUsagePickerRoundTrip",
+                ci.FLOW + "testIdleMarkerUsagePickerRoundTrip",
                 ci.FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
                 ci.FLOW + "testSearchCancellationRejectsLateResults",
                 ci.FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",
@@ -246,19 +254,6 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertEqual(shape["launch_metric_counts"], [1])
         self.assertIsNone(shape["metrics"][0]["sample_count"])
         self.assertFalse(shape["metrics"][0]["unit_present"])
-
-    def test_marker_focus_preserves_original_journey_and_two_comparisons(self):
-        expected = {
-            ci.FLOW + "testMovingPauseResumeAndStop",
-            ci.FLOW + "testMovingMarkerUsagePickerRoundTrip",
-            ci.FLOW + "testIdleMarkerUsagePickerRoundTrip",
-        }
-        self.assertEqual(set(ci.FOCUSES["marker-recheck"]), expected)
-        self.assertEqual(len(ci.FOCUSES["marker-recheck"]), 3)
-        full = [test for focus in ("startup", "navigation", "regressions", "selective-backup")
-                for test in ci.FOCUSES[focus]]
-        self.assertEqual(len(full), len(set(full)))
-        self.assertTrue(expected.issubset(full))
 
     def test_marker_phase_projection_rejects_unrecognized_journeys_and_payloads(self):
         for journey in ("marker_paged", "marker_active", "marker_idle"):
