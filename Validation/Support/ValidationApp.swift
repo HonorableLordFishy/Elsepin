@@ -91,6 +91,10 @@ enum ValidationFixture {
         guard enabled, Bundle.main.bundleIdentifier == "com.n3mostudio.elsepin.validation" else {
             preconditionFailure("Disposable validation app must be launched explicitly by UI tests")
         }
+        // Only the isolated performance fixture may preserve its seeded sandbox.
+        // This avoids counting synthetic data creation as app launch work.
+        if scenario == "home-professional-demo",
+           ProcessInfo.processInfo.arguments.contains("--preserve-performance-fixture") { return }
         if scenario == "route-search-replacement" {
             // The test runner requests the transition while the native dialog is on screen.
             CFNotificationCenterAddObserver(CFNotificationCenterGetDarwinNotifyCenter(), nil, { _, _, _, _, _ in

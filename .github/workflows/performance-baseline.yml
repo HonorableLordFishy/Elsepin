@@ -1,0 +1,88 @@
+name: Establish Elsepin responsiveness baseline
+on:
+  push:
+    branches: [codex/performance-prep-107]
+    paths-ignore: ['**.md']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Confirm production source is unchanged
+        run: |
+          git diff --check HEAD^ HEAD
+          git diff --exit-code fad674cee8382095fdd817e883488761e6093b80 HEAD -- Locus LocusActivity Shared project.yml Vendor
+      - name: Run portable helpers and complete Swift suite
+        run: |
+          python3 -m unittest discover -s scripts/tests -v
+          python3 scripts/check_app_identity.py
+          python3 scripts/check_appearance.py
+          swift test -c release > "$RUNNER_TEMP/swift-tests.log" 2>&1 || { tail -100 "$RUNNER_TEMP/swift-tests.log"; exit 1; }
+          tail -25 "$RUNNER_TEMP/swift-tests.log"
+      - name: Prepare isolated simulator project
+        run: |
+          xcodebuild -version
+          swift --version
+          brew install xcodegen xcbeautify
+          python3 -m venv .build/validation-venv
+          .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
+          .build/validation-venv/bin/python scripts/make_validation_project.py
+          xcodegen generate --spec project.validation.json
+          VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
+      - name: Compile Release simulator app and tests
+        run: |
+          set -o pipefail
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Release \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify
+      - name: Boot disposable simulator
+        timeout-minutes: 15
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+      - name: Measure readiness and verify navigation, search, and marker
+        timeout-minutes: 23
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Release-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
+          xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
+          result="$RUNNER_TEMP/responsiveness.xcresult"
+          log="$RUNNER_TEMP/responsiveness.log"
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Release \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -resultBundlePath "$result" \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES \
+            -default-test-execution-time-allowance 180 -maximum-test-execution-time-allowance 240 \
+            -only-testing:LocusValidationUITests/ElsepinPerformanceUITests \
+            -only-testing:LocusValidationUITests/ElsepinFlowUITests/testNativeTabsPreserveDrillDownInLightAppearance \
+            -only-testing:LocusValidationUITests/ElsepinFlowUITests/testRepeatedPlaceSearchReusesProviderResponse \
+            -only-testing:LocusValidationUITests/ElsepinFlowUITests/testSearchCancellationRejectsLateResults \
+            -only-testing:LocusValidationUITests/ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker \
+            CODE_SIGNING_ALLOWED=NO test-without-building > "$log" 2>&1 || failed=true
+          grep -E 'Test Case .* (passed|failed) \(|measured \[|PERFORMANCE_BASELINE|PLACE_SEARCH_CACHE|error:|Timed out' "$log" | tail -70 || true
+          if [[ -d "$result" ]]; then
+            xcrun xcresulttool get test-results summary --path "$result" > "$RUNNER_TEMP/responsiveness-summary.json" || true
+          fi
+          python3 - "$RUNNER_TEMP/responsiveness-summary.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          path = Path(sys.argv[1])
+          if not path.exists() or not path.stat().st_size:
+              raise SystemExit("No readable test summary; baseline is unverified")
+          result = json.loads(path.read_text())
+          counts = tuple(result[k] for k in ("passedTests", "failedTests", "skippedTests"))
+          print("Passed, failed, skipped:", counts)
+          for failure in result.get("testFailures", []):
+              print(str(failure.get("failureText", ""))[:1000])
+          assert counts == (6, 0, 0), counts
+          PY
+          if [[ -n "${failed:-}" ]]; then exit 1; fi
