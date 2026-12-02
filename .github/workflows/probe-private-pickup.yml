@@ -1,0 +1,42 @@
+name: Probe private pickup with dummy data
+
+on:
+  push:
+    branches: [codex/elsepin-private-pickup-probe]
+    paths: [.github/delivery/probe-recipient.pub.pem]
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    runs-on: xcode-27
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Download the official Mac sender and verify its digest
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --max-time 60 \
+            https://github.com/magic-wormhole/magic-wormhole.rs/releases/download/0.8.1/magic-wormhole-cli-aarch64-apple-darwin.tgz \
+            --output "$RUNNER_TEMP/wormhole.tgz"
+          (cd "$RUNNER_TEMP" && printf '%s  %s\n' '5b857c3221bd5a2aa8ca5a80489cfce04c28a657596510657613503b5e240a2c' 'wormhole.tgz' | shasum -a 256 --check)
+          tar -xzf "$RUNNER_TEMP/wormhole.tgz" -C "$RUNNER_TEMP" wormhole-rs
+      - name: Send a non-sensitive test message as a file
+        timeout-minutes: 6
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'Elsepin private relay cross-host test. Dummy bytes only.' > "$RUNNER_TEMP/Elsepin-relay-probe.txt"
+          node scripts/send-private-pickup.mjs "$RUNNER_TEMP/wormhole-rs" "$RUNNER_TEMP/Elsepin-relay-probe.txt" \
+            Elsepin-relay-probe.txt .github/delivery/probe-recipient.pub.pem "$GITHUB_SHA"
