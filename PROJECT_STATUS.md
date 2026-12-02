@@ -4,6 +4,10 @@ Updated: 2 December 2026. This file is the technical continuation checkpoint.
 Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code.
 Preserve historical evidence; update this file after each meaningful change or test result.
 
+## Active focused recheck
+
+[Run 46949553719](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46949553719) is queued for exact corrected revision `21c55f87136e7dc6894bd06696ba326d6da4eea6`; job `143706730454`. This is the current run to inspect on continuation. It covers startup, launch/tab measurements and selective backup export/import with the observer restored. No new result is established yet, and no duplicate run was started.
+
 ## Most recent verification correction
 
 [Run 46941552416](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46941552416) at `2d75541965cbdeba5f827eba1c53dbbed17830ba` failed its portable checks: 55 of 56 Python cases passed, and simulator checks did not start. The launch-identifier negative fixture contained ASCII `c` after console transfer, although the locally passing file contained non-ASCII U+010D. ASCII `c` is correctly accepted by the parser, so the uploaded negative test was wrong.
