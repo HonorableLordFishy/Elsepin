@@ -1,0 +1,68 @@
+name: Build and send Elsepin 107 to the paired receiver
+
+on:
+  push:
+    branches: [codex/build107-direct-delivery]
+    paths: [.github/delivery/build107-direct-recipient.pub.pem]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    runs-on: xcode-27
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - name: Check out the reviewed delivery controls
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: delivery
+          persist-credentials: false
+      - name: Check out the validated application source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: a90f248c6043846979ba6a338c5236d847643468
+          path: source
+          persist-credentials: false
+      - name: Prepare Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Build the pinned upstream sender with WSS TLS enabled
+        env:
+          CARGO_TERM_COLOR: never
+        run: |
+          set -euo pipefail
+          cargo install --locked \
+            --git https://github.com/magic-wormhole/magic-wormhole.rs.git \
+            --rev 13e1cf7ba61e1fee72e66dedc86e29bdf7cae304 \
+            --features native-tls --root "$RUNNER_TEMP/pickup-client" magic-wormhole-cli
+          "$RUNNER_TEMP/pickup-client/bin/wormhole-rs" --version
+      - name: Verify source and install XcodeGen
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = a90f248c6043846979ba6a338c5236d847643468
+          python3 scripts/check_app_identity.py
+          python3 scripts/package_helpers.py --check
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Build the app and Live Activity extension
+        id: ipa
+        working-directory: source
+        run: bash scripts/build-ipa.sh
+      - name: Verify the IPA and send to the paired receiver
+        timeout-minutes: 24
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IPA_PATH: ${{ steps.ipa.outputs.ipa_path }}
+        run: |
+          set -euo pipefail
+          python3 delivery/scripts/verify-delivery-ipa.py "$IPA_PATH" 2.6.1 107 source
+          node delivery/scripts/send-private-pickup.mjs "$RUNNER_TEMP/pickup-client/bin/wormhole-rs" "$IPA_PATH" \
+            Elsepin-2.6.1-build-107.ipa delivery/.github/delivery/build107-direct-recipient.pub.pem \
+            a90f248c6043846979ba6a338c5236d847643468

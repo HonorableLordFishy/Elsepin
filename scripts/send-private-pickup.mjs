@@ -44,9 +44,16 @@ try {
       clearTimeout(setupTimer);
       reject(new Error('Relay sender could not start'));
     });
-    sender.once('exit', () => {
+    sender.once('exit', (status) => {
       clearTimeout(setupTimer);
-      reject(new Error('Relay sender exited before pickup became available'));
+      const categories = [
+        [/tls.{0,30}(not compiled|not enabled|unsupported)/i, 'tls_unavailable'],
+        [/certificate|unknown issuer/i, 'tls_certificate'],
+        [/unexpected argument|invalid value/i, 'arguments'],
+        [/rendezvous|websocket|connection|socket/i, 'rendezvous_connection'],
+      ];
+      const category = categories.find(([pattern]) => pattern.test(pending))?.[1] ?? 'unclassified';
+      reject(new Error(`Relay sender exited before pickup (${category}; status ${status ?? 'signal'})`));
     });
   });
 
