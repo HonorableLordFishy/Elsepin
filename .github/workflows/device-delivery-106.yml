@@ -18,6 +18,10 @@ jobs:
         with:
           ref: 2a430e9540ea4d2fddd0a40c615afb956141a283
           persist-credentials: false
+      - name: Prepare live transfer tools
+        run: |
+          brew install age go
+          GOBIN="$RUNNER_TEMP/direct-send" go install webwormhole.io/cmd/ww@abf852af0458ba79772d9c26ef01434165f217d8
       - name: Build tested app for a physical iPhone
         id: ipa
         run: |
@@ -47,10 +51,6 @@ jobs:
           print("IPA bytes:", dest.stat().st_size)
           print("IPA SHA-256:", hashlib.sha256(dest.read_bytes()).hexdigest())
           PY
-      - name: Prepare live transfer tools
-        run: |
-          brew install age
-          GOBIN="$RUNNER_TEMP/direct-send" go install webwormhole.io/cmd/ww@abf852af0458ba79772d9c26ef01434165f217d8
       - name: Send the verified IPA to the paired receiver
         timeout-minutes: 28
         env:
