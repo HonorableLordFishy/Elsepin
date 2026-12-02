@@ -27,3 +27,5 @@ Sources consulted:
 - https://mozilla.github.io/uniffi-rs/latest/swift/overview.html
 
 No external skill scripts or new app runtime dependencies were installed.
+
+The workflow also builds both ARM64 iOS targets, links the Swift caller to the simulator library, and repeats correctness checks and three alternating measurement trials inside iPhone 17 Simulator. See [RESULTS.md](RESULTS.md) for verified results and the remaining app-integration gates.
