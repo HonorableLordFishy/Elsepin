@@ -1,0 +1,63 @@
+# Elsepin project status
+
+Updated: 2 December 2026. This file is the technical continuation checkpoint.
+Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code.
+Preserve historical evidence; update this file after each meaningful change or test result.
+
+## Current source and boundaries
+
+- Repository: [HonorableLordFishy/Elsepin](https://github.com/HonorableLordFishy/Elsepin).
+- Responsiveness work starts from exact revision `80c7085050d7b86db98cfd96a67f1be09e7f42cf` on `codex/performance-prep-107`. The integration branch is `codex/responsiveness-107`.
+- Build configuration remains 107. No new IPA, signing, release, or publication of official downloads is part of this work.
+- Keep existing geometry/projection caches, route restoration, Settings search, native navigation, pairing, and widget improvements. This is an incremental change, not a restart.
+- Keep `codex/elsepin-closeout` and other branches intact. Do not reset or overwrite unrelated local edits.
+- Production app and widget remain Swift. The Rust benchmark is experimental, not linked into the application.
+
+## Implemented in this responsiveness change; verification pending
+
+1. Root-owned saved-route loading reads and decodes asynchronously off MainActor. Loading, ready and failed states are explicit. Other synchronous fixtures/tools retain their existing initialization contract.
+2. Library mutation guards reject pre-load, failed-read and stale-workspace writes. Retry preserves the original file; explicit clear invalidates in-flight reads so deleted data cannot reappear.
+3. Library/search/widget settings show loading or retry states rather than a false empty list. Route shortcuts wait for readiness. Widget selections must survive opening settings before routes finish loading. Imports and linked pin renames protect dependent saved-route state.
+4. Checkpoint validation reuses the already validated route track instead of constructing it twice. Bounds and invalid-data rejection remain unchanged.
+5. Saved-name filtering prepares query tokens once per list evaluation and reuses filtered lists within the view. Saved-pin naming rejects clearly distant latitudes before the original exact five-metre distance check; order, current names and address semantics remain unchanged.
+6. Widget ID dictionaries are read once and written at most once per batch. Existing IDs, no-change suppression, workspace isolation and manual movement confirmation remain intact.
+7. A separate Release validation workflow retains bounded test phases, outcomes and numeric performance samples. Navigation/startup/loading checks run before the longer regression group; failure evidence is printed even when tests fail. Raw screenshots, logs and result bundles stay on the disposable runner.
+
+## Last completed baseline evidence
+
+[Baseline run 46838011068](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46838011068), source `80c7085`:
+
+- 725 Swift XCTest cases and 28 Python checks passed; identity and appearance checks passed.
+- Release simulator app/test compilation and boot passed.
+- Five of six UI checks passed: cached place lookup, route marker action, stale-search cancellation, repeated tab journey, and warm validation launch.
+- Native tab drill-down preservation timed out. The old run did not retain its failing phase; its cause is still unresolved until the instrumented rerun.
+- Mac cached lookup: 500 samples, p50 5.459 microseconds and p95 8.791 microseconds.
+- Three automated tab journeys averaged 12.253 seconds of XCTest wall time, including automation waits; CPU mean was 4.142 seconds. These are not single-tab latency or battery measurements.
+- Numeric application-launch samples were not retained. The launch test's total duration is not a launch-latency measurement.
+
+## Validation needed for this change
+
+- [ ] Complete portable tests, identity/appearance checks and Release production app/extension compilation.
+- [ ] Compile and run the Release simulator tests on a single disposable iPhone 17.
+- [ ] Resolve the native tab preservation timeout with phase evidence; preserve native Back and drill-down state.
+- [ ] Verify actual deferred file loading leaves Map/Library/Settings usable, blocks premature writes, preserves original file bytes and widget IDs, then displays the existing route.
+- [ ] Run cache/cancellation, marker action, saved-pin address, settings backup/selective import, unreadable-file export and performance journeys.
+- [ ] Retain actual launch and tab metric samples, and matched checkpoint/search benchmark values. Report same-latitude worst-case naming results as well as distributed coordinates.
+- [ ] Inspect failures before changing behavior or selecting focused reruns. Do not replace failures with skips.
+- [ ] Update this document with the exact tested revision, run, counts, measurements and remaining limits.
+
+## Decisions and remaining work
+
+- Optimize measured work controlled by Elsepin. Cached computation can be below one millisecond; MapKit provider latency, system rendering and end-to-end interactions are separate measurements.
+- Do not broadly replace observable state, add persistent caches, or rewrite geometry in Rust without an attributable measured gain and correctness coverage.
+- Rust feasibility still requires production static-library compatibility/linking, ownership and cancellation checks, licensing review, and device measurements before integration. Passing standalone benchmarks is not an app rewrite.
+- In-app local developer tunnel/VPN remains a feasibility task. It requires a supported networking design, entitlements/signing and extension lifecycle proof; it is not implemented.
+- Physical iPhone acceptance remains open: pairing, holding/travelling, Pause/Resume/Stop and verified return to real location, connectivity changes, real Files providers, signing/installation and energy measurements.
+- Simulator and source evidence cannot prove physical battery savings, real pairing, or provider account behavior.
+
+## Continuation procedure
+
+1. Inspect current branch/head and pending edits before making changes.
+2. Read the most recent workflow conclusion and this file; distinguish implemented, compiled, UI-tested and device-tested work.
+3. Continue from the newest verified source; preserve failed-run evidence and unrelated improvements.
+4. Keep the workflow selection focused after the first combined run. Record exact revisions and results here.

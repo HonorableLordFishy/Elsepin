@@ -23,6 +23,9 @@ struct LibraryBackupView: View {
 
     var body: some View {
         List {
+            if !library.isReady || !library.isCurrentWorkspace {
+                Section { TripLibraryLoadStatus() }.shiftSettingsRows()
+            }
             Section {
                 Button { message = nil; input.chooseFile() } label: {
                     HStack(spacing: 12) {
@@ -44,7 +47,8 @@ struct LibraryBackupView: View {
                 if input.state.isLoading { ProgressView("Analyzing backup…") }
                 if input.state.preview != nil {
                     Button("Review selected backup") { reviewing = true }.frame(minHeight: 44)
-                        .disabled(inputUnavailable)
+                        .disabled(inputUnavailable || !library.isCurrentWorkspace ||
+                                  (!library.isReady && input.state.preview?.backup.trips.isEmpty != true))
                 }
             } header: { Text("Import a backup") } footer: {
                 Text("Open an Elsepin JSON backup from Files or paste its text. [Optional online JSON viewer](https://json.site).")
@@ -89,7 +93,7 @@ struct LibraryBackupView: View {
                         if !typeSize.isAccessibilitySize { ShiftSettingsIcon(symbol: "square.and.arrow.up") }
                         Text("Export backup").foregroundStyle(.primary)
                     }.frame(minHeight: 44)
-                }.disabled(inputUnavailable)
+                }.disabled(inputUnavailable || !library.isCurrentWorkspace)
                 if preparingExport != nil { ProgressView("Preparing backup…") }
             } header: { Text("Export a backup") } footer: {
                 Text("Save everything together, or choose settings or your saved library.")
@@ -136,12 +140,9 @@ struct LibraryBackupView: View {
         .sheet(isPresented: $showingJSONSite) {
             BackupJSONBrowser()
         }
-        .onChange(of: input.state.preview?.id) { _, id in
-            guard id != nil, let backup = input.state.preview?.backup else { return }
-            let current = BackupImportContext(preferences: session.backupPreferences,
-                places: session.savedPins.map(\.backupPlace), trips: library.trips, areas: session.namedAreas)
-            selection = BackupImportReview(backup: backup, current: current).defaultSelection
-            reviewing = true
+        .onChange(of: input.state.preview?.id) { _, _ in reviewLoadedPreview() }
+        .onChange(of: library.isReady) { _, ready in
+            if ready { reviewLoadedPreview() }
         }
         .task(id: preparingExport) {
             if let scope = preparingExport { await prepareBackup(scope) }
@@ -152,8 +153,23 @@ struct LibraryBackupView: View {
         }
     }
 
+    private func reviewLoadedPreview() {
+        guard library.isCurrentWorkspace, !reviewing,
+              let backup = input.state.preview?.backup,
+              library.isReady || backup.trips.isEmpty else { return }
+        let current = BackupImportContext(preferences: session.backupPreferences,
+            places: session.savedPins.map(\.backupPlace), trips: library.trips, areas: session.namedAreas)
+        selection = BackupImportReview(backup: backup, current: current).defaultSelection
+        reviewing = true
+    }
+
     @MainActor
     private func prepareBackup(_ scope: BackupExportScope) async {
+        guard library.isCurrentWorkspace else {
+            preparingExport = nil
+            message = "The data workspace changed. Reopen the backup and try again."
+            return
+        }
         let workspace = AppDataWorkspace.shared.context.generation
         let categories = scope.categories
         var backup = LibraryBackup(places: session.savedPins.map(\.backupPlace), trips: [],

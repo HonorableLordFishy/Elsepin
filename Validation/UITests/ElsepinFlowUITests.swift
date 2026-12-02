@@ -1,14 +1,38 @@
 import CoreFoundation
+import Foundation
 import CoreLocation
 import XCTest
 
 final class ElsepinFlowUITests: XCTestCase {
     private var app: XCUIApplication!
     private var restoreAccessibility = false
-    override func setUpWithError() throws { continueAfterFailure = false }
+    private var diagnosticJourney: String?
+    private var diagnosticStarted = ProcessInfo.processInfo.systemUptime
+    private var capturesFinalState = true
+
+    /// Only fixed test phases and elapsed time leave the runner; no UI content.
+    private func diagnosticPhase(_ phase: String) {
+        guard let diagnosticJourney else { return }
+        let elapsed = ProcessInfo.processInfo.systemUptime - diagnosticStarted
+        let message = String(format: "ELSEPIN_UI_PHASE %@ %@ elapsed_seconds=%.3f\n",
+                             diagnosticJourney, phase, elapsed)
+        FileHandle.standardError.write(Data(message.utf8))
+    }
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        diagnosticJourney = nil
+        diagnosticStarted = ProcessInfo.processInfo.systemUptime
+        capturesFinalState = true
+    }
     override func tearDownWithError() throws {
+        diagnosticPhase("teardown_begin")
         if let app, app.state == .runningForeground {
-            capture("final-" + name)
+            if capturesFinalState {
+                diagnosticPhase("teardown_capture_begin")
+                capture("final-" + name)
+                diagnosticPhase("teardown_capture_complete")
+            }
+            diagnosticPhase("terminate_begin")
             app.terminate()
         }
         // XCTest can abort through Objective-C when continueAfterFailure is false;
@@ -17,6 +41,7 @@ final class ElsepinFlowUITests: XCTestCase {
             configureAccessibility(false)
             restoreAccessibility = false
         }
+        diagnosticPhase("teardown_complete")
     }
     private func launch(_ scenario: String, large: Bool = false, dark: Bool = false, fallback: Bool = false,
                         narrow: Bool = true, cellular: Bool? = nil, failClear: Bool = false) {
@@ -29,7 +54,10 @@ final class ElsepinFlowUITests: XCTestCase {
         if let cellular { app.launchArguments.append(cellular ? "--stop-cellular" : "--stop-wifi") }
         if failClear { app.launchArguments.append("--fail-clear") }
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = scenario
+        diagnosticPhase("launch_requested")
         app.launch()
+        diagnosticPhase("launch_returned")
+        diagnosticPhase("permissions_begin")
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let startsSession = scenario.hasPrefix("route-identity-") ||
             ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement",
@@ -44,7 +72,10 @@ final class ElsepinFlowUITests: XCTestCase {
             let button = springboard.buttons[label]
             if button.exists { button.tap() }
         }
+        diagnosticPhase("permissions_complete")
+        diagnosticPhase("banner_wait_begin")
         XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
+        diagnosticPhase("banner_ready")
         if startsSession {
             let start = app.buttons["validation.start"]
             if !start.isEnabled, springboard.buttons["Allow"].waitForExistence(timeout: 5) {
@@ -848,7 +879,72 @@ final class ElsepinFlowUITests: XCTestCase {
         checkNativeTabs(dark: true)
     }
 
+    func testDeferredLibraryLoadPreservesRoutesAndKeepsTabsUsable() {
+        diagnosticJourney = "deferred_library"
+        diagnosticStarted = ProcessInfo.processInfo.systemUptime
+        launch("home-library-loading", narrow: false)
+        let tabs = app.tabBars.firstMatch
+        tabs.buttons["Library"].tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
+        let routes = app.segmentedControls.buttons["Routes"]
+        XCTAssertTrue(routes.waitForExistence(timeout: 5))
+        routes.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["library.loading"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Create a route here, or save one from the map."].exists)
+        XCTAssertFalse(app.buttons["Create a route"].exists)
+        diagnosticPhase("loading_visible")
+
+        tabs.buttons["Map"].tap()
+        XCTAssertTrue(app.staticTexts["Where to next?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(tabs.buttons["Map"].isSelected)
+        diagnosticPhase("map_usable")
+        tabs.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(tabs.buttons["Settings"].isSelected)
+        diagnosticPhase("settings_usable")
+        let widgets = app.buttons["Home Screen widgets"]
+        XCTAssertTrue(widgets.waitForExistence(timeout: 5))
+        revealLayoutElement(widgets).tap()
+        XCTAssertTrue(app.navigationBars["Home Screen widgets"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["library.loading"].firstMatch.exists)
+        XCTAssertFalse(app.switches["Riverside walk"].exists)
+        app.buttons["validation.checkLibraryProtection"].tap()
+        let protection = app.staticTexts["validation.libraryProtection"]
+        XCTAssertTrue(protection.waitForExistence(timeout: 5))
+        XCTAssertEqual(protection.label, "blocked_and_unchanged")
+        diagnosticPhase("write_protected")
+
+        tabs.buttons["Library"].tap()
+        XCTAssertTrue(routes.isSelected)
+        XCTAssertTrue(app.descendants(matching: .any)["library.loading"].firstMatch.exists)
+        diagnosticPhase("release_requested")
+        app.buttons["validation.finishLibraryLoad"].tap()
+        let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Riverside walk")).firstMatch
+        XCTAssertTrue(trip.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["library.loading"].firstMatch.exists)
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Premature route")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["session.stop"].exists, "Loading the library must not start movement")
+        diagnosticPhase("route_loaded")
+        tabs.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Home Screen widgets"].waitForExistence(timeout: 5))
+        app.buttons["validation.checkLibraryProtection"].tap()
+        XCTAssertEqual(protection.label, "ready_and_unchanged")
+    }
+
+    func testNativeTabsStartupControl() {
+        diagnosticJourney = "startup_control"
+        diagnosticStarted = ProcessInfo.processInfo.systemUptime
+        capturesFinalState = false
+        launch("home-glass", narrow: false)
+        let map = app.tabBars.buttons["Map"]
+        XCTAssertTrue(map.waitForExistence(timeout: 10))
+        XCTAssertTrue(map.isSelected)
+        diagnosticPhase("map_ready")
+    }
+
     private func checkNativeTabs(dark: Bool) {
+        diagnosticJourney = "native_tabs"
+        diagnosticStarted = ProcessInfo.processInfo.systemUptime
         launch(dark ? "home-solid" : "home-glass", dark: dark, narrow: false)
         let bar = app.tabBars.firstMatch
         let map = bar.buttons["Map"]
@@ -856,38 +952,59 @@ final class ElsepinFlowUITests: XCTestCase {
         let settings = bar.buttons["Settings"]
         XCTAssertTrue(map.waitForExistence(timeout: 10))
         XCTAssertTrue(map.isSelected)
+        diagnosticPhase("map_ready")
 
+        diagnosticPhase("settings_requested")
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertTrue(settings.isSelected)
+        diagnosticPhase("settings_ready")
+        diagnosticPhase("appearance_requested")
         app.buttons["settings.appearance"].tap()
         let appearance = app.navigationBars["Appearance"]
         XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        diagnosticPhase("appearance_ready")
 
+        diagnosticPhase("library_requested")
         library.tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
         XCTAssertTrue(library.isSelected)
+        diagnosticPhase("library_ready")
         let routes = app.segmentedControls.buttons["Routes"]
         XCTAssertTrue(routes.waitForExistence(timeout: 5))
+        diagnosticPhase("routes_requested")
         routes.tap()
         XCTAssertTrue(routes.isSelected)
+        diagnosticPhase("routes_ready")
+        diagnosticPhase("deleted_requested")
         app.buttons["Recently Deleted"].tap()
         let deleted = app.navigationBars["Recently Deleted"]
         XCTAssertTrue(deleted.waitForExistence(timeout: 5))
+        diagnosticPhase("deleted_ready")
 
+        diagnosticPhase("map_requested")
         map.tap()
         XCTAssertTrue(app.staticTexts["Where to next?"].waitForExistence(timeout: 5))
         XCTAssertTrue(map.isSelected)
+        diagnosticPhase("map_returned")
+        diagnosticPhase("restore_settings_requested")
         settings.tap()
         XCTAssertTrue(appearance.waitForExistence(timeout: 5))
         XCTAssertTrue(settings.isSelected)
+        diagnosticPhase("restored_appearance")
+        diagnosticPhase("restore_library_requested")
         library.tap()
         XCTAssertTrue(deleted.waitForExistence(timeout: 5))
         XCTAssertTrue(library.isSelected)
+        diagnosticPhase("restored_deleted")
+        diagnosticPhase("back_requested")
         deleted.buttons.firstMatch.tap()
         XCTAssertTrue(routes.waitForExistence(timeout: 5))
         XCTAssertTrue(routes.isSelected)
+        diagnosticPhase("routes_restored")
+        diagnosticPhase("capture_begin")
         capture(dark ? "native-tabs-dark-reduced-motion" : "native-tabs-light")
+        diagnosticPhase("capture_complete")
     }
     func testDemoIdleMapLibraryAndSettings() {
         launch("home-professional-demo", narrow: false)

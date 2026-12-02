@@ -74,14 +74,17 @@ struct SavedTripsSection: View {
     @State private var copyNotice: String?
 
     private var shownTrips: [SavedTrip] {
-        library.trips.filter {
-            (!favoritesOnly || $0.isFavorite) && (folder == nil || $0.folder == folder) && SavedNameSearch.matches(search, trip: $0)
+        let query = SavedNameSearch.Query(search)
+        return library.trips.filter {
+            (!favoritesOnly || $0.isFavorite) && (folder == nil || $0.folder == folder) && query.matches(trip: $0)
         }
     }
 
     var body: some View {
+        let trips = library.isReady ? shownTrips : []
         Section {
-            if shownTrips.isEmpty {
+            if !library.isReady { TripLibraryLoadStatus() }
+            if library.isReady, trips.isEmpty {
                 Text(!search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No routes match this search."
                      : folder != nil ? "No routes in this folder."
                      : favoritesOnly ? "Star a saved route to find it here."
@@ -89,11 +92,11 @@ struct SavedTripsSection: View {
                     .shiftSupportingText()
                     .padding(.vertical, 4)
             }
-            if let onCreate, !favoritesOnly {
+            if library.isReady, let onCreate, !favoritesOnly {
                 Button("Create a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath", action: onCreate)
                     .frame(minHeight: 44)
             }
-            ForEach(shownTrips) { trip in
+            ForEach(trips) { trip in
                 let layout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                     : AnyLayout(HStackLayout(spacing: 4))
@@ -142,7 +145,7 @@ struct SavedTripsSection: View {
                 }
             }
             if let copyNotice { Label(copyNotice, systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary) }
-            if let error = library.error { Text(error).font(.caption).foregroundStyle(LocusTheme.statusWarn) }
+            if library.isReady, let error = library.error { Text(error).font(.caption).foregroundStyle(LocusTheme.statusWarn) }
         } header: {
             if favoritesOnly { Text("Routes") }
         } footer: {

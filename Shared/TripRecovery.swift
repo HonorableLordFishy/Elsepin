@@ -24,7 +24,8 @@ struct TripCheckpoint: Codable, Equatable {
     var arrival: ArrivalChoice
 
     var isValid: Bool {
-        guard version == 1, trip.isValid, let track = RouteTrack(trip.points),
+        // The validated track also supplies the bounds; avoid rebuilding all points.
+        guard version == 1, let track = trip.validatedTrack,
               metres.isFinite, (0...track.length).contains(metres),
               confirmedAt.timeIntervalSince1970.isFinite, savedAt.timeIntervalSince1970.isFinite,
               confirmedAt <= savedAt else { return false }

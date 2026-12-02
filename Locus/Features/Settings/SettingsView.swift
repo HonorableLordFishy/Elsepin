@@ -387,7 +387,9 @@ struct PlacesView: View {
         else { content.searchable(text: $search, prompt: "Search \(category.rawValue.lowercased())") }
     }
     private var content: some View {
-        List {
+        let visibleFolders = category == .areas ? [] : folders
+        let pins = category == .favorites || category == .pins ? shownPins : []
+        return List {
             Section {
                 if typeSize.isAccessibilitySize { categoryPicker.pickerStyle(.menu).labelsHidden() }
                 else { categoryPicker.pickerStyle(.segmented) }
@@ -395,11 +397,11 @@ struct PlacesView: View {
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            if (category == .pins || category == .routes) && !folders.isEmpty {
+            if (category == .pins || (category == .routes && library.isReady)) && !visibleFolders.isEmpty {
                 Section {
                     Picker("Folder", selection: $selectedFolder) {
                         Text("All saved items").tag(String?.none)
-                        ForEach(folders, id: \.self) { Text($0).tag(Optional($0)) }
+                        ForEach(visibleFolders, id: \.self) { Text($0).tag(Optional($0)) }
                     }
                 }.shiftSettingsRows()
             }
@@ -416,7 +418,7 @@ struct PlacesView: View {
                             pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
                         }.frame(minHeight: 44)
                     }
-                    if shownPins.isEmpty {
+                    if pins.isEmpty {
                         Text(category == .favorites ? "Star a pin to find it here."
                              : !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No pins match this search."
                              : selectedFolder != nil ? "No pins in this folder."
@@ -424,7 +426,7 @@ struct PlacesView: View {
                             .shiftSupportingText()
                             .padding(.vertical, 4)
                     }
-                    ForEach(shownPins) { place in pinRow(place) }
+                    ForEach(pins) { place in pinRow(place) }
                 } header: {
                     if category == .favorites { Text("Pins") }
                 }.shiftSettingsRows()
@@ -432,7 +434,7 @@ struct PlacesView: View {
             if category == .favorites || category == .routes {
                 SavedTripsSection(onChoose: onTrip, favoritesOnly: category == .favorites,
                                   search: category == .favorites ? "" : search,
-                                  folder: category == .favorites ? nil : selectedFolder, folders: folders, onCreate: onCreateRoute)
+                                  folder: category == .favorites ? nil : selectedFolder, folders: visibleFolders, onCreate: onCreateRoute)
             }
             if category == .areas {
                 NamedAreasSection(search: search) { area in
@@ -451,8 +453,10 @@ struct PlacesView: View {
     }
     private var folders: [String] { Array(Set(session.savedPins.compactMap(\.folder) + library.trips.compactMap(\.folder))).sorted() }
     private var shownPins: [SavedPlace] {
-        category == .favorites ? session.favorites : session.savedPins.filter {
-            (selectedFolder == nil || $0.folder == selectedFolder) && SavedNameSearch.matches(search, fields: [$0.displayName, $0.folder ?? ""])
+        if category == .favorites { return session.favorites }
+        let query = SavedNameSearch.Query(search)
+        return session.savedPins.filter {
+            (selectedFolder == nil || $0.folder == selectedFolder) && query.matches(fields: [$0.displayName, $0.folder ?? ""])
         }
     }
     private func pinRow(_ place: SavedPlace) -> some View {

@@ -1,0 +1,394 @@
+"""Run focused UI checks and print bounded synthetic diagnostics, never raw artifacts."""
+import argparse
+from collections import deque
+import json
+import math
+import os
+from pathlib import Path
+import re
+import signal
+import statistics
+import subprocess
+import sys
+import threading
+
+FLOW = "ElsepinFlowUITests/"
+PERF = "ElsepinPerformanceUITests/"
+STARTUP = FLOW + "testNativeTabsStartupControl"
+LOADING = FLOW + "testDeferredLibraryLoadPreservesRoutesAndKeepsTabsUsable"
+NATIVE = FLOW + "testNativeTabsPreserveDrillDownInLightAppearance"
+LAUNCH = PERF + "testWarmValidationLaunchToResponsiveBaseline"
+TABS = PERF + "testRepeatedTabJourneyBaseline"
+FOCUSES = {
+    "navigation": [STARTUP, NATIVE, LOADING],
+    "performance": [STARTUP, TABS, LAUNCH],
+    "regressions": [
+        FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
+        FLOW + "testSearchCancellationRejectsLateResults",
+        FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",
+        FLOW + "testSelectedCustomPinRefreshesItsSavedAndRecentAddresses",
+        "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch",
+        "ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings",
+        TABS, LAUNCH,
+    ],
+}
+KNOWN_TESTS = set().union(*map(set, FOCUSES.values()))
+PHASES = set("""
+launch_requested launch_returned permissions_begin permissions_complete
+banner_wait_begin banner_ready map_ready settings_requested settings_ready
+appearance_requested appearance_ready library_requested library_ready
+routes_requested routes_ready deleted_requested deleted_ready map_requested
+map_returned restore_settings_requested restored_appearance restore_library_requested
+restored_deleted back_requested routes_restored capture_begin capture_complete
+teardown_begin teardown_capture_begin teardown_capture_complete terminate_begin teardown_complete
+loading_visible map_usable settings_usable write_protected release_requested route_loaded
+""".split())
+PHASE = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_UI_PHASE (native_tabs|startup_control|deferred_library) ([a-z_]+) elapsed_seconds=(\d+(?:\.\d+)?)$"
+)
+TEST_RESULT = re.compile(
+    r"^Test Case '-\[LocusValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\]' "
+    r"(passed|failed) \((\d+(?:\.\d+)?) seconds\)\.$"
+)
+METRIC_ALIASES = {
+    "com.apple.dt.XCTMetric_Clock.time.monotonic": "clock_monotonic",
+    "com.apple.dt.XCTMetric_CPU-com.n3mostudio.elsepin.validation.time": "app_cpu_time",
+    "com.apple.dt.XCTMetric_Memory-com.n3mostudio.elsepin.validation.physical": "physical_memory_delta",
+    "com.apple.dt.XCTMetric_Memory-com.n3mostudio.elsepin.validation.physical_absolute": "physical_memory_absolute",
+    "com.apple.dt.XCTMetric_Memory-com.n3mostudio.elsepin.validation.physical_peak": "physical_memory_peak",
+    "com.apple.dt.XCTMetric_ApplicationLaunch.duration": "application_launch",
+    "com.apple.dt.XCTMetric_ApplicationLaunch-AppLaunch.duration": "application_launch",
+}
+# Older/newer Xcode identifiers may differ. A fixed framework display name is
+# an alternative selector, never a string to forward. Unknown metrics are omitted.
+METRIC_DISPLAY_ALIASES = {"Application Launch": "application_launch"}
+
+UNITS = {"s", "seconds", "ms", "kB", "MB", "bytes", "kI", "kC", "count", "hitches"}
+NUMBER_FIELDS = {
+    "points", "samples", "legacy_p50_us", "current_p50_us", "legacy_p95_us",
+    "current_p95_us", "p50_us", "p95_us", "counted_provider_starts",
+    "submitted_selections", "suggestion_selections", "iterations",
+    "pins", "results", "batches_per_trial", "trials",
+}
+MAX_JSON_BYTES = 8 * 1024 * 1024
+
+
+def emit(kind, payload):
+    print(kind + " " + json.dumps(payload, sort_keys=True, allow_nan=False), flush=True)
+
+
+def known_test(value):
+    if not isinstance(value, str):
+        return None
+    value = value.removesuffix("()").removeprefix("LocusValidationUITests/")
+    if value in KNOWN_TESTS:
+        return value
+    matches = [test for test in KNOWN_TESTS if test.split("/")[-1] == value]
+    return matches[0] if len(matches) == 1 else None
+
+
+def number(value):
+    return type(value) in (int, float) and abs(value) <= 1e15 and math.isfinite(value)
+
+
+def failure_category(message):
+    text = str(message).lower()
+    if "time allowance" in text:
+        return "test_time_allowance"
+    if "snapshot" in text and ("timed out" in text or "timeout" in text):
+        return "accessibility_snapshot_timeout"
+    if "failed to launch" in text or "failed to install" in text:
+        return "app_launch_or_install_failure"
+    if "assert" in text or "xct" in text and "failed" in text:
+        return "assertion_failure"
+    if any(term in text for term in ("test runner", "unexpected exit", "crash", "testmanagerd")):
+        return "runner_or_process_failure"
+    return "other_failure"
+
+
+def compiler_category(message):
+    for phrase, category in (
+        ("cannot find", "missing_symbol"),
+        ("has no member", "missing_member"),
+        ("cannot convert", "type_conversion"),
+        ("missing argument", "missing_argument"),
+        ("extra argument", "extra_argument"),
+        ("actor-isolated", "actor_isolation"),
+        ("sendable", "sendability"),
+        ("does not conform", "protocol_conformance"),
+        ("return", "return_type"),
+        ("expected", "syntax"),
+    ):
+        if phrase in message.lower():
+            return category
+    return "compiler_error"
+
+
+def safe_log_records(lines):
+    """Never forward raw diagnostics; source paths must belong to this checkout."""
+    result = deque(maxlen=200)
+    for line in lines:
+        line = line.strip()
+        match = PHASE.search(line)
+        if match and match[2] in PHASES:
+            elapsed = float(match[3])
+            if number(elapsed):
+                result.append(("UI_PHASE", {"journey": match[1], "phase": match[2],
+                                            "elapsed_seconds": elapsed}))
+            continue
+        diagnostic = re.match(r"^(.*?\.swift):(\d{1,6}):(\d{1,6}): error: (.+)$", line)
+        if diagnostic:
+            # Forward a source path only when it resolves to a file in this public
+            # checkout. Never retain arbitrary compiler text or source excerpts.
+            payload = {"category": compiler_category(diagnostic[4]),
+                       "line": int(diagnostic[2]), "column": int(diagnostic[3])}
+            try:
+                root = Path(__file__).resolve().parents[1]
+                source = Path(diagnostic[1]).resolve()
+                relative = source.relative_to(root).as_posix()
+                if source.is_file() and relative.split("/")[0] in {"Locus", "Shared", "Tests", "Validation"}:
+                    payload["source"] = relative
+            except (OSError, ValueError):
+                pass
+            result.append(("SWIFT_COMPILE_ERROR", payload))
+            continue
+        counts = re.match(r"^Executed (\d{1,9}) tests, with (\d{1,9}) failures\b", line)
+        if counts:
+            result.append(("SWIFT_COUNTS", {"executed": int(counts[1]), "failed": int(counts[2])}))
+            continue
+        match = TEST_RESULT.fullmatch(line)
+        if match:
+            test = known_test(match[1] + "/" + match[2])
+            seconds = float(match[4])
+            if test and number(seconds):
+                result.append(("UI_TEST", {"test": test, "result": match[3],
+                                           "total_test_seconds": seconds}))
+            continue
+        if line.startswith(("RESPONSIVENESS_BENCHMARK checkpoint ", "PLACE_SEARCH_CACHE ", "SAVED_SEARCH_BENCH ")):
+            fields = {}
+            for key, raw in re.findall(r"([a-z0-9_]+)=([+-]?\d+(?:\.\d+)?)\b", line):
+                value = float(raw)
+                if key in NUMBER_FIELDS and number(value):
+                    fields[key] = value
+            if line.startswith("SAVED_SEARCH_BENCH "):
+                label_match = re.match(r"^SAVED_SEARCH_BENCH (query|naming|naming_same_latitude)\b", line)
+                if not label_match:
+                    continue
+                fields["scenario"] = label_match[1]
+                for key, raw in re.findall(r"([a-z0-9_]+)=(\[[^\]]*\])", line):
+                    if key not in {"original_ms", "prepared_ms", "latitude_filter_ms"}:
+                        continue
+                    try:
+                        values = json.loads(raw)
+                    except ValueError:
+                        continue
+                    if isinstance(values, list) and 1 <= len(values) <= 50 and all(map(number, values)):
+                        fields[key] = values
+            if fields:
+                label = ("CHECKPOINT_BENCHMARK" if line.startswith("RESPONSIVENESS_") else
+                         "SAVED_SEARCH_BENCHMARK" if line.startswith("SAVED_SEARCH_") else "SEARCH_CACHE")
+                result.append((label, fields))
+    return list(result)
+
+
+def metric_records(payload, selected):
+    """Project only test IDs, Apple metric IDs, known units and numeric samples."""
+    records = []
+    if not isinstance(payload, list):
+        return records
+    for test in payload[:30]:
+        if not isinstance(test, dict):
+            continue
+        name = known_test(test.get("testIdentifier"))
+        if name not in selected:
+            continue
+        runs = test.get("testRuns")
+        if not isinstance(runs, list):
+            continue
+        for index, run in enumerate(runs[:4]):
+            if not isinstance(run, dict) or not isinstance(run.get("metrics"), list):
+                continue
+            for metric in run["metrics"][:32]:
+                if not isinstance(metric, dict):
+                    continue
+                identifier = metric.get("identifier")
+                alias = METRIC_ALIASES.get(identifier) if isinstance(identifier, str) else None
+                if alias is None and isinstance(metric.get("displayName"), str):
+                    alias = METRIC_DISPLAY_ALIASES.get(metric["displayName"])
+                unit = metric.get("unitOfMeasurement")
+                values = metric.get("measurements")
+                if (alias is None
+                        or not isinstance(unit, str) or unit not in UNITS or not isinstance(values, list)
+                        or not 1 <= len(values) <= 10000 or not all(map(number, values))):
+                    continue
+                records.append({
+                    "test": name, "run_index": index, "metric": alias, "unit": unit,
+                    "sample_count": len(values), "samples": values[:50],
+                    "samples_truncated": len(values) > 50,
+                    "mean": statistics.fmean(values), "median": statistics.median(values),
+                    "minimum": min(values), "maximum": max(values),
+                })
+    return records
+
+
+def numeric_metrics_complete(selected, records):
+    required = {LAUNCH: "launch", TABS: "clock"}
+    return all(
+        any(r["test"] == test and term in r["metric"].lower()
+            and r["unit"] in {"s", "seconds"} and r["sample_count"] >= 3
+            and r["minimum"] > 0 for r in records)
+        for test, term in required.items() if test in selected
+    )
+
+
+def summary_counts(payload):
+    if not isinstance(payload, dict):
+        return None
+    values = tuple(payload.get(k) for k in ("passedTests", "failedTests", "skippedTests"))
+    return values if all(type(v) is int and v >= 0 for v in values) else None
+
+
+def read_json(path):
+    if not path.is_file() or path.stat().st_size > MAX_JSON_BYTES:
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError):
+        return None
+
+
+def xcresult_json(bundle, command, output):
+    try:
+        result = subprocess.run(
+            ["xcrun", "xcresulttool", "get", "test-results", command,
+             "--path", str(bundle), "--compact"],
+            capture_output=True, timeout=90, check=False,
+        )
+        if result.returncode != 0 or len(result.stdout) > MAX_JSON_BYTES:
+            return None
+        payload = json.loads(result.stdout)
+        output.write_bytes(result.stdout)  # runner-local only; not uploaded
+        return payload
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def run_ui(directory, focus):
+    selected = FOCUSES[focus]
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / "selection.json").write_text(json.dumps(selected), encoding="utf-8")
+    command = [
+        "xcodebuild", "-project", "ElsepinValidation.xcodeproj", "-scheme", "Locus",
+        "-configuration", "Release", "-destination",
+        "platform=iOS Simulator,id=" + os.environ["VALIDATION_SIMULATOR"],
+        "-derivedDataPath", ".build/simulator-validation", "-resultBundlePath",
+        str(directory / "tests.xcresult"), "-parallel-testing-enabled", "NO",
+        "-test-timeouts-enabled", "YES", "-default-test-execution-time-allowance", "180",
+        "-maximum-test-execution-time-allowance", "240",
+    ]
+    command += ["-only-testing:LocusValidationUITests/" + test for test in selected]
+    command += ["CODE_SIGNING_ALLOWED=NO", "test-without-building"]
+    outcome = {"exit_code": 1, "timed_out": False}
+    with (directory / "xcode.log").open("wb") as log:
+        try:
+            process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                       start_new_session=True)
+
+            def retain_and_report():
+                emitted = 0
+                try:
+                    for raw in iter(process.stdout.readline, b""):
+                        log.write(raw)
+                        log.flush()
+                        if emitted < 200:
+                            for kind, payload in safe_log_records([raw.decode("utf-8", errors="replace")]):
+                                emit(kind, payload)
+                                emitted += 1
+                except (OSError, ValueError):
+                    pass  # A timed-out process may leave a closing pipe.
+
+            reader = threading.Thread(target=retain_and_report, daemon=True)
+            reader.start()
+            try:
+                outcome["exit_code"] = process.wait(timeout=1200)
+            except subprocess.TimeoutExpired:
+                outcome["timed_out"] = True
+                outcome["exit_code"] = 124
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=20)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    process.wait(timeout=20)
+            finally:
+                reader.join(timeout=5)
+        except OSError:
+            outcome["launch_failed"] = True
+        finally:
+            (directory / "exit.json").write_text(json.dumps(outcome), encoding="utf-8")
+    emit("UI_PROCESS", outcome)
+    return 0 if outcome["exit_code"] == 0 else 1
+
+
+def report(directory, focus):
+    selected = FOCUSES[focus]
+    log_path = directory / "xcode.log"
+    if log_path.is_file():
+        with log_path.open(encoding="utf-8", errors="replace") as log:
+            for kind, payload in safe_log_records(log):
+                emit(kind, payload)
+    outcome = read_json(directory / "exit.json")
+    if isinstance(outcome, dict):
+        emit("UI_PROCESS", {k: outcome[k] for k in ("exit_code", "timed_out", "launch_failed")
+                            if k in outcome and type(outcome[k]) in (int, bool)})
+    else:
+        emit("UI_PROCESS", {"completion_record_missing": True})
+    bundle = directory / "tests.xcresult"
+    summary = xcresult_json(bundle, "summary", directory / "summary.json") if bundle.is_dir() else None
+    counts = summary_counts(summary)
+    emit("UI_COUNTS", {"passed_failed_skipped": counts, "expected": len(selected)})
+    if isinstance(summary, dict) and isinstance(summary.get("testFailures"), list):
+        for failure in summary["testFailures"][:20]:
+            if isinstance(failure, dict):
+                emit("UI_FAILURE", {
+                    "test": (known_test(failure.get("testIdentifierString"))
+                             or known_test(failure.get("testName")) or "unknown_selected_test"),
+                    "category": failure_category(failure.get("failureText", "")),
+                })
+    raw_metrics = xcresult_json(bundle, "metrics", directory / "metrics.json") if bundle.is_dir() else None
+    metrics = metric_records(raw_metrics, selected)
+    for metric in metrics:
+        emit("UI_METRIC", metric)
+    metrics_ok = numeric_metrics_complete(selected, metrics)
+    emit("UI_METRICS_COMPLETE", {"required_numeric_metrics_present": metrics_ok})
+    passed = counts == (len(selected), 0, 0) and isinstance(outcome, dict) and outcome.get("exit_code") == 0
+    return 0 if passed and metrics_ok else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("run", "report", "swift-log"))
+    parser.add_argument("--directory", type=Path)
+    parser.add_argument("--focus", choices=tuple(FOCUSES), default="navigation")
+    parser.add_argument("--log", type=Path)
+    args = parser.parse_args()
+    if args.mode == "swift-log":
+        if not args.log or not args.log.is_file():
+            return 1
+        with args.log.open(encoding="utf-8", errors="replace") as file:
+            for kind, payload in safe_log_records(file):
+                emit(kind, payload)
+        return 0
+    if args.directory is None:
+        parser.error("--directory is required for run and report")
+    return run_ui(args.directory, args.focus) if args.mode == "run" else report(args.directory, args.focus)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

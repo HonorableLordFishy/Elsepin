@@ -50,6 +50,13 @@ struct PinEditor: View {
             .region(MKCoordinateRegion(center: $0, latitudinalMeters: 600, longitudinalMeters: 600))
         } ?? .automatic)
     }
+    private var needsLoadedRouteNames: Bool {
+        guard let existing = draft.existing, let coordinate = draft.coordinate else { return false }
+        return existing.name != draft.name && RoutePoint(existing.coordinate) == RoutePoint(coordinate)
+    }
+    private var canSave: Bool {
+        draft.canSave && (!needsLoadedRouteNames || (library.isReady && library.isCurrentWorkspace))
+    }
     var body: some View {
         NavigationStack {
             Form {
@@ -91,14 +98,17 @@ struct PinEditor: View {
                         ForEach(SavedPlaceTint.allCases) { tint in Text(tint.title).tag(tint) }
                     }
                 }
+                if needsLoadedRouteNames && (!library.isReady || !library.isCurrentWorkspace) {
+                    Section { TripLibraryLoadStatus() }
+                }
                 if let error { Text(error).foregroundStyle(LocusTheme.statusWarn) }
             }.shiftSettingsScreen().loggedNavigationTitle(draft.existing == nil ? "Save pin" : "Edit pin")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Save", action: save).disabled(!draft.canSave)
-                            .opacity(draft.canSave ? 1 : 0.4)
+                        Button("Save", action: save).disabled(!canSave)
+                            .opacity(canSave ? 1 : 0.4)
                     }
                 }
                 .sheet(isPresented: Binding(get: { search && !expanded }, set: { if !expanded { search = $0 } })) { searchSheet }
@@ -193,6 +203,10 @@ struct PinEditor: View {
         guard draft.canSave, let coordinate = draft.coordinate else { return }
         guard draft.workspaceGeneration == AppDataWorkspace.shared.context.generation else {
             error = "Your library changed. Close this editor and reopen the pin."; return
+        }
+        guard !needsLoadedRouteNames || (library.isReady && library.isCurrentWorkspace) else {
+            error = "Wait for saved routes to finish loading before renaming this pin."
+            return
         }
         if var existing = draft.existing {
             guard let current = session.savedPin(at: existing.coordinate) else {

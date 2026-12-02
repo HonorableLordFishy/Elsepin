@@ -163,7 +163,7 @@ enum ValidationFixture {
                                      speed: 60, smooth: false, favorite: true) else {
                 preconditionFailure("Could not seed the disposable pace route")
             }
-        } else if scenario == "home-professional-demo" {
+        } else if scenario == "home-professional-demo" || scenario == "home-library-loading" {
             SavedPlace.save([
                 SavedPlace(name: "Riverside Park", latitude: points[0].latitude, longitude: points[0].longitude,
                            icon: SavedPlaceSymbol.star.rawValue, color: "mint", favorite: true),
@@ -174,6 +174,13 @@ enum ValidationFixture {
             guard TripLibrary().save(route: loop, name: "Riverside walk", mode: .walk,
                                      speed: 1.4, smooth: false, favorite: true) else {
                 preconditionFailure("Could not seed the disposable gallery route")
+            }
+            if scenario == "home-library-loading" {
+                guard let saved = TripLibrary().trips.first else {
+                    preconditionFailure("The deferred fixture requires its saved route")
+                }
+                UserDefaults.standard.set([saved.id.uuidString], forKey: "locus.widget.selected")
+                UserDefaults.standard.set(saved.id.uuidString, forKey: "locus.widget.primary")
             }
         } else if scenario != "empty" && !firstLaunch && !drawnRoute {
             SavedPlace.save([SavedPlace(name: longName, latitude: points[1].latitude,
@@ -316,6 +323,9 @@ private struct ValidationHost: View {
                     SetupGate.markDeferred()
                     setupDeferred = true
                 })
+            }
+            else if ValidationFixture.scenario == "home-library-loading" {
+                ValidationDeferredLibraryRoot(incomingShortcut: $shortcut, incomingSessionDetails: $details)
             }
             else { RootView(incomingShortcut: $shortcut, incomingSessionDetails: $details) }
         }

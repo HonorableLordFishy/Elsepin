@@ -7,38 +7,119 @@ final class TripLibrary: ObservableObject {
     @Published private(set) var revisions: [TripRevision] = []
     @Published var error: String?
     private(set) var lastSavedID: UUID?
-    private var loadFailed = false
-    private let workspace = AppDataWorkspace.shared.context
+    typealias LoadState = TripLibraryLoadGate.Phase
+    typealias Loader = @Sendable (URL) async -> Result<TripLibraryDocument?, Error>
+
+    @Published private var loadGate: TripLibraryLoadGate
+    private let workspace: AppDataWorkspace.Context
+    private let loader: Loader
+    private var loadTask: Task<Void, Never>?
+    private var loadWorker: Task<Result<TripLibraryDocument?, Error>, Never>?
+    var loadState: LoadState { loadGate.phase }
     var isCurrentWorkspace: Bool { workspace.generation == AppDataWorkspace.shared.context.generation }
-    private var file: URL {
-        workspace.file("Trips.json")
+    var isReady: Bool { isCurrentWorkspace && loadGate.isReady }
+    private var file: URL { workspace.file("Trips.json") }
+
+    /// Temporary tools and fixtures retain their synchronous snapshots. The
+    /// Root-owned library opts in, then starts its read from the view's task.
+    init(deferredLoad: Bool = false, loader: @escaping Loader = { source in
+        Result { try TripLibraryDocument.read(from: source) }
+    }) {
+        let captured = AppDataWorkspace.shared.context
+        workspace = captured
+        self.loader = loader
+        loadGate = TripLibraryLoadGate(workspaceGeneration: captured.generation, file: captured.file("Trips.json"))
+        if !deferredLoad, let request = loadGate.begin(currentWorkspace: captured.generation) {
+            finishLoad(Result { try TripLibraryDocument.read(from: file) }, request: request)
+        }
     }
 
-    init() {
-        do {
-            guard let loaded = try TripLibraryDocument.read(from: file) else { return }
-            trips = loaded.trips
-            revisions = loaded.revisions
-        } catch {
-            loadFailed = true
-            self.error = "Saved trips could not be read. The original file was kept; no trips will be overwritten."
+    deinit {
+        loadTask?.cancel()
+        loadWorker?.cancel()
+    }
+
+    func loadIfNeeded() async {
+        if let task = loadTask {
+            await task.value
+            return
         }
+        guard let request = loadGate.begin(currentWorkspace: AppDataWorkspace.shared.context.generation) else { return }
+        let source = file
+        let read = loader
+        let worker = Task.detached(priority: .userInitiated) { await read(source) }
+        loadWorker = worker
+        let task = Task { [weak self] in
+            let result = await worker.value
+            guard !Task.isCancelled else { return }
+            self?.finishLoad(result, request: request)
+        }
+        loadTask = task
+        // A disappearing view may cancel its waiter, but must not cancel a
+        // shared load another view still needs. Reset explicitly invalidates it.
+        await task.value
+    }
+
+    func retryLoading() {
+        guard loadGate.retry(currentWorkspace: AppDataWorkspace.shared.context.generation) else { return }
+        error = nil
+        Task { [weak self] in await self?.loadIfNeeded() }
+    }
+
+    private func finishLoad(_ result: Result<TripLibraryDocument?, Error>, request: TripLibraryLoadGate.Request) {
+        var next = loadGate
+        let succeeded: Bool
+        if case .success = result { succeeded = true } else { succeeded = false }
+        guard next.finish(request, succeeded: succeeded, currentWorkspace: AppDataWorkspace.shared.context.generation) else { return }
+        switch result {
+        case .success(let loaded):
+            trips = loaded?.trips ?? []
+            revisions = loaded?.revisions ?? []
+            error = nil
+        case .failure:
+            error = "Saved trips could not be read. The original file was kept; no trips will be overwritten."
+        }
+        loadGate = next
+        loadTask = nil
+        loadWorker = nil
+    }
+
+    private func readyForMutation() -> Bool {
+        do {
+            try loadGate.requireWritable(currentWorkspace: AppDataWorkspace.shared.context.generation)
+            return true
+        } catch TripLibraryLoadGate.AccessError.workspaceChanged {
+            error = "The data workspace changed. Reopen the library and try again."
+        } catch TripLibraryLoadGate.AccessError.loading {
+            error = "Saved trips are still loading. Please try again when they are ready."
+        } catch {
+            error = "The saved-trip file could not be read, so it has not been overwritten."
+        }
+        return false
+    }
+
+    private func cancelPendingLoad() {
+        loadTask?.cancel()
+        loadWorker?.cancel()
+        loadTask = nil
+        loadWorker = nil
     }
 
     func tripsForBackup() async throws -> [SavedTrip] {
         guard isCurrentWorkspace else { throw BackupError.exportWorkspaceChanged }
         let source = file
+        let invalidation = loadGate.invalidation
         let worker = Task.detached(priority: .userInitiated) {
             Result { try TripLibraryDocument.read(from: source)?.trips }
         }
         let snapshot = await worker.value
         try Task.checkCancellation()
-        guard isCurrentWorkspace else { throw BackupError.exportWorkspaceChanged }
+        guard isCurrentWorkspace, loadGate.invalidation == invalidation else { throw BackupError.exportWorkspaceChanged }
         switch snapshot {
         case .success(let stored?):
             return stored
         case .success(nil):
-            guard trips.isEmpty, !loadFailed else { throw BackupError.missingTrips }
+            guard trips.isEmpty, loadState != .failed else { throw BackupError.missingTrips }
             return []
         case .failure:
             throw BackupError.unreadableTrips
@@ -47,6 +128,7 @@ final class TripLibrary: ObservableObject {
 
     @discardableResult
     func save(route: PlannedRoute, name: String, mode: TravelMode, speed: Double, smooth: Bool, arrival: ArrivalChoice = .stay, favorite: Bool? = nil, replacingID: UUID? = nil) -> Bool {
+        guard readyForMutation() else { return false }
         let replacingIndex = trips.firstIndex { $0.id == replacingID }
         guard trips.count < 50 || replacingIndex != nil else { error = "You have 50 saved trips. Remove one before saving another."; return false }
         let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
@@ -74,6 +156,7 @@ final class TripLibrary: ObservableObject {
     }
 
     func rename(_ trip: SavedTrip, to name: String) {
+        guard readyForMutation() else { return }
         let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
         guard !title.isEmpty, let index = trips.firstIndex(where: { $0.id == trip.id }) else { return }
         var updated = trips
@@ -81,6 +164,7 @@ final class TripLibrary: ObservableObject {
         _ = write(updated, reason: .name)
     }
     func renameLinkedPlace(_ place: SavedPlace, to text: String) {
+        guard readyForMutation() else { return }
         let name = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
         guard !name.isEmpty else { return }
         let point = RoutePoint(place.coordinate)
@@ -99,6 +183,7 @@ final class TripLibrary: ObservableObject {
     }
 
     func toggleFavorite(_ trip: SavedTrip) {
+        guard readyForMutation() else { return }
         guard let index = trips.firstIndex(where: { $0.id == trip.id }) else { return }
         var updated = trips
         updated[index].favorite = !updated[index].isFavorite
@@ -107,6 +192,7 @@ final class TripLibrary: ObservableObject {
 
     @discardableResult
     func saveRecent(_ trip: SavedTrip, name: String) -> Bool {
+        guard readyForMutation() else { return false }
         var saved = trip
         saved.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
         guard saved.isValid else { error = "Enter a name for this route."; return false }
@@ -119,7 +205,7 @@ final class TripLibrary: ObservableObject {
     }
 
     func remove(_ trip: SavedTrip) {
-        guard isCurrentWorkspace else { return }
+        guard readyForMutation() else { return }
         guard let current = trips.first(where: { $0.id == trip.id }) else { return }
         let bin = RecentlyDeletedStore.shared
         guard let deletedID = bin.keep(.trip(current)) else { error = bin.error; return }
@@ -127,6 +213,7 @@ final class TripLibrary: ObservableObject {
     }
     @discardableResult
     func replaceDrawnPath(_ trip: SavedTrip, points: [RoutePoint]) -> Bool {
+        guard readyForMutation() else { return false }
         guard let index = trips.firstIndex(where: { $0.id == trip.id }), trips[index] == trip,
               let changed = DrawnPathEdit.replacing(trip, with: points) else {
             error = "Couldn't save this edit. Reopen the saved trip and check its path."; return false
@@ -142,11 +229,7 @@ final class TripLibrary: ObservableObject {
         guard isCurrentWorkspace else { return false }
         guard RecentlyDeletedStore.shared.clear(kind: "Saved trip") else { error = RecentlyDeletedStore.shared.error; return false }
         do {
-            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
-            trips = []
-            revisions = []
-            loadFailed = false
-            error = nil
+            try clearStoredTrips()
             return true
         } catch {
             self.error = "Saved trips could not be deleted. Please try again."
@@ -157,17 +240,34 @@ final class TripLibrary: ObservableObject {
     /// App-wide wipe handles Recently Deleted as its own separately reported step.
     func resetAll() throws {
         guard isCurrentWorkspace else { throw CocoaError(.userCancelled) }
-        if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
-        trips = []; revisions = []; lastSavedID = nil; loadFailed = false; error = nil
+        try clearStoredTrips()
+    }
+
+    private func clearStoredTrips() throws {
+        cancelPendingLoad()
+        var next = loadGate
+        do {
+            try next.clear(currentWorkspace: AppDataWorkspace.shared.context.generation)
+        } catch {
+            loadGate = next
+            throw error
+        }
+        trips = []
+        revisions = []
+        lastSavedID = nil
+        error = nil
+        loadGate = next
     }
 
     @discardableResult
     func merge(_ incoming: [SavedTrip]) throws -> Bool {
+        guard readyForMutation() else { return false }
         let merged = try LibraryMerge.trips(local: trips, incoming: incoming)
         guard merged.allSatisfy(\.isValid) else { throw BackupError.invalid }
         return write(merged)
     }
     func move(_ trip: SavedTrip, folder: String) {
+        guard readyForMutation() else { return }
         guard let index = trips.firstIndex(where: { $0.id == trip.id }) else { return }
         var updated = trips
         let value = String(folder.trimmingCharacters(in: .whitespacesAndNewlines).prefix(60))
@@ -175,6 +275,7 @@ final class TripLibrary: ObservableObject {
         _ = write(updated, reason: .folder)
     }
     func duplicate(_ trip: SavedTrip) -> SavedTrip? {
+        guard readyForMutation() else { return nil }
         guard trips.count < 50 else { error = "Remove a trip before making another copy."; return nil }
         guard let current = trips.first(where: { $0.id == trip.id }) else { error = "This trip is no longer saved."; return nil }
         let copy = current.duplicated(existingNames: Set(trips.map(\.name)))
@@ -187,6 +288,7 @@ final class TripLibrary: ObservableObject {
 
     @discardableResult
     func restoreRevision(_ revisionID: UUID, for tripID: UUID, expected: SavedTrip) -> Bool {
+        guard readyForMutation() else { return false }
         do {
             let document = TripLibraryDocument(trips: trips, revisions: revisions)
             let restored = try document.restoring(revisionID, tripID: tripID, expected: expected)
@@ -201,10 +303,12 @@ final class TripLibrary: ObservableObject {
 
     @discardableResult
     func clearHistory(for tripID: UUID) -> Bool {
-        persist(TripLibraryDocument(trips: trips, revisions: revisions.filter { $0.trip.id != tripID }))
+        guard readyForMutation() else { return false }
+        return persist(TripLibraryDocument(trips: trips, revisions: revisions.filter { $0.trip.id != tripID }))
     }
 
     private func write(_ updated: [SavedTrip], reason: TripEditReason = .route) -> Bool {
+        guard readyForMutation() else { return false }
         do {
             let document = TripLibraryDocument(trips: trips, revisions: revisions)
             return persist(try document.updating(to: updated, reason: reason))
@@ -213,11 +317,9 @@ final class TripLibrary: ObservableObject {
 
     private func persist(_ document: TripLibraryDocument) -> Bool {
         guard isCurrentWorkspace else { error = "The data workspace changed. Reopen the library and try again."; return false }
-        guard !loadFailed else { error = "The saved-trip file could not be read, so it has not been overwritten."; return false }
+        guard readyForMutation() else { return false }
         do {
-            let data = try document.encoded()
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try loadGate.persist(document, currentWorkspace: AppDataWorkspace.shared.context.generation)
             trips = document.trips
             revisions = document.revisions
             error = nil

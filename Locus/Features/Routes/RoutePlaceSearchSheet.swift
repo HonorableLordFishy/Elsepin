@@ -73,17 +73,21 @@ struct RoutePlaceSearchSheet: View {
                     if !session.recents.isEmpty {
                         Section("Recent pins") {
                             ForEach(session.recents.prefix(8)) { place in
-                                let current = session.savedPin(at: place.coordinate) ?? place
+                                let saved = session.savedPin(at: place.coordinate)
+                                let current = saved ?? place
                                 Button { choose(RoutePlace(name: current.displayName, coordinate: current.coordinate), address: current.address ?? "") } label: {
                                     HStack(spacing: 10) {
                                         placeRow(current.displayName, subtitle: current.address ?? "", kind: "Pin")
-                                        if current.isFavorite && session.savedPin(at: current.coordinate) != nil {
+                                        if current.isFavorite && saved != nil {
                                             Image(systemName: "star.fill").font(.caption)
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                    if onChooseTrip != nil, !library.isReady {
+                        Section("Saved routes") { TripLibraryLoadStatus() }
                     }
                     if onChooseTrip != nil, !session.recentRoutes.isEmpty {
                         Section("Recent routes") {
@@ -97,13 +101,13 @@ struct RoutePlaceSearchSheet: View {
                                         if current.isFavorite { Image(systemName: "star.fill").font(.caption) }
                                     }
                                 }
-                                .disabled(session.journey != nil || session.isBusy)
+                                .disabled(!library.isReady || session.journey != nil || session.isBusy)
                                 .contextMenu {
                                     Button("Name route", systemImage: "pencil") {
                                         selectedTrip = recent.trip
                                         tripName = recent.trip.name
                                         renameTrip = true
-                                    }
+                                    }.disabled(!library.isReady)
                                 }
                             }
                         }
@@ -172,7 +176,7 @@ struct RoutePlaceSearchSheet: View {
                 TextField("Route name", text: $tripName)
                 Button("Save") {
                     if let trip = selectedTrip, !library.saveRecent(trip, name: tripName) { error = library.error }
-                }
+                }.disabled(!library.isReady)
                 Button("Cancel", role: .cancel) { }
             } message: { Text("Saves to your Library.") }
             .sheet(isPresented: $showDeviceLocation, onDismiss: {
@@ -259,7 +263,8 @@ struct RoutePlaceSearchSheet: View {
     }
 
     @ViewBuilder private var savedMatches: some View {
-        let places = session.savedPins.filter { SavedNameSearch.matches(query, fields: [$0.displayName, $0.folder ?? ""]) }
+        let search = SavedNameSearch.Query(query)
+        let places = session.savedPins.filter { search.matches(fields: [$0.displayName, $0.folder ?? ""]) }
         if !places.isEmpty {
             Section("Saved pins") {
                 ForEach(places.prefix(20)) { place in
@@ -273,8 +278,11 @@ struct RoutePlaceSearchSheet: View {
                 if places.count > 20 { Text("Find more pins in Library.").shiftSupportingText() }
             }
         }
-        if onChooseTrip != nil {
-            let trips = library.trips.filter { SavedNameSearch.matches(query, trip: $0) }
+        if onChooseTrip != nil, !library.isReady {
+            Section("Saved routes") { TripLibraryLoadStatus() }
+        }
+        if onChooseTrip != nil, library.isReady {
+            let trips = library.trips.filter { search.matches(trip: $0) }
             if !trips.isEmpty {
                 Section {
                     ForEach(trips) { trip in
@@ -292,7 +300,7 @@ struct RoutePlaceSearchSheet: View {
     }
 
     private func chooseTrip(_ trip: SavedTrip) {
-        guard session.journey == nil, !session.isBusy, let onChooseTrip else { return }
+        guard library.isReady, session.journey == nil, !session.isBusy, let onChooseTrip else { return }
         cancelSearch(); searchFocused = false
         DeveloperLogStore.shared.record("recent_route_opened", ["route": trip.id.uuidString])
         onChooseTrip(library.trips.first(where: { $0.id == trip.id }) ?? trip)
@@ -477,9 +485,8 @@ struct RoutePlaceSearchSheet: View {
         let pins = session.savedPins
         let matches = pins.isEmpty ? page.results : page.results.map { result in
             let coordinate = result.place.coordinate
-            guard let pin = pins.first(where: {
-                RoutePoint($0.coordinate).distance(to: RoutePoint(coordinate)) <= 5 && !PlaceLabel.isCoordinate($0.name)
-            }) else { return result }
+            guard let pin = SavedPlaceNameMatch.first(near: RoutePoint(coordinate), in: pins,
+                point: { RoutePoint($0.coordinate) }, name: { $0.name }) else { return result }
             var named = result
             named.place = RoutePlace(name: pin.name, coordinate: coordinate)
             if pin.latitude == coordinate.latitude, pin.longitude == coordinate.longitude,

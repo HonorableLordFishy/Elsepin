@@ -18,6 +18,23 @@ struct BackupImportReviewView: View {
     }
 
     var body: some View {
+        Group {
+            if library.isCurrentWorkspace && (library.isReady || backup.trips.isEmpty) {
+                reviewContent
+            } else {
+                List {
+                    Section { TripLibraryLoadStatus() }.shiftSettingsRows()
+                    Section {
+                        Button("Cancel import", role: .cancel) { finished("Import canceled. Nothing was changed.") }
+                            .frame(minHeight: 44)
+                    }.shiftSettingsRows()
+                }
+            }
+        }
+        .shiftSettingsScreen().loggedNavigationTitle("Review import").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var reviewContent: some View {
         let review = BackupImportReview(backup: backup, current: current)
         let result = Result { try review.plan(selection) }
         let plan = try? result.get()
@@ -26,7 +43,7 @@ struct BackupImportReviewView: View {
         let available = review.defaultSelection
         let appliedSettings = Dictionary(uniqueKeysWithValues: (plan.map { review.settingChanges(in: $0) } ?? [])
             .map { ($0.key, $0.after) })
-        List {
+        return List {
             Section {
                 if let plan {
                     Text(plan.summary)
@@ -134,7 +151,6 @@ struct BackupImportReviewView: View {
             }.shiftSettingsRows()
             if let message { Section { Text(message).font(.footnote) }.shiftSettingsRows() }
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Review import").navigationBarTitleDisplayMode(.inline)
     }
 
     private func selected<ID: Hashable>(_ id: ID, in values: Binding<Set<ID>>) -> Binding<Bool> {
@@ -168,6 +184,10 @@ struct BackupImportReviewView: View {
     private func apply() {
         guard library.isCurrentWorkspace, !DevModeController.shared.switching else {
             message = "The data workspace changed. Reopen the backup and review it again."; return
+        }
+        guard library.isReady || backup.trips.isEmpty else {
+            message = "Wait for saved routes to finish loading, then review the import again."
+            return
         }
         let context = current
         guard context == confirmedContext else {

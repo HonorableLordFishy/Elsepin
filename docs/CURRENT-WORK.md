@@ -1,3 +1,18 @@
+# Responsiveness implementation — 2 December 2026
+
+The active technical checkpoint is [PROJECT_STATUS.md](../PROJECT_STATUS.md).
+Work continues from `80c7085050d7b86db98cfd96a67f1be09e7f42cf` on the separate
+`codex/responsiveness-107` branch. Background saved-route loading, checkpoint
+track reuse, prepared saved-name filtering and batched widget IDs are implemented.
+Combined native verification is pending. The previous baseline passed 725 Swift
+tests, 28 Python checks and five of six selected UI checks; native tab drill-down
+preservation timed out and now has bounded phase diagnostics.
+
+Keep build 107 until packaging is requested. No IPA or release is produced by
+this responsiveness workflow. Historical entries below are retained.
+
+---
+
 # Interface size – build 106
 
 In Settings → Appearance → Text & spacing, drag the five-stop Interface size slider or tap either end to move one step. The route preview updates live. Smaller sizes add space between titles and supporting text. Standard restores the previous layout. Each workspace remembers its choice, and iOS accessibility text sizes take priority.

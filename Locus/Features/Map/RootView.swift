@@ -15,7 +15,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.shiftVisualStyle) private var visualStyle
     @StateObject private var planner = RoutePlanner()
-    @StateObject private var tripLibrary = TripLibrary()
+    @StateObject private var tripLibrary: TripLibrary
     private enum RootTab: String { case map, library, settings }
     @SceneStorage("shift.selectedTab") private var selectedTab = RootTab.map
     @State private var drawAfterPlanner = false
@@ -24,6 +24,14 @@ struct RootView: View {
     @State private var noticeID = UUID()
     @StateObject private var gpxImport = GPXImportReviewModel()
     @State private var pendingGPX: GPXSelection?
+
+    @MainActor
+    init(incomingShortcut: Binding<LocusShortcut?>, incomingSessionDetails: Binding<Bool>,
+         tripLibrary: TripLibrary? = nil) {
+        _incomingShortcut = incomingShortcut
+        _incomingSessionDetails = incomingSessionDetails
+        _tripLibrary = StateObject(wrappedValue: tripLibrary ?? TripLibrary(deferredLoad: true))
+    }
 
     var body: some View {
         presentedTabs
@@ -85,6 +93,11 @@ struct RootView: View {
                 .environment(\.shiftEditorEmbedded, true)
         }
         .onAppear { DeveloperLogStore.shared.record("screen_opened", ["screen": "Map"]); publishWidgets(); openShortcutIfAllowed() }
+        .task { await tripLibrary.loadIfNeeded() }
+        .onChange(of: tripLibrary.loadState) { _, _ in
+            publishWidgets()
+            openShortcutIfAllowed()
+        }
         .onChange(of: session.savedPins) { _, _ in publishWidgets() }
         .onChange(of: tripLibrary.trips) { _, _ in publishWidgets() }
         .sheet(isPresented: $showSessionDetails) {
@@ -153,6 +166,7 @@ struct RootView: View {
     }
 
     private func openSavedTrip(_ trip: SavedTrip) {
+        guard tripLibrary.isReady else { return }
         guard session.journey == nil, !session.isBusy else { showNotice("End the current route before opening another."); return }
         selectedTab = .map
         planner.useSaved(trip)
@@ -170,6 +184,7 @@ struct RootView: View {
         searchMap = true
     }
     private func createRoute() {
+        guard tripLibrary.isReady else { showNotice("Wait for saved routes to finish loading before creating a library route."); return }
         guard session.journey == nil, !session.isBusy, !planner.isDrawing else { showNotice("End the current route or close its editor before creating another."); return }
         selectedTab = .map
         planner.discardDraft()
@@ -182,7 +197,7 @@ struct RootView: View {
     private func openShortcutIfAllowed() {
         // Let the map install its preview receiver before consuming a cold-start link.
         DispatchQueue.main.async {
-            guard privacy.canOpenContent, !reset.isResetting else { return }
+            guard privacy.canOpenContent, !reset.isResetting, tripLibrary.isCurrentWorkspace else { return }
             if incomingSessionDetails {
                 incomingSessionDetails = false
                 guard !planner.isPresented, !planner.isDrawing else {
@@ -193,6 +208,15 @@ struct RootView: View {
                 return
             }
             guard let shortcut = incomingShortcut else { return }
+            // Keep route widget requests pending until the disk snapshot is
+            // available. An unread library is not a deleted saved route.
+            if shortcut.kind != .place, !tripLibrary.isReady {
+                if tripLibrary.loadState == .failed {
+                    selectedTab = .library
+                    showNotice("Saved routes couldn't be loaded. Retry in Library to open this route.")
+                }
+                return
+            }
             incomingShortcut = nil
             guard !planner.isPresented, !planner.isDrawing else {
                 showNotice("Close the open editor or menu, then tap the widget again."); return
@@ -223,7 +247,7 @@ struct RootView: View {
     }
 
     private func publishWidgets() {
-        guard !reset.isResetting, tripLibrary.isCurrentWorkspace, !DevModeController.shared.switching else { return }
+        guard !reset.isResetting, tripLibrary.isReady, !DevModeController.shared.switching else { return }
         _ = HomeWidgetPublisher.publish(places: session.savedPins, trips: tripLibrary.trips)
     }
     private func showNotice(_ message: String) {

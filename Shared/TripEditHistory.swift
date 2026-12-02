@@ -118,15 +118,31 @@ extension SavedTrip {
 }
 
 enum SavedNameSearch {
-    static func matches(_ query: String, fields: [String]) -> Bool {
-        let tokens = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !tokens.isEmpty else { return true }
-        return tokens.allSatisfy { token in
-            fields.contains { $0.range(of: token, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) != nil }
+    /// Prepare once per list evaluation; matching keeps the existing local,
+    /// case/diacritic-insensitive substring semantics across all fields.
+    struct Query {
+        private let tokens: [String]
+        init(_ query: String) {
+            tokens = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        }
+
+        func matches(fields: [String]) -> Bool {
+            guard !tokens.isEmpty else { return true }
+            return tokens.allSatisfy { token in
+                fields.contains { $0.range(of: token, options: [.caseInsensitive, .diacriticInsensitive], locale: .current) != nil }
+            }
+        }
+
+        func matches(trip: SavedTrip) -> Bool {
+            matches(fields: [trip.name, trip.originName, trip.destinationName, trip.folder ?? ""] + trip.stops.map(\.name))
         }
     }
 
+    static func matches(_ query: String, fields: [String]) -> Bool {
+        Query(query).matches(fields: fields)
+    }
+
     static func matches(_ query: String, trip: SavedTrip) -> Bool {
-        matches(query, fields: [trip.name, trip.originName, trip.destinationName, trip.folder ?? ""] + trip.stops.map(\.name))
+        Query(query).matches(trip: trip)
     }
 }

@@ -1,0 +1,100 @@
+name: Validate Elsepin responsiveness changes
+on:
+  push:
+    branches: [codex/responsiveness-107]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+    inputs:
+      focus:
+        description: UI focus after complete Swift checks and production compilation
+        type: choice
+        options: [all, navigation, performance]
+        default: all
+permissions:
+  contents: read
+jobs:
+  responsiveness:
+    runs-on: xcode-27
+    # Leave reporting headroom for both bounded UI batches after compilation.
+    timeout-minutes: 90
+    env:
+      UI_FOCUS: ${{ inputs.focus || 'all' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check source and portable regressions
+        run: |
+          git diff --check HEAD^ HEAD
+          python3 -m unittest discover -s scripts/tests -v
+          python3 scripts/check_app_identity.py
+          python3 scripts/check_appearance.py
+          swift_status=0
+          swift test -c release > "$RUNNER_TEMP/swift-tests.log" 2>&1 || swift_status=$?
+          python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/swift-tests.log"
+          exit "$swift_status"
+      - name: Prepare projects and disposable simulator
+        run: |
+          xcodebuild -version
+          swift --version
+          brew install xcodegen xcbeautify
+          python3 -m venv .build/validation-venv
+          .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
+          xcodegen generate
+          .build/validation-venv/bin/python scripts/make_validation_project.py
+          xcodegen generate --spec project.validation.json
+          VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
+      - name: Compile production app and extension
+        run: |
+          set -o pipefail
+          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
+          test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
+      - name: Compile Release simulator app and tests
+        run: |
+          set -o pipefail
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Release \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify
+      - name: Boot disposable simulator
+        timeout-minutes: 15
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+      - name: Install validation app
+        timeout-minutes: 4
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Release-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
+          xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
+      - name: Check deferred loading and native navigation first
+        id: navigation
+        if: env.UI_FOCUS != 'performance'
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus navigation --directory "$RUNNER_TEMP/navigation"
+      - name: Report bounded navigation evidence even after failure
+        if: always() && steps.navigation.outcome != 'skipped'
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus navigation --directory "$RUNNER_TEMP/navigation"
+      - name: Check search, saved data, marker and performance
+        id: regressions
+        if: success() && env.UI_FOCUS != 'navigation'
+        timeout-minutes: 23
+        run: |
+          focus=regressions
+          if [[ "$UI_FOCUS" == "performance" ]]; then focus=performance; fi
+          python3 scripts/responsiveness_ci.py run --focus "$focus" --directory "$RUNNER_TEMP/regressions"
+      - name: Report bounded regression evidence and numeric metrics
+        if: always() && steps.regressions.outcome != 'skipped'
+        timeout-minutes: 4
+        run: |
+          focus=regressions
+          if [[ "$UI_FOCUS" == "performance" ]]; then focus=performance; fi
+          python3 scripts/responsiveness_ci.py report --focus "$focus" --directory "$RUNNER_TEMP/regressions"
