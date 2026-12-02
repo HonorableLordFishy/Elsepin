@@ -73,8 +73,8 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
         let terms = normalized(query).split(whereSeparator: { $0.isWhitespace })
         guard !terms.isEmpty else { return [] }
         return allCases.filter { item in
-            let text = normalized(item.title + " " + item.aliases)
-            return terms.allSatisfy { text.contains($0) }
+            let words = normalized(item.title + " " + item.aliases).split(whereSeparator: \.isWhitespace)
+            return terms.allSatisfy { term in words.contains { $0.hasPrefix(term) } }
         }
     }
     private static func normalized(_ text: String) -> String {

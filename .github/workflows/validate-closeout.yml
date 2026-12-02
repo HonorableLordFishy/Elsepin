@@ -28,7 +28,7 @@ jobs:
       - name: Check focused Swift rules
         run: |
           if [[ "$ROUTE_POLISH" == "true" ]]; then
-            swift test --filter 'RouteMarkerTests|RouteLegEditingTests|RouteSearchCorridorTests|RouteManeuverTests|RouteTimingTests|RoutePlanningTests|PairingActivityTests|SessionPresentationTests|BackupImportReviewTests|AppResetTests'
+            swift test --filter '\.(RouteMarkerTests|RouteLegEditingTests|RouteSearchCorridorTests|RouteManeuverTests|RouteTimingTests|RoutePlanningTests|PairingActivityTests|SessionPresentationTests|BackupImportReviewTests|AppResetTests|PersonalizationTests)/'
           elif [[ "$INTERFACE_SIZE" == "true" ]]; then
             swift test --filter 'AppResetTests|BackupImportReviewTests'
           else
