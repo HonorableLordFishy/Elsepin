@@ -14,6 +14,7 @@ jobs:
       RECHECK_ROUTE_UI: ${{ contains(github.event.head_commit.message, '[recheck-route-ui]') }}
       LOADING_LATENCY: ${{ contains(github.event.head_commit.message, '[loading-latency]') }}
       COLD_GEOMETRY: ${{ contains(github.event.head_commit.message, '[cold-geometry]') }}
+      RECHECK_GEOMETRY: ${{ contains(github.event.head_commit.message, '[recheck-geometry]') }}
       SIMULATOR_CONFIGURATION: ${{ contains(github.event.head_commit.message, '[loading-latency]') && 'Release' || 'Debug' }}
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
       VERIFY_MAP: ${{ contains(github.event.head_commit.message, '[verify-map]') }}
@@ -128,11 +129,15 @@ jobs:
           if [[ "$COLD_GEOMETRY" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testLargeRouteGeometryIsReusedOnReopen
-              ElsepinFlowUITests/testSecondaryRouteMapsReuseGeometryAndKeepControls
-              ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination
               ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
-              ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
             )
+            if [[ "$RECHECK_GEOMETRY" != "true" ]]; then
+              methods+=(
+                ElsepinFlowUITests/testSecondaryRouteMapsReuseGeometryAndKeepControls
+                ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination
+                ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
+              )
+            fi
           elif [[ "$LOADING_LATENCY" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testLargeRouteGeometryIsReusedOnReopen

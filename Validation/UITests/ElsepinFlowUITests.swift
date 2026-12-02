@@ -1335,6 +1335,23 @@ final class ElsepinFlowUITests: XCTestCase {
 
         let follow = app.buttons["map.follow"]
         let feedback = app.staticTexts["map.orientationFeedback"]
+        let feedbackHistory = app.staticTexts["validation.routeCameraFeedback"]
+        func waitForFeedback(_ title: String, sequence: Int) throws {
+            // Native MapKit can keep XCTest inside tap() until a short-lived
+            // overlay is gone. The fixture records the actual Text across its lifecycle.
+            let shown = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "\(title)@"),
+                                                 object: feedbackHistory)
+            XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed, feedbackHistory.label)
+            let events = feedbackHistory.label.split(separator: ";")
+            XCTAssertEqual(events.count, sequence)
+            let event = try XCTUnwrap(events.last).split(separator: "@")
+            XCTAssertEqual(event.count, 2)
+            XCTAssertEqual(event.first.map(String.init), title)
+            let duration = try XCTUnwrap(event.last.flatMap { Double($0) })
+            XCTAssertGreaterThanOrEqual(duration, 1.5, "\(title) disappeared before it could be read")
+            XCTAssertLessThan(duration, 6, "\(title) should disappear automatically")
+            XCTAssertTrue(feedback.waitForNonExistence(timeout: 4), "\(title) should be removed from the live accessibility tree")
+        }
         follow.tap()
         waitForCamera("Follow the previously held location") { offset, _, _ in offset > 1_000_000 }
         startRoute.tap()
@@ -1346,6 +1363,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let detailDistance = initialCamera[1]
         XCTAssertTrue(northAligned(initialCamera[2]), "Route starts north-up: \(initialCamera[2])")
         XCTAssertFalse(feedback.exists, "Starting a route should not announce an explicit orientation change")
+        XCTAssertEqual(feedbackHistory.label, "No orientation feedback")
         XCTAssertEqual(follow.label, "Face direction of travel")
 
         let releaseWrite = app.buttons["validation.releaseRouteCameraWrite"]
@@ -1355,17 +1373,14 @@ final class ElsepinFlowUITests: XCTestCase {
                                                  object: location)
         XCTAssertEqual(XCTWaiter.wait(for: [accepted], timeout: 5), .completed)
         follow.tap()
-        XCTAssertTrue(app.staticTexts.matching(identifier: "map.orientationFeedback")
-            .matching(NSPredicate(format: "label == %@", "Facing travel")).firstMatch.waitForExistence(timeout: 3),
-            "Travel-facing feedback")
+        try waitForFeedback("Facing travel", sequence: 1)
         XCTAssertEqual(follow.label, "Face north")
         waitForCamera("Rotate to face the route direction") { offset, _, heading in
             offset < 250 && heading > 20 && heading < 85
         }
         follow.tap()
-        XCTAssertTrue(app.staticTexts.matching(identifier: "map.orientationFeedback")
-            .matching(NSPredicate(format: "label == %@", "North up")).firstMatch.waitForExistence(timeout: 3),
-            "North-up feedback")
+        try waitForFeedback("North up", sequence: 2)
+        XCTAssertEqual(follow.label, "Face direction of travel")
         waitForCamera("Rotate back to face north") { offset, _, heading in offset < 250 && northAligned(heading) }
 
         let overview = app.buttons["Route overview"]

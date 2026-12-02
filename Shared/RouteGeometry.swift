@@ -145,6 +145,7 @@ final class RouteSnapIndex: Sendable {
         var maxX: Double { max(x, x + dx) }
         var minY: Double { min(y, y + dy) }
         var maxY: Double { max(y, y + dy) }
+        func centerSum(horizontal: Bool) -> Double { horizontal ? x + (x + dx) : y + (y + dy) }
     }
     private struct Node {
         var minX: Double, minY: Double, maxX: Double, maxY: Double
@@ -202,6 +203,60 @@ final class RouteSnapIndex: Sendable {
         let cellFraction = min(1, 4 / sqrt(Double(blocks.count)))
         let maxWidth = (extent.maxX - extent.minX) * cellFraction
         let maxHeight = (extent.maxY - extent.minY) * cellFraction
+        self.segments = segments
+        cumulative = track.cumulative
+        // Sample the bounds already computed above. When most blocks span
+        // multiple cells, partition segments directly and skip block expansion.
+        let samples = min(32, blocks.count)
+        var scattered = 0
+        for sample in 0..<samples {
+            let block = blocks[sample * blocks.count / samples]
+            if block.maxX - block.minX > maxWidth || block.maxY - block.minY > maxHeight { scattered += 1 }
+        }
+        if scattered * 2 >= samples {
+            let tree = Self.segmentTree(segments, leafSize: leafSize)
+            order = tree.order
+            nodes = tree.nodes
+            return
+        }
+        let tree = Self.blockTree(segments, blocks: blocks, maxWidth: maxWidth, maxHeight: maxHeight, leafSize: leafSize)
+        order = tree.order
+        nodes = tree.nodes
+    }
+
+    private static func segmentTree(_ segments: [Segment], leafSize: Int) -> (order: [Int], nodes: [Node]) {
+        var order = Array(segments.indices)
+        var nodes: [Node] = []
+        nodes.reserveCapacity(max(1, segments.count / 2))
+        func build(_ lower: Int, _ upper: Int, sortedHorizontally: Bool? = nil) -> Int {
+            let first = order[lower]
+            var node = Node(segments: segments, range: first..<(first + 1))
+            node.lower = lower
+            node.upper = upper
+            for offset in (lower + 1)..<upper {
+                let segment = segments[order[offset]]
+                node.minX = min(node.minX, segment.minX); node.maxX = max(node.maxX, segment.maxX)
+                node.minY = min(node.minY, segment.minY); node.maxY = max(node.maxY, segment.maxY)
+            }
+            let index = nodes.count
+            nodes.append(node)
+            if upper - lower > leafSize {
+                let horizontal = partition(&order, range: lower..<upper, node: node, sortedHorizontally: sortedHorizontally) {
+                    segments[$0].centerSum(horizontal: $1)
+                }
+                let middle = (lower + upper) / 2
+                node.left = build(lower, middle, sortedHorizontally: horizontal)
+                node.right = build(middle, upper, sortedHorizontally: horizontal)
+                nodes[index] = node
+            }
+            return index
+        }
+        _ = build(0, segments.count)
+        return (order, nodes)
+    }
+
+    private static func blockTree(_ segments: [Segment], blocks: [Node], maxWidth: Double, maxHeight: Double,
+                                  leafSize: Int) -> (order: [Int], nodes: [Node]) {
         var items: [Node] = []
         items.reserveCapacity(blocks.count)
         for block in blocks {
@@ -229,13 +284,8 @@ final class RouteSnapIndex: Sendable {
             let index = nodes.count
             nodes.append(node)
             if count > leafSize {
-                let horizontal = node.maxX - node.minX >= node.maxY - node.minY
-                // A slice inherited from a same-axis split is already stably
-                // sorted. Preserve its exact order, including coincident segments.
-                if sortedHorizontally != horizontal {
-                    itemOrder[lower..<upper].sort {
-                        items[$0].centerSum(horizontal: horizontal) < items[$1].centerSum(horizontal: horizontal)
-                    }
+                let horizontal = partition(&itemOrder, range: lower..<upper, node: node, sortedHorizontally: sortedHorizontally) {
+                    items[$0].centerSum(horizontal: $1)
                 }
                 let middle = (lower + upper) / 2
                 node.left = build(lower, middle, sortedHorizontally: horizontal)
@@ -252,22 +302,29 @@ final class RouteSnapIndex: Sendable {
             return index
         }
         _ = build(0, items.count)
-        self.segments = segments
-        self.order = order
-        self.nodes = nodes
-        cumulative = track.cumulative
+        return (order, nodes)
+    }
+
+    private static func partition(_ order: inout [Int], range: Range<Int>, node: Node, sortedHorizontally: Bool?,
+                                  center: (Int, Bool) -> Double) -> Bool {
+        let horizontal = node.maxX - node.minX >= node.maxY - node.minY
+        // A slice inherited from a same-axis split is already stably sorted.
+        if sortedHorizontally != horizontal {
+            order[range].sort { center($0, horizontal) < center($1, horizontal) }
+        }
+        return horizontal
     }
 
     func nearest(to point: RoutePoint, preferredDistance: Double = 0,
                  within range: ClosedRange<Double>? = nil) -> (metres: Double, segmentIndex: Int)? {
         guard point.isValid, !nodes.isEmpty else { return nil }
         let queryY = point.mercatorY
-        var bestSquared = Double.infinity, bestMetres = 0.0, bestIndex = 1
+        var bestDistance = Double.infinity, bestMetres = 0.0, bestIndex = 1
+        var radiusSquared = Double.infinity
         let tie = 1e-12
         func search(_ nodeIndex: Int, x: Double) {
             let node = nodes[nodeIndex]
-            let radius = sqrt(bestSquared) + tie
-            guard node.distanceSquared(x: x, y: queryY) <= radius * radius else { return }
+            guard node.distanceSquared(x: x, y: queryY) <= radiusSquared else { return }
             if node.left < 0 {
                 for offset in node.lower..<node.upper {
                     let segment = segments[order[offset]]
@@ -283,14 +340,17 @@ final class RouteSnapIndex: Sendable {
                     }
                     let dx = qx - segment.dx * fraction, dy = qy - segment.dy * fraction
                     let squared = dx * dx + dy * dy
+                    guard squared <= radiusSquared else { continue }
                     let metres = segment.startMetres + segment.length * fraction
-                    let distance = sqrt(squared), best = sqrt(bestSquared)
-                    let preference = abs(metres - preferredDistance), bestPreference = abs(bestMetres - preferredDistance)
-                    let earlier = metres < bestMetres || (metres == bestMetres && segment.index < bestIndex)
-                    if distance < best - tie || (abs(distance - best) <= tie &&
-                        (preference < bestPreference || (preference == bestPreference && earlier))) {
-                        bestSquared = squared; bestMetres = metres; bestIndex = segment.index
+                    let distance = sqrt(squared)
+                    if distance >= bestDistance - tie {
+                        let preference = abs(metres - preferredDistance), bestPreference = abs(bestMetres - preferredDistance)
+                        let earlier = metres < bestMetres || (metres == bestMetres && segment.index < bestIndex)
+                        guard abs(distance - bestDistance) <= tie,
+                              preference < bestPreference || (preference == bestPreference && earlier) else { continue }
                     }
+                    bestDistance = distance; bestMetres = metres; bestIndex = segment.index
+                    radiusSquared = (distance + tie) * (distance + tie)
                 }
             } else {
                 let left = nodes[node.left].distanceSquared(x: x, y: queryY)
@@ -305,7 +365,7 @@ final class RouteSnapIndex: Sendable {
         // Start with the local world so distant world copies can be pruned
         // immediately when a route does not cross the date line.
         for shift in [0, -2 * Double.pi, 2 * Double.pi] { search(0, x: x + shift) }
-        return bestSquared.isFinite ? (bestMetres, bestIndex) : nil
+        return bestDistance.isFinite ? (bestMetres, bestIndex) : nil
     }
 
     func candidateSegments(near point: RoutePoint, preferredDistance: Double) -> [Int] {

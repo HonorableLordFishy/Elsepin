@@ -79,6 +79,8 @@ struct MapHomeView: View {
     // Only the small test overlay observes this object, never the map itself.
     @State private var pinVisibilityProbe = ValidationPinVisibilityProbe()
     @State private var validationRouteCamera = ""
+    @State private var validationOrientationStarted: (id: UUID, uptime: TimeInterval)?
+    @State private var validationOrientationHistory = ""
     @State private var validationRouteHoldPoints: [CGPoint] = []
 #endif
 
@@ -403,9 +405,11 @@ struct MapHomeView: View {
                             .accessibilityIdentifier("validation.pinCommand")
                     }.font(.caption).padding(.top, 280).allowsHitTesting(false)
                 } else if ValidationFixture.scenario == "route-camera" {
-                    Text(validationRouteCamera).font(.caption)
-                        .accessibilityIdentifier("validation.routeCamera")
-                        .padding(.top, 210).allowsHitTesting(false)
+                    VStack(spacing: 0) {
+                        Text(validationRouteCamera).accessibilityIdentifier("validation.routeCamera")
+                        Text(verbatim: validationOrientationHistory.isEmpty ? "No orientation feedback" : validationOrientationHistory)
+                            .accessibilityIdentifier("validation.routeCameraFeedback")
+                    }.font(.caption).padding(.top, 210).allowsHitTesting(false)
                 } else if !validationRouteHoldPoints.isEmpty {
                     // Report geometry only. The test touches the actual MapKit line.
                     Text(verbatim: validationRouteHoldPoints.map { "\($0.x),\($0.y)" }.joined(separator: ";"))
@@ -955,6 +959,19 @@ struct MapHomeView: View {
                             .locusGlass(.regular, in: Capsule())
                             .layoutPriority(1)
                             .accessibilityIdentifier("map.orientationFeedback")
+#if ELSEPIN_UI_TESTING
+                            .onAppear {
+                                guard ValidationFixture.scenario == "route-camera" else { return }
+                                validationOrientationStarted = (orientationFeedback.id, ProcessInfo.processInfo.systemUptime)
+                            }
+                            .onDisappear {
+                                guard ValidationFixture.scenario == "route-camera", let start = validationOrientationStarted,
+                                      start.id == orientationFeedback.id else { return }
+                                let elapsed = ProcessInfo.processInfo.systemUptime - start.uptime
+                                validationOrientationHistory += "\(orientationFeedback.title)@\(elapsed);"
+                                validationOrientationStarted = nil
+                            }
+#endif
                     }
                 }
                 .allowsHitTesting(false)
