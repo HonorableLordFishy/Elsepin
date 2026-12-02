@@ -33,7 +33,15 @@ spec["targets"]["LocusValidationUITests"] = {
     "settings": {"base": {"PRODUCT_BUNDLE_IDENTIFIER": "com.n3mostudio.elsepin.validation.tests",
                             "GENERATE_INFOPLIST_FILE": True, "TEST_TARGET_NAME": "Locus"}}
 }
-app["scheme"]["testTargets"] = ["LocusValidationUITests"]
+# Use Release without a debugger for performance measurements. This changes only
+# the disposable validation project, not project.yml or the production scheme.
+app.pop("scheme", None)
+spec.setdefault("schemes", {})["Locus"] = {
+    "build": {"targets": {"Locus": "all", "LocusValidationUITests": "test"}},
+    "run": {"config": "Release", "debugEnabled": False},
+    "test": {"config": "Release", "debugEnabled": False, "gatherCoverageData": False,
+             "targets": ["LocusValidationUITests"]},
+}
 # Reuse the unmodified engine's public error/cancellation declarations. None of
 # its FFI implementation or imports are linked into the simulator executable.
 engine = (ROOT / "Locus/Engine/LocationEngine.swift").read_text(encoding="utf-8")

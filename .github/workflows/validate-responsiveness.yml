@@ -47,6 +47,17 @@ jobs:
           xcodegen generate
           .build/validation-venv/bin/python scripts/make_validation_project.py
           xcodegen generate --spec project.validation.json
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          path = "ElsepinValidation.xcodeproj/xcshareddata/xcschemes/Locus.xcscheme"
+          action = ET.parse(path).getroot().find("TestAction")
+          assert action is not None
+          assert action.get("buildConfiguration") == "Release"
+          assert action.get("selectedDebuggerIdentifier") == ""
+          assert action.get("selectedLauncherIdentifier") == "Xcode.IDEFoundation.Launcher.PosixSpawn"
+          assert action.get("codeCoverageEnabled", "NO") == "NO"
+          print("VALIDATION_SCHEME release=true debugger=false coverage=false")
+          PY
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
       - name: Compile production app and extension
         run: |
@@ -58,6 +69,8 @@ jobs:
             ':(exclude)scripts/responsiveness_ci.py' \
             ':(exclude)scripts/tests/test_responsiveness_ci.py' \
             ':(exclude)Validation/UITests/ElsepinFlowUITests.swift' \
+            ':(exclude)Validation/UITests/ElsepinPerformanceUITests.swift' \
+            ':(exclude)scripts/make_validation_project.py' \
             ':(exclude)PROJECT_STATUS.md' \
             ':(exclude)docs/CURRENT-WORK.md' \
             ':(exclude)docs/CHANGE-LEDGER.md'; then

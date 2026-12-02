@@ -89,6 +89,23 @@ class ResponsivenessReportTests(unittest.TestCase):
             }],
         }]
 
+    def launch_clock(self, values=None):
+        data = self.metric(values=values)
+        data[0]["testRuns"][0]["metrics"][0]["identifier"] = "com.apple.dt.XCTMetric_Clock.time.monotonic"
+        return data
+
+    def test_launch_clock_is_required_and_never_reported_as_native_launch_time(self):
+        native = ci.metric_records(self.metric(), [ci.LAUNCH])
+        clock = ci.metric_records(self.launch_clock(), [ci.LAUNCH])
+        self.assertEqual(clock[0]["metric"], "launch_request_to_ready_clock")
+        self.assertTrue(ci.numeric_metrics_complete([ci.LAUNCH], native))
+        self.assertFalse(ci.required_metrics_complete([ci.LAUNCH], native))
+        self.assertTrue(ci.required_metrics_complete([ci.LAUNCH], clock))
+        self.assertFalse(ci.numeric_metrics_complete([ci.LAUNCH], clock))
+        for values in ([0, 1, 2], [-1, 1, 2], [1, 2], [1, float("nan"), 2]):
+            records = ci.metric_records(self.launch_clock(values), [ci.LAUNCH])
+            self.assertFalse(ci.required_metrics_complete([ci.LAUNCH], records))
+
     def test_numeric_metrics_exclude_device_names_and_arbitrary_payloads(self):
         metrics = ci.metric_records(self.metric(), [ci.LAUNCH])
         self.assertEqual(len(metrics), 1)
@@ -341,7 +358,7 @@ class ResponsivenessReportTests(unittest.TestCase):
             return status, output.getvalue(), [call.args[0] for call in run.call_args_list]
 
     def test_launch_report_queries_selected_case_when_bundle_metrics_are_missing(self):
-        status, output, commands = self.final_recheck_report([], self.metric())
+        status, output, commands = self.final_recheck_report([], self.metric() + self.launch_clock())
         self.assertEqual(status, 0)
         self.assertEqual(len(commands), 3)
         self.assertNotIn("--test-id", commands[1])
@@ -350,15 +367,42 @@ class ResponsivenessReportTests(unittest.TestCase):
         shapes = [json.loads(line.split(" ", 1)[1]) for line in output.splitlines()
                   if line.startswith("UI_LAUNCH_METRIC_SHAPE ")]
         self.assertEqual([(shape["source"], shape["test_record_count"]) for shape in shapes],
-                         [("all_tests", 0), ("launch_test_id", 1)])
+                         [("all_tests", 0), ("launch_test_id", 2)])
         self.assertIn('"samples": [0.8, 0.9, 1.0]', output)
         self.assertNotIn("PRIVATE", output)
 
     def test_launch_report_uses_complete_bundle_metrics_without_retry(self):
-        status, output, commands = self.final_recheck_report(self.metric())
+        status, output, commands = self.final_recheck_report(self.metric() + self.launch_clock())
         self.assertEqual(status, 0)
         self.assertEqual(len(commands), 2)
         self.assertNotIn("UI_LAUNCH_METRIC_SHAPE", output)
+
+    def test_launch_report_explicitly_identifies_missing_native_events(self):
+        status, output, commands = self.final_recheck_report(self.launch_clock(), [])
+        self.assertEqual(status, 0)
+        self.assertEqual(len(commands), 3)
+        self.assertIn('"native_event_samples_present": false', output)
+        self.assertIn('"required_measurement": "launch_request_to_ready_clock_including_automation"', output)
+        self.assertIn('"metric": "launch_request_to_ready_clock"', output)
+        self.assertNotIn('"metric": "application_launch"', output)
+        status, output, _ = self.final_recheck_report([], [])
+        self.assertEqual(status, 1)
+        self.assertIn('"required_numeric_metrics_present": false', output)
+
+    def test_marker_diagnostics_only_project_fixed_states_and_bounded_coordinates(self):
+        line = ("ELSEPIN_MARKER_PICKER moving after hittable=1 stopped=0 moving=1 "
+                "held_preview=0 moving_preview=1 center_x=0.750 center_y=0.500 tap_x=0.750 tap_y=0.500")
+        records = ci.safe_log_records(["PRIVATE PREFIX " + line])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0][0], "UI_MARKER_PICKER")
+        self.assertEqual(records[0][1]["center_x"], 0.75)
+        self.assertTrue(records[0][1]["moving"])
+        self.assertFalse(records[0][1]["stopped"])
+        self.assertNotIn("PRIVATE", json.dumps(records))
+        for invalid in (line + " PRIVATE", line.replace("hittable=1", "hittable=2"),
+                        line.replace("0.750", "NaN"), line.replace("0.750", "1001.000"),
+                        line.replace("moving after", "PRIVATE after")):
+            self.assertEqual(ci.safe_log_records([invalid]), [])
 
     def test_launch_report_never_pools_partial_results_or_uses_total_test_time(self):
         status, output, _ = self.final_recheck_report(self.metric(values=[0.4]), self.metric(values=[0.8, 0.9]))

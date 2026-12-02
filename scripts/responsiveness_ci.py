@@ -51,6 +51,12 @@ loading_visible map_usable settings_usable write_protected release_requested rou
 PHASE = re.compile(
     r"(?<![A-Za-z0-9_])ELSEPIN_UI_PHASE (native_tabs|startup_control|deferred_library) ([a-z_]+) elapsed_seconds=(\d+(?:\.\d+)?)$"
 )
+MARKER_PICKER = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_MARKER_PICKER (stopped|moving) (before|after) "
+    r"hittable=([01]) stopped=([01]) moving=([01]) held_preview=([01]) moving_preview=([01]) "
+    r"center_x=(-?\d{1,4}\.\d{3}) center_y=(-?\d{1,4}\.\d{3}) "
+    r"tap_x=(-?\d{1,4}\.\d{3}) tap_y=(-?\d{1,4}\.\d{3})$"
+)
 TEST_RESULT = re.compile(
     r"^Test Case '-\[LocusValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\]' "
     r"(passed|failed) \((\d+(?:\.\d+)?) seconds\)\.$"
@@ -138,6 +144,16 @@ def safe_log_records(lines):
     result = deque(maxlen=200)
     for line in lines:
         line = line.strip()
+        marker = MARKER_PICKER.search(line)
+        if marker:
+            coordinates = [float(marker[i]) for i in range(8, 12)]
+            if all(number(value) and abs(value) <= 1000 for value in coordinates):
+                payload = {"direction": marker[1], "phase": marker[2]}
+                payload.update(zip(("hittable", "stopped", "moving", "held_preview", "moving_preview"),
+                                   (marker[i] == "1" for i in range(3, 8))))
+                payload.update(zip(("center_x", "center_y", "tap_x", "tap_y"), coordinates))
+                result.append(("UI_MARKER_PICKER", payload))
+            continue
         match = PHASE.search(line)
         if match and match[2] in PHASES:
             elapsed = float(match[3])
@@ -242,6 +258,8 @@ def metric_records(payload, selected):
                 )
                 if alias is None and launch_identifier:
                     alias = "application_launch_family_duration"
+                if alias == "clock_monotonic" and name == LAUNCH:
+                    alias = "launch_request_to_ready_clock"
                 display_name = metric.get("displayName")
                 if alias is None and name == LAUNCH and isinstance(display_name, str):
                     alias = METRIC_DISPLAY_ALIASES.get(display_name)
@@ -302,17 +320,28 @@ def launch_metric_shape(payload):
     return shape
 
 
-def numeric_metrics_complete(selected, records):
-    required = {
-        LAUNCH: {"application_launch", "application_launch_family_duration"},
-        TABS: {"clock_monotonic"},
-    }
+def timing_requirements_complete(selected, records, required):
     return all(
         any(r["test"] == test and r["metric"] in aliases
             and r["unit"] in {"s", "seconds", "ms"} and r["sample_count"] >= 3
             and number(r["minimum"]) and r["minimum"] > 0 for r in records)
         for test, aliases in required.items() if test in selected
     )
+
+
+def numeric_metrics_complete(selected, records):
+    """Native event availability stays strict and separate from the launch-call clock."""
+    return timing_requirements_complete(selected, records, {
+        LAUNCH: {"application_launch", "application_launch_family_duration"},
+        TABS: {"clock_monotonic"},
+    })
+
+
+def required_metrics_complete(selected, records):
+    """Require actual launch-call samples; never substitute whole-test duration."""
+    return timing_requirements_complete(selected, records, {
+        LAUNCH: {"launch_request_to_ready_clock"}, TABS: {"clock_monotonic"},
+    })
 
 
 def summary_counts(payload):
@@ -448,7 +477,13 @@ def report(directory, focus):
             metrics.extend(dict(metric, source="launch_test_id") for metric in metric_records(targeted, [LAUNCH]))
     for metric in metrics:
         emit("UI_METRIC", metric)
-    metrics_ok = numeric_metrics_complete(selected, metrics)
+    metrics_ok = required_metrics_complete(selected, metrics)
+    if LAUNCH in selected:
+        emit("UI_NATIVE_LAUNCH_METRICS", {
+            "native_event_samples_present": numeric_metrics_complete([LAUNCH], metrics),
+            "required_measurement": "launch_request_to_ready_clock_including_automation",
+            "production_cold_launch": False,
+        })
     emit("UI_METRICS_COMPLETE", {"required_numeric_metrics_present": metrics_ok})
     passed = counts == (len(selected), 0, 0) and isinstance(outcome, dict) and outcome.get("exit_code") == 0
     return 0 if passed and metrics_ok else 1

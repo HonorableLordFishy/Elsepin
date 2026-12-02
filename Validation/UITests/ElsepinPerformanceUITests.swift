@@ -30,12 +30,20 @@ final class ElsepinPerformanceUITests: XCTestCase {
         app.launchArguments.append("--preserve-performance-fixture")
         let options = XCTMeasureOptions()
         options.iterationCount = 3
-        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
+        options.invocationOptions = [.manuallyStart, .manuallyStop]
+        // Native launch events are absent on some simulator runs. Always collect
+        // a separately labelled clock around the synchronous launch call; never
+        // present this automation-inclusive duration as native first-frame time.
+        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTClockMetric()],
+                options: options) {
+            app.terminate() // Exclude termination and fixture seeding from both metrics.
+            startMeasuring()
             app.launch()
+            stopMeasuring()
+            XCTAssertTrue(app.tabBars.buttons["Map"].isSelected)
+            XCTAssertTrue(app.staticTexts["validation.banner"].exists)
         }
-        XCTAssertTrue(app.tabBars.buttons["Map"].isSelected)
-        XCTAssertTrue(app.staticTexts["validation.banner"].exists)
-        print("PERFORMANCE_BASELINE warm_validation_launch iterations=3 fixture_seed_excluded=true production_entrypoint=false")
+        print("PERFORMANCE_BASELINE warm_validation_launch iterations=3 fixture_seed_excluded=true production_entrypoint=false clock_includes_automation=true")
     }
 
     func testRepeatedTabJourneyBaseline() {

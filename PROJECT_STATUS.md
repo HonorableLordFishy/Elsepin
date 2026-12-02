@@ -13,7 +13,16 @@ Preserve historical evidence; update this file after each meaningful change or t
 - Build 107 is not yet packaged or delivered. Continue to the verified IPA once automated validation and receiver availability are established. Physical battery/heat and real-device session acceptance are still unmeasured.
 
 
-### Remaining native follow-up
+### Latest focused outcome and next correction
+
+[Run 46966161960](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46966161960) completed with failure at exact source `d3f4d1e008e7d229b79ac44637bf45b1d7662bd7`: 745 Swift tests and 65 Python checks passed, Release simulator compilation/setup passed, startup and the warm-launch UI method passed, and movement still failed at its shared state waiter (line 1089). The added wait alone did not fix the selector interaction.
+
+- Native `xcresulttool` launch metric queries both returned an empty array, including the exact-test query. This is absent native instrumentation data, not a parser alias mismatch.
+- The next test revision explicitly generates the disposable Release test scheme without a debugger or coverage, following Apple's performance-test guidance. A separate `XCTClockMetric` records only the synchronous `app.launch()` call; termination, fixture seeding and UI assertions are outside its measured interval. The report requires three positive real samples and labels them **launch request to ready including XCTest automation**, not native first-frame or production cold-launch time. Native event availability remains reported separately and is never fabricated. This is an explicit measurement-contract change after repeated empty native exports, not a substituted whole-test duration.
+- The movement case now identifies the owning segmented control, preserves the successful stopped tap, and sends one tap to the moving segment's actual center. Separate assertions still require selected state and the matching preview. Fixed boolean/normalized-coordinate diagnostics distinguish a hit-target issue from app-state or accessibility-state failures. No retry, skip, production UI change or weakened functional assertion was added.
+- Mixed native TCP sender / Winden WASM WSS receiver verification passed in [run 46969803568](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46969803568) at `444bfdf2a473adb0f0bac64060d62cd9023865d0` using 48 synthetic bytes with matching digest. Corrected inactive delivery preparation is `9099797e1e6bb21cc1c29a8288216ce49850a0d7`. This proves the mixed transport on the Mac runner, not Windows availability. The computer receiver remains unavailable, and no IPA has been packaged.
+
+### Previous focused follow-up
 
 - Focused follow-up [run 46966161960](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46966161960), source `d3f4d1e008e7d229b79ac44637bf45b1d7662bd7`, job 143767565937, is in progress. Its 65 local Python checks passed; native portable checks and Release simulator compilation have passed. Production inputs match a90f248c and reuse that exact successful compile. Do not treat simulator setup or pending UI checks as passed.
 
