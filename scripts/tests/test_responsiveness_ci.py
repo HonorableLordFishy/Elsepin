@@ -371,6 +371,23 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertIn('"samples": [0.8, 0.9, 1.0]', output)
         self.assertNotIn("PRIVATE", output)
 
+    def test_launch_report_recovers_required_clock_when_bundle_contains_only_native_samples(self):
+        status, output, commands = self.final_recheck_report(self.metric(), self.launch_clock())
+        self.assertEqual(status, 0)
+        self.assertEqual(len(commands), 3)
+        self.assertEqual(commands[2][-2:], ["--test-id", ci.LAUNCH + "()"])
+        self.assertIn('"native_event_samples_complete": true', output)
+        self.assertIn('"required_numeric_metrics_present": true', output)
+        self.assertIn('"source": "launch_test_id"', output)
+
+    def test_launch_report_rejects_missing_clock_after_targeted_query(self):
+        status, output, commands = self.final_recheck_report(self.metric(), [])
+        self.assertEqual(status, 1)
+        self.assertEqual(len(commands), 3)
+        self.assertEqual(commands[2][-2:], ["--test-id", ci.LAUNCH + "()"])
+        self.assertIn('"native_event_samples_complete": true', output)
+        self.assertIn('"required_numeric_metrics_present": false', output)
+
     def test_launch_report_uses_complete_bundle_metrics_without_retry(self):
         status, output, commands = self.final_recheck_report(self.metric() + self.launch_clock())
         self.assertEqual(status, 0)
@@ -381,7 +398,7 @@ class ResponsivenessReportTests(unittest.TestCase):
         status, output, commands = self.final_recheck_report(self.launch_clock(), [])
         self.assertEqual(status, 0)
         self.assertEqual(len(commands), 3)
-        self.assertIn('"native_event_samples_present": false', output)
+        self.assertIn('"native_event_samples_complete": false', output)
         self.assertIn('"required_measurement": "launch_request_to_ready_clock_including_automation"', output)
         self.assertIn('"metric": "launch_request_to_ready_clock"', output)
         self.assertNotIn('"metric": "application_launch"', output)

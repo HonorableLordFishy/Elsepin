@@ -469,7 +469,9 @@ def report(directory, focus):
                 })
     raw_metrics = xcresult_json(bundle, "metrics", directory / "metrics.json") if bundle.is_dir() else None
     metrics = metric_records(raw_metrics, selected)
-    if LAUNCH in selected and not numeric_metrics_complete([LAUNCH], metrics):
+    if LAUNCH in selected and (
+        not numeric_metrics_complete([LAUNCH], metrics) or not required_metrics_complete([LAUNCH], metrics)
+    ):
         emit("UI_LAUNCH_METRIC_SHAPE", {"source": "all_tests", **launch_metric_shape(raw_metrics)})
         if bundle.is_dir():
             targeted = xcresult_json(bundle, "metrics", directory / "launch-metrics.json", test_id=LAUNCH + "()")
@@ -480,7 +482,7 @@ def report(directory, focus):
     metrics_ok = required_metrics_complete(selected, metrics)
     if LAUNCH in selected:
         emit("UI_NATIVE_LAUNCH_METRICS", {
-            "native_event_samples_present": numeric_metrics_complete([LAUNCH], metrics),
+            "native_event_samples_complete": numeric_metrics_complete([LAUNCH], metrics),
             "required_measurement": "launch_request_to_ready_clock_including_automation",
             "production_cold_launch": False,
         })

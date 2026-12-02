@@ -136,8 +136,8 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus navigation --directory "$RUNNER_TEMP/navigation"
-      # Launch metrics include the validation host's fixture setup. Compare
-      # identical scenarios; these samples do not measure a production cold launch.
+      # Measure warm launches of the seeded validation host. The clock covers
+      # only the launch call and includes XCTest automation.
       - name: Check search, saved data, marker and performance
         id: regressions
         if: success() && steps.startup.outcome == 'success' && env.UI_FOCUS != 'navigation'
