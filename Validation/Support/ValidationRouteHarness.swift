@@ -31,33 +31,58 @@ struct ValidationGeometryHarness: View {
             return "Failed: concurrent callers did not share the route index"
         }
         let indexCold = milliseconds(since: indexStart)
-        let (line, fullCold) = timed { route.mapPolyline }
-        let (zeroSlice, zeroCold) = timed { route.remainingPolyline(from: 0) }
-        let (slice, sliceCold) = timed { route.remainingPolyline(from: anchor) }
-
-        func window() -> (RouteSearchCorridor, MKPolyline) {
-            (RouteSearchCorridor(track: copy.track, index: index, fromMetres: anchor),
-             copy.remainingPolyline(from: anchor))
+        let projectionStart = DispatchTime.now().uptimeNanoseconds
+        await route.prepareMapProjection()
+        let projectionCold = milliseconds(since: projectionStart)
+        let (adopted, fullCold) = timed { route.makeProjectedMapPolyline() }
+        let (bounds, boundsCold) = timed { adopted?.boundingMapRect }
+        let remainingStart = DispatchTime.now().uptimeNanoseconds
+        guard let line = adopted, let bounds, !bounds.isNull, let zeroSlice = await route.prepareRemainingPolyline(from: 0),
+              let slice = await route.prepareRemainingPolyline(from: anchor) else {
+            return "Failed: prepared route lines were unavailable"
         }
+        let sliceCold = milliseconds(since: remainingStart)
+
+        let batchSize = 200
         var repeatedFull: [Double] = [], repeatedWindow: [Double] = []
-        for _ in 0..<100 {
-            let ((repeatIndex, repeatLine, repeatZero), fullTime) = timed {
-                (copy.preparedSnapIndex, copy.mapPolyline, copy.remainingPolyline(from: 0))
+        for _ in 0..<50 {
+            let (fullCheck, fullTime) = timed { () -> Int in
+                var checksum = 0
+                for _ in 0..<batchSize {
+                    guard copy.preparedSnapIndex === index, let repeatLine = copy.preparedMapPolyline,
+                          repeatLine === line, copy.preparedRemainingPolyline(from: 0) === zeroSlice else { return -1 }
+                    checksum += repeatLine.pointCount
+                }
+                return checksum
             }
-            let ((corridor, repeatSlice), windowTime) = timed(window)
-            guard repeatIndex === index, repeatLine === line, repeatZero === zeroSlice,
-                  corridor.index === index, corridor.startMetres == anchor, repeatSlice === slice else {
+            let (windowCheck, windowTime) = timed { () -> Int in
+                var checksum = 0
+                for _ in 0..<batchSize {
+                    guard let repeatIndex = copy.preparedSnapIndex,
+                          let repeatSlice = copy.preparedRemainingPolyline(from: anchor), repeatSlice === slice else { return -1 }
+                    let corridor = RouteSearchCorridor(track: copy.track, index: repeatIndex, fromMetres: anchor)
+                    guard corridor.index === index, corridor.startMetres == anchor else { return -1 }
+                    checksum += repeatSlice.pointCount
+                }
+                return checksum
+            }
+            guard fullCheck == batchSize * count, windowCheck == batchSize * slice.pointCount else {
                 return "Failed: copying or reopening rebuilt route geometry"
             }
-            repeatedFull.append(fullTime)
-            repeatedWindow.append(windowTime)
+            repeatedFull.append(fullTime * 1_000 / Double(batchSize))
+            repeatedWindow.append(windowTime * 1_000 / Double(batchSize))
         }
 
         let track = route.track
-        let first = track.cumulative.firstIndex { $0 > anchor } ?? track.points.endIndex
-        let expected = [track.point(at: anchor).coordinate] + track.points[first...].map(\.coordinate)
-        guard line === zeroSlice, line.pointCount == count, sameLine(slice, as: expected),
-              sameLine(route.remainingPolyline(from: track.length), as: [track.points[count - 1].coordinate]) else {
+        let anotherAnchor = track.length * 0.445
+        let nextStart = DispatchTime.now().uptimeNanoseconds
+        let nextSlice = await route.prepareRemainingPolyline(from: anotherAnchor)
+        let nextElapsed = milliseconds(since: nextStart)
+        guard line === zeroSlice, sameLine(line, as: coordinates), sameLine(slice, as: referenceSlice(track, at: anchor)),
+              let nextSlice, sameLine(nextSlice, as: referenceSlice(track, at: anotherAnchor)),
+              route.preparedRemainingPolyline(from: anchor) == nil,
+              let end = await route.prepareRemainingPolyline(from: track.length + 1),
+              sameLine(end, as: [track.points[count - 1].coordinate]) else {
             return "Failed: cached line or interior and final slices changed vertices"
         }
         let suffix = Array(coordinates.suffix(3))
@@ -69,16 +94,34 @@ struct ValidationGeometryHarness: View {
         guard await obsoleteWaiter.value == nil, replacement.preparedSnapIndex == nil,
               let replacementIndex = await replacement.prepareSnapIndex(), replacementIndex !== index,
               let destination = replacementIndex.nearest(to: RoutePoint(suffix[2])),
-              abs(destination.metres - replacement.track.length) < 0.001, replacement.mapPolyline !== line,
-              replacement.mapPolyline.pointCount == 4,
-              sameLine(replacement.remainingPolyline(from: 0), as: suffix),
-              sameLine(replacement.remainingPolyline(from: replacement.track.cumulative[1]), as: Array(suffix.dropFirst())) else {
+              abs(destination.metres - replacement.track.length) < 0.001,
+              let replacementLine = await replacement.prepareMapPolyline(), replacementLine !== line,
+              sameLine(replacementLine, as: [suffix[0]] + suffix),
+              let replacementFull = await replacement.prepareRemainingPolyline(from: -1),
+              sameLine(replacementFull, as: suffix),
+              let vertex = await replacement.prepareRemainingPolyline(from: replacement.track.cumulative[1]),
+              sameLine(vertex, as: Array(suffix.dropFirst())) else {
             return "Failed: canceled or replacement geometry carried over stale data"
+        }
+        let crossings: [[CLLocationCoordinate2D]] = [
+            [.init(latitude: 47, longitude: 179.8), .init(latitude: 47.01, longitude: -179.9), .init(latitude: 47.02, longitude: -179.6)],
+            [.init(latitude: 85.2, longitude: 171), .init(latitude: 89.9, longitude: 178), .init(latitude: 86.2, longitude: 177)],
+            [.init(latitude: -89.9, longitude: -179.8), .init(latitude: -86.2, longitude: 179.9), .init(latitude: -85.2, longitude: 179.8)]
+        ]
+        for coordinates in crossings {
+            guard let edge = makeRoute(coordinates), let edgeLine = await edge.prepareMapPolyline(), sameLine(edgeLine, as: coordinates) else {
+                return "Failed: MapKit projection changed a polar or date-line path"
+            }
+            let middle = edge.track.length / 2
+            guard let middleLine = await edge.prepareRemainingPolyline(from: middle),
+                  sameLine(middleLine, as: referenceSlice(edge.track, at: middle)) else {
+                return "Failed: polar or date-line slice disagrees with native coordinates"
+            }
         }
 
         let full = repeatedFull.sorted(), part = repeatedWindow.sorted()
-        return String(format: "Passed. 80,000 points. Off-main cold index %.3f ms elapsed. Main actor cold map line %.3f ms, full search line %.3f ms, remaining line %.3f ms. Warm full setup %.4f ms median / %.4f ms p95. Warm remaining setup %.4f ms median / %.4f ms p95.",
-                      indexCold, fullCold, zeroCold, sliceCold, full[49], full[94], part[49], part[94])
+        return String(format: "Passed. 80,000 points. Cold elapsed off-main index %.3f ms; off-main projection %.3f ms. Main actor map-line adoption %.3f ms; first map bounds %.3f ms; first remaining overlay setup %.3f ms; new cursor setup %.3f ms. Warm full %.3f µs median / %.3f µs p95. Warm remaining %.3f µs median / %.3f µs p95 (50 x 200 accesses).",
+                      indexCold, projectionCold, fullCold, boundsCold, sliceCold, nextElapsed, (full[24] + full[25]) / 2, full[47], (part[24] + part[25]) / 2, part[47])
     }
 
     private func makeRoute(_ coordinates: [CLLocationCoordinate2D]) -> PlannedRoute? {
@@ -92,11 +135,19 @@ struct ValidationGeometryHarness: View {
 
     private func sameLine(_ line: MKPolyline, as coordinates: [CLLocationCoordinate2D]) -> Bool {
         let reference = MKPolyline(coordinates: coordinates, count: coordinates.count)
-        guard line.pointCount == reference.pointCount else { return false }
+        let actualBounds = line.boundingMapRect, expectedBounds = reference.boundingMapRect
+        guard line.pointCount == reference.pointCount,
+              actualBounds.origin.x == expectedBounds.origin.x, actualBounds.origin.y == expectedBounds.origin.y,
+              actualBounds.size.width == expectedBounds.size.width, actualBounds.size.height == expectedBounds.size.height else { return false }
         return withExtendedLifetime((line, reference)) {
             let actual = line.points(), expected = reference.points()
             return (0..<line.pointCount).allSatisfy { actual[$0].x == expected[$0].x && actual[$0].y == expected[$0].y }
         }
+    }
+
+    private func referenceSlice(_ track: RouteTrack, at metres: Double) -> [CLLocationCoordinate2D] {
+        let first = track.cumulative.firstIndex { $0 > metres } ?? track.points.endIndex
+        return [track.point(at: metres).coordinate] + track.points[first...].map(\.coordinate)
     }
 
     private func timed<T>(_ work: () -> T) -> (T, Double) {

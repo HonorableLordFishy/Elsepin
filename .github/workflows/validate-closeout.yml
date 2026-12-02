@@ -13,6 +13,7 @@ jobs:
       ROUTE_POLISH: ${{ contains(github.event.head_commit.message, '[route-polish]') }}
       RECHECK_ROUTE_UI: ${{ contains(github.event.head_commit.message, '[recheck-route-ui]') }}
       LOADING_LATENCY: ${{ contains(github.event.head_commit.message, '[loading-latency]') }}
+      COLD_GEOMETRY: ${{ contains(github.event.head_commit.message, '[cold-geometry]') }}
       SIMULATOR_CONFIGURATION: ${{ contains(github.event.head_commit.message, '[loading-latency]') && 'Release' || 'Debug' }}
       SECONDARY_UI: ${{ contains(github.event.head_commit.message, '[secondary-ui]') }}
       VERIFY_MAP: ${{ contains(github.event.head_commit.message, '[verify-map]') }}
@@ -37,7 +38,9 @@ jobs:
       - name: Check focused Swift rules
         if: env.VALIDATION_ONLY != 'true'
         run: |
-          if [[ "$LOADING_LATENCY" == "true" ]]; then
+          if [[ "$COLD_GEOMETRY" == "true" ]]; then
+            swift test -c release --filter '\.(RouteMarkerTests|RouteMapGeometryTests|RouteInteractionTests|RouteSearchCorridorTests|RouteManeuverTests)/'
+          elif [[ "$LOADING_LATENCY" == "true" ]]; then
             swift test -c release --filter '\.(RouteInteractionTests|RouteMarkerTests|RouteMapGeometryTests|RouteSearchCorridorTests|RouteManeuverTests|RouteTimingTests|TripFeaturesTests|PinLibraryTests|PlaceSearchCacheTests)/'
           elif [[ "$ROUTE_POLISH" == "true" ]]; then
             swift test --filter '\.(RouteMarkerTests|RouteLegEditingTests|RouteSearchCorridorTests|RouteManeuverTests|RouteTimingTests|RoutePlanningTests|PairingActivityTests|SessionPresentationTests|BackupImportReviewTests|AppResetTests|PersonalizationTests)/'
@@ -58,7 +61,14 @@ jobs:
           fi
           git show "$baseline:Shared/RouteGeometry.swift" > "$bench/previous.swift"
           versions=("$bench/previous.swift")
-          if [[ "$LOADING_LATENCY" == "true" ]]; then
+          if [[ "$COLD_GEOMETRY" == "true" ]]; then
+            prior=9eeb57240b26b9cace93482d2e340a278ca8020b
+            if ! git cat-file -e "$prior^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$prior"
+            fi
+            git show "$prior:Shared/RouteGeometry.swift" > "$bench/before-projection.swift"
+            versions=("$bench/before-projection.swift")
+          elif [[ "$LOADING_LATENCY" == "true" ]]; then
             prior=87c01bf0978bed4b98832ac17e14c3d602e49688
             if ! git cat-file -e "$prior^{commit}" 2>/dev/null; then
               git fetch --no-tags --depth=1 origin "$prior"
@@ -115,7 +125,15 @@ jobs:
       - name: Run focused native UI checks
         id: ui
         run: |
-          if [[ "$LOADING_LATENCY" == "true" ]]; then
+          if [[ "$COLD_GEOMETRY" == "true" ]]; then
+            methods=(
+              ElsepinFlowUITests/testLargeRouteGeometryIsReusedOnReopen
+              ElsepinFlowUITests/testSecondaryRouteMapsReuseGeometryAndKeepControls
+              ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination
+              ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
+              ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
+            )
+          elif [[ "$LOADING_LATENCY" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testLargeRouteGeometryIsReusedOnReopen
               ElsepinFlowUITests/testRepeatedPlaceSearchReusesProviderResponse

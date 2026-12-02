@@ -64,7 +64,7 @@ struct MapHomeView: View {
     @State private var didPlaceRouteJumpMarker = false
     // Correlates discrete diagnostic events only; never drives route movement.
     @State private var markerTrace: RouteDiagnosticAttempt?
-    @State private var activePolyline: MKPolyline?
+    @State private var displayedPolyline: (routeID: UUID, line: MKPolyline)?
     @State private var snapIndex: (routeID: UUID, index: RouteSnapIndex)?
     @State private var markerScreenPoint: CGPoint?
     @State private var sketchViewport = SketchMapViewport()
@@ -136,7 +136,11 @@ struct MapHomeView: View {
         session.activeRoute != nil && !planner.isDrawing && session.canEditRouteMovement && !session.status.isDropped
     }
     private var canSnapRouteMarker: Bool {
-        canSelectRouteMarker && snapIndex?.routeID == session.activeRoute?.id
+        canSelectRouteMarker && snapIndex?.routeID == session.activeRoute?.id && activePolyline != nil
+    }
+    private var activePolyline: MKPolyline? {
+        guard let route = displayedRoute else { return nil }
+        return displayedPolyline?.routeID == route.id ? displayedPolyline?.line : route.preparedMapPolyline
     }
     private var canAdjustPin: Bool {
         guard let pin = session.pin else { return false }
@@ -676,13 +680,26 @@ struct MapHomeView: View {
         .onChange(of: canSelectRouteMarker) { _, allowed in
             if !allowed { selection = nil; markerDragging = false; routeTouchMap.map = nil }
         }
-        .onChange(of: displayedRoute?.id, initial: true) { _, _ in
-            activePolyline = displayedRoute?.mapPolyline
+        .onChange(of: displayedRoute?.id, initial: true) { _, id in
+            if displayedPolyline?.routeID != id { displayedPolyline = nil }
+            if let route = displayedRoute, let line = route.preparedMapPolyline {
+                displayedPolyline = (route.id, line)
+            }
             if session.journey == nil {
                 routeOverview = nil
-                if let route = displayedRoute {
+                if let route = displayedRoute, activePolyline != nil {
                     showRouteOverview(returningTo: routeDetailPosition(route.track.point(at: 0).coordinate))
                 }
+            }
+        }
+        .task(id: displayedRoute?.id) {
+            guard let route = displayedRoute, displayedPolyline?.routeID != route.id else { return }
+            let initialPosition = position
+            guard let line = await route.prepareMapPolyline(), !Task.isCancelled,
+                  displayedRoute?.id == route.id else { return }
+            displayedPolyline = (route.id, line)
+            if session.journey == nil, position == initialPosition || !position.positionedByUser {
+                showRouteOverview(returningTo: routeDetailPosition(route.track.point(at: 0).coordinate))
             }
         }
         .onChange(of: session.journey?.travelledMetres) { _, _ in
@@ -982,6 +999,7 @@ struct MapHomeView: View {
             HStack(spacing: 0) {
                 mapButton(routeOverview == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                           label: routeOverview == nil ? "Route overview" : "Return to route detail") { toggleRouteOverview() }
+                    .disabled(activePolyline == nil && routeOverview == nil)
                 followButton
             }
             .padding(toolbarCapsulePadding)

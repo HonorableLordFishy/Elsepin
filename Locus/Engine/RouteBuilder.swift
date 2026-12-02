@@ -34,14 +34,38 @@ struct PlannedRoute: Identifiable {
     let jumpTimingCache = RouteTimingCache()
 
     @MainActor var preparedSnapIndex: RouteSnapIndex? { geometry.snapIndex }
-    @MainActor var mapPolyline: MKPolyline { geometry.fullLine(for: coordinates) }
+    @MainActor var preparedMapPolyline: MKPolyline? { geometry.polyline }
 
     @MainActor func prepareSnapIndex() async -> RouteSnapIndex? {
         await geometry.prepareIndex(for: track)
     }
 
-    @MainActor func remainingPolyline(from metres: Double) -> MKPolyline {
-        geometry.remainingLine(track: track, coordinates: coordinates, from: metres)
+    @MainActor func prepareMapProjection() async {
+        await geometry.prepareProjection(track: track, coordinates: coordinates)
+    }
+
+    @MainActor func makeProjectedMapPolyline() -> MKPolyline? { geometry.fullLine() }
+
+    @MainActor func prepareMapPolyline() async -> MKPolyline? {
+        if let preparedMapPolyline { return preparedMapPolyline }
+        await prepareMapProjection()
+        return Task.isCancelled ? nil : makeProjectedMapPolyline()
+    }
+
+    @MainActor func preparedRemainingPolyline(from metres: Double) -> MKPolyline? {
+        geometry.preparedRemainingLine(from: boundedLineStart(metres))
+    }
+
+    @MainActor func prepareRemainingPolyline(from metres: Double) async -> MKPolyline? {
+        let start = boundedLineStart(metres)
+        if let line = geometry.preparedRemainingLine(from: start) { return line }
+        await prepareMapProjection()
+        guard !Task.isCancelled else { return nil }
+        return await geometry.remainingLine(track: track, from: start)
+    }
+
+    private func boundedLineStart(_ metres: Double) -> Double {
+        metres.isFinite ? min(track.length, max(0, metres)) : 0
     }
 
     func supports(_ mode: TravelMode) -> Bool {
@@ -58,13 +82,16 @@ struct PlannedRoute: Identifiable {
 }
 
 /// Copies of a plan share its immutable geometry. The main actor owns cache
-/// state while the first snap index builds on a detached task.
+/// state while projection and index construction run on detached tasks.
 final class PlannedRouteGeometry {
     @MainActor fileprivate private(set) var snapIndex: RouteSnapIndex?
     @MainActor private var indexPreparation: Task<RouteSnapIndex, Never>?
-    private var polyline: MKPolyline?
-    private var completeSearchLine: MKPolyline?
-    private var latestSlice: (metres: Double, line: MKPolyline)?
+    @MainActor fileprivate private(set) var polyline: MKPolyline?
+    @MainActor private var completeSearchLine: MKPolyline?
+    @MainActor private var latestSlice: (metres: Double, line: MKPolyline)?
+    @MainActor private var projected: ProjectedRouteLines?
+    @MainActor private var projectionPreparation: Task<ProjectedRouteLines, Never>?
+    @MainActor private var slicePreparation: (metres: Double, id: UUID, task: Task<[MKMapPoint], Never>)?
 
     @MainActor fileprivate func prepareIndex(for track: RouteTrack) async -> RouteSnapIndex? {
         guard !Task.isCancelled else { return nil }
@@ -81,39 +108,99 @@ final class PlannedRouteGeometry {
         return Task.isCancelled ? nil : index
     }
 
-    @MainActor fileprivate func fullLine(for coordinates: [CLLocationCoordinate2D]) -> MKPolyline {
+    @MainActor fileprivate func prepareProjection(track: RouteTrack, coordinates: [CLLocationCoordinate2D]) async {
+        guard projected == nil, !Task.isCancelled else { return }
+        let preparation = projectionPreparation ?? Task.detached(priority: .userInitiated) {
+            ProjectedRouteLines(track: track, coordinates: coordinates)
+        }
+        projectionPreparation = preparation
+        projected = await preparation.value
+        projectionPreparation = nil
+    }
+
+    @MainActor fileprivate func fullLine() -> MKPolyline? {
         if let polyline { return polyline }
-        let line = MKPolyline(coordinates: coordinates, count: coordinates.count)
+        guard let projected else { return nil }
+        let line = MKPolyline(points: projected.original, count: projected.original.count)
         polyline = line
         return line
     }
 
-    @MainActor fileprivate func remainingLine(track: RouteTrack, coordinates: [CLLocationCoordinate2D], from metres: Double) -> MKPolyline {
-        let start = metres.isFinite ? min(track.length, max(0, metres)) : 0
+    @MainActor fileprivate func preparedRemainingLine(from start: Double) -> MKPolyline? {
+        if start == 0 { return completeSearchLine ?? (projected?.sameVertices == true ? polyline : nil) }
+        return latestSlice?.metres == start ? latestSlice?.line : nil
+    }
+
+    @MainActor fileprivate func remainingLine(track: RouteTrack, from start: Double) async -> MKPolyline? {
+        if let line = preparedRemainingLine(from: start) { return line }
+        guard let projected else { return nil }
         if start == 0 {
-            if let completeSearchLine { return completeSearchLine }
-            // RouteTrack removes near-duplicate vertices. Share the map line
-            // only when the track and original coordinates agree exactly.
-            let canShareFullLine = coordinates.count == track.points.count && zip(coordinates, track.points).allSatisfy { coordinate, point in
-                coordinate.latitude == point.latitude && coordinate.longitude == point.longitude
-            }
-            let line = canShareFullLine ? fullLine(for: coordinates) : slice(track: track, from: start)
+            let line = projected.sameVertices ? fullLine() : MKPolyline(points: projected.cleaned, count: projected.cleaned.count)
             completeSearchLine = line
             return line
         }
-        if let latestSlice, latestSlice.metres == start { return latestSlice.line }
-        let line = slice(track: track, from: start)
+        let first = track.firstVertex(after: start)
+        let line: MKPolyline
+        if projected.requiresNativeSlice {
+            // Let MapKit decide how to project freshly cropped geometry near
+            // the world seam or the poles. No MapKit object crosses actors.
+            let request: (metres: Double, id: UUID, task: Task<[MKMapPoint], Never>)
+            if let existing = slicePreparation, existing.metres == start {
+                request = existing
+            } else {
+                request = (start, UUID(), Task.detached(priority: .userInitiated) {
+                    let coordinates = [track.point(at: start).coordinate] + track.points[first...].map(\.coordinate)
+                    return ProjectedRouteLines.project(coordinates)
+                })
+                slicePreparation = request
+            }
+            let points = await request.task.value
+            guard !Task.isCancelled else { return nil }
+            if let line = preparedRemainingLine(from: start) { return line }
+            guard slicePreparation?.id == request.id else { return MKPolyline(points: points, count: points.count) }
+            slicePreparation = nil
+            line = MKPolyline(points: points, count: points.count)
+        } else if track.cumulative[first - 1] == start {
+            // A valid track has at least two cleaned map points, and MapKit
+            // copies the selected region before the borrowed buffer closes.
+            line = projected.cleaned.withUnsafeBufferPointer { points in
+                MKPolyline(points: points.baseAddress!.advanced(by: first - 1), count: points.count - first + 1)
+            }
+        } else {
+            var points: [MKMapPoint] = []
+            points.reserveCapacity(track.points.count - first + 1)
+            points.append(MKMapPoint(track.point(at: start).coordinate))
+            points.append(contentsOf: projected.cleaned[first...])
+            line = MKPolyline(points: points, count: points.count)
+        }
         latestSlice = (start, line)
-        return line
+        return Task.isCancelled ? nil : line
+    }
+}
+
+/// Transfer only value data between executors. The worker never publishes its
+/// MKPolyline or its borrowed point buffer.
+private struct ProjectedRouteLines: Sendable {
+    let original: [MKMapPoint]
+    let cleaned: [MKMapPoint]
+    let sameVertices: Bool
+    let requiresNativeSlice: Bool
+
+    init(track: RouteTrack, coordinates: [CLLocationCoordinate2D]) {
+        original = Self.project(coordinates)
+        sameVertices = coordinates.count == track.points.count && zip(coordinates, track.points).allSatisfy { coordinate, point in
+            coordinate.latitude == point.latitude && coordinate.longitude == point.longitude
+        }
+        cleaned = sameVertices ? original : Self.project(track.points.map(\.coordinate))
+        requiresNativeSlice = track.points.contains { abs($0.latitude) > 85 } ||
+            zip(track.points, track.points.dropFirst()).contains { abs($0.longitude - $1.longitude) > 180 }
     }
 
-    @MainActor private func slice(track: RouteTrack, from metres: Double) -> MKPolyline {
-        let first = track.firstVertex(after: metres)
-        var points: [CLLocationCoordinate2D] = []
-        points.reserveCapacity(track.points.count - first + 1)
-        points.append(track.point(at: metres).coordinate)
-        points.append(contentsOf: track.points[first...].lazy.map(\.coordinate))
-        return MKPolyline(coordinates: points, count: points.count)
+    static func project(_ coordinates: [CLLocationCoordinate2D]) -> [MKMapPoint] {
+        let line = MKPolyline(coordinates: coordinates, count: coordinates.count)
+        return withExtendedLifetime(line) {
+            Array(UnsafeBufferPointer(start: line.points(), count: line.pointCount))
+        }
     }
 }
 

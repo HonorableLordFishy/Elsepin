@@ -111,6 +111,47 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [passed], timeout: 20), .completed, report.label)
     }
 
+    func testSecondaryRouteMapsReuseGeometryAndKeepControls() throws {
+        launchRoutes()
+        let requests = try XCTUnwrap(savedSnapshot()["directionsRequests"] as? Int)
+        app.buttons["Open saved route"].tap()
+        let planner = app.navigationBars["Plan a route"]
+        XCTAssertTrue(planner.waitForExistence(timeout: 5))
+
+        let preview = app.buttons["Preview without changing location"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        preview.tap()
+        let practice = app.navigationBars["Route preview"]
+        XCTAssertTrue(practice.waitForExistence(timeout: 5))
+        let seek = app.sliders["Preview position"]
+        let start = seek.value as? String
+        seek.adjust(toNormalizedSliderPosition: 0.6)
+        XCTAssertNotEqual(seek.value as? String, start)
+        practice.buttons["Done"].tap()
+
+        routeControl(app.buttons["Stop and route options"]).tap()
+        app.buttons["Pause on this path"].tap()
+        let pause = app.navigationBars["Pause along path"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        let position = app.sliders["Stop position along route"]
+        let midpoint = position.value as? String
+        position.adjust(toNormalizedSliderPosition: 0.8)
+        XCTAssertNotEqual(position.value as? String, midpoint)
+        pause.buttons.element(boundBy: 0).tap()
+
+        routeControl(app.buttons["Options"]).tap()
+        routeControl(app.buttons["Move places on map"]).tap()
+        let editor = app.navigationBars["Edit route on map"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        app.buttons["Add stop"].tap()
+        XCTAssertTrue(app.staticTexts["Tap the map to add a stop"].exists)
+        app.buttons["Cancel add"].tap()
+        editor.buttons["Done"].tap()
+        XCTAssertTrue(planner.waitForExistence(timeout: 5))
+        closeRoute()
+        XCTAssertEqual(try savedSnapshot()["directionsRequests"] as? Int, requests)
+    }
+
     func testLargeRouteGeometryIsReusedOnReopen() {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]

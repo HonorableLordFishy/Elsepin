@@ -223,11 +223,13 @@ struct AddPathStopSheet: View {
         ShiftEditorContainer {
             Form {
                 Section {
-                    Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
-                        MapPolyline(coordinates: route.coordinates).stroke(LocusTheme.accent, lineWidth: 4)
-                        Marker("Stop", coordinate: route.track.point(at: fraction * route.track.length).coordinate).tint(.orange)
-                        if liveRoute, session.activeRoute?.id == route.id, let progress = session.journey {
-                            Marker("Current route position", systemImage: "location.fill", coordinate: route.track.point(at: progress.travelledMetres).coordinate).tint(LocusTheme.accentSecondary)
+                    PreparedRouteMap(route: route) { line in
+                        Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
+                            if let line { MapPolyline(line).stroke(LocusTheme.accent, lineWidth: 4) }
+                            Marker("Stop", coordinate: route.track.point(at: fraction * route.track.length).coordinate).tint(.orange)
+                            if liveRoute, session.activeRoute?.id == route.id, let progress = session.journey {
+                                Marker("Current route position", systemImage: "location.fill", coordinate: route.track.point(at: progress.travelledMetres).coordinate).tint(LocusTheme.accentSecondary)
+                            }
                         }
                     }.frame(height: 190)
                     .overlay(alignment: .bottomTrailing) {

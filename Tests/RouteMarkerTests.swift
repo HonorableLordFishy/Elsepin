@@ -190,4 +190,24 @@ final class RouteMarkerTests: XCTestCase {
         XCTAssertNil(index.nearest(to: RoutePoint(latitude: .nan, longitude: 0)))
         XCTAssertNil(index.nearest(to: outward[0], within: (track.length + 1)...(track.length + 2)))
     }
+
+    func testExactCrossingTiePrefersEarlierPassAndEarlierSegmentAtSharedVertex() throws {
+        let center = RoutePoint(latitude: 0, longitude: 0)
+        let east = RoutePoint(latitude: 0, longitude: 0.002)
+        let north = RoutePoint(latitude: 0.002, longitude: 0)
+        let west = RoutePoint(latitude: 0, longitude: -0.002)
+        let south = RoutePoint(latitude: -0.002, longitude: 0)
+        let track = try XCTUnwrap(RouteTrack([center, east, north, west, center, south, west, north, east, center]))
+        let index = RouteSnapIndex(track: track)
+        let secondPass = track.cumulative[4]
+        let equal = try XCTUnwrap(index.nearest(to: center, preferredDistance: secondPass / 2))
+        XCTAssertEqual(equal.metres, 0)
+        XCTAssertEqual(equal.segmentIndex, 1)
+        let later = try XCTUnwrap(index.nearest(to: center, preferredDistance: secondPass))
+        XCTAssertEqual(later.metres, secondPass)
+        XCTAssertEqual(later.segmentIndex, 4)
+        let boundary = try XCTUnwrap(index.nearest(to: center, within: secondPass...secondPass))
+        XCTAssertEqual(boundary.metres, secondPass)
+        XCTAssertEqual(boundary.segmentIndex, 4)
+    }
 }

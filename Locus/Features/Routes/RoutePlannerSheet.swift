@@ -150,6 +150,14 @@ struct RoutePlannerSheet: View {
             .task(id: route?.id) {
                 if let route { _ = await route.prepareSnapIndex() }
             }
+            .task(id: route?.id) {
+                guard let requested = route, previewLine?.id != requested.id else { return }
+                let initialPosition = previewPosition
+                guard let line = await requested.prepareMapPolyline(), !Task.isCancelled,
+                      route?.id == requested.id else { return }
+                previewLine = (requested.id, line)
+                if previewPosition == initialPosition || !previewPosition.positionedByUser { resetPreviewFit(requested) }
+            }
             .confirmationDialog("Replace this saved path with new directions?", isPresented: $confirmStoredRecalculation, titleVisibility: .visible) {
                 Button("Recalculate directions") {
                     if swapBeforeRecalculation { planner.swap(mode: displayMode) }
@@ -713,6 +721,7 @@ struct RoutePlannerSheet: View {
             Image(systemName: previewDetail == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
                 .frame(minWidth: 24)
         }.buttonStyle(PlannerMapControlStyle())
+            .disabled(route != nil && previewLine?.id != route?.id)
             .accessibilityLabel(previewDetail == nil ? "Fit route" : "Return to route detail")
     }
 
@@ -726,6 +735,10 @@ struct RoutePlannerSheet: View {
     private func resetPreviewFit(_ route: PlannedRoute?) {
         previewCamera = nil
         previewDetail = nil
+        if previewLine?.id != route?.id {
+            previewLine = nil
+            if route != nil, route?.preparedMapPolyline == nil { previewPosition = .automatic }
+        }
         fitPreview(route, preserveCamera: false)
     }
 
@@ -740,8 +753,8 @@ struct RoutePlannerSheet: View {
 
     private func fitPreview(_ route: PlannedRoute?, preserveCamera: Bool) {
         if let route {
-            if previewLine?.id != route.id {
-                previewLine = (route.id, route.mapPolyline)
+            if previewLine?.id != route.id, let line = route.preparedMapPolyline {
+                previewLine = (route.id, line)
             }
             let metres = hasJourney ? session.journey?.travelledMetres ?? 0 : 0
             if let rect = previewLine?.line.boundingMapRect {

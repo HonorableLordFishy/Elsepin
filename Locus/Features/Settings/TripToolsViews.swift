@@ -25,13 +25,12 @@ struct TripRecoveryView: View {
                     "Keep LocalDevVPN on. Turning off Remember interrupted trips or choosing Stop/End route cancels automatic recovery."
                 ])
             }.shiftSettingsRows()
-            if session.recoveryAvailable, let saved = recovery.checkpoint, let route = saved.trip.plannedRoute {
+            if session.recoveryAvailable, let saved = recovery.checkpoint {
                 Section("Interrupted trip") {
                     Text(saved.trip.name).font(.headline)
-                    Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
-                        MapPolyline(coordinates: route.coordinates).stroke(LocusTheme.accent, lineWidth: 4)
-                        Marker("Saved point", coordinate: route.track.point(at: saved.metres).coordinate)
-                    }.frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 16))
+                    RecoveryRouteMap(checkpoint: saved)
+                        .id(RecoveryRouteMap.ID(tripID: saved.trip.id, savedAt: saved.savedAt))
+                        .frame(height: 170).clipShape(RoundedRectangle(cornerRadius: 16))
                     LabeledContent("Saved progress", value: JourneyText.distance(saved.metres))
                     LabeledContent("Saved", value: saved.savedAt.formatted(date: .abbreviated, time: .shortened))
                     Text("Resumes from the saved point, including any remaining stops.")
@@ -71,6 +70,32 @@ struct TripRecoveryView: View {
         .loggedConfirmationDialog("Discard the saved recovery point?", isPresented: $confirmDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) { session.discardRecovery() }
         } message: { Text("This removes the saved route progress. It does not stop or clear a location already set on your phone.") }
+    }
+}
+
+private struct RecoveryRouteMap: View {
+    struct ID: Hashable {
+        let tripID: UUID
+        let savedAt: Date
+    }
+
+    let checkpoint: TripCheckpoint
+    @State private var display: (line: MKPolyline, point: CLLocationCoordinate2D)?
+
+    var body: some View {
+        Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
+            if let display {
+                MapPolyline(display.line).stroke(LocusTheme.accent, lineWidth: 4)
+                Marker("Saved point", coordinate: display.point)
+            }
+        }
+        .task {
+            guard display == nil else { return }
+            let trip = checkpoint.trip
+            guard let route = await Task.detached(priority: .userInitiated, operation: { trip.plannedRoute }).value,
+                  !Task.isCancelled, let line = await route.prepareMapPolyline(), !Task.isCancelled else { return }
+            display = (line, route.track.point(at: checkpoint.metres).coordinate)
+        }
     }
 }
 

@@ -76,6 +76,7 @@ private struct PreparedRouteStopSearch<Content: View>: View {
             }
             preparation.model = (route.id, model)
         }
+        .task(id: route.id) { await route.prepareMapProjection() }
     }
 }
 
@@ -466,6 +467,7 @@ private final class RouteStopSearchModel: ObservableObject {
     private let route: PlannedRoute
     private var corridor: RouteSearchCorridor
     private var lineStart: Double?
+    private var lineTask: Task<Void, Never>?
     private var order: RouteSearchCorridor.WindowOrder
     private var nextWindow: Int?
     private var missed = Set<Int>()
@@ -489,13 +491,26 @@ private final class RouteStopSearchModel: ObservableObject {
         let corridor = RouteSearchCorridor(track: route.track, index: index, fromMetres: fromMetres)
         self.corridor = corridor
         order = RouteSearchCorridor.WindowOrder(count: corridor.windowCount)
+        if let cached = route.preparedRemainingPolyline(from: corridor.startMetres) {
+            line = cached
+            lineStart = corridor.startMetres
+        }
     }
 
     func prepareLine() {
         let start = corridor.startMetres
         guard lineStart != start else { return }
         lineStart = start
-        line = route.remainingPolyline(from: start)
+        lineTask?.cancel()
+        if let cached = route.preparedRemainingPolyline(from: start) {
+            line = cached
+            return
+        }
+        lineTask = Task { [weak self, route] in
+            guard let prepared = await route.prepareRemainingPolyline(from: start), !Task.isCancelled,
+                  let self, lineStart == start else { return }
+            line = prepared
+        }
     }
 
     func refreshProgress(in session: SpoofSession) {

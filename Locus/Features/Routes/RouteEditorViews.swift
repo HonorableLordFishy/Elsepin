@@ -2,6 +2,30 @@ import Foundation
 import MapKit
 import SwiftUI
 
+/// The markers and controls can render immediately while a cold route prepares
+/// its line. A warm route shares the planner's exact MapKit polyline.
+struct PreparedRouteMap<Content: View>: View {
+    let route: PlannedRoute
+    let onReady: ((MKPolyline) -> Void)?
+    let content: (MKPolyline?) -> Content
+    @State private var loaded: (id: UUID, line: MKPolyline)?
+
+    init(route: PlannedRoute, onReady: ((MKPolyline) -> Void)? = nil, @ViewBuilder content: @escaping (MKPolyline?) -> Content) {
+        self.route = route
+        self.onReady = onReady
+        self.content = content
+    }
+
+    var body: some View {
+        content(loaded?.id == route.id ? loaded?.line : route.preparedMapPolyline)
+            .task(id: route.id) {
+                guard let line = await route.prepareMapPolyline(), !Task.isCancelled else { return }
+                loaded = (route.id, line)
+                onReady?(line)
+            }
+    }
+}
+
 /// Receives an immutable route and local playback settings only. No session,
 /// pairing store, location service, or location-write callback is available here.
 struct RoutePracticeSheet: View {
@@ -25,17 +49,19 @@ struct RoutePracticeSheet: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
-                Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
-                    MapPolyline(coordinates: route.coordinates).stroke(LocusTheme.accent, lineWidth: 5)
-                    Marker("Start", systemImage: "circle", coordinate: route.origin.coordinate).tint(.secondary)
-                    Marker("Finish", systemImage: "flag.checkered", coordinate: route.destination.coordinate).tint(.secondary)
-                    ForEach(route.stops) { stop in
-                        Marker(stop.name, systemImage: "pause.circle", coordinate: route.track.point(at: stop.metres).coordinate).tint(.orange)
-                    }
-                    Annotation("Preview dot", coordinate: route.track.point(at: preview.metres).coordinate) {
-                        Image(systemName: currentMode.icon).font(.headline).foregroundStyle(.white)
-                            .frame(width: 36, height: 36).background(.orange, in: Circle())
-                            .overlay(Circle().stroke(.white, lineWidth: 3))
+                PreparedRouteMap(route: route) { line in
+                    Map(initialPosition: .automatic, interactionModes: [.pan, .zoom]) {
+                        if let line { MapPolyline(line).stroke(LocusTheme.accent, lineWidth: 5) }
+                        Marker("Start", systemImage: "circle", coordinate: route.origin.coordinate).tint(.secondary)
+                        Marker("Finish", systemImage: "flag.checkered", coordinate: route.destination.coordinate).tint(.secondary)
+                        ForEach(route.stops) { stop in
+                            Marker(stop.name, systemImage: "pause.circle", coordinate: route.track.point(at: stop.metres).coordinate).tint(.orange)
+                        }
+                        Annotation("Preview dot", coordinate: route.track.point(at: preview.metres).coordinate) {
+                            Image(systemName: currentMode.icon).font(.headline).foregroundStyle(.white)
+                                .frame(width: 36, height: 36).background(.orange, in: Circle())
+                                .overlay(Circle().stroke(.white, lineWidth: 3))
+                        }
                     }
                 }
                 .mapStyle(.standard(elevation: .flat)).mapControlVisibility(.hidden)
@@ -168,29 +194,31 @@ struct RouteWaypointEditor: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
-                MapReader { proxy in
-                    Map(position: $position, interactionModes: [.pan, .zoom]) {
-                        MapPolyline(coordinates: route.coordinates).stroke(.gray.opacity(0.6), lineWidth: 4)
-                        MapPolyline(coordinates: handles.map { $0.point.coordinate })
-                            .stroke(.orange.opacity(0.6), style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
-                        ForEach(handles) { handle in
-                            Annotation(handle.label, coordinate: handle.point.coordinate) {
-                                Text(handle.label).font(.headline.monospacedDigit()).foregroundStyle(.white)
-                                    .frame(width: 44, height: 44).background(LocusTheme.accent, in: Circle())
-                                    .overlay(Circle().stroke(.white, lineWidth: 2)).contentShape(Circle())
-                                    .highPriorityGesture(handleDrag(handle, proxy: proxy))
-                                    .accessibilityLabel(handle.id == Self.startID ? "Drag start" : handle.id == Self.endID ? "Drag finish" : "Drag stop \(handle.label)")
+                PreparedRouteMap(route: route, onReady: fitOriginalPath) { line in
+                    MapReader { proxy in
+                        Map(position: $position, interactionModes: [.pan, .zoom]) {
+                            if let line { MapPolyline(line).stroke(.gray.opacity(0.6), lineWidth: 4) }
+                            MapPolyline(coordinates: handles.map { $0.point.coordinate })
+                                .stroke(.orange.opacity(0.6), style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
+                            ForEach(handles) { handle in
+                                Annotation(handle.label, coordinate: handle.point.coordinate) {
+                                    Text(handle.label).font(.headline.monospacedDigit()).foregroundStyle(.white)
+                                        .frame(width: 44, height: 44).background(LocusTheme.accent, in: Circle())
+                                        .overlay(Circle().stroke(.white, lineWidth: 2)).contentShape(Circle())
+                                        .highPriorityGesture(handleDrag(handle, proxy: proxy))
+                                        .accessibilityLabel(handle.id == Self.startID ? "Drag start" : handle.id == Self.endID ? "Drag finish" : "Drag stop \(handle.label)")
+                                }
                             }
                         }
+                        .mapStyle(.standard(elevation: .flat)).mapControlVisibility(.hidden)
+                        .onTapGesture(coordinateSpace: .named("waypointMap")) { point in
+                            guard addingStop, stops.count < 8, let coordinate = proxy.convert(point, from: .named("waypointMap")) else { return }
+                            remember()
+                            stops.append(TripWaypoint(name: "Map stop \(stops.count + 1)", point: RoutePoint(coordinate), waitSeconds: 0))
+                            addingStop = false
+                        }
+                        .coordinateSpace(name: "waypointMap")
                     }
-                    .mapStyle(.standard(elevation: .flat)).mapControlVisibility(.hidden)
-                    .onTapGesture(coordinateSpace: .named("waypointMap")) { point in
-                        guard addingStop, stops.count < 8, let coordinate = proxy.convert(point, from: .named("waypointMap")) else { return }
-                        remember()
-                        stops.append(TripWaypoint(name: "Map stop \(stops.count + 1)", point: RoutePoint(coordinate), waitSeconds: 0))
-                        addingStop = false
-                    }
-                    .coordinateSpace(name: "waypointMap")
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 16)).padding(.horizontal)
                 HStack {
@@ -207,11 +235,6 @@ struct RouteWaypointEditor: View {
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
             }.padding(.bottom)
             .shiftScreen().loggedNavigationTitle("Edit route on map").navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                let line = MKPolyline(coordinates: route.coordinates, count: route.coordinates.count)
-                let rect = line.boundingMapRect
-                position = .rect(rect.insetBy(dx: -max(100, rect.width * 0.2), dy: -max(100, rect.height * 0.2)))
-            }
             .toolbar {
                 if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -221,6 +244,12 @@ struct RouteWaypointEditor: View {
             }
         }
     }
+    private func fitOriginalPath(_ line: MKPolyline) {
+        guard !position.positionedByUser, draggingID == nil else { return }
+        let rect = line.boundingMapRect
+        position = .rect(rect.insetBy(dx: -max(100, rect.width * 0.2), dy: -max(100, rect.height * 0.2)))
+    }
+
     private func remember() {
         undoFrames.append(Frame(start: start, finish: finish, stops: stops))
         if undoFrames.count > 40 { undoFrames.removeFirst() }
