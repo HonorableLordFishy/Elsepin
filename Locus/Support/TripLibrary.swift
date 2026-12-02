@@ -89,11 +89,11 @@ final class TripLibrary: ObservableObject {
             try loadGate.requireWritable(currentWorkspace: AppDataWorkspace.shared.context.generation)
             return true
         } catch TripLibraryLoadGate.AccessError.workspaceChanged {
-            error = "The data workspace changed. Reopen the library and try again."
+            self.error = "The data workspace changed. Reopen the library and try again."
         } catch TripLibraryLoadGate.AccessError.loading {
-            error = "Saved trips are still loading. Please try again when they are ready."
+            self.error = "Saved trips are still loading. Please try again when they are ready."
         } catch {
-            error = "The saved-trip file could not be read, so it has not been overwritten."
+            self.error = "The saved-trip file could not be read, so it has not been overwritten."
         }
         return false
     }

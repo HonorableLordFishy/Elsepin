@@ -19,7 +19,7 @@ Preserve historical evidence; update this file after each meaningful change or t
 2. Library mutation guards reject pre-load, failed-read and stale-workspace writes. Retry preserves the original file; explicit clear invalidates in-flight reads so deleted data cannot reappear.
 3. Library/search/widget settings show loading or retry states rather than a false empty list. Route shortcuts wait for readiness. Widget selections must survive opening settings before routes finish loading. Imports and linked pin renames protect dependent saved-route state.
 4. Checkpoint validation reuses the already validated route track instead of constructing it twice. Bounds and invalid-data rejection remain unchanged.
-5. Saved-name filtering prepares query tokens once per list evaluation and reuses filtered lists within the view. Saved-pin naming rejects clearly distant latitudes before the original exact five-metre distance check; order, current names and address semantics remain unchanged.
+5. Saved-name filtering prepares query tokens once per list evaluation and reuses filtered lists within the view. Saved-pin naming keeps its existing ordered exact-distance scan; an experimental latitude filter was removed after matched benchmarks regressed.
 6. Widget ID dictionaries are read once and written at most once per batch. Existing IDs, no-change suppression, workspace isolation and manual movement confirmation remain intact.
 7. A separate Release validation workflow retains bounded test phases, outcomes and numeric performance samples. Navigation/startup/loading checks run before the longer regression group; failure evidence is printed even when tests fail. Raw screenshots, logs and result bundles stay on the disposable runner.
 
@@ -34,6 +34,22 @@ Preserve historical evidence; update this file after each meaningful change or t
 - Mac cached lookup: 500 samples, p50 5.459 microseconds and p95 8.791 microseconds.
 - Three automated tab journeys averaged 12.253 seconds of XCTest wall time, including automation waits; CPU mean was 4.142 seconds. These are not single-tab latency or battery measurements.
 - Numeric application-launch samples were not retained. The launch test's total duration is not a launch-latency measurement.
+
+## First combined run and correction
+
+[Run 46929798742](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46929798742), source `390969f`, passed **749 Swift tests and 38 Python tests**, plus identity/appearance checks. Production compilation caught a shadowed `error` assignment in the new library mutation guard. The correction qualifies all three catch assignments with `self.error`; simulator checks still need the corrected build.
+
+Matched Release measurements from the same Mac process:
+
+| Work | Previous | Candidate | Interpretation |
+| --- | ---: | ---: | --- |
+| Checkpoint validation, 2,000 points, p50 of 31 | 161.208 µs | 78.792 µs | Track reuse retained |
+| Checkpoint validation, 80,000 points, p50 of 31 | 7,553.000 µs | 3,688.125 µs | Track reuse retained |
+| Text filtering, 1,000 rows, median of three batches/trial | 20.763 ms | 15.294 ms | Each sample contains 3 full filters; preparation retained |
+| Naming, 40 results against 1,000 pins | 1.679 ms | 4.638 ms | Each sample contains 3 pages; latitude filter removed |
+| Naming, same-latitude worst case | 1.624 ms | 6.672 ms | Each sample contains 3 pages; latitude filter removed |
+
+Text/naming arrays contain only three batch-duration trials, not individual-operation p95 data. These measurements do not establish application launch, tab latency, network speed or battery savings. The validation host also performs its own fixture setup, so its future launch samples must be labeled as validation-harness measurements.
 
 ## Validation needed for this change
 

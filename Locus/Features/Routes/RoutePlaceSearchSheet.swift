@@ -485,8 +485,9 @@ struct RoutePlaceSearchSheet: View {
         let pins = session.savedPins
         let matches = pins.isEmpty ? page.results : page.results.map { result in
             let coordinate = result.place.coordinate
-            guard let pin = SavedPlaceNameMatch.first(near: RoutePoint(coordinate), in: pins,
-                point: { RoutePoint($0.coordinate) }, name: { $0.name }) else { return result }
+            guard let pin = pins.first(where: {
+                RoutePoint($0.coordinate).distance(to: RoutePoint(coordinate)) <= 5 && !PlaceLabel.isCoordinate($0.name)
+            }) else { return result }
             var named = result
             named.place = RoutePlace(name: pin.name, coordinate: coordinate)
             if pin.latitude == coordinate.latitude, pin.longitude == coordinate.longitude,
