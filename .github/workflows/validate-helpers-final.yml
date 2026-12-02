@@ -1,0 +1,51 @@
+name: Validate packaged Elsepin helpers
+on:
+  push:
+    branches: [codex/helper-final-107]
+    paths: [.github/workflows/validate-helpers-final.yml]
+permissions:
+  contents: read
+jobs:
+  helpers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a90f248c6043846979ba6a338c5236d847643468
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned helper requirements
+        run: python -m pip install -r CloudFindMy/requirements.txt
+      - name: Verify in-app helper packages
+        run: python scripts/package_helpers.py --check
+      - name: Run helper suites with bounded public results
+        shell: bash
+        run: |
+          python - <<'PY'
+          import contextlib, io, json, os, pathlib, re, sys, unittest
+          failed = False
+          for suite in ("Companion", "CloudFindMy"):
+              # Use isolated processes because both helpers use module names
+              # such as reports/core. Preserve ordinary unittest discovery.
+              import subprocess
+              program = """
+          import contextlib, io, json, os, pathlib, re, sys, unittest
+          suite = sys.argv[1]
+          log = pathlib.Path(os.environ["RUNNER_TEMP"]) / (suite + "-tests.log")
+          with log.open("w", encoding="utf-8") as stream, contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+              tests = unittest.defaultTestLoader.discover(suite, pattern="test_*.py")
+              result = unittest.TextTestRunner(stream=stream, verbosity=2).run(tests)
+          failed_tests = [test.id() for test, _ in result.failures + result.errors]
+          print("HELPER_TESTS " + json.dumps({"suite": suite, "executed": result.testsRun,
+              "failed": len(result.failures), "errors": len(result.errors), "skipped": len(result.skipped),
+              "failed_tests": [name for name in failed_tests if re.fullmatch(r"[A-Za-z0-9_.]+", name)]}))
+          expected = {"Companion": 21, "CloudFindMy": 107}[suite]
+          sys.exit(0 if result.wasSuccessful() and result.testsRun == expected else 1)
+          """
+              completed = subprocess.run([sys.executable, "-c", program, suite], timeout=300, check=False)
+              failed |= completed.returncode != 0
+          sys.exit(1 if failed else 0)
+          PY
