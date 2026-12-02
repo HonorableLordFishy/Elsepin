@@ -62,14 +62,15 @@ final class SavedSearchEfficiencyTests: XCTestCase {
             }
         }
         oldQueries(); newQueries() // Untimed warm-up.
-        for trial in 0..<3 {
+        // More paired samples distinguish consistent savings from runner noise.
+        for trial in 0..<31 {
             if trial.isMultiple(of: 2) {
                 repeatedQueryTimes.append(elapsed(oldQueries)); preparedQueryTimes.append(elapsed(newQueries))
             } else {
                 preparedQueryTimes.append(elapsed(newQueries)); repeatedQueryTimes.append(elapsed(oldQueries))
             }
         }
-        XCTAssertEqual(checksum, 24 * expectedCount)
-        print("SAVED_SEARCH_BENCH query pins=1000 batches_per_trial=3 trials=3 original_ms=\(repeatedQueryTimes) prepared_ms=\(preparedQueryTimes)")
+        XCTAssertEqual(checksum, 192 * expectedCount)
+        print("SAVED_SEARCH_BENCH query pins=1000 batches_per_trial=3 trials=31 original_ms=\(repeatedQueryTimes) prepared_ms=\(preparedQueryTimes)")
     }
 }

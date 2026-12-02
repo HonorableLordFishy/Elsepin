@@ -53,18 +53,19 @@ Text/naming arrays contain only three batch-duration trials, not individual-oper
 
 ## Current corrected run
 
-[Run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966) tests exact candidate `2e05b115cc07c909104822a39f6e9dea47bc99d9`. Its portable checks and Release production app/extension compilation passed. The Release simulator build and UI checks are still pending. The removed naming experiment also removes its four now-unused helper tests; no existing baseline test or selected UI assertion was dropped.
+[Run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966) tests exact candidate `2e05b115cc07c909104822a39f6e9dea47bc99d9`. Its 745 Swift and 38 Python checks, identity/appearance checks, Release production app/extension compilation, Release simulator compilation and simulator boot passed. The installation/privacy setup step hit its four-minute outer timeout before UI tests started. Its old output did not distinguish the two setup commands. A bounded setup helper with explicit phases and one timeout-only disposable-device recovery is being prepared; ordinary nonzero setup errors remain failures. The removed naming experiment also removes its four now-unused helper tests; no existing baseline test or selected UI assertion was dropped.
 
 The earlier comment-only revision `8d62df6` also ran as [46929961717](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46929961717). It confirmed the same compile error and naming regression. Checkpoint median reductions remained roughly one half; text-filter timings were noisier. Do not present the first run's text-filter percentage as a universal or end-to-end speedup.
 
 ## Validation needed for this change
 
 - [x] Complete portable tests, identity/appearance checks and Release production app/extension compilation.
-- [ ] Compile and run the Release simulator tests on a single disposable iPhone 17.
+- [x] Compile the Release simulator app and tests and boot a disposable iPhone 17.
+- [ ] Complete bounded simulator setup and run the selected UI checks.
 - [ ] Resolve the native tab preservation timeout with phase evidence; preserve native Back and drill-down state.
 - [ ] Verify actual deferred file loading leaves Map/Library/Settings usable, blocks premature writes, preserves original file bytes and widget IDs, then displays the existing route.
 - [ ] Run cache/cancellation, marker action, saved-pin address, settings backup/selective import, unreadable-file export and performance journeys.
-- [ ] Retain actual launch and tab metric samples, and matched checkpoint/search benchmark values. Report same-latitude worst-case naming results as well as distributed coordinates.
+- [ ] Retain actual launch and tab metric samples, and matched checkpoint/search benchmark values. The removed naming experiment and its same-latitude regression remain documented above. Query timing now uses 31 paired trials to reduce sensitivity to runner noise.
 - [ ] Inspect failures before changing behavior or selecting focused reruns. Do not replace failures with skips.
 - [ ] Update this document with the exact tested revision, run, counts, measurements and remaining limits.
 

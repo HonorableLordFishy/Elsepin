@@ -6,7 +6,7 @@ Work continues from `80c7085050d7b86db98cfd96a67f1be09e7f42cf` on the separate
 track reuse, prepared saved-name filtering and batched widget IDs are implemented.
 Candidate `2e05b1` passed portable checks and production app/extension compilation in
 [run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966).
-Simulator verification is pending. A slower naming-filter experiment was removed. The previous baseline passed 725 Swift
+Simulator compilation and boot passed, but installation/privacy setup timed out before UI tests. A bounded setup recovery is being prepared. A slower naming-filter experiment was removed. The previous baseline passed 725 Swift
 tests, 28 Python checks and five of six selected UI checks; native tab drill-down
 preservation timed out and now has bounded phase diagnostics.
 

@@ -135,6 +135,23 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertEqual(records[2][1], {"executed": 725, "failed": 0})
         self.assertNotIn("PRIVATE", json.dumps(records))
 
+    def test_assertion_locations_keep_known_source_and_drop_private_payloads(self):
+        prefix = "/PRIVATE/ElsepinFlowUITests.swift:42: error: -[LocusValidationUITests."
+        suffix = " testNativeTabsStartupControl] : XCTAssertTrue failed - PRIVATE PAYLOAD"
+        records = ci.safe_log_records([prefix + "ElsepinFlowUITests" + suffix])
+        self.assertEqual(records, [("UI_ASSERTION", {
+            "test": ci.STARTUP, "source": "Validation/UITests/ElsepinFlowUITests.swift",
+            "line": 42, "category": "assertion_failure",
+        })])
+        self.assertNotIn("PRIVATE", json.dumps(records))
+        self.assertEqual(ci.safe_log_records([prefix + "ElsepinBackupUITests" + suffix]), [])
+        self.assertEqual(ci.safe_log_records([
+            (prefix + "ElsepinFlowUITests" + suffix).replace("testNativeTabsStartupControl", "testPrivateName")
+        ]), [])
+        self.assertEqual(ci.safe_log_records([
+            (prefix + "ElsepinFlowUITests" + suffix).replace(".swift:42:", ".swift:0:")
+        ]), [])
+
     def test_counts_are_strict_and_failures_are_classified_without_echo(self):
         self.assertIsNone(ci.summary_counts({}))
         self.assertIsNone(ci.summary_counts({"passedTests": True, "failedTests": 0, "skippedTests": 0}))

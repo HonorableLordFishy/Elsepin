@@ -67,11 +67,21 @@ jobs:
         run: |
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
-      - name: Install validation app
+      - name: Install validation app with bounded phases
+        id: install
+        continue-on-error: true
         timeout-minutes: 4
         run: |
-          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Release-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
-          xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
+          python3 scripts/setup_validation_simulator.py install --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Recover one disposable simulator after a setup timeout
+        if: ${{ !cancelled() && steps.install.outcome == 'failure' && steps.install.outputs.retryable == 'true' }}
+        timeout-minutes: 12
+        run: |
+          python3 scripts/setup_validation_simulator.py recover --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Require completed simulator setup
+        if: ${{ always() && !cancelled() && steps.install.outcome != 'skipped' }}
+        run: |
+          python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
       - name: Check deferred loading and native navigation first
         id: navigation
         if: env.UI_FOCUS != 'performance'

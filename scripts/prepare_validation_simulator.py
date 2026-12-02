@@ -48,6 +48,8 @@ def main():
     device = run('xcrun', 'simctl', 'create', 'Elsepin disposable validation', device_type['identifier'], runtime['identifier'])
     with open(os.environ['GITHUB_ENV'], 'a') as env:
         env.write('VALIDATION_SIMULATOR=' + device + '\n')
+        env.write('VALIDATION_SIMULATOR_DEVICE_TYPE=' + device_type['identifier'] + '\n')
+        env.write('VALIDATION_SIMULATOR_RUNTIME=' + runtime['identifier'] + '\n')
     # Compile before boot so the simulator does not compete for compiler memory.
     print(f"Validation simulator: {device_type['name']}, {runtime['name']}, SDK {sdk}; disposable data only")
 

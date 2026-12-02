@@ -136,6 +136,19 @@ def safe_log_records(lines):
                 result.append(("UI_PHASE", {"journey": match[1], "phase": match[2],
                                             "elapsed_seconds": elapsed}))
             continue
+        assertion = re.search(
+            r"(Elsepin(?:Flow|Backup|Performance)UITests\.swift):(\d{1,6}): error: "
+            r"-\[LocusValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\] : (.*)$", line
+        )
+        if assertion:
+            test = known_test(assertion[3] + "/" + assertion[4])
+            source_line = int(assertion[2])
+            if test and source_line > 0 and assertion[1] == assertion[3] + ".swift":
+                result.append(("UI_ASSERTION", {
+                    "test": test, "source": "Validation/UITests/" + assertion[1],
+                    "line": source_line, "category": failure_category(assertion[5]),
+                }))
+            continue
         diagnostic = re.match(r"^(.*?\.swift):(\d{1,6}):(\d{1,6}): error: (.+)$", line)
         if diagnostic:
             # Forward a source path only when it resolves to a file in this public
