@@ -59,7 +59,7 @@ The earlier comment-only revision `8d62df6` also ran as [46929961717](https://gi
 
 ## Completed simulator diagnostics and current follow-up
 
-Active follow-up: [run 46935428354](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46935428354), exact validation-support revision `0b328be2a873a5b414d3dc9e12e09262df5ba366`. It is queued/running; no result is established yet.
+Completed follow-up: [run 46935428354](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46935428354), exact validation-support revision `0b328be2a873a5b414d3dc9e12e09262df5ba366`. Its overall result is failure, with 10 of 11 UI methods passing; details below.
 
 [Run 46933355505](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46933355505), revision `eb150cedb9d94878cb697c9dfbbbfe280a1de663`, passed **745 Swift and 52 Python tests**, identity/appearance checks, production app/extension compilation, Release simulator compilation, boot and setup. Install took 85.235 seconds and privacy setup 19.096 seconds; recovery was not needed.
 
@@ -68,6 +68,24 @@ The UI batch passed **2 of 3** checks: native tab drill-down and native Back com
 The follow-up runs the existing startup control separately first with a 240-second case allowance and 480-second process deadline. Navigation and ordinary regressions retain 180-second default/240-second maximum allowances. This distinguishes initial XCTest startup from the held-load fixture without dropping its assertions. The full selective-backup journey has its own 900-second maximum, matching its existing Swift request and historical passing durations of 243.718 and 304.340 seconds; other cases keep their shorter limits. All 11 distinct selected methods remain required exactly once in the full workflow.
 
 The 25 setup/reporting tests passed locally after these CI changes. The workflow reuses production compilation evidence only if every tracked input outside the six explicitly named CI-support/technical-document paths matches compiled revision `eb150ced`; any other change or comparison error triggers a normal production compile. Simulator app/test compilation always runs again. No application source changed in this follow-up.
+
+## Latest completed outcome and narrow recheck
+
+Run `46935428354` passed **745 Swift and 53 Python tests**, reused the verified production compile after its exact-input comparison, and compiled the Release simulator targets. Setup passed without recovery.
+
+- Startup control passed (59.943 s, including 50.111 s inside XCTest launch).
+- Deferred library loading passed (69.927 s, launch 19.860 s): loading UI, tab usability, pre-load write rejection, original file/widget ID preservation and displaying the existing route all passed.
+- Native tab drill-down and Back passed (47.066 s).
+- All seven selected regression methods passed: repeated search/cache, cancellation, marker action, saved-pin address refresh, unreadable-trip export/settings-only export, tab metrics and warm validation launch.
+- The full selective-backup method failed at `ElsepinBackupUITests.swift:624` after export. The workflow had omitted `scripts/stage_validation_backup.py`, which creates the simulator-local `ValidationSettingsExport.json` receipt consumed by this assertion. Missing `export`/`valid` fields therefore fail the test; this does not establish invalid exported JSON. The native workflow already uses this observer. Its addition around only this journey passed a local filesystem smoke check without modifying the exported file.
+- The regression evidence report also failed because launch samples were not projected, despite the warm-launch UI method passing. The reporter now retains bounded Apple application-launch duration variants for the selected launch test and preserves explicit units; exact variant interpretation still needs the native output.
+- The 28 isolated setup/reporting Python checks and the observer filesystem smoke check passed locally. No native pass is claimed for these final CI corrections.
+- Next run is a focused check of startup, two performance methods and selective backup. Full feature evidence above is reused only while every other tracked input matches the compiled source. Any other app/UI-test/input change returns push runs to the complete workflow. No production app code changes in this recheck.
+- Prepared Rust combined-link experiment remains local and unrun natively; eight portable probe checks and exact-project patch verification passed. It does not integrate Rust into the app.
+
+Three tab-journey clock samples were 11.1532, 11.8146 and 11.0026 seconds (mean 11.3235 s), including XCTest waits; app CPU mean was 3.6472 s. Absolute memory samples averaged 121,570.9 kB and peak samples 122,488.4 kB. These are three validation-host trials, not single-tab latency, an established performance delta or physical battery evidence. Actual launch metric samples remain unverified.
+
+The latest matched 31-trial checkpoint medians were 145.333 → 72.792 µs at 2,000 points and 5,825.375 → 2,910.625 µs at 80,000 points. Prepared filtering won all 31 pairs: median batch-derived per-filter average for 1,000 rows was 5.684 → 4.290 ms, with median paired reduction 24.5%. Earlier run measurements are retained below.
 
 ## Latest matched Release measurements
 
@@ -86,10 +104,11 @@ Prepared filtering was faster in all 31 pairs; median paired reduction was 27.1%
 - [x] Complete portable tests, identity/appearance checks and Release production app/extension compilation.
 - [x] Compile the Release simulator app and tests and boot a disposable iPhone 17.
 - [x] Complete bounded simulator setup.
-- [ ] Complete all selected UI checks; latest navigation batch passed two and timed out before the deferred-loading assertions.
+- [ ] Complete all selected UI checks: 10/11 passed in run 46935428354; selective backup needs recheck with its receipt observer.
 - [x] Verify native Back and drill-down preservation with phase evidence: passed in run 46933355505.
-- [ ] Verify actual deferred file loading leaves Map/Library/Settings usable, blocks premature writes, preserves original file bytes and widget IDs, then displays the existing route.
-- [ ] Run cache/cancellation, marker action, saved-pin address, settings backup/selective import, unreadable-file export and performance journeys.
+- [x] Verify actual deferred file loading leaves Map/Library/Settings usable, blocks premature writes, preserves original file bytes and widget IDs, then displays the existing route.
+- [x] Run cache/cancellation, marker action, saved-pin address, unreadable-file export and performance journeys.
+- [ ] Complete selective backup/import/relaunch with its existing observer.
 - [ ] Retain actual launch and tab metric samples, and matched checkpoint/search benchmark values. The removed naming experiment and its same-latitude regression remain documented above. Query timing now uses 31 paired trials to reduce sensitivity to runner noise.
 - [ ] Inspect failures before changing behavior or selecting focused reruns. Do not replace failures with skips.
 - [ ] Update this document with the exact tested revision, run, counts, measurements and remaining limits.

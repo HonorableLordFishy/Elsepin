@@ -124,6 +124,58 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertTrue(ci.numeric_metrics_complete([ci.LAUNCH], records))
         self.assertNotIn("PRIVATE", json.dumps(records))
 
+    def test_launch_family_projects_validated_identifier_and_milliseconds(self):
+        data = self.metric(values=[800, 900, 1000])
+        metric = data[0]["testRuns"][0]["metrics"][0]
+        identifier = "com.apple.dt.XCTMetric_ApplicationLaunch-FirstFrame_2-Kit.duration"
+        metric.update(identifier=identifier, unitOfMeasurement="ms")
+        records = ci.metric_records(data, [ci.LAUNCH])
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["metric"], "application_launch_family_duration")
+        self.assertEqual(records[0]["framework_identifier"], identifier)
+        self.assertEqual(records[0]["unit"], "ms")
+        self.assertEqual(records[0]["samples"], [800, 900, 1000])
+        self.assertNotIn("PRIVATE", json.dumps(records))
+        self.assertTrue(ci.numeric_metrics_complete([ci.LAUNCH], records))
+        self.assertEqual(ci.metric_records(data, [ci.TABS]), [])
+        data[0]["testIdentifier"] = ci.TABS
+        self.assertEqual(ci.metric_records(data, [ci.TABS]), [])
+
+    def test_launch_family_rejects_invalid_identifiers(self):
+        data = self.metric()
+        metric = data[0]["testRuns"][0]["metrics"][0]
+        prefix = "com.apple.dt.XCTMetric_ApplicationLaunch"
+        for identifier in (
+            "org.private.XCTMetric_ApplicationLaunch-Test.duration",
+            prefix + "Like-Test.duration",
+            prefix + "-.duration",
+            prefix + "-a/b.duration",
+            prefix + "-c.duration",
+            prefix + "-Test.duration\n",
+            prefix + "-Test.duration.extra",
+            prefix + "-" + "a" * 81 + ".duration",
+        ):
+            with self.subTest(identifier=identifier):
+                metric["identifier"] = identifier
+                self.assertEqual(ci.metric_records(data, [ci.LAUNCH]), [])
+
+    def test_numeric_completion_requires_exact_aliases_and_positive_time_samples(self):
+        data = self.metric(ci.TABS, values=[50, 100, 150])
+        metric = data[0]["testRuns"][0]["metrics"][0]
+        metric.update(identifier="com.apple.dt.XCTMetric_Clock.time.monotonic", unitOfMeasurement="ms")
+        records = ci.metric_records(data, [ci.TABS])
+        self.assertTrue(ci.numeric_metrics_complete([ci.TABS], records))
+        self.assertFalse(ci.numeric_metrics_complete([ci.TABS], [
+            dict(records[0], metric="unrelated_clock"),
+        ]))
+        self.assertFalse(ci.numeric_metrics_complete([ci.LAUNCH], [
+            dict(records[0], test=ci.LAUNCH, metric="unrelated_launch"),
+        ]))
+        for values in ([0, 100, 150], [-1, 100, 150], [50, 100], [50, 100, float("inf")]):
+            with self.subTest(values=values):
+                metric["measurements"] = values
+                self.assertFalse(ci.numeric_metrics_complete([ci.TABS], ci.metric_records(data, [ci.TABS])))
+
     def test_launch_requires_actual_launch_samples_not_clock_or_test_duration(self):
         self.assertFalse(ci.numeric_metrics_complete([ci.LAUNCH], []))
         data = self.metric(values=[0.1, 0.2])

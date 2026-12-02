@@ -64,6 +64,9 @@ METRIC_ALIASES = {
 # Older/newer Xcode identifiers may differ. A fixed framework display name is
 # an alternative selector, never a string to forward. Unknown metrics are omitted.
 METRIC_DISPLAY_ALIASES = {"Application Launch": "application_launch"}
+APPLICATION_LAUNCH_IDENTIFIER = re.compile(
+    r"com\.apple\.dt\.XCTMetric_ApplicationLaunch(?:-[A-Za-z0-9_-]{1,80})?\.duration"
+)
 
 UNITS = {"s", "seconds", "ms", "kB", "MB", "bytes", "kI", "kC", "count", "hitches"}
 NUMBER_FIELDS = {
@@ -228,31 +231,46 @@ def metric_records(payload, selected):
                     continue
                 identifier = metric.get("identifier")
                 alias = METRIC_ALIASES.get(identifier) if isinstance(identifier, str) else None
-                if alias is None and isinstance(metric.get("displayName"), str):
-                    alias = METRIC_DISPLAY_ALIASES.get(metric["displayName"])
+                launch_identifier = (
+                    name == LAUNCH and isinstance(identifier, str)
+                    and APPLICATION_LAUNCH_IDENTIFIER.fullmatch(identifier) is not None
+                )
+                if alias is None and launch_identifier:
+                    alias = "application_launch_family_duration"
+                display_name = metric.get("displayName")
+                if alias is None and name == LAUNCH and isinstance(display_name, str):
+                    alias = METRIC_DISPLAY_ALIASES.get(display_name)
+                if alias == "application_launch" and name != LAUNCH:
+                    continue
                 unit = metric.get("unitOfMeasurement")
                 values = metric.get("measurements")
                 if (alias is None
                         or not isinstance(unit, str) or unit not in UNITS or not isinstance(values, list)
                         or not 1 <= len(values) <= 10000 or not all(map(number, values))):
                     continue
-                records.append({
+                record = {
                     "test": name, "run_index": index, "metric": alias, "unit": unit,
                     "sample_count": len(values), "samples": values[:50],
                     "samples_truncated": len(values) > 50,
                     "mean": statistics.fmean(values), "median": statistics.median(values),
                     "minimum": min(values), "maximum": max(values),
-                })
+                }
+                if launch_identifier:
+                    record["framework_identifier"] = identifier
+                records.append(record)
     return records
 
 
 def numeric_metrics_complete(selected, records):
-    required = {LAUNCH: "launch", TABS: "clock"}
+    required = {
+        LAUNCH: {"application_launch", "application_launch_family_duration"},
+        TABS: {"clock_monotonic"},
+    }
     return all(
-        any(r["test"] == test and term in r["metric"].lower()
-            and r["unit"] in {"s", "seconds"} and r["sample_count"] >= 3
-            and r["minimum"] > 0 for r in records)
-        for test, term in required.items() if test in selected
+        any(r["test"] == test and r["metric"] in aliases
+            and r["unit"] in {"s", "seconds", "ms"} and r["sample_count"] >= 3
+            and number(r["minimum"]) and r["minimum"] > 0 for r in records)
+        for test, aliases in required.items() if test in selected
     )
 
 
