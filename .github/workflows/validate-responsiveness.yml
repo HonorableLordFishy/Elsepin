@@ -77,6 +77,13 @@ jobs:
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify
+      - name: Prepare runtime shared caches before simulator boot
+        timeout-minutes: 4
+        run: |
+          # Apple recommends completing this preparation before boot when
+          # simulator startup stalls; it returns immediately for ready caches.
+          # https://developer.apple.com/forums/thread/807025
+          python3 scripts/prepare_validation_runtime_cache.py
       - name: Verify selected simulator runtime image
         timeout-minutes: 3
         run: |

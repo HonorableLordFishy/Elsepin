@@ -1,17 +1,28 @@
-# Responsiveness implementation — 2 December 2026
+# Responsiveness verification - 3 December 2026
 
 The active technical checkpoint is [PROJECT_STATUS.md](../PROJECT_STATUS.md).
-Work continues from `80c7085050d7b86db98cfd96a67f1be09e7f42cf` on the separate
-`codex/responsiveness-107` branch. Background saved-route loading, checkpoint
-track reuse, prepared saved-name filtering and batched widget IDs are implemented.
-Candidate `2e05b1` passed portable checks and production app/extension compilation in
-[run 46930795966](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46930795966).
-Simulator compilation and boot passed, but installation/privacy setup timed out before UI tests. Bounded setup recovery is implemented in `eb150ced`; [rerun 46933355505](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46933355505) is active. A slower naming-filter experiment was removed. The previous baseline passed 725 Swift
-tests, 28 Python checks and five of six selected UI checks; native tab drill-down
-preservation timed out and now has bounded phase diagnostics.
+Production inputs remain `a90f248c6043846979ba6a338c5236d847643468` on the separate
+`codex/responsiveness-107` branch. Background route loading, guarded library writes,
+checkpoint reuse, prepared saved-name filtering, batched widget IDs and reduced
+background setup/network work are implemented. Preserve prior geometry/UI fixes.
+The broad native run passed 12/13 UI methods; the marker usage round trip remains
+unresolved. Selective settings backup and real launch-clock reporting are verified.
+Two additional marker controls make the current full suite 15 methods.
 
-Keep build 107 until packaging is requested. No IPA or release is produced by
-this responsiveness workflow. Historical entries below are retained.
+[Run 47068733199](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47068733199)
+at validation source `e64f2e83` passed 745 Swift/86 Python checks and fresh production
+app/extension plus simulator compilation using Xcode 27.2. Setup stalled before UI
+under severe host pressure (7 GiB RAM, 3 CPUs, about 75 MiB free after simulator
+boot). Full functional coverage on a supported 14 GB Intel/iOS26.5 runner and a
+separate bounded Apple cache-preparation attempt on iOS27.2 are being prepared.
+Keep those OS results distinct. No UI assertions or case allowances are relaxed.
+
+Packaging is requested, but build 107 has not been produced or delivered. Keep the
+raw IPA off GitHub/Filebin. Direct private transport is currently unreachable;
+encrypted artifact pickup is prepared on an inactive branch and awaits the owner's
+explicit decision. Physical-device signing, session acceptance and battery/thermal
+measurements remain unverified. The full technical handoff has exact sources/runs.
+Historical entries below are retained.
 
 ---
 

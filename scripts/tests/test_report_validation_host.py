@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -11,6 +12,9 @@ SPEC = importlib.util.spec_from_file_location("report_validation_host", SCRIPT)
 host = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(host)
 PRIVATE = "DO-NOT-PRINT /private/name"
+OWNED = "11111111-1111-4111-8111-111111111111"
+OTHER = "22222222-2222-4222-8222-222222222222"
+WATCH = "33333333-3333-4333-8333-333333333333"
 VM = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free:                               10.
 Pages active:                             20.
@@ -52,7 +56,8 @@ class HostObservationTests(unittest.TestCase):
         record = host.collect("setup_failure", runner=runner, loadavg=lambda: (1.0, 2.0, 3.0))
         self.assertNotIn(PRIVATE, repr(record))
         self.assertEqual([c[0] for c in calls], [["sysctl", "-n", "hw.memsize", "hw.ncpu"], ["vm_stat"],
-                                              ["sysctl", "-n", "vm.swapusage"], ["ps", "-axo", "pcpu=,rss="]])
+                                              ["sysctl", "-n", "vm.swapusage"], ["ps", "-axo", "pcpu=,rss="],
+                                              ["xcrun", "simctl", "list", "devices", "-j"]])
         self.assertTrue(all(0 < c[1]["timeout"] <= 5 for c in calls))
         self.assertTrue(all(record[k]["status"] == "command_failed" for k in ("hardware", "vm", "swap", "processes")))
 
@@ -68,6 +73,7 @@ class HostObservationTests(unittest.TestCase):
         self.assertEqual(limits, [5, 5, 5])
         self.assertEqual(record["swap"]["status"], "deadline_exceeded")
         self.assertEqual(record["processes"]["status"], "deadline_exceeded")
+        self.assertEqual(record["devices"]["status"], "deadline_exceeded")
         self.assertEqual(record["elapsed_seconds"], 21)
 
     def test_each_timeout_is_reported_without_retries_or_raw_output(self):
@@ -76,7 +82,7 @@ class HostObservationTests(unittest.TestCase):
             calls.append(command)
             raise subprocess.TimeoutExpired(command, kwargs["timeout"], output=PRIVATE, stderr=PRIVATE)
         record = host.collect("post_boot", runner=runner, loadavg=lambda: (0.0, 0.0, 0.0))
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
         self.assertNotIn(PRIVATE, repr(record))
         self.assertTrue(all(record[k]["status"] == "timed_out" for k in ("hardware", "vm", "swap", "processes")))
 
@@ -95,6 +101,30 @@ class HostObservationTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertNotIn(PRIVATE, output.getvalue())
         self.assertIn('"status": "unavailable"', output.getvalue())
+
+    def test_device_inventory_distinguishes_owned_and_other_boots_without_identifiers(self):
+        data = {"devices": {
+            "com.apple.CoreSimulator.SimRuntime.iOS-27-2": [
+                {"udid": OWNED, "state": "Shutdown", "name": PRIVATE},
+                {"udid": OTHER, "state": "Booted", "name": PRIVATE}],
+            "com.apple.CoreSimulator.SimRuntime.watchOS-27-2": [
+                {"udid": WATCH, "state": "Booted", "name": PRIVATE}],
+        }}
+        result = host.parse_devices(json.dumps(data), OWNED.lower())
+        self.assertEqual(result, {"booted_total": 2, "booted_ios": 1, "owned_present": 1,
+                                  "owned_booted": 0, "owned_shutdown": 1, "owned_transitioning": 0})
+        self.assertNotIn(PRIVATE, repr(result))
+        self.assertNotIn(OWNED, repr(result))
+        data["devices"]["com.apple.CoreSimulator.SimRuntime.iOS-27-2"][0]["state"] = "Booting"
+        self.assertEqual(host.parse_devices(json.dumps(data), OWNED)["owned_transitioning"], 1)
+
+    def test_absent_owned_device_is_distinct_from_malformed_or_duplicate_inventory(self):
+        self.assertEqual(host.parse_devices('{"devices": {}}', OWNED)["owned_present"], 0)
+        for data in ({}, {"devices": []}, {"devices": {"runtime": [{"udid": PRIVATE, "state": "Booted"}]}},
+                     {"devices": {"runtime": [{"udid": OWNED, "state": "Booted"}] * 2}}):
+            with self.subTest(data=data):
+                with self.assertRaises(ValueError):
+                    host.parse_devices(json.dumps(data), OWNED)
 
 
 if __name__ == "__main__":

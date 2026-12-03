@@ -10,6 +10,7 @@ import os
 import re
 import subprocess
 import time
+import uuid
 
 PHASES = ("pre_boot", "post_boot", "setup_failure")
 COMMAND_SECONDS = 5
@@ -91,7 +92,39 @@ def parse_processes(text):
     return {"count": count, "cpu_percent_sum": round(cpu, 3), "rss_bytes_sum": rss}
 
 
-def collect(phase, *, runner=subprocess.run, clock=time.monotonic, loadavg=os.getloadavg if hasattr(os, "getloadavg") else None):
+def parse_devices(text, owned):
+    if not isinstance(owned, str):
+        raise ValueError()
+    owned = str(uuid.UUID(owned)).upper()
+    data = json.loads(text)
+    if not isinstance(data, dict) or not isinstance(data.get("devices"), dict):
+        raise ValueError()
+    result = {"booted_total": 0, "booted_ios": 0, "owned_present": 0,
+              "owned_booted": 0, "owned_shutdown": 0, "owned_transitioning": 0}
+    seen = set()
+    for runtime, devices in data["devices"].items():
+        if not isinstance(runtime, str) or not isinstance(devices, list):
+            raise ValueError()
+        for device in devices:
+            if not isinstance(device, dict) or not isinstance(device.get("udid"), str):
+                raise ValueError()
+            identifier = str(uuid.UUID(device["udid"])).upper()
+            state = device.get("state")
+            if identifier in seen or not isinstance(state, str) or not state:
+                raise ValueError()
+            seen.add(identifier)
+            if state == "Booted":
+                result["booted_total"] += 1
+                result["booted_ios"] += int(runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-"))
+            if identifier == owned:
+                result["owned_present"] = 1
+                result["owned_booted"] = int(state == "Booted")
+                result["owned_shutdown"] = int(state == "Shutdown")
+                result["owned_transitioning"] = int(state not in {"Booted", "Shutdown"})
+    return result
+
+
+def collect(phase, *, runner=subprocess.run, clock=time.monotonic, loadavg=os.getloadavg if hasattr(os, "getloadavg") else None, owned=None):
     start = clock()
     record = {"phase": phase}
     try:
@@ -107,6 +140,8 @@ def collect(phase, *, runner=subprocess.run, clock=time.monotonic, loadavg=os.ge
         ("vm", ["vm_stat"], parse_vm),
         ("swap", ["sysctl", "-n", "vm.swapusage"], parse_swap),
         ("processes", ["ps", "-axo", "pcpu=,rss="], parse_processes),
+        ("devices", ["xcrun", "simctl", "list", "devices", "-j"],
+         lambda text: parse_devices(text, owned if owned is not None else os.environ.get("VALIDATION_SIMULATOR"))),
     )
     for name, command, parser in commands:
         remaining = TOTAL_SECONDS - (clock() - start)
@@ -122,7 +157,7 @@ def collect(phase, *, runner=subprocess.run, clock=time.monotonic, loadavg=os.ge
             elif not isinstance(completed.stdout, bytes) or len(completed.stdout) > MAX_BYTES:
                 record[name] = {"status": "malformed"}
             else:
-                record[name] = {"status": "ok", **parser(completed.stdout.decode("ascii"))}
+                record[name] = {"status": "ok", **parser(completed.stdout.decode("utf-8"))}
         except subprocess.TimeoutExpired:
             record[name] = {"status": "timed_out"}
         except OSError:
