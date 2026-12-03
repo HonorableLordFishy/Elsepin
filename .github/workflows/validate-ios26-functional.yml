@@ -51,7 +51,9 @@ jobs:
           assert action.get("selectedDebuggerIdentifier") == ""
           assert action.get("selectedLauncherIdentifier") == "Xcode.IDEFoundation.Launcher.PosixSpawn"
           assert action.get("codeCoverageEnabled", "NO") == "NO"
-          print("VALIDATION_SCHEME release=true debugger=false coverage=false")
+          assert action.get("preferredScreenCaptureFormat") == "screenshots"
+          assert action.get("systemAttachmentLifetime") is None
+          print("VALIDATION_SCHEME release=true debugger=false coverage=false automatic_capture=screenshots")
           PY
           # Runtime registrations can outlive an image during host cleanup.
           python3 scripts/wait_validation_runtime.py
@@ -105,28 +107,19 @@ jobs:
         run: |
           python3 scripts/responsiveness_ci.py run --focus startup --directory "$RUNNER_TEMP/startup"
       - name: Report bounded startup evidence even after failure
+        id: startup_report
         if: always() && steps.startup.outcome != 'skipped'
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
-      - name: Check deferred loading and native navigation
-        id: navigation
-        if: success() && steps.startup.outcome == 'success'
-        timeout-minutes: 23
-        run: |
-          python3 scripts/responsiveness_ci.py run --focus navigation --directory "$RUNNER_TEMP/navigation"
-      - name: Report bounded navigation evidence even after failure
-        id: navigation_report
-        if: always() && steps.navigation.outcome != 'skipped'
-        timeout-minutes: 4
-        run: |
-          python3 scripts/responsiveness_ci.py report --focus navigation --directory "$RUNNER_TEMP/navigation"
       # The three serial batches partition the original eleven regressions.
+      # Each batch has its own fixture. Navigation is an independent check,
+      # not fixture setup; its failure must not suppress marker/data evidence.
       # An independent batch still runs after another fails. No failure is
       # suppressed, so the job remains failed while collecting later evidence.
       - name: Check moving and idle marker journeys
         id: marker_regressions
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
@@ -140,9 +133,21 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
+      - name: Check deferred loading and native navigation
+        id: navigation
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus navigation --directory "$RUNNER_TEMP/navigation"
+      - name: Report bounded navigation evidence even after failure
+        id: navigation_report
+        if: always() && steps.navigation.outcome != 'skipped'
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus navigation --directory "$RUNNER_TEMP/navigation"
       - name: Check search and saved data regressions
         id: data_regressions
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus data-regressions --directory "$RUNNER_TEMP/data-regressions"
@@ -155,7 +160,7 @@ jobs:
       # only the launch call and includes XCTest automation.
       - name: Check warm launch and tab performance
         id: performance_regressions
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus performance --directory "$RUNNER_TEMP/performance"
@@ -166,7 +171,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus performance --directory "$RUNNER_TEMP/performance"
       - name: Check selective settings backup through Files and relaunch
         id: selective_backup
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           # Observe the actual Files export; the test reads its private receipt.

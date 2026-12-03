@@ -37,11 +37,15 @@ spec["targets"]["LocusValidationUITests"] = {
 }
 # Use Release without a debugger for performance measurements. This changes only
 # the disposable validation project, not project.yml or the production scheme.
+# Request automatic screenshots instead of continuous video. Explicit captures,
+# automatic failure screenshots and failure diagnostics retain their defaults.
+# Compare performance only with runs using the same capture configuration.
 app.pop("scheme", None)
 spec.setdefault("schemes", {})["Locus"] = {
     "build": {"targets": {"Locus": "all", "LocusValidationUITests": "test"}},
     "run": {"config": "Release", "debugEnabled": False},
     "test": {"config": "Release", "debugEnabled": False, "gatherCoverageData": False,
+             "preferredScreenCaptureFormat": "screenshots",
              "targets": ["LocusValidationUITests"]},
 }
 # Reuse the unmodified engine's public error/cancellation declarations. None of
