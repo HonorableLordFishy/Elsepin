@@ -2,20 +2,26 @@
 
 Updated 3 December 2026. PROJECT_STATUS.md is the authoritative continuation checkpoint.
 
-Rust app source and tests are published. ARM candidate b26d3599 is running 47190522031;
-Intel comparison 88523db4 is running 47191427020, with identical app/test code. ARM host and iOS simulator
-Rust adapter verification, both production builds, startup and large text have passed;
-marker and remaining UI results are pending.
-Initial production app+extension compile with live Rust exports passed at 2467dac2.
-Swift baseline ffe9fbfa finished 14/16; moving picker return and route swipe failed.
-Do not attribute both failures solely to AX latency or assume the new observer fixes them.
+Rust is integrated into the production app. ARM source b26d3599 / run 47190522031
+has passed production compilation, 747 Swift checks, 127 Python checks, Rust host AND
+iOS simulator adapter verification, and 15/16 UI checks. All three marker journeys pass,
+including the actual app's shared Rust cache assertion. The final selective backup case
+is running. Fetch completed logs for exact adapter timing and final UI evidence.
 
-The Windows execution workspace disconnected. Source/handoffs are safe on GitHub and
-remote tests continue, but the delivery private key is local/ignored on that workspace.
-The user has been asked to reconnect. No IPA/artifact exists. Preserve the existing key.
-Delivery consent covers encrypted pickup with deletion afterward, never raw public IPA.
-Controls on codex/delivery-closeout-107 still require final Rust source/run bindings.
-Version/build 2.6.1 (107) has never been packaged. No paid billing or public release.
+Intel comparison 88523db4 / run 47191427020 has identical app/test code. Production,
+portable/host checks and simulator compilation pass; bounded simulator setup recovery
+is running. Swift-only baseline ffe9fbfa finished 14/16. Do not attribute the historical
+picker/swipe failures solely to AX latency or infer a universal fix from one passing run.
 
-Continue tests, inspect concrete failures, update handoffs, then finish verified delivery.
-Physical-device/battery and built-in VPN limits remain; do not call the whole app accepted.
+The Windows execution workspace disconnected. Source/handoffs are safe on GitHub;
+the delivery private key is local/ignored on that workspace. The user has already been
+asked to reconnect. No IPA/artifact exists. Preserve the existing key.
+
+Delivery controls 83fb103b on codex/delivery-closeout-107 bind to b26d3599 and native
+run 47190522031. All 18 encryption/receipt/deletion checks passed in 47195832009.
+Activate only after full native success and receiver access. Consent covers encrypted
+pickup with deletion afterward, never raw public IPA. Version/build 2.6.1 (107) has
+never been packaged. No paid billing or public release.
+
+Continue tests, update handoffs, then finish verified delivery. Physical-device/battery
+and built-in VPN limits remain; do not call the whole app accepted.
