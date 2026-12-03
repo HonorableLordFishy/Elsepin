@@ -69,6 +69,7 @@ jobs:
       # macOS 15 includes this runtime and iPhone 17. This is separate OS
       # coverage, not evidence that iOS 26.5/27 host stalls are resolved.
       - name: Compile Release simulator app and tests
+        id: compile_validation
         run: |
           set -o pipefail
           xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Release \
@@ -99,6 +100,7 @@ jobs:
         run: |
           python3 scripts/setup_validation_simulator.py recover --result "$RUNNER_TEMP/simulator-setup.json"
       - name: Require completed simulator setup
+        id: simulator_ready
         if: ${{ always() && !cancelled() && steps.install.outcome != 'skipped' }}
         run: |
           python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
@@ -117,6 +119,16 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
+      - name: Qualify marker-only diagnosis after an unidentified startup runner failure
+        id: startup_diagnostic
+        if: >-
+          ${{ !cancelled() && steps.compile_validation.outcome == 'success' &&
+              steps.simulator_ready.outcome == 'success' &&
+              steps.startup.outcome == 'failure' && steps.startup_report.outcome == 'failure' &&
+              env.ELSEPIN_MARKER_PICKER_PROBE == '1' }}
+        timeout-minutes: 1
+        run: |
+          python3 scripts/allow_marker_diagnostic.py --directory "$RUNNER_TEMP/startup"
       # The three serial batches partition the original eleven regressions.
       # Each batch has its own fixture. Navigation is an independent check,
       # not fixture setup; its failure must not suppress marker/data evidence.
@@ -124,7 +136,15 @@ jobs:
       # suppressed, so the job remains failed while collecting later evidence.
       - name: Check moving and idle marker journeys
         id: marker_regressions
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        # The exception collects evidence only. Failed startup/report steps
+        # remain fatal; this cannot satisfy startup or final acceptance.
+        if: >-
+          ${{ !cancelled() && steps.compile_validation.outcome == 'success' &&
+              steps.simulator_ready.outcome == 'success' &&
+              ((steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success') ||
+               (env.ELSEPIN_MARKER_PICKER_PROBE == '1' && steps.startup.outcome == 'failure' &&
+                steps.startup_diagnostic.outcome == 'success' &&
+                steps.startup_diagnostic.outputs.eligible == 'true')) }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"

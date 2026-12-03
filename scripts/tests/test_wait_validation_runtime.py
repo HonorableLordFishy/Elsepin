@@ -40,11 +40,14 @@ class RuntimeReadinessTests(unittest.TestCase):
         def runner(command, **kwargs):
             nonlocal last
             calls.append((command, kwargs))
-            clock.now += cost
             try:
                 last = next(values)
             except StopIteration:
                 pass
+            if isinstance(last, subprocess.TimeoutExpired):
+                clock.now += kwargs["timeout"]
+                raise last
+            clock.now += cost
             if isinstance(last, Exception):
                 raise last
             if isinstance(last, subprocess.CompletedProcess):
@@ -121,12 +124,44 @@ class RuntimeReadinessTests(unittest.TestCase):
                 self.assertEqual(len(calls), 1)
                 self.assertEqual(clock.sleeps, [])
 
-    def test_timeout_or_unavailable_command_is_bounded_and_not_retried(self):
-        for error in (subprocess.TimeoutExpired(PRIVATE, 20, output=PRIVATE), OSError(PRIVATE)):
-            code, calls, clock, _ = self.run_gate([error])
-            self.assertEqual(code, 1)
-            self.assertEqual(len(calls), 1)
-            self.assertEqual(clock.sleeps, [])
+    def test_timed_out_inventory_can_recover_within_the_same_deadline(self):
+        code, calls, clock, output = self.run_gate([
+            subprocess.TimeoutExpired(PRIVATE, 20, output=PRIVATE),
+            {"active": image()},
+        ], SELECTED)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(clock.now, 22)
+        self.assertEqual(clock.sleeps, [2])
+        self.assertEqual([call[1]["timeout"] for call in calls], [20, 20])
+        self.assertIn('"status": "command_timed_out"', output)
+        self.assertIn('"status": "ready"', output)
+
+    def test_repeated_timeouts_use_remaining_budget_without_an_extra_command(self):
+        code, calls, clock, output = self.run_gate([
+            subprocess.TimeoutExpired(PRIVATE, 20, output=PRIVATE),
+        ])
+        self.assertEqual(code, 1)
+        self.assertEqual(clock.now, 120)
+        self.assertEqual([call[1]["timeout"] for call in calls], [20, 20, 20, 20, 20, 10])
+        self.assertEqual(clock.sleeps, [2, 2, 2, 2, 2])
+        self.assertIn('"status": "deadline_exceeded"', output)
+
+    def test_ready_inventory_returned_after_deadline_still_fails(self):
+        # A delayed process reap or host scheduling pause must not extend the gate.
+        code, calls, clock, output = self.run_gate([{"active": image()}], cost=121)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(clock.sleeps, [])
+        self.assertIn('"status": "deadline_exceeded"', output)
+        self.assertNotIn('"status": "ready"', output)
+
+    def test_unavailable_command_fails_immediately_without_retry(self):
+        code, calls, clock, output = self.run_gate([OSError(PRIVATE), {"active": image()}])
+        self.assertEqual(code, 1)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(clock.sleeps, [])
+        self.assertIn('"status": "command_unavailable"', output)
 
     def test_invalid_requested_runtime_never_starts_command(self):
         for value in ("", "27.2", PRIVATE, "com.apple.CoreSimulator.SimRuntime.tvOS-27-2"):

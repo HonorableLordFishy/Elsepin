@@ -92,7 +92,12 @@ def wait_for_runtime(runtime=None, *, runner=subprocess.run, clock=time.monotoni
                             timeout=min(COMMAND_SECONDS, remaining))
         except subprocess.TimeoutExpired:
             emit("command_timed_out")
-            return 1
+            # subprocess.run kills and waits for its timed-out child. A slow
+            # read-only inventory may retry, within the same overall deadline.
+            remaining = deadline - clock()
+            if remaining > 0:
+                sleep(min(POLL_SECONDS, remaining))
+            continue
         except OSError:
             emit("command_unavailable")
             return 1
