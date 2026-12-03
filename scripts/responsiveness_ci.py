@@ -19,11 +19,13 @@ LOADING = FLOW + "testDeferredLibraryLoadPreservesRoutesAndKeepsTabsUsable"
 NATIVE = FLOW + "testNativeTabsPreserveDrillDownInLightAppearance"
 LAUNCH = PERF + "testWarmValidationLaunchToResponsiveBaseline"
 TABS = PERF + "testRepeatedTabJourneyBaseline"
+MAP_OPTIONS = FLOW + "testMapOptionsLargeTextPreservesStyleAndPresentation"
 SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
 FOCUSES = {
     "startup": [STARTUP],
     "navigation": [NATIVE, LOADING],
     "performance": [TABS, LAUNCH],
+    "map-options-preservation": [MAP_OPTIONS],
     "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
     "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",
                        FLOW + "testMovingMarkerUsagePickerRoundTrip",
@@ -93,6 +95,11 @@ MARKER_AX_BOOLEANS = {"target_exists", "target_selected", "other_exists", "other
                       "preview_exists", "preview_has_held_caption", "preview_has_moving_caption"}
 MARKER_AX_COUNTS = {"picker_count", "preview_count"}
 MARKER_AX_KEYS = {"journey", "target"} | MARKER_AX_BOOLEANS | MARKER_AX_COUNTS
+MARKER_PREDICATE = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_MARKER_PREDICATE (\{.*\})$")
+PREDICATE_KEYS = {"journey", "target", "result", "wait_start_ms", "wait_end_ms", "wait_ms",
+                  "started_count", "completed_count", "in_flight", "count_capped", "samples_capped", "samples"}
+PREDICATE_SAMPLE_KEYS = {"sequence", "start_ms", "selection_ms", "preview_ms", "end_ms",
+                         "selected", "preview_evaluated", "preview_matches"}
 TEST_RESULT = re.compile(
     r"^Test Case '-\[LocusValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\]' "
     r"(passed|failed) \((\d+(?:\.\d+)?) seconds\)\.$"
@@ -203,11 +210,57 @@ def marker_ax_payload(raw):
     return payload
 
 
+def marker_predicate_payload(raw):
+    if not isinstance(raw, str) or len(raw) > 8192:
+        return None
+    try:
+        payload = json.loads(raw, object_pairs_hook=unique_json_object)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    if (not isinstance(payload, dict) or set(payload) != PREDICATE_KEYS
+            or type(payload["journey"]) is not str or payload["journey"] not in ("marker_active", "marker_idle", "marker_paged")
+            or type(payload["target"]) is not str or payload["target"] not in ("held", "moving")
+            or type(payload["result"]) is not str or payload["result"] not in (
+                "completed", "timed_out", "incorrect_order", "inverted_fulfillment", "interrupted", "other")
+            or any(type(payload[key]) is not bool for key in ("count_capped", "samples_capped"))
+            or any(type(payload[key]) is not int or not 0 <= payload[key] <= 1_200_000
+                   for key in ("wait_start_ms", "wait_end_ms", "wait_ms"))
+            or payload["wait_end_ms"] - payload["wait_start_ms"] != payload["wait_ms"]
+            or any(type(payload[key]) is not int or not 0 <= payload[key] <= 65_535
+                   for key in ("started_count", "completed_count", "in_flight"))
+            or payload["started_count"] - payload["completed_count"] != payload["in_flight"]
+            or payload["count_capped"] and payload["started_count"] != 65_535
+            or payload["samples_capped"] != (payload["completed_count"] > 16)
+            or not isinstance(payload["samples"], list)
+            or len(payload["samples"]) != min(payload["completed_count"], 16)):
+        return None
+    previous_sequence = 0
+    for sample in payload["samples"]:
+        if (not isinstance(sample, dict) or set(sample) != PREDICATE_SAMPLE_KEYS
+                or type(sample["sequence"]) is not int
+                or not previous_sequence < sample["sequence"] <= payload["started_count"]
+                or any(type(sample[key]) is not int or not 0 <= sample[key] <= 1_200_000
+                       for key in ("start_ms", "selection_ms", "preview_ms", "end_ms"))
+                or sample["end_ms"] - sample["start_ms"] != sample["selection_ms"] + sample["preview_ms"]
+                or any(type(sample[key]) is not bool for key in ("selected", "preview_evaluated", "preview_matches"))
+                or sample["preview_evaluated"] != sample["selected"]
+                or not sample["selected"] and (sample["preview_matches"] or sample["preview_ms"] != 0)):
+            return None
+        previous_sequence = sample["sequence"]
+    return payload
+
+
 def safe_log_records(lines):
     """Never forward raw diagnostics; source paths must belong to this checkout."""
     result = deque(maxlen=200)
     for line in lines:
         line = line.strip()
+        marker_predicate = MARKER_PREDICATE.search(line)
+        if marker_predicate:
+            payload = marker_predicate_payload(marker_predicate[1])
+            if payload is not None:
+                result.append(("UI_MARKER_PREDICATE", payload))
+            continue
         marker_ax = MARKER_AX.search(line)
         if marker_ax:
             payload = marker_ax_payload(marker_ax[1])

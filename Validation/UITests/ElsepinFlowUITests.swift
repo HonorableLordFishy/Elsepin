@@ -3,6 +3,79 @@ import Foundation
 import CoreLocation
 import XCTest
 
+/// No AX queries occur here. Output is emitted only after the original waiter returns.
+private final class MarkerPredicateObservation: @unchecked Sendable {
+    struct Token { let sequence: Int; let start: Int }
+    struct Sample {
+        let token: Token
+        let selectedEnd: Int
+        let end: Int
+        let selected: Bool
+        let previewMatches: Bool
+    }
+    private let origin = ProcessInfo.processInfo.systemUptime
+    private let lock = NSLock()
+    private var started = 0
+    private var completed = 0
+    private var countCapped = false
+    private var samples: [Sample] = []
+
+    func milliseconds() -> Int {
+        Int(min(max((ProcessInfo.processInfo.systemUptime - origin) * 1_000, 0), 1_200_000))
+    }
+    func begin() -> Token {
+        lock.lock(); defer { lock.unlock() }
+        guard started < 65_535 else { countCapped = true; return Token(sequence: 0, start: milliseconds()) }
+        started += 1
+        return Token(sequence: started, start: milliseconds())
+    }
+    func finish(_ token: Token, selectedEnd: Int, end: Int, selected: Bool, previewMatches: Bool) {
+        guard token.sequence > 0 else { return }
+        lock.lock(); defer { lock.unlock() }
+        completed += 1
+        // Keep the first eight and most recent eight completions, not an unbounded log.
+        if samples.count == 16 { samples.remove(at: 8) }
+        samples.append(Sample(token: token, selectedEnd: selectedEnd, end: end,
+                              selected: selected, previewMatches: previewMatches))
+    }
+    func emit(journey: String?, target: String, result: XCTWaiter.Result, waitStart: Int, waitEnd: Int) {
+        guard let journey, ["marker_active", "marker_idle", "marker_paged"].contains(journey),
+              ["held", "moving"].contains(target) else { return }
+        let resultName: String
+        switch result {
+        case .completed: resultName = "completed"
+        case .timedOut: resultName = "timed_out"
+        case .incorrectOrder: resultName = "incorrect_order"
+        case .invertedFulfillment: resultName = "inverted_fulfillment"
+        case .interrupted: resultName = "interrupted"
+        @unknown default: resultName = "other"
+        }
+        lock.lock()
+        let saved = samples
+        let startedCount = started
+        let completedCount = completed
+        let capped = countCapped
+        lock.unlock()
+        let rows: [[String: Any]] = saved.sorted { $0.token.sequence < $1.token.sequence }.map { sample in
+            ["sequence": sample.token.sequence, "start_ms": sample.token.start,
+             "selection_ms": sample.selectedEnd - sample.token.start,
+             "preview_ms": sample.end - sample.selectedEnd, "end_ms": sample.end,
+             "selected": sample.selected, "preview_evaluated": sample.selected,
+             "preview_matches": sample.previewMatches]
+        }
+        let payload: [String: Any] = [
+            "journey": journey, "target": target, "result": resultName,
+            "wait_start_ms": waitStart, "wait_end_ms": waitEnd, "wait_ms": waitEnd - waitStart,
+            "started_count": startedCount, "completed_count": completedCount,
+            "in_flight": startedCount - completedCount, "count_capped": capped,
+            "samples_capped": completedCount > 16, "samples": rows
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        FileHandle.standardError.write(Data(("ELSEPIN_MARKER_PREDICATE " + json + "\n").utf8))
+    }
+}
+
 final class ElsepinFlowUITests: XCTestCase {
     private var app: XCUIApplication!
     private var restoreAccessibility = false
@@ -1063,12 +1136,25 @@ final class ElsepinFlowUITests: XCTestCase {
             diagnosticPhase("\(usage.phase)_tap_requested")
             usage.button.tap()
             diagnosticPhase("\(usage.phase)_tap_returned")
+            let observation = MarkerPredicateObservation()
             let matchingState = XCTNSPredicateExpectation(
                 predicate: NSPredicate { _, _ in
-                    usage.button.isSelected && preview.label.contains(usage.caption)
+                    let token = observation.begin()
+                    let selected = usage.button.isSelected
+                    let selectedEnd = observation.milliseconds()
+                    let matches = selected && preview.label.contains(usage.caption)
+                    let end = selected ? observation.milliseconds() : selectedEnd
+                    observation.finish(token, selectedEnd: selectedEnd, end: end,
+                                       selected: selected, previewMatches: matches)
+                    return matches
                 }, object: usage.button
             )
+            let waitStart = observation.milliseconds()
             let originalResult = XCTWaiter.wait(for: [matchingState], timeout: 5)
+            let waitEnd = observation.milliseconds()
+            observation.emit(journey: diagnosticJourney,
+                             target: usage.phase == "marker_held" ? "held" : "moving",
+                             result: originalResult, waitStart: waitStart, waitEnd: waitEnd)
             if originalResult != .completed {
                 recordMarkerAXFailure(target: usage.phase == "marker_held" ? "held" : "moving")
             }
@@ -1129,6 +1215,78 @@ final class ElsepinFlowUITests: XCTestCase {
         checkMarkerUsagePicker(initiallyMoving: false)
         closeMarkerUsagePicker()
         capturesFinalState = false
+    }
+
+    func testMapOptionsLargeTextPreservesStyleAndPresentation() {
+        launch("home-professional-demo", large: true)
+        let sheet = app.navigationBars["Map options"]
+        let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
+
+        func pickerRow(_ title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
+                title, title + ",")).firstMatch
+        }
+        func expectPickerValue(_ row: XCUIElement, title: String, value: String) {
+            let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                row.exists && ((row.value as? String) == value || row.label == title + ", " + value)
+            }, object: row)
+            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed)
+        }
+        func expectCaption(_ caption: String) {
+            let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                preview.exists && preview.label.contains(caption)
+            }, object: preview)
+            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed)
+        }
+        func openOptions() {
+            let options = app.buttons["Map options"]
+            XCTAssertTrue(options.waitForExistence(timeout: 5))
+            options.tap()
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            XCTAssertFalse(app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch.exists,
+                           "Accessibility text uses the menu interaction")
+            let usage = revealLayoutElement(pickerRow("Location icon"), towardTop: true)
+            expectPickerValue(usage, title: "Location icon", value: "When stopped")
+            expectCaption("Held location marker")
+        }
+        func closeOptions() {
+            sheet.buttons["Done"].tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Map options"].isHittable)
+        }
+        func expectSatellite() {
+            let style = revealLayoutElement(pickerRow("Map style"))
+            expectPickerValue(style, title: "Map style", value: "Satellite")
+        }
+
+        openOptions()
+        pickerRow("Location icon").tap()
+        let moving = app.buttons["While moving"]
+        XCTAssertTrue(moving.waitForExistence(timeout: 5))
+        moving.tap()
+        expectPickerValue(pickerRow("Location icon"), title: "Location icon", value: "While moving")
+        expectCaption("Route or joystick marker")
+
+        revealLayoutElement(pickerRow("Map style")).tap()
+        let satellite = app.buttons["Satellite"]
+        XCTAssertTrue(satellite.waitForExistence(timeout: 5))
+        satellite.tap()
+        expectSatellite()
+        closeOptions()
+
+        // Local usage resets on the new presentation, while the session style remains.
+        openOptions()
+        expectSatellite()
+        closeOptions()
+
+        // Reuse the existing isolated fixture-preservation path; ordinary launches reset it.
+        app.terminate()
+        app.launchArguments.append("--preserve-performance-fixture")
+        app.launch()
+        XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
+        openOptions()
+        expectSatellite()
+        closeOptions()
     }
 
     private func closeMarkerUsagePicker() {

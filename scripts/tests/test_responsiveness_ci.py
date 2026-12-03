@@ -23,6 +23,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("performance", "180", "240", 1200),
             ("final-recheck", "180", "240", 1200),
             ("marker-recheck", "180", "240", 1200),
+            ("map-options-preservation", "180", "240", 1200),
             ("data-regressions", "180", "240", 1200),
             ("regressions", "180", "240", 1200),
             ("selective-backup", "180", "900", 1200),
@@ -55,6 +56,7 @@ class ResponsivenessRunTests(unittest.TestCase):
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
         self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
+        self.assertEqual(selected_by_focus["map-options-preservation"], [ci.MAP_OPTIONS])
         self.assertEqual(selected_by_focus["final-recheck"], [ci.FLOW + "testMovingPauseResumeAndStop", ci.LAUNCH])
         self.assertEqual(selected_by_focus["marker-recheck"], [
             ci.FLOW + "testMovingPauseResumeAndStop",
@@ -89,7 +91,7 @@ class ResponsivenessRunTests(unittest.TestCase):
         )
 
     def test_split_focus_cli_dispatch_preserves_handler_failure(self):
-        for focus in ("marker-recheck", "data-regressions", "performance"):
+        for focus in ("marker-recheck", "data-regressions", "performance", "map-options-preservation"):
             for mode, handler in (("run", "run_ui"), ("report", "report")):
                 with self.subTest(focus=focus, mode=mode):
                     arguments = [str(SCRIPT), mode, "--focus", focus, "--directory", "result"]
@@ -99,6 +101,68 @@ class ResponsivenessRunTests(unittest.TestCase):
 
 
 class ResponsivenessReportTests(unittest.TestCase):
+    def marker_predicate(self, **changes):
+        sample = {"sequence": 1, "start_ms": 5, "selection_ms": 20, "preview_ms": 6000, "end_ms": 6025,
+                  "selected": True, "preview_evaluated": True, "preview_matches": True}
+        payload = {"journey": "marker_idle", "target": "held", "result": "timed_out",
+                   "wait_start_ms": 0, "wait_end_ms": 6030, "wait_ms": 6030,
+                   "started_count": 1, "completed_count": 1, "in_flight": 0,
+                   "count_capped": False, "samples_capped": False, "samples": [sample]}
+        return payload | changes
+
+    def test_predicate_observation_retains_late_true_result_and_getter_costs_without_passing_test(self):
+        payload = self.marker_predicate()
+        records = ci.safe_log_records(["PRIVATE PREFIX ELSEPIN_MARKER_PREDICATE " + json.dumps(payload)])
+        self.assertEqual(records, [("UI_MARKER_PREDICATE", payload)])
+        self.assertEqual(records[0][1]["result"], "timed_out")
+        self.assertNotIn("UI_TEST", str(records))
+        # A callback may complete after wait return but before the locked recorder snapshot.
+        payload = self.marker_predicate(wait_end_ms=5000, wait_ms=5000)
+        self.assertEqual(ci.marker_predicate_payload(json.dumps(payload)), payload)
+        # A predicate may also run while the expectation is being constructed, before wait starts.
+        payload = self.marker_predicate(wait_start_ms=100, wait_ms=5930)
+        self.assertEqual(ci.marker_predicate_payload(json.dumps(payload)), payload)
+
+    def test_predicate_observation_distinguishes_no_sampling_inflight_and_short_circuit(self):
+        for started in (0, 1):
+            payload = self.marker_predicate(started_count=started, completed_count=0,
+                                            in_flight=started, samples=[])
+            self.assertEqual(ci.marker_predicate_payload(json.dumps(payload)), payload)
+        payload = self.marker_predicate()
+        payload["samples"][0].update(selected=False, preview_evaluated=False, preview_matches=False,
+                                      preview_ms=0, end_ms=25)
+        self.assertEqual(ci.marker_predicate_payload(json.dumps(payload)), payload)
+        payload["samples"][0]["preview_evaluated"] = True
+        self.assertIsNone(ci.marker_predicate_payload(json.dumps(payload)))
+
+    def test_predicate_observation_accepts_bounded_completion_windows_and_rejects_invalid_schema(self):
+        payload = self.marker_predicate(started_count=20, completed_count=20, samples_capped=True)
+        payload["samples"] = [dict(payload["samples"][0], sequence=index) for index in [*range(1, 9), *range(13, 21)]]
+        self.assertLess(len(json.dumps(payload)), 8192)
+        self.assertEqual(ci.marker_predicate_payload(json.dumps(payload)), payload)
+        for change in ({"journey": "PRIVATE"}, {"result": "PRIVATE"}, {"target": []}, {"label": "PRIVATE"},
+                       {"wait_ms": True}, {"wait_ms": -1}, {"wait_end_ms": float("nan")},
+                       {"started_count": 65536}, {"completed_count": 2}, {"in_flight": -1},
+                       {"count_capped": True}, {"samples_capped": True}, {"samples": []}):
+            with self.subTest(change=change):
+                self.assertIsNone(ci.marker_predicate_payload(json.dumps(self.marker_predicate(**change))))
+        for change in ({"sequence": True}, {"sequence": 0}, {"start_ms": 30}, {"selection_ms": -1},
+                       {"end_ms": 1_200_001}, {"selected": 1}, {"preview_evaluated": False}, {"label": "PRIVATE"}):
+            payload = self.marker_predicate()
+            payload["samples"][0].update(change)
+            with self.subTest(sample_change=change):
+                self.assertIsNone(ci.marker_predicate_payload(json.dumps(payload)))
+
+    def test_predicate_observation_rejects_duplicate_keys_and_arbitrary_logs(self):
+        raw = json.dumps(self.marker_predicate())
+        for invalid in (raw.replace('"result": "timed_out"', '"result": "completed", "result": "timed_out"'),
+                        raw.replace('"selected": true', '"selected": false, "selected": true'),
+                        "{}", "[]", "{invalid}", " " * 8193, raw + " PRIVATE"):
+            with self.subTest(invalid=invalid[:80]):
+                self.assertIsNone(ci.marker_predicate_payload(invalid))
+                self.assertEqual(ci.safe_log_records(["ELSEPIN_MARKER_PREDICATE " + invalid]), [])
+        self.assertEqual(ci.safe_log_records(["ELSEPIN_UNKNOWN_PREDICATE " + raw]), [])
+
     def marker_ax(self, **changes):
         payload = {"journey": "marker_active", "target": "held", "picker_count": 1,
                    "target_exists": True, "target_selected": True,

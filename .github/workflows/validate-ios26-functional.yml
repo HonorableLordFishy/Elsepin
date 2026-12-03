@@ -32,7 +32,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
           test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
   functional_ios26:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     # Leave reporting headroom for the bounded UI batches after compilation.
     timeout-minutes: 90
     env:
@@ -233,3 +233,14 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
+      - name: Check large-text Map options and saved style
+        id: map_options_preservation
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus map-options-preservation --directory "$RUNNER_TEMP/map-options-preservation"
+      - name: Report bounded Map options preservation evidence
+        if: ${{ !cancelled() && steps.map_options_preservation.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus map-options-preservation --directory "$RUNNER_TEMP/map-options-preservation"
