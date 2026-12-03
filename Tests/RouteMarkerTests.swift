@@ -106,6 +106,43 @@ final class RouteMarkerTests: XCTestCase {
         }
     }
 
+    func testSwiftIndexCandidateEndsKeepBothNeighborhoodsInTrackOrder() throws {
+        let points = (0...8).map { RoutePoint(latitude: 0, longitude: Double($0) * 0.001) }
+        let track = try XCTUnwrap(RouteTrack([points[0]] + points + [points[8]]))
+        let index = RouteSnapIndex(track: track, preferRust: false)
+        let nearStart = RoutePoint(latitude: 0, longitude: 0.0015)
+        let nearEnd = RoutePoint(latitude: 0, longitude: 0.00775)
+
+        XCTAssertEqual(index.candidateSegments(near: nearStart, preferredDistance: track.cumulative[7]),
+                       [1, 2, 3, 6, 7, 8])
+        XCTAssertEqual(index.candidateSegments(near: nearStart, preferredDistance: track.cumulative[3]),
+                       [1, 2, 3, 4])
+        XCTAssertEqual(index.candidateSegments(near: nearEnd, preferredDistance: -1), [1, 2, 7, 8])
+        XCTAssertEqual(index.candidateSegments(near: points[0], preferredDistance: -1), [1, 2])
+        XCTAssertEqual(index.candidateSegments(near: nearEnd, preferredDistance: track.length + 1), [7, 8])
+    }
+
+    func testSwiftIndexRejectsMalformedQueriesAndKeepsInclusiveWindows() throws {
+        let start = RoutePoint(latitude: 0, longitude: 0)
+        let end = RoutePoint(latitude: 0, longitude: 0.01)
+        let track = try XCTUnwrap(RouteTrack([start, end]))
+        let index = RouteSnapIndex(track: track, preferRust: false)
+        let invalidPoint = RoutePoint(latitude: 0, longitude: 181)
+
+        XCTAssertNil(index.nearest(to: invalidPoint))
+        XCTAssertNil(index.nearest(to: start, preferredDistance: .nan))
+        XCTAssertNil(index.nearest(to: start, preferredDistance: .infinity))
+        XCTAssertNil(index.nearest(to: start, within: (-Double.infinity)...0))
+        XCTAssertNil(index.nearest(to: start, within: 0...Double.infinity))
+        XCTAssertEqual(index.candidateSegments(near: invalidPoint, preferredDistance: 0), [])
+        XCTAssertEqual(index.candidateSegments(near: start, preferredDistance: .nan), [])
+
+        XCTAssertNil(index.nearest(to: start, within: (track.length + 1)...(track.length + 2)))
+        let result = try XCTUnwrap(index.nearest(to: start, within: track.length...track.length))
+        XCTAssertEqual(result.metres, track.length, accuracy: 0.00001)
+        XCTAssertEqual(result.segmentIndex, 1)
+    }
+
     func testIndexPreservesPreferredTraversalOnAnOverlappingReturnPath() throws {
         let track = try XCTUnwrap(RouteTrack([
             RoutePoint(latitude: 0, longitude: 0), RoutePoint(latitude: 0, longitude: 0.01), RoutePoint(latitude: 0, longitude: 0)
@@ -209,6 +246,9 @@ final class RouteMarkerTests: XCTestCase {
         let boundary = try XCTUnwrap(index.nearest(to: center, within: secondPass...secondPass))
         XCTAssertEqual(boundary.metres, secondPass)
         XCTAssertEqual(boundary.segmentIndex, 4)
+        let fallback = try XCTUnwrap(index.exhaustiveNearest(to: center, within: secondPass...secondPass))
+        XCTAssertEqual(fallback.metres, secondPass)
+        XCTAssertEqual(fallback.segmentIndex, 4)
     }
 
     func testScatteredIndexKeepsOriginalSegmentIdentityAndClipsDistanceWindow() throws {
@@ -252,6 +292,9 @@ final class RouteMarkerTests: XCTestCase {
                 let expected = start + (track.cumulative[end] - start) * fraction
                 XCTAssertEqual(actual.metres, expected, accuracy: 0.00001)
                 XCTAssertEqual(actual.segmentIndex, end)
+                let fallback = try XCTUnwrap(index.exhaustiveNearest(to: query))
+                XCTAssertEqual(fallback.metres, expected, accuracy: 0.00001)
+                XCTAssertEqual(fallback.segmentIndex, end)
             }
         }
     }

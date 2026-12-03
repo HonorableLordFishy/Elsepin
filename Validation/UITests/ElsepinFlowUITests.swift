@@ -1331,6 +1331,10 @@ final class ElsepinFlowUITests: XCTestCase {
     func testMovingPauseResumeAndStop() {
         diagnosticJourney = "marker_paged"
         launch("moving", cellular: false)
+        let backend = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "rust"),
+                                               object: app.staticTexts["validation.banner"])
+        XCTAssertEqual(XCTWaiter.wait(for: [backend], timeout: 10), .completed,
+                       "The active route must reuse and query the production Rust index")
         reachable("session.pause"); reachable("session.stop")
         reachable("map.routeSearch"); reachable("map.follow")
         reachable("Route details")

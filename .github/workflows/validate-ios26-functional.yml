@@ -1,7 +1,7 @@
 name: Validate Elsepin full flows on iOS 26.2
 on:
   push:
-    branches: [codex/ios26-functional-107, codex/closeout-107]
+    branches: [codex/ios26-functional-107, codex/closeout-107, codex/rust-app-107]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
@@ -31,6 +31,8 @@ jobs:
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
           test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
+          python3 scripts/check-route-index-link.py .build/device-validation/Build/Products/Release-iphoneos/Locus.app/Locus
+
   functional_ios26:
     runs-on: macos-15
     # Leave reporting headroom for the bounded UI batches after compilation.
@@ -59,6 +61,16 @@ jobs:
           swift test -c release > "$RUNNER_TEMP/swift-tests.log" 2>&1 || swift_status=$?
           python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/swift-tests.log"
           exit "$swift_status"
+      - name: Verify Rust core and production adapter on host
+        timeout-minutes: 12
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          (cd Vendor/RouteIndex && cargo +1.100.0 fmt --check && cargo +1.100.0 test --locked --release && cargo +1.100.0 clippy --locked --all-targets -- -D warnings)
+          PLATFORM_NAME=macosx ARCHS="$(uname -m)" bash scripts/build-route-index.sh
+          swiftc -O -D ELSEPIN_REQUIRE_RUST -I Vendor/RouteIndex/include \
+            Shared/RouteGeometry.swift scripts/route-index-app-check/main.swift \
+            Vendor/RouteIndex/lib/macosx/libelsepin_route_index.a -o "$RUNNER_TEMP/route-index-host"
+          "$RUNNER_TEMP/route-index-host"
       - name: Prepare projects and disposable simulator
         run: |
           xcodebuild -version
@@ -100,6 +112,15 @@ jobs:
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify
+      - name: Build production adapter verifier for simulator
+        run: |
+          swiftc -O -D ELSEPIN_REQUIRE_RUST -I Vendor/RouteIndex/include \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator \
+            Shared/RouteGeometry.swift scripts/route-index-app-check/main.swift \
+            .build/simulator-validation/Build/Products/Release-iphonesimulator/libelsepin_route_index.a \
+            -o "$RUNNER_TEMP/route-index-sim"
+          codesign --force --sign - "$RUNNER_TEMP/route-index-sim"
+          python3 scripts/check-route-index-link.py .build/simulator-validation/Build/Products/Release-iphonesimulator/ElsepinValidation.app/ElsepinValidation
       - name: Verify selected simulator runtime image
         timeout-minutes: 3
         run: |
@@ -132,6 +153,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'failure' }}
         timeout-minutes: 2
         run: python3 scripts/report_validation_host.py --phase setup_failure
+      - name: Verify production adapter on booted simulator
+        timeout-minutes: 4
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "spawn", os.environ["VALIDATION_SIMULATOR"], os.environ["RUNNER_TEMP"] + "/route-index-sim"], check=True, timeout=180)'
       - name: Check first XCTest launch
         id: startup
         timeout-minutes: 10

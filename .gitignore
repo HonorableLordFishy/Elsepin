@@ -39,3 +39,6 @@ private-config/
 
 website/dist/
 docs/ACTIVE-UPDATE.md
+
+Vendor/RouteIndex/target/
+Vendor/RouteIndex/lib/

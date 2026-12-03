@@ -266,6 +266,7 @@ private struct ValidationHost: View {
     @State private var searchProviderCount = 0
     @State private var started = false
     @State private var runSession = false
+    @State private var routeIndexBackend = "pending"
     @State private var permissionsReady = false
     @State private var routeLibrarySnapshot = ""
     @State private var routePlaybackTrace = "[]"
@@ -335,6 +336,7 @@ private struct ValidationHost: View {
                 VStack(spacing: 0) {
                 Text("SIMULATOR TEST DATA")
                     .accessibilityIdentifier("validation.banner")
+                    .accessibilityValue(routeIndexBackend)
                 if ValidationFixture.routeIdentityScenario {
                     Button("Read route library") {
                         let reloaded = TripLibrary()
@@ -500,6 +502,19 @@ private struct ValidationHost: View {
                     session.selectPin(ValidationFixture.points[1], name: ValidationFixture.longName)
                 }
                 if ["search", "search-cache"].contains(ValidationFixture.scenario) { showSearch = true }
+            }
+            .task(id: session.activeRoute?.id) {
+                guard ValidationFixture.scenario == "moving", let route = session.activeRoute,
+                      let index = await route.prepareSnapIndex(), !Task.isCancelled,
+                      session.activeRoute?.id == route.id else { return }
+                // Observe the actual shared production cache and perform a query.
+                // No parallel fixture index or runtime backend override is used.
+                let copy = route
+                let reused = await copy.prepareSnapIndex()
+                guard !Task.isCancelled, session.activeRoute?.id == route.id else { return }
+                let match = index.nearest(to: route.track.point(at: route.track.length * 0.4),
+                                          preferredDistance: route.track.length * 0.4)
+                routeIndexBackend = reused === index && match != nil ? index.backend.rawValue : "failed"
             }
             .task(id: runSession) {
                 guard runSession else { return }

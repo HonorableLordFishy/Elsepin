@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(ElsepinRouteIndexC)
+import ElsepinRouteIndexC
+#elseif ELSEPIN_REQUIRE_RUST
+#error("The app requires its built Rust route index; refusing a silent Swift-only build")
+#endif
 
 struct RoutePoint: Equatable, Codable, Sendable {
     let latitude: Double
@@ -133,10 +138,163 @@ struct RouteTrack: Sendable {
     }
 }
 
+/// Owns one immutable backend. Copies of a planned route keep sharing this object.
+/// The existing route cache constructs it off the main actor. The app's build
+/// requires the real C module; portable Foundation-only tests use the Swift path.
+final class RouteSnapIndex: Sendable {
+    enum Backend: String, Sendable { case swift, rust }
+    private let track: RouteTrack
+    private let native: SwiftRouteSnapIndex?
+    #if canImport(ElsepinRouteIndexC)
+    private let foreign: RustRouteIndex?
+    #endif
+    let backend: Backend
+
+    init(track: RouteTrack, preferRust: Bool = true) {
+        self.track = track
+        #if canImport(ElsepinRouteIndexC)
+        if preferRust, let index = RustRouteIndex(track: track) {
+            foreign = index
+            native = nil
+            backend = .rust
+            return
+        }
+        foreign = nil
+        #endif
+        native = SwiftRouteSnapIndex(track: track)
+        backend = .swift
+    }
+
+    func nearest(to point: RoutePoint, preferredDistance: Double = 0,
+                 within range: ClosedRange<Double>? = nil) -> (metres: Double, segmentIndex: Int)? {
+        // Malformed cursors cannot select an arbitrary route branch. In
+        // particular, keep nonfinite values away from the foreign boundary.
+        guard point.isValid, preferredDistance.isFinite else { return nil }
+        if let range, !range.lowerBound.isFinite || !range.upperBound.isFinite { return nil }
+        #if canImport(ElsepinRouteIndexC)
+        if let foreign {
+            switch foreign.nearest(to: point, preferredDistance: preferredDistance, within: range) {
+            case .match(let metres, let segment): return (metres, segment)
+            case .noMatch: return nil
+            case .unavailable:
+                // A foreign failure is not a valid no-match. Preserve selection
+                // correctness without allocating/rebuilding a tree on the UI thread.
+                return exhaustiveNearest(to: point, preferredDistance: preferredDistance, within: range)
+            }
+        }
+        #endif
+        return native?.nearest(to: point, preferredDistance: preferredDistance, within: range)
+    }
+
+    func candidateSegments(near point: RoutePoint, preferredDistance: Double) -> [Int] {
+        guard let nearest = nearest(to: point, preferredDistance: preferredDistance) else { return [] }
+        let cumulative = track.cumulative
+        var low = 1, high = cumulative.count - 1
+        while low < high {
+            let middle = (low + high) / 2
+            if cumulative[middle] < preferredDistance { low = middle + 1 } else { high = middle }
+        }
+        return Set([nearest.segmentIndex - 1, nearest.segmentIndex, nearest.segmentIndex + 1,
+                    low - 1, low, low + 1])
+            .filter { $0 > 0 && $0 < cumulative.count }.sorted()
+    }
+
+    // Same finite-input Mercator metric, inclusive range clipping and tie policy
+    // as the indexed Swift path. Exposed internally for fallback parity checks.
+    func exhaustiveNearest(to point: RoutePoint, preferredDistance: Double = 0,
+                           within range: ClosedRange<Double>? = nil) -> (metres: Double, segmentIndex: Int)? {
+        guard point.isValid, preferredDistance.isFinite else { return nil }
+        if let range, !range.lowerBound.isFinite || !range.upperBound.isFinite { return nil }
+        let queryY = point.mercatorY
+        let queryX = point.longitude * .pi / 180
+        var bestDistance = Double.infinity, bestMetres = 0.0, bestIndex = 1
+        var radiusSquared = Double.infinity
+        let tie = 1e-12
+        for shift in [0, -2 * Double.pi, 2 * Double.pi] {
+            for end in 1..<track.points.count {
+                let start = track.cumulative[end - 1]
+                let length = track.cumulative[end] - start
+                if let range, start + length < range.lowerBound || start > range.upperBound { continue }
+                let a = track.points[end - 1], b = track.points[end]
+                let dx = RoutePoint.longitudeDelta(b.longitude - a.longitude) * .pi / 180
+                let dy = track.projectedY[end] - track.projectedY[end - 1]
+                let qx = queryX + shift - a.longitude * .pi / 180
+                let qy = queryY - track.projectedY[end - 1]
+                let denominator = dx * dx + dy * dy
+                var fraction = denominator > 0 ? min(1, max(0, (qx * dx + qy * dy) / denominator)) : 0
+                if let range {
+                    fraction = max((range.lowerBound - start) / length,
+                                   min((range.upperBound - start) / length, fraction))
+                }
+                let ex = qx - dx * fraction, ey = qy - dy * fraction
+                let squared = ex * ex + ey * ey
+                guard squared <= radiusSquared else { continue }
+                let metres = start + length * fraction
+                let distance = sqrt(squared)
+                if distance >= bestDistance - tie {
+                    let preference = abs(metres - preferredDistance)
+                    let bestPreference = abs(bestMetres - preferredDistance)
+                    let earlier = metres < bestMetres || (metres == bestMetres && end < bestIndex)
+                    guard abs(distance - bestDistance) <= tie,
+                          preference < bestPreference || (preference == bestPreference && earlier) else { continue }
+                }
+                bestDistance = distance; bestMetres = metres; bestIndex = end
+                radiusSquared = (distance + tie) * (distance + tie)
+            }
+        }
+        return bestDistance.isFinite ? (bestMetres, bestIndex) : nil
+    }
+}
+
+#if canImport(ElsepinRouteIndexC)
+/// The C implementation owns its copied vertices and exposes immutable queries.
+/// ARC owns the sole handle; each query retains this owner until the call returns.
+/// There is no explicit close method that could race a reader or destroy it twice.
+private final class RustRouteIndex: @unchecked Sendable {
+    enum Result { case match(Double, Int), noMatch, unavailable }
+    private let handle: OpaquePointer
+    private let segmentCount: Int
+    private let length: Double
+
+    init?(track: RouteTrack) {
+        guard track.points.count <= Int(EP_ROUTE_MAX_VERTICES) else { return nil }
+        let vertices = track.points.indices.map { i in
+            EPRouteVertex(longitude_degrees: track.points[i].longitude,
+                          mercator_y: track.projectedY[i], cumulative_metres: track.cumulative[i])
+        }
+        var created: OpaquePointer?
+        let status = vertices.withUnsafeBufferPointer {
+            ep_index_create($0.baseAddress, $0.count, &created)
+        }
+        guard status == Int32(EP_ROUTE_OK), let created else { return nil }
+        handle = created
+        segmentCount = track.points.count - 1
+        length = track.length
+    }
+
+    deinit { _ = ep_index_destroy(handle) }
+
+    func nearest(to point: RoutePoint, preferredDistance: Double,
+                 within range: ClosedRange<Double>?) -> Result {
+        withExtendedLifetime(self) {
+            var result = EPNearestResult(metres: 0, segment_index: 0)
+            let status = ep_index_nearest(handle, point.latitude, point.longitude, preferredDistance,
+                range == nil ? 0 : 1, range?.lowerBound ?? 0, range?.upperBound ?? 0, &result)
+            if status == Int32(EP_ROUTE_NO_MATCH) { return .noMatch }
+            guard status == Int32(EP_ROUTE_OK), result.metres.isFinite,
+                  result.metres >= 0, result.metres <= length,
+                  let segment = Int(exactly: result.segment_index),
+                  segment > 0, segment <= segmentCount else { return .unavailable }
+            return .match(result.metres, segment)
+        }
+    }
+}
+#endif
+
 /// A cached Mercator index supplies the nearest segment without rescanning a
 /// long route on every finger movement. The map refines these candidates in
 /// its own screen coordinates before selecting an exact distance cursor.
-final class RouteSnapIndex: Sendable {
+final class SwiftRouteSnapIndex: Sendable {
     private struct Segment {
         let index: Int
         let x: Double, y: Double, dx: Double, dy: Double

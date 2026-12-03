@@ -3,7 +3,30 @@
 Updated: 3 December 2026. Read this first, then AGENTS.md and docs/CURRENT-WORK.md.
 This file is the current handoff. Earlier investigation checkpoints remain in Git history.
 
-## Resume here
+## Active Rust integration checkpoint
+
+The user explicitly requested the new Rust geometry code inside the app. Active local
+branch is `codex/rust-app-107`, based on `b2266a0d`. Production bridge and build wiring
+are written but **not compiled or verified yet**. Do not call this shipped or working.
+`Shared/RouteGeometry.swift` now selects an owned immutable Rust index with explicit
+result handling and Swift fallback. Existing detached route cache/cancellation stays
+in place. The Rust source is copied from benchmark d5873955 into `Vendor/RouteIndex`.
+Host/simulator verifier, portable regressions, workflow integration and the actual
+shared route-cache assertion are written. All 127 local Python checks, identity and
+appearance checks pass. Generator configuration and unchanged Rust provenance checks
+pass. Native compilation, runtime verification and packaging remain.
+
+The Swift baseline run 47182390553 passed production compilation, simulator setup,
+startup and the previously failing large-text check. The marker batch failed again; its completed job log is not available yet. Other UI
+batches continue so their independent evidence is preserved.
+It does **not** qualify Rust delivery. Rebind encrypted delivery controls to the final
+Rust source and successful native run before packaging; current ffe9fbfa binding is stale
+for the expanded request. Private receiver key remains local/ignored in delivery worktree.
+
+Next: publish the reviewed Rust candidate; require portable, Rust, native parity, both app builds and all 16 UI methods.
+Update this checkpoint at each result. Build 107 still has no IPA.
+
+## Previous closeout checkpoint
 
 - User request: finish the app fixes, tests and speed/efficiency work, deliver a new IPA, explain why Rust remains experimental, and save handoffs throughout the work. Do not stop at a plan or lose progress between chats.
 - Active continuation branch: `codex/closeout-107`, based on `a0ff1aca9331c538d71f0b892f351ce502e1b0b4` from `codex/ios26-functional-107`. The older integration ref `codex/responsiveness-107` was behind; preserve it until final verification/integration.
@@ -42,8 +65,8 @@ Windows has no local Swift/Xcode. Use the environment-provided Python runtime an
 - Measured Swift checkpoint work at 80,000 points: 6.272 ms to 3.131 ms. Saved-name filtering improved 24.5% in paired measurements. These are computation results, not measured startup/battery gains.
 - Rust geometry is on `codex/rust-index-benchmark-107`; combined-link probe on `codex/rust-link-probe-107`. It passed linking, so the probe README's older pending wording is superseded.
 - Rust standalone simulator construction: 80k rolling 9.45 to 4.41 ms; 80k hairpins 40.81 to 8.13 ms. Ordinary off-route query p95 regressed 1.67 to 1.75 microseconds. The host probe also observed a larger binary and process RSS. Do not promise universal speedups.
-- Production Swift callers do not use the new Rust index. The benchmark bridge traps on construction/errors and merges invalid queries with genuine no-match. Integration needs explicit result handling, Swift fallback for unsupported inputs, a lifetime-owned immutable handle, and preservation of the shared detached route cache, cancellation and route identity checks.
-- Keep MapKit screen refinement, widgets and Live Activities unchanged. The narrow next Rust phase is an opt-in app-target A/B comparison on a separate branch, followed by signed-device acceptance. Do not insert the benchmark bridge wholesale into build 107.
+- Before the active integration above, production Swift callers did not use the new Rust index. The benchmark bridge traps on construction/errors and merges invalid queries with genuine no-match. Integration needs explicit result handling, Swift fallback for unsupported inputs, a lifetime-owned immutable handle, and preservation of the shared detached route cache, cancellation and route identity checks.
+- Active integration preserves MapKit screen refinement, widgets and Live Activities. The new production wrapper replaces the trapping benchmark bridge and runs paired adapter measurements on the separate branch. Signed-device acceptance remains outstanding.
 - The existing idevice dependency is itself a prebuilt Rust library, with MIT notice and SHA-256 `05e6f58f082ee9f866a60763debe9b016e003005d424ac227b8d459686a2b575`. Its exact upstream revision/build recipe remains undocumented. This is a reproducibility gap, not a demonstrated license violation.
 - Physical battery/heat measurements are unavailable. Source improvements and simulator checks do not prove battery savings.
 

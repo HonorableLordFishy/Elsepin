@@ -30,8 +30,14 @@ for key in list(base):
     if key.startswith(("OTHER_LDFLAGS", "LIBRARY_SEARCH_PATHS", "SWIFT_INCLUDE_PATHS", "HEADER_SEARCH_PATHS")):
         del base[key]
 base.update(PRODUCT_BUNDLE_IDENTIFIER="com.n3mostudio.elsepin.validation", PRODUCT_NAME="ElsepinValidation",
-            CODE_SIGN_ENTITLEMENTS="", SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) ELSEPIN_UI_TESTING",
+            CODE_SIGN_ENTITLEMENTS="", SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) ELSEPIN_UI_TESTING ELSEPIN_REQUIRE_RUST",
             SUPPORTED_PLATFORMS="iphonesimulator", SUPPORTS_MACCATALYST=False)
+# Keep the device-only connection engine stubbed, but run actual production
+# geometry through its independently built simulator Rust archive.
+base.update(SWIFT_INCLUDE_PATHS="$(PROJECT_DIR)/Vendor/RouteIndex/include",
+            HEADER_SEARCH_PATHS="$(PROJECT_DIR)/Vendor/RouteIndex/include",
+            LIBRARY_SEARCH_PATHS="$(BUILT_PRODUCTS_DIR)",
+            OTHER_LDFLAGS=["$(inherited)", "-lelsepin_route_index"])
 extension = spec["targets"]["LocusActivity"]["settings"]["base"]
 extension.update(PRODUCT_BUNDLE_IDENTIFIER="com.n3mostudio.elsepin.validation.activity", CODE_SIGN_ENTITLEMENTS="")
 spec["targets"]["LocusValidationUITests"] = {

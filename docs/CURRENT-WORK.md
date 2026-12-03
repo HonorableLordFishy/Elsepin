@@ -1,3 +1,12 @@
+# Current Rust app integration
+
+Updated 3 December 2026. Read PROJECT_STATUS.md first. Active work is on
+`codex/rust-app-107`, based on b2266a0d; bridge/build/test files are local and unverified.
+The user's request now includes shipping the new geometry Rust in the real app, with
+Swift fallback. Baseline run 47182390553 has passed large-text Map options; it is Swift
+only. Final Rust native results must replace the delivery source/run gate before packaging.
+No IPA has been made. Preserve the local receiver private key and never upload it.
+
 # Current continuation - 3 December 2026
 
 Read [PROJECT_STATUS.md](../PROJECT_STATUS.md) first for the current branch, exact
