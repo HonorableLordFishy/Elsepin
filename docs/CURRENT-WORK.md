@@ -3,8 +3,9 @@
 Updated 3 December 2026. PROJECT_STATUS.md is the authoritative continuation checkpoint.
 
 Rust app source and tests are published. ARM candidate b26d3599 is running 47190522031;
-Intel comparison 88523db4 is running 47191427020, with identical app/test code. ARM host
-Rust verification and simulator compilation have passed; runtime/UI results are pending.
+Intel comparison 88523db4 is running 47191427020, with identical app/test code. ARM host and iOS simulator
+Rust adapter verification, both production builds, startup and large text have passed;
+marker and remaining UI results are pending.
 Initial production app+extension compile with live Rust exports passed at 2467dac2.
 Swift baseline ffe9fbfa finished 14/16; moving picker return and route swipe failed.
 Do not attribute both failures solely to AX latency or assume the new observer fixes them.
