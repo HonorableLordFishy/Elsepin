@@ -7,9 +7,19 @@ Earlier investigation checkpoints remain in Git history.
 
 - User request: finish the app fixes and speed/efficiency work, integrate the new Rust route code into the actual app, test it, deliver a new IPA, and leave frequent durable handoffs. Do not stop at a plan.
 - Active branch: `codex/rust-app-107`. App candidate **2467dac2ca44d6534003a6cc6bb2c358299ca87b**, based on closeout b2266a0d. All 20 published source/config/test/handoff files were compared with local content and matched.
-- Native run: [47187986259](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47187986259). Production job **144545222917** is compiling; simulator job **144545223603** is queued. No native Rust app pass yet. Check current status before acting.
+- Native run: [47187986259](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47187986259). Production job **144545222917 passed**, including live export verification of all three geometry ABI functions in the actual app executable (31,719,832 bytes). Simulator job **144545223603 failed before adapter compilation** because explicit cargo toolchain selection auto-installed the compiler without rustfmt. Its 747 Swift and 127 Python tests passed. The workflow fix explicitly installs rustfmt and Clippy before checks; runtime app verification is still pending.
 - Version/build **2.6.1 (107)**, still never packaged. Keep this candidate number until a package exists; later packaged code revisions need a larger number in app and extension together.
 - No IPA or public release exists for this candidate. No paid runner/billing changes.
+
+## Next verification candidate
+
+Two verification-only corrections are staged after 2467dac2. Explicitly install pinned
+rustfmt/Clippy before Cargo checks. Marker polling now uses one coherent accessibility
+snapshot, requires unique controls and the opposite segment unselected, and uses the
+main-actor async waiter. Both original taps, initial checks and five-second acceptance
+limit remain. A failure-only snapshot never converts a timeout into success. Earlier
+measured 0.5-2.1 second AX reads motivated removing serial remote reads; improvement is
+not yet measured. All 127 local Python checks still pass. No production app code changed.
 
 ## Implemented and awaiting native verification
 

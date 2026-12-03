@@ -65,6 +65,7 @@ jobs:
         timeout-minutes: 12
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
           (cd Vendor/RouteIndex && cargo +1.100.0 fmt --check && cargo +1.100.0 test --locked --release && cargo +1.100.0 clippy --locked --all-targets -- -D warnings)
           PLATFORM_NAME=macosx ARCHS="$(uname -m)" bash scripts/build-route-index.sh
           swiftc -O -D ELSEPIN_REQUIRE_RUST -I Vendor/RouteIndex/include \

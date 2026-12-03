@@ -4,7 +4,10 @@ Updated 3 December 2026. **PROJECT_STATUS.md is the detailed resumption checkpoi
 
 Active branch codex/rust-app-107, app candidate 2467dac2ca44d6534003a6cc6bb2c358299ca87b.
 Rust integration is written/published, not yet natively verified. Run 47187986259:
-production 144545222917 compiling, simulator 144545223603 queued. Existing 16 UI cases
+production 144545222917 passed with all three live Rust exports; simulator 144545223603
+stopped before adapter compilation because rustfmt was missing. 747 Swift and 127 Python
+checks passed. Explicit component installation is staged, together with single-snapshot
+async marker observation retaining all behaviors and the original five-second limit. Existing 16 UI cases
 remain; moving-route case additionally checks the real shared Rust cache. Host/simulator
 adapter parity, ownership and paired timing checks are included. Local 127 Python,
 identity, appearance, configuration and provenance checks pass. No local Swift/Xcode.

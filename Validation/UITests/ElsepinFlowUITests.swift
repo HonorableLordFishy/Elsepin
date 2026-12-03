@@ -1117,7 +1117,8 @@ final class ElsepinFlowUITests: XCTestCase {
         captureRouteDemo("demo-route-active-dark")
     }
 
-    private func checkMarkerUsagePicker(initiallyMoving: Bool) {
+    @MainActor
+    private func checkMarkerUsagePicker(initiallyMoving: Bool) async {
         diagnosticPhase("map_options_requested")
         app.buttons["Map options"].tap()
         diagnosticPhase("map_options_returned")
@@ -1140,9 +1141,17 @@ final class ElsepinFlowUITests: XCTestCase {
             let matchingState = XCTNSPredicateExpectation(
                 predicate: NSPredicate { _, _ in
                     let token = observation.begin()
-                    let selected = usage.button.isSelected
+                    // One AX capture supplies both attributes coherently. The
+                    // old serial remote reads could consume the entire deadline.
+                    let state = self.markerSnapshot(target: usage.phase == "marker_held" ? "held" : "moving")
+                    let selected = state?.hasUniqueSelection == true
+                    // selection_ms now includes the full capture/walk; preview_ms
+                    // is only local evaluation, not the former second remote read.
                     let selectedEnd = observation.milliseconds()
-                    let matches = selected && preview.label.contains(usage.caption)
+                    let matches = selected && state?.previewCount == 1
+                        && (usage.phase == "marker_held"
+                            ? state?.previewHeld == true && state?.previewMoving == false
+                            : state?.previewMoving == true && state?.previewHeld == false)
                     let end = selected ? observation.milliseconds() : selectedEnd
                     observation.finish(token, selectedEnd: selectedEnd, end: end,
                                        selected: selected, previewMatches: matches)
@@ -1150,7 +1159,7 @@ final class ElsepinFlowUITests: XCTestCase {
                 }, object: usage.button
             )
             let waitStart = observation.milliseconds()
-            let originalResult = XCTWaiter.wait(for: [matchingState], timeout: 5)
+            let originalResult = await XCTWaiter.fulfillment(of: [matchingState], timeout: 5)
             let waitEnd = observation.milliseconds()
             observation.emit(journey: diagnosticJourney,
                              target: usage.phase == "marker_held" ? "held" : "moving",
@@ -1164,55 +1173,89 @@ final class ElsepinFlowUITests: XCTestCase {
         }
     }
 
-    /// A single failure-only snapshot after the original wait, never an extra retry.
+    private struct MarkerSnapshotState {
+        let pickerCount: Int
+        let targetCount: Int
+        let otherCount: Int
+        let targetSelected: Bool
+        let otherSelected: Bool
+        let previewCount: Int
+        let previewHeld: Bool
+        let previewMoving: Bool
+        var hasUniqueSelection: Bool {
+            pickerCount == 1 && targetCount == 1 && otherCount == 1 && targetSelected && !otherSelected
+        }
+    }
+
+    @MainActor
+    private func markerSnapshot(target: String) -> MarkerSnapshotState? {
+        guard let snapshot = try? app.snapshot() else { return nil }
+        func descendants(_ root: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
+            var pending = [root], result: [any XCUIElementSnapshot] = []
+            while let node = pending.popLast() {
+                result.append(node)
+                pending.append(contentsOf: node.children)
+            }
+            return result
+        }
+        let elements = descendants(snapshot)
+        let pickers = elements.filter { node in
+            node.elementType == .segmentedControl && descendants(node).contains {
+                $0.elementType == .button && $0.label == "While moving"
+            }
+        }
+        let buttons = pickers.first.map(descendants)?.filter { $0.elementType == .button } ?? []
+        let targetLabel = target == "held" ? "When stopped" : "While moving"
+        let otherLabel = target == "held" ? "While moving" : "When stopped"
+        let targets = buttons.filter { $0.label == targetLabel }
+        let others = buttons.filter { $0.label == otherLabel }
+        let previews = elements.filter { $0.identifier == "map.iconPreview" }
+        let caption = previews.first?.label ?? ""
+        return MarkerSnapshotState(pickerCount: pickers.count, targetCount: targets.count,
+            otherCount: others.count, targetSelected: targets.first?.isSelected == true,
+            otherSelected: others.first?.isSelected == true, previewCount: previews.count,
+            previewHeld: caption.contains("Held location marker"),
+            previewMoving: caption.contains("Route or joystick marker"))
+    }
+
+    /// One failure-only capture after the original wait, never an extra retry.
+    @MainActor
     private func recordMarkerAXFailure(target: String) {
         guard let journey = diagnosticJourney,
               ["marker_active", "marker_idle", "marker_paged"].contains(journey),
               ["held", "moving"].contains(target) else { return }
-        let pickers = app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving"))
-        let pickerCount = min(pickers.count, 2)
-        let picker = pickers.firstMatch
-        let targetButton = picker.buttons[target == "held" ? "When stopped" : "While moving"]
-        let otherButton = picker.buttons[target == "held" ? "While moving" : "When stopped"]
-        let targetExists = targetButton.exists
-        let targetSelected = targetExists && targetButton.isSelected
-        let otherExists = otherButton.exists
-        let otherSelected = otherExists && otherButton.isSelected
-        let previews = app.descendants(matching: .any).matching(identifier: "map.iconPreview")
-        let previewCount = min(previews.count, 2)
-        let preview = previews.firstMatch
-        let previewExists = preview.exists
-        // The label is inspected locally once; only known caption booleans leave the runner.
-        let previewLabel = previewExists ? preview.label : ""
+        let state = markerSnapshot(target: target)
         let payload: [String: Any] = [
-            "journey": journey, "target": target, "picker_count": pickerCount,
-            "target_exists": targetExists, "target_selected": targetSelected,
-            "other_exists": otherExists, "other_selected": otherSelected,
-            "preview_count": previewCount, "preview_exists": previewExists,
-            "preview_has_held_caption": previewLabel.contains("Held location marker"),
-            "preview_has_moving_caption": previewLabel.contains("Route or joystick marker")
+            "journey": journey, "target": target, "picker_count": min(state?.pickerCount ?? 0, 2),
+            "target_exists": (state?.targetCount ?? 0) > 0, "target_selected": state?.targetSelected == true,
+            "other_exists": (state?.otherCount ?? 0) > 0, "other_selected": state?.otherSelected == true,
+            "preview_count": min(state?.previewCount ?? 0, 2), "preview_exists": (state?.previewCount ?? 0) > 0,
+            "preview_has_held_caption": state?.previewHeld == true,
+            "preview_has_moving_caption": state?.previewMoving == true
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
               let json = String(data: data, encoding: .utf8) else { return }
         FileHandle.standardError.write(Data(("ELSEPIN_MARKER_AX " + json + "\n").utf8))
     }
 
-    func testMovingMarkerUsagePickerRoundTrip() {
+    @MainActor
+    func testMovingMarkerUsagePickerRoundTrip() async {
         diagnosticJourney = "marker_active"
         launch("moving", cellular: false)
         let pause = app.buttons.matching(NSPredicate(
             format: "identifier == %@ AND label == %@", "session.pause", "Pause"
         )).firstMatch
         XCTAssertTrue(pause.waitForExistence(timeout: 5))
-        checkMarkerUsagePicker(initiallyMoving: true)
+        await checkMarkerUsagePicker(initiallyMoving: true)
         closeMarkerUsagePicker()
         capturesFinalState = false
     }
 
-    func testIdleMarkerUsagePickerRoundTrip() {
+    @MainActor
+    func testIdleMarkerUsagePickerRoundTrip() async {
         diagnosticJourney = "marker_idle"
         launch("home-professional-demo")
-        checkMarkerUsagePicker(initiallyMoving: false)
+        await checkMarkerUsagePicker(initiallyMoving: false)
         closeMarkerUsagePicker()
         capturesFinalState = false
     }
@@ -1328,12 +1371,14 @@ final class ElsepinFlowUITests: XCTestCase {
         }
     }
 
-    func testMovingPauseResumeAndStop() {
+    @MainActor
+    func testMovingPauseResumeAndStop() async {
         diagnosticJourney = "marker_paged"
         launch("moving", cellular: false)
         let backend = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "rust"),
                                                object: app.staticTexts["validation.banner"])
-        XCTAssertEqual(XCTWaiter.wait(for: [backend], timeout: 10), .completed,
+        let backendResult = await XCTWaiter.fulfillment(of: [backend], timeout: 10)
+        XCTAssertEqual(backendResult, .completed,
                        "The active route must reuse and query the production Rust index")
         reachable("session.pause"); reachable("session.stop")
         reachable("map.routeSearch"); reachable("map.follow")
@@ -1365,7 +1410,7 @@ final class ElsepinFlowUITests: XCTestCase {
         pageSwitch.tap()
         XCTAssertTrue(search.waitForNonExistence(timeout: 5))
         XCTAssertTrue(directions.isHittable)
-        checkMarkerUsagePicker(initiallyMoving: true)
+        await checkMarkerUsagePicker(initiallyMoving: true)
         capture("map-icons-moving")
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
@@ -1381,7 +1426,8 @@ final class ElsepinFlowUITests: XCTestCase {
         let pausedMarker = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "label == %@", "Paused route location marker"), object: marker
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [pausedMarker], timeout: 5), .completed)
+        let pausedResult = await XCTWaiter.fulfillment(of: [pausedMarker], timeout: 5)
+        XCTAssertEqual(pausedResult, .completed)
         XCTAssertEqual(app.buttons["session.stop"].label, "Stop spoofing")
         capture("02-paused-narrow-light")
         app.buttons["session.pause"].tap()
