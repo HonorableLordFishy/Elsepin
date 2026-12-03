@@ -54,6 +54,9 @@ final class ElsepinFlowUITests: XCTestCase {
         if let cellular { app.launchArguments.append(cellular ? "--stop-cellular" : "--stop-wifi") }
         if failClear { app.launchArguments.append("--fail-clear") }
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = scenario
+        if let diagnosticJourney, ["marker_paged", "marker_active", "marker_idle"].contains(diagnosticJourney) {
+            app.launchEnvironment["ELSEPIN_MARKER_PROBE_JOURNEY"] = diagnosticJourney
+        }
         diagnosticPhase("launch_requested")
         app.launch()
         diagnosticPhase("launch_returned")
@@ -1097,6 +1100,39 @@ final class ElsepinFlowUITests: XCTestCase {
         diagnosticPhase("map_options_done_returned")
     }
 
+    private func recordRoutePage(_ phase: String, start: CGPoint, end: CGPoint) {
+        let directions = app.buttons["map.routeInstruction"]
+        let search = app.buttons["map.openRouteSearch"]
+        let pages = app.scrollViews["map.routePages"].firstMatch
+        let pageSwitch = app.buttons["map.routeSearch"]
+        let directionsExists = directions.exists
+        let searchExists = search.exists
+        func rectangle(_ frame: CGRect) -> [Double] {
+            [Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)]
+        }
+        // Fixed booleans and screen geometry only; never labels or UI dumps.
+        let payload: [String: Any] = [
+            "phase": phase,
+            "elapsed_seconds": ProcessInfo.processInfo.systemUptime - diagnosticStarted,
+            "viewport": rectangle(pages.exists ? pages.frame : .zero),
+            "window": rectangle(app.windows.firstMatch.frame),
+            "directions": rectangle(directionsExists ? directions.frame : .zero),
+            "start": [Double(start.x), Double(start.y)],
+            "end": [Double(end.x), Double(end.y)],
+            "directions_exists": directionsExists,
+            "directions_hittable": directionsExists && directions.isHittable,
+            "search_exists": searchExists,
+            "search_hittable": searchExists && search.isHittable,
+            "search_page_selected": pageSwitch.exists && ["Show current instruction", "Show route details"]
+                .contains(app.buttons["map.routeSearch"].label),
+            "directions_sheet": app.buttons["map.closeRouteInstruction"].exists
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+           let json = String(data: data, encoding: .utf8) {
+            FileHandle.standardError.write(Data("ELSEPIN_ROUTE_PAGE \(json)\n".utf8))
+        }
+    }
+
     func testMovingPauseResumeAndStop() {
         diagnosticJourney = "marker_paged"
         launch("moving", cellular: false)
@@ -1116,10 +1152,16 @@ final class ElsepinFlowUITests: XCTestCase {
         // Start inside the visible page and travel a full page plus pan slop.
         let start = directions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
         let end = start.withOffset(CGVector(dx: 0, dy: directions.frame.height + 40))
+        let startPoint = start.screenPoint
+        let endPoint = end.screenPoint
+        recordRoutePage("before_drag", start: startPoint, end: endPoint)
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+        diagnosticPhase("route_page_drag_returned")
 
         let search = app.buttons["map.openRouteSearch"]
-        XCTAssertTrue(search.waitForExistence(timeout: 5), "Swiping down on directions should reveal Search")
+        let searchAppeared = search.waitForExistence(timeout: 5)
+        recordRoutePage("after_wait", start: startPoint, end: endPoint)
+        XCTAssertTrue(searchAppeared, "Swiping down on directions should reveal Search")
         XCTAssertTrue(search.isHittable)
         pageSwitch.tap()
         XCTAssertTrue(search.waitForNonExistence(timeout: 5))

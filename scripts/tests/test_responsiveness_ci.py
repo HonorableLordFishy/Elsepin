@@ -23,6 +23,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("performance", "180", "240", 1200),
             ("final-recheck", "180", "240", 1200),
             ("marker-recheck", "180", "240", 1200),
+            ("data-regressions", "180", "240", 1200),
             ("regressions", "180", "240", 1200),
             ("selective-backup", "180", "900", 1200),
         ):
@@ -60,6 +61,14 @@ class ResponsivenessRunTests(unittest.TestCase):
             ci.FLOW + "testMovingMarkerUsagePickerRoundTrip",
             ci.FLOW + "testIdleMarkerUsagePickerRoundTrip",
         ])
+        split_regressions = (
+            selected_by_focus["marker-recheck"] + selected_by_focus["data-regressions"]
+            + selected_by_focus["performance"]
+        )
+        self.assertEqual(len(selected_by_focus["data-regressions"]), 6)
+        self.assertEqual(len(split_regressions), 11)
+        self.assertEqual(len(set(split_regressions)), 11)
+        self.assertCountEqual(split_regressions, selected_by_focus["regressions"])
         self.assertCountEqual(
             selected_by_focus["startup"] + selected_by_focus["navigation"]
             + selected_by_focus["regressions"] + selected_by_focus["selective-backup"],
@@ -79,8 +88,47 @@ class ResponsivenessRunTests(unittest.TestCase):
             ],
         )
 
+    def test_split_focus_cli_dispatch_preserves_handler_failure(self):
+        for focus in ("marker-recheck", "data-regressions", "performance"):
+            for mode, handler in (("run", "run_ui"), ("report", "report")):
+                with self.subTest(focus=focus, mode=mode):
+                    arguments = [str(SCRIPT), mode, "--focus", focus, "--directory", "result"]
+                    with patch.object(ci.sys, "argv", arguments), patch.object(ci, handler, return_value=7) as call:
+                        self.assertEqual(ci.main(), 7)
+                        call.assert_called_once_with(Path("result"), focus)
+
 
 class ResponsivenessReportTests(unittest.TestCase):
+    def test_files_navigation_projects_only_fixed_phases_and_bounded_times(self):
+        line = "ELSEPIN_FILES_NAV surface=files phase=destination_ready elapsed_seconds=12.345"
+        self.assertEqual(ci.safe_log_records(["PRIVATE " + line]), [("UI_FILES_NAV", {
+            "surface": "files", "phase": "destination_ready", "elapsed_seconds": 12.345,
+        })])
+        for invalid in (line + " PRIVATE", line.replace("files", "private"),
+                        line.replace("destination_ready", "private_name"),
+                        line.replace("12.345", "1201"), line.replace("12.345", "nan")):
+            self.assertEqual(ci.safe_log_records([invalid]), [])
+        for surface in ("files", "picker"):
+            for phase in ci.FILES_PHASES:
+                self.assertEqual(len(ci.safe_log_records([
+                    f"ELSEPIN_FILES_NAV surface={surface} phase={phase} elapsed_seconds=0.001"
+                ])), 1)
+
+    def test_route_geometry_retains_failure_state_without_raw_ui_content(self):
+        payload = {"phase": "after_wait", "elapsed_seconds": 42.5,
+                   "viewport": [10, 600, 320, 56], "window": [0, 0, 393, 852],
+                   "directions": [10, 600, 320, 56], "start": [170, 611.2], "end": [170, 707.2],
+                   "directions_exists": True, "directions_hittable": True,
+                   "search_exists": False, "search_hittable": False,
+                   "search_page_selected": False, "directions_sheet": False}
+        line = "ELSEPIN_ROUTE_PAGE " + json.dumps(payload)
+        self.assertEqual(ci.safe_log_records(["PRIVATE " + line]), [("UI_ROUTE_PAGE", payload)])
+        for update in ({"label": "PRIVATE"}, {"phase": "PRIVATE"}, {"search_exists": 1},
+                       {"viewport": [1, 2, 3]}, {"start": [1, float("nan")]},
+                       {"end": [4097, 1]}, {"elapsed_seconds": -1}):
+            self.assertEqual(ci.safe_log_records(["ELSEPIN_ROUTE_PAGE " + json.dumps(payload | update)]), [])
+        self.assertEqual(ci.safe_log_records([line + " PRIVATE", "ELSEPIN_ROUTE_PAGE {invalid}"]), [])
+
     def metric(self, test=ci.LAUNCH, values=None):
         return [{
             "testIdentifier": test + "()",
@@ -353,14 +401,35 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertEqual(ci.failure_category("PRIVATE: Failed matching snapshots, Timed out"),
                          "accessibility_snapshot_timeout")
 
-    def report_fixture(self, passed=2, failed=0, skipped=0, exit_code=0, metrics=None):
+    def report_fixture(self, passed=2, failed=0, skipped=0, exit_code=0, metrics=None, focus="navigation"):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             (directory / "tests.xcresult").mkdir()
             (directory / "exit.json").write_text(json.dumps({"exit_code": exit_code, "timed_out": False}))
             summary = {"passedTests": passed, "failedTests": failed, "skippedTests": skipped}
-            with patch.object(ci, "xcresult_json", side_effect=[summary, metrics]), redirect_stdout(io.StringIO()):
-                return ci.report(directory, "navigation")
+            with patch.object(ci, "xcresult_json", side_effect=[summary, metrics, []]), redirect_stdout(io.StringIO()):
+                return ci.report(directory, focus)
+
+    def test_split_reports_keep_case_counts_failure_and_metric_requirements(self):
+        # Functional batches need all selected cases, but no performance samples.
+        for focus, count in (("marker-recheck", 3), ("data-regressions", 6)):
+            with self.subTest(focus=focus):
+                self.assertEqual(self.report_fixture(passed=count, focus=focus), 0)
+                self.assertEqual(self.report_fixture(passed=count - 1, focus=focus), 1)
+                self.assertEqual(self.report_fixture(passed=count - 1, skipped=1, focus=focus), 1)
+                self.assertEqual(self.report_fixture(passed=count - 1, failed=1, focus=focus), 1)
+                self.assertEqual(self.report_fixture(passed=count, exit_code=124, focus=focus), 1)
+
+        # A passing performance case count cannot replace either measured clock.
+        tabs = self.metric(ci.TABS)
+        tabs[0]["testRuns"][0]["metrics"][0]["identifier"] = "com.apple.dt.XCTMetric_Clock.time.monotonic"
+        launch = self.launch_clock()
+        for metrics in (None, tabs, launch, tabs + self.metric()):
+            with self.subTest(metrics=metrics):
+                self.assertEqual(self.report_fixture(metrics=metrics, focus="performance"), 1)
+        self.assertEqual(self.report_fixture(metrics=tabs + launch, focus="performance"), 0)
+        self.assertEqual(self.report_fixture(metrics=tabs + launch, exit_code=65, focus="performance"), 1)
+        self.assertEqual(self.report_fixture(passed=1, skipped=1, metrics=tabs + launch, focus="performance"), 1)
 
     def final_recheck_report(self, *metric_payloads):
         with tempfile.TemporaryDirectory() as temp:

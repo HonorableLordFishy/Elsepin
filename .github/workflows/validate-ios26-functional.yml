@@ -14,7 +14,6 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       VALIDATION_RUNTIME_VERSION: "26.5"
-      UI_FOCUS: all
     defaults:
       run:
         shell: bash
@@ -112,39 +111,62 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
       - name: Check deferred loading and native navigation
         id: navigation
-        if: success() && steps.startup.outcome == 'success' && env.UI_FOCUS != 'performance' && env.UI_FOCUS != 'closeout' && env.UI_FOCUS != 'final-recheck' && env.UI_FOCUS != 'marker-recheck'
+        if: success() && steps.startup.outcome == 'success'
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus navigation --directory "$RUNNER_TEMP/navigation"
       - name: Report bounded navigation evidence even after failure
+        id: navigation_report
         if: always() && steps.navigation.outcome != 'skipped'
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus navigation --directory "$RUNNER_TEMP/navigation"
-      # Measure warm launches of the seeded validation host. The clock covers
-      # only the launch call and includes XCTest automation.
-      - name: Check search, saved data, marker and performance
-        id: regressions
-        if: success() && steps.startup.outcome == 'success' && env.UI_FOCUS != 'navigation'
+      # The three serial batches partition the original eleven regressions.
+      # An independent batch still runs after another fails. No failure is
+      # suppressed, so the job remains failed while collecting later evidence.
+      - name: Check moving and idle marker journeys
+        id: marker_regressions
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
-          focus=regressions
-          if [[ "$UI_FOCUS" == "performance" || "$UI_FOCUS" == "closeout" ]]; then focus=performance; fi
-          if [[ "$UI_FOCUS" == "final-recheck" ]]; then focus=final-recheck; fi
-          if [[ "$UI_FOCUS" == "marker-recheck" ]]; then focus=marker-recheck; fi
-          python3 scripts/responsiveness_ci.py run --focus "$focus" --directory "$RUNNER_TEMP/regressions"
-      - name: Report bounded regression evidence and numeric metrics
-        if: always() && steps.regressions.outcome != 'skipped'
+          python3 scripts/responsiveness_ci.py run --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
+      - name: Read passive native picker trace even after failure
+        if: ${{ !cancelled() && steps.marker_regressions.outcome != 'skipped' }}
+        timeout-minutes: 2
+        run: |
+          python3 scripts/project_probe_trace.py --device "$VALIDATION_SIMULATOR"
+      - name: Report bounded marker evidence even after failure
+        if: ${{ !cancelled() && steps.marker_regressions.outcome != 'skipped' }}
         timeout-minutes: 4
         run: |
-          focus=regressions
-          if [[ "$UI_FOCUS" == "performance" || "$UI_FOCUS" == "closeout" ]]; then focus=performance; fi
-          if [[ "$UI_FOCUS" == "final-recheck" ]]; then focus=final-recheck; fi
-          if [[ "$UI_FOCUS" == "marker-recheck" ]]; then focus=marker-recheck; fi
-          python3 scripts/responsiveness_ci.py report --focus "$focus" --directory "$RUNNER_TEMP/regressions"
+          python3 scripts/responsiveness_ci.py report --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
+      - name: Check search and saved data regressions
+        id: data_regressions
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus data-regressions --directory "$RUNNER_TEMP/data-regressions"
+      - name: Report bounded search and saved data evidence even after failure
+        if: ${{ !cancelled() && steps.data_regressions.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus data-regressions --directory "$RUNNER_TEMP/data-regressions"
+      # Measure warm launches of the seeded validation host. The clock covers
+      # only the launch call and includes XCTest automation.
+      - name: Check warm launch and tab performance
+        id: performance_regressions
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus performance --directory "$RUNNER_TEMP/performance"
+      - name: Report bounded performance evidence and numeric metrics even after failure
+        if: ${{ !cancelled() && steps.performance_regressions.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus performance --directory "$RUNNER_TEMP/performance"
       - name: Check selective settings backup through Files and relaunch
         id: selective_backup
-        if: ${{ !cancelled() && (env.UI_FOCUS == 'all' || env.UI_FOCUS == 'closeout') && (steps.regressions.outcome == 'success' || steps.regressions.outcome == 'failure') }}
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.navigation.outcome == 'success' && steps.navigation_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           # Observe the actual Files export; the test reads its private receipt.

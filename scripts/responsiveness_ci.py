@@ -28,6 +28,14 @@ FOCUSES = {
     "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",
                        FLOW + "testMovingMarkerUsagePickerRoundTrip",
                        FLOW + "testIdleMarkerUsagePickerRoundTrip"],
+    "data-regressions": [
+        FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
+        FLOW + "testRepeatedPlaceSearchReusesProviderResponse",
+        FLOW + "testSearchCancellationRejectsLateResults",
+        FLOW + "testRouteJumpHintDismissesAfterPlacingMarker",
+        FLOW + "testSelectedCustomPinRefreshesItsSavedAndRecentAddresses",
+        "ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings",
+    ],
     "selective-backup": [SELECTIVE_BACKUP],
     "regressions": [
         FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
@@ -55,7 +63,22 @@ loading_visible map_usable settings_usable write_protected release_requested rou
 map_options_requested map_options_returned marker_held_tap_requested marker_held_tap_returned
 marker_held_ready marker_moving_tap_requested marker_moving_tap_returned marker_moving_ready
 map_options_done_requested map_options_done_returned
+route_page_drag_returned
 """.split())
+FILES_PHASES = set("""
+activate_requested activate_returned surface_ready browse_requested browse_returned
+local_back_requested local_back_returned browse_back_requested browse_back_returned
+destination_ready location_requested location_returned local_root_ready destination_unavailable
+app_return_requested app_ready
+""".split())
+FILES_NAV = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_FILES_NAV surface=(files|picker) phase=([a-z_]+) "
+    r"elapsed_seconds=(\d+(?:\.\d+)?)$"
+)
+ROUTE_PAGE = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_ROUTE_PAGE (\{.*\})$")
+ROUTE_BOOLEANS = {"directions_exists", "directions_hittable", "search_exists",
+                  "search_hittable", "search_page_selected", "directions_sheet"}
+ROUTE_ARRAYS = {"viewport": 4, "window": 4, "directions": 4, "start": 2, "end": 2}
 PHASE = re.compile(
     r"(?<![A-Za-z0-9_])ELSEPIN_UI_PHASE (native_tabs|startup_control|deferred_library|marker_paged|marker_active|marker_idle) ([a-z_]+) elapsed_seconds=(\d+(?:\.\d+)?)$"
 )
@@ -152,6 +175,31 @@ def safe_log_records(lines):
     result = deque(maxlen=200)
     for line in lines:
         line = line.strip()
+        files = FILES_NAV.search(line)
+        if files:
+            elapsed = float(files[3])
+            if files[2] in FILES_PHASES and number(elapsed) and 0 <= elapsed <= 1200:
+                result.append(("UI_FILES_NAV", {"surface": files[1], "phase": files[2],
+                                                "elapsed_seconds": elapsed}))
+            continue
+        route = ROUTE_PAGE.search(line)
+        if route:
+            try:
+                payload = json.loads(route[1]) if len(route[1]) <= 4096 else None
+                keys = {"phase", "elapsed_seconds"} | ROUTE_BOOLEANS | ROUTE_ARRAYS.keys()
+                if (not isinstance(payload, dict) or set(payload) != keys
+                        or payload["phase"] not in ("before_drag", "after_wait")
+                        or not number(payload["elapsed_seconds"])
+                        or not 0 <= payload["elapsed_seconds"] <= 1200
+                        or any(type(payload[key]) is not bool for key in ROUTE_BOOLEANS)
+                        or any(not isinstance(payload[key], list) or len(payload[key]) != size
+                               or any(not number(value) or abs(value) > 4096 for value in payload[key])
+                               for key, size in ROUTE_ARRAYS.items())):
+                    continue
+                result.append(("UI_ROUTE_PAGE", payload))
+            except (ValueError, TypeError):
+                pass
+            continue
         marker = MARKER_PICKER.search(line)
         if marker:
             coordinates = [float(marker[i]) for i in range(8, 12)]
