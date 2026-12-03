@@ -1,200 +1,95 @@
 # Build Elsepin
 
-The source includes the app, WidgetKit/Live Activity extension, tests, artwork,
-helper source/downloads, Xcode project, and the bundled idevice engine library.
-No Apple signing credentials or deployed helper are included.
+Updated 3 December 2026. Read [PROJECT_STATUS.md](../PROJECT_STATUS.md) and
+[current work](CURRENT-WORK.md) before starting. The current source repository is
+HonorableLordFishy/Elsepin; historical branch and hosting instructions are superseded
+by the current handoff and the owner's instructions.
 
-For checks **without an IPA**, use `Validate Elsepin (no IPA)` in
-`.github/workflows/validate-native.yml`. It compiles the production app/extension
-and runs an isolated simulator target, exporting test evidence rather than an
-installable app. See [native validation](NATIVE-VALIDATION.md) for its disposable
-data boundary, triggers, screenshot coverage and physical-device limits.
+## Current Rust candidate
 
-## Current build access - 16 November 2026
+Source b26d359959ce7f2adda74527772d6568a53241ad passed
+[native run 47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031):
+production app/Live Activity extension, portable checks, Rust host/simulator checks,
+and all 16 UI cases. See [verification and measurements](RUST-APP-VERIFICATION-107.md).
+App and extension are 2.6.1 (107); no IPA has been packaged yet.
 
-Official build 89 used the manual `Prepare release IPA` workflow in the public
-Elsepin-Releases repository, checking out pinned private source through a
-temporary read-only deploy key. App source stayed private throughout. Raw build
-logs and source are not uploaded; the only artifact is the IPA. Successful run:
-`43954072204`, private source `d1a55042782d9b40b9aeefa8d88c3b6c03ce04ef`.
-The temporary key and public-repo secret are removed after use; the workflow is
-disabled afterward. A future authorized build must create fresh read-only access
-and explicitly enable/dispatch it with a reviewed full source SHA. No release
-publishes automatically, and no paid billing was enabled.
+For this delivery, use the reviewed controls on codex/delivery-closeout-107.
+Only encrypted temporary pickup with deletion afterward is authorized. The receiver
+workspace must reconnect before activating codex/build107-encrypted-delivery.
+The controls require the exact successful native source and check package identities,
+embedded helper bytes and live Rust exports before sealing. Do not run the normal
+raw-IPA upload workflow. Building does not authorize a public release or paid billing.
 
-### Earlier build access
+Every newly packaged code revision needs a higher CURRENT_PROJECT_VERSION in both
+targets. An exact-source retry may retain its candidate number. Verify the actual
+IPA metadata before any separately authorized release; see AGENTS.md.
 
-`N3moStudio/Elsepin` is **private**. Private run `43790679432` was rejected before
-execution for account billing/spending limits. The owner explicitly allowed
-temporary public source for building/testing, then restoring private. This route
-was used for the subsequently requested build 88; private visibility is verified.
-Build `43903180690` passed on `xcode-27` at `259db64`. The latest read-only billing
-lookup could not read allowance with the current credential scope. Follow the
-owner's current build and privacy instructions when choosing a future build path.
-Do not retry the unchanged private quota block or enable paid billing.
-`N3moStudio/Elsepin-Releases` remains public for downloads/help. See BUILD-HISTORY.
-Use the manual workflow on `codex/pins-search-69` for the current development
-source; `main` is older. This does not publish a release. GitLab remains private.
-The earlier private-build billing failures below are historical, not evidence that
-private runner capacity is available now. The GitLab mirror push also failed
-authentication on 15 November; preserve the remote but refresh credentials before
-retrying. Codemagic's
-personal free allowance is exhausted; do not enable paid billing or retry it
-until capacity changes. See BUILD-HISTORY.md for the final build result.
-## GitHub Actions — works from Windows
+## Local Mac build
 
-**Historical status, 7 November:** private Actions run `42448203209` was rejected
-before execution for failed payments or a spending limit. The owner's subsequent
-public-source approval restored the working build path described above.
-
-1. Open the Elsepin repository and choose **Actions → Build Elsepin IPA → Run workflow**.
-2. Select `main` (or the specific branch you intend to build). There is no packaging checkbox: every run checks, builds and packages the IPA.
-3. After success, download **Elsepin <version>.ipa** under Artifacts. This is the only downloadable build artifact; there is no outer ZIP to extract. Sign it with SideStore and retain the extension.
-
-The manual workflow uses GitHub’s `xcode-27` runner, verifies bundled helper
-downloads, runs Python helper tests and Swift model tests, regenerates the
-project with XcodeGen, then builds and checks both targets. Availability and
-your account’s Actions quota apply. It does not publish a release or deploy a helper.
-
-Start a **new run after pushing changes**. Re-running an older job uses its
-original commit. Runner reference: [GitHub’s supported images](https://github.com/actions/runner-images#available-images).
-
-## Codemagic — alternative private Mac builder
-
-Use a **personal account**, the **Mac mini M2** instance and the committed
-`codemagic.yaml`. The manual `elsepin-ipa` workflow pins Xcode 27.1 and runs the
-same resource, Python, Swift and native/package checks as GitHub Actions. It
-does not publish a release, configure Apple account signing or trigger on pushes.
-Leave paid billing disabled to stay within the personal account's free allowance.
-
-1. Connect the private Elsepin repository in Codemagic and open its configuration.
-2. Select the intended branch and check for `codemagic.yaml`. For builds 69–75 use
-   `codex/pins-search-69`; `main` still contains the previous app build.
-3. Start **Build Elsepin IPA**. Download the IPA after all steps pass and sign it
-   with the existing sideloading method, retaining the extension.
-
-Original stdout/stderr and test results are retained in `build/logs/` and as
-downloadable diagnostic artifacts. Every pipeline uses `pipefail`, so capturing
-logs does not turn a failed check/build into success. These logs stay outside
-source control. Since 5 November, the delivery folder is
-`C:/Users/naith/Desktop/ipa/My Projects (N3mo Studio)`: only the latest requested
-Elsepin test IPA, replacing older Elsepin IPAs after a complete replacement.
-Leave other apps untouched; no checksum sidecars, ZIP bundles or diagnostic files.
-
-The GitHub workflow is the last verified build path; its successful public runs
-do not establish current private allowance. Removing `codemagic.yaml` removes this
-alternative without changing app behavior. Account allowance and runner availability
-still apply; see [Codemagic pricing](https://docs.codemagic.io/billing/pricing/).
-
-## Current private source and API build access
-
-GitHub initially rejected uploads after an account suspension. On 5 November the owner
-resumed private builds with GitLab and Codemagic, without browser/desktop automation.
-Use the existing local folder and `gitlab` remote:
-`https://gitlab.com/gajula.naithik/elsepin.git`. GitLab CI/Pages are disabled.
-`codex/pins-search-69` tracks this remote; `remote.pushDefault=gitlab` prevents a
-normal push from changing the fallback hosting arrangement. `origin` and local main
-are retained. On 7 November, the owner reported GitHub restored; a verified private
-push succeeded, syncing `origin/codex/pins-search-69`. Its Actions run was still
-blocked by billing/spending-limit checks. Use explicit remote names when syncing.
-
-Codemagic app: `6aecefbde7e295d4f44f163e`, personal account owner
-`6aecdf671da16ae2cffff6c7`. A dedicated read-only repository deploy key gives the
-builder access; do not reuse another app's key or expose credentials in source/logs.
-The workflow is `elsepin-ipa`, `mac_mini_m2`, Xcode 27.1, maximum 30 minutes. Check
-free allowance before dispatch; leave paid billing disabled and allow queuing behind
-other apps. No push trigger, release publishing or Apple signing account is configured.
-
-Last Codemagic-validated source: `fc3887a00b85eeed97d911461ffc07a46e3d8481`, build 75,
-Codemagic run `6aeffd199b54af17623a586e`. Subsequent documentation-only commits
-record that result; see [build history](BUILD-HISTORY.md) for test and delivery evidence.
-
-On this Windows workstation, the authenticated CLI is
-`C:/Users/naith/.codex/tools/gitlab-cli/1.128.0/bin/glab.exe`. The owner-provided
-Codemagic credential is the account-encrypted
-`C:/Users/naith/.codex/credentials/codemagic-tendelm/api-token.clixml`; its directory
-name does not limit it to Tendelm. Import it locally only, never print its token,
-and never alter Tendelm. Elsepin's separate read-only deployment key is under
-`C:/Users/naith/.codex/credentials/codemagic-elsepin/`. These paths are local tooling,
-not application dependencies or files to upload. Git pushes use existing Git
-authentication; no credential extraction or browser interaction is needed.
-Build calls can use the [Codemagic API](https://docs.codemagic.io/rest-api/builds/).
-Inspect the exact commit, full logs and private artifact before delivery. Changing
-source hosting does not migrate the app's existing public help/update endpoints.
-
-## Local Mac
-
-Use Xcode 27 and XcodeGen. From the repository root:
+Use Xcode 27.2 and XcodeGen for the current production candidate. project.yml is
+authoritative; regenerate Locus.xcodeproj after configuration/source changes.
+The checked-in generated project may be older.
 
 ```sh
 brew install xcodegen
 swift test
+python3 -m unittest discover -s scripts/tests -v
+python3 scripts/check_app_identity.py
+python3 scripts/check_appearance.py
+python3 scripts/package_helpers.py --check
 bash scripts/build-ipa.sh
+python3 scripts/check-route-index-link.py build/DerivedData/Build/Products/Release-iphoneos/Locus.app/Locus
 ```
 
-Output: `build/Elsepin <version>.ipa` (the current development version is 2.6.1).
-The filename uses the built app’s version. The packager verifies the extension,
-required resources, app-group entitlements, and appearance metadata. Its ad-hoc
-signatures are placeholders; SideStore still needs to sign the installation.
+Install rustup before the native build. The Xcode prebuild phase uses pinned Rust
+1.100.0 and scripts/build-route-index.sh to compile Vendor/RouteIndex for the requested
+Apple platform/architectures. Generated archives belong in build output, not Git.
+Cargo caches intermediate work. Production requires the real C module and cannot
+silently build a Swift-only route-index configuration.
 
-`project.yml` is the project definition. Run `xcodegen generate` before opening
-`Locus.xcodeproj` after source/configuration changes; the build script does this.
-The checked-in project can be older than the generator input.
+Output is build/Elsepin 2.6.1.ipa. The packaging script checks the Live Activity
+extension, required resources, appearance and ad-hoc signatures. SideStore must
+sign the app and extension for the intended device; no Apple signing credentials
+are included. Keep diagnostic files outside the delivery folder and preserve prior
+packages until the replacement is fully verified.
 
-## Helpers and checks
+The route-index crate is distinct from Vendor/idevice, the existing prebuilt device
+engine. This work does not claim an exact source rebuild of that vendor binary.
+Retain all required third-party notices.
+
+## Native and helper checks
+
+The current full-flow workflow is .github/workflows/validate-ios26-functional.yml.
+It compiles production using Xcode 27.2 and runs the isolated iOS 26.2 validation app
+with Xcode 26.3. The validation app exercises the real Rust route geometry while
+stubbing device connectivity. Neither portable nor simulator tests establish actual
+pairing, physical-device battery life, real sessions or Files-provider acceptance.
+See [native validation](NATIVE-VALIDATION.md) and the current verification record.
+
+For helper changes, use an isolated Python environment:
 
 ```sh
-python3 scripts/check_appearance.py
-python3 scripts/check_app_identity.py
-python3 scripts/package_helpers.py --check
 python3 -m venv .venv
 .venv/bin/python -m pip install -r CloudFindMy/requirements.txt
 .venv/bin/python -m unittest discover -s Companion -p 'test_*.py' -v
 .venv/bin/python -m unittest discover -s CloudFindMy -p 'test_*.py' -v
 ```
 
-On Windows, use `.venv\Scripts\python.exe` for the virtual environment. After
-changing helper source or guides, regenerate the in-app downloads with
-`python3 scripts/package_helpers.py`, then check them again.
+On Windows use the environment's Scripts/python.exe instead. Regenerate bundled
+downloads with scripts/package_helpers.py only after helper source/docs change,
+then check their integrity again. Preserve existing real credentials and data.
 
-## Repository map
+## Compatibility and release boundaries
 
-| Folder | Contents |
-| --- | --- |
-| `Locus/` | Elsepin’s SwiftUI app and connection/session engine |
-| `Shared/` | App/extension models, appearance and status rules |
-| `LocusActivity/` | Live Activities, Dynamic Island and widgets |
-| `Companion/`, `CloudFindMy/` | Optional Windows and cloud helpers |
-| `Tests/`, `scripts/` | Model tests, resource checks and packaging |
-| `Brand/` | Current icon families and retained earlier brand assets |
-| `Vendor/idevice/` | Existing static engine library, header and MIT notice |
+App sources remain under Locus/, widgets/Live Activities under LocusActivity/,
+portable models/tests under Shared/ and Tests/, and optional helpers under Companion/
+and CloudFindMy/. The app bundle ID is com.n3mostudio.shift, its extension is
+com.n3mostudio.shift.activity, and both share group.com.n3mostudio.shift. Existing
+defaults, Keychain, backup and internal Shift compatibility identifiers remain valid.
+Do not rename them merely to match visible Elsepin branding.
 
-The bundled engine is a prebuilt dependency, not a fresh build of the upstream
-Rust source. Its upstream source is [idevice](https://github.com/jkcoxson/idevice).
-No exact rebuild of that vendor binary is claimed here.
-
-From 2.5.0, the app uses `com.n3mostudio.shift`, its extension uses
-`com.n3mostudio.shift.activity`, and both share `group.com.n3mostudio.shift`.
-Shift registers `shift://`; Locus keeps ownership of `locus://` links. This is a
-separate installation from 2.4.x; follow [the migration checklist](TESTING-2.5.md).
-Internal source/target names and serialized MPH fields remain compatible with
-existing backups. `check_app_identity.py` verifies the source configuration; the
-IPA validator checks the compiled bundle IDs and URL scheme.
-
-## Official versus prerelease builds
-
-The latest packaged development source is Elsepin 2.6.1 (88) at `259db64` on
-`codex/pins-search-69`, built on GitHub for owner testing with source private again. `main`
-still contains build 68; select the branch intentionally.
-See [build history](BUILD-HISTORY.md) for native results and retained local evidence.
-Creating an IPA artifact does not publish a release or declare it stable. Verify both target
-versions and the resolved `ShiftReleaseChannel` metadata before distribution;
-that internal compatibility key intentionally retains its old name.
-
-Collect small fixes on `main`. Start a distributable build when one is needed;
-do not create a prerelease for every small fix. Publishing an official release
-is a separate action, after device acceptance, in `Elsepin-Releases`.
-
-ThinkingOrbsKit is pinned in `project.yml` and linked only to the app target.
-Xcode resolves it during the existing native build; the portable Swift package
-does not import SwiftUI or this dependency. The dependency adds no CI hook or runtime service.
+Official release publication is a separate authorized step after device acceptance.
+Historical native/package results remain in [build history](BUILD-HISTORY.md);
+they do not establish current account quota, signing or runner availability.
+Preserve existing remotes, do not enable paid billing, and do not retry unchanged
+quota restrictions. Follow the latest handoff rather than an obsolete build number.
