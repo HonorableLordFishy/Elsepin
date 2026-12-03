@@ -7,7 +7,7 @@ import plistlib
 import subprocess
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import ExitStack, redirect_stdout
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "setup_validation_simulator.py"
@@ -19,6 +19,19 @@ OLD = "11111111-1111-4111-8111-111111111111"
 NEW = "22222222-2222-4222-8222-222222222222"
 MODEL = "com.apple.CoreSimulator.SimDeviceType.iPhone-17"
 RUNTIME = "com.apple.CoreSimulator.SimRuntime.iOS-27-2"
+
+
+class Clock:
+    def __init__(self):
+        self.now = 0
+        self.sleeps = []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, duration):
+        self.sleeps.append(duration)
+        self.now += duration
 
 
 class SimulatorSetupTests(unittest.TestCase):
@@ -58,9 +71,20 @@ class SimulatorSetupTests(unittest.TestCase):
             output = b"PRIVATE COMMAND OUTPUT"
         return subprocess.CompletedProcess(command, 0, output, b"PRIVATE STDERR")
 
-    def run_mode(self, mode, effect=None):
+    def run_mode(self, mode, effect=None, clock=None):
+        def invoke(command, **kwargs):
+            try:
+                return (effect or self.success)(command, **kwargs)
+            except subprocess.TimeoutExpired:
+                if clock is not None:
+                    clock.now += kwargs["timeout"]
+                raise
         output = io.StringIO()
-        with patch.object(setup.subprocess, "run", side_effect=effect or self.success) as command, redirect_stdout(output):
+        with ExitStack() as stack, redirect_stdout(output):
+            if clock is not None:
+                stack.enter_context(patch.object(setup.time, "monotonic", clock))
+                stack.enter_context(patch.object(setup.time, "sleep", clock.sleep))
+            command = stack.enter_context(patch.object(setup.subprocess, "run", side_effect=invoke))
             result = setup.run_setup(mode, self.result)
         self.assertNotIn("PRIVATE", output.getvalue())
         return result, command.call_args_list, output.getvalue()
@@ -193,6 +217,107 @@ class SimulatorSetupTests(unittest.TestCase):
         self.assertEqual([c.kwargs["timeout"] for c in calls], [20, 30, 30, 60, 270, 180, 30])
         self.assertEqual(self.environment.read_text(), "VALIDATION_SIMULATOR=" + NEW + "\n")
         self.assertEqual(setup.read_result(self.result)["attempt"], 2)
+
+    def test_inventory_timeout_then_verified_reply_creates_only_one_recovery_device(self):
+        self.permit_retry()
+        clock, inventories = Clock(), 0
+
+        def transient(command, **kwargs):
+            nonlocal inventories
+            if command[2] == "list":
+                inventories += 1
+                if inventories == 1:
+                    raise subprocess.TimeoutExpired(command, kwargs["timeout"], output=b"PRIVATE")
+            return self.success(command, **kwargs)
+
+        result, calls, _ = self.run_mode("recover", transient, clock)
+        self.assertEqual(result, 0)
+        self.assertEqual(clock.now, 22)
+        self.assertEqual(clock.sleeps, [2])
+        self.assertEqual([c.args[0][2] for c in calls],
+                         ["list", "list", "shutdown", "create", "boot", "bootstatus", "install", "privacy"])
+        self.assertEqual([c.kwargs["timeout"] for c in calls], [20, 20, 30, 30, 60, 270, 180, 30])
+        self.assertEqual(calls[2].args[0][3], OLD)
+        self.assertEqual(calls[3].args[0][-2:], [MODEL, RUNTIME])
+        self.assertEqual(self.environment.read_text(), "VALIDATION_SIMULATOR=" + NEW + "\n")
+        result, calls, _ = self.run_mode("recover")
+        self.assertEqual((result, calls), (1, []))
+
+    def test_inventory_timeout_budget_exhaustion_never_mutates_a_device(self):
+        self.permit_retry()
+        clock = Clock()
+
+        def timeout(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, kwargs["timeout"], output=b"PRIVATE")
+
+        result, calls, _ = self.run_mode("recover", timeout, clock)
+        self.assertEqual(result, 1)
+        self.assertEqual(clock.now, 60)
+        self.assertEqual(clock.sleeps, [2, 2])
+        self.assertEqual([c.kwargs["timeout"] for c in calls], [20, 20, 16])
+        self.assertTrue(all(c.args[0] == ["xcrun", "simctl", "list", "devices", "--json"] for c in calls))
+        self.assertFalse(self.environment.exists())
+        self.assertEqual(setup.read_result(self.result)["status"], "deadline_exceeded")
+        self.assertTrue(self.output.read_text().endswith("retryable=false\n"))
+        result, calls, _ = self.run_mode("recover")
+        self.assertEqual((result, calls), (1, []))
+
+    def test_late_inventory_reply_cannot_authorize_shutdown_or_create(self):
+        for elapsed in (60, 61):
+            with self.subTest(elapsed=elapsed):
+                self.permit_retry()
+                clock = Clock()
+
+                def delayed(command, **kwargs):
+                    clock.now += elapsed
+                    return self.success(command, **kwargs)
+
+                result, calls, _ = self.run_mode("recover", delayed, clock)
+                self.assertEqual(result, 1)
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(clock.sleeps, [])
+                self.assertFalse(self.environment.exists())
+                self.assertEqual(setup.read_result(self.result)["status"], "deadline_exceeded")
+
+    def test_inventory_launch_and_nonzero_errors_are_not_retried(self):
+        for unavailable in (True, False):
+            with self.subTest(unavailable=unavailable):
+                self.permit_retry()
+                clock = Clock()
+
+                def failed(command, **kwargs):
+                    if unavailable:
+                        raise OSError("PRIVATE")
+                    return subprocess.CompletedProcess(command, 17, b"PRIVATE", b"PRIVATE")
+
+                result, calls, _ = self.run_mode("recover", failed, clock)
+                self.assertEqual(result, 1)
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(clock.sleeps, [])
+                self.assertFalse(self.environment.exists())
+                self.assertEqual(setup.read_result(self.result)["status"],
+                                 "launch_failed" if unavailable else "command_failed")
+
+    def test_malformed_unowned_or_unknown_state_inventory_is_not_retried(self):
+        samples = [b"PRIVATE", b"{}", b"[]"]
+        owner = {"udid": OLD, "name": setup.DISPOSABLE_NAME, "state": "Booted"}
+        for devices in ([], [owner, owner], [owner | {"name": "PRIVATE"}],
+                        [owner | {"udid": NEW}], [owner | {"state": "Booting"}]):
+            samples.append(json.dumps({"devices": {RUNTIME: devices}}).encode())
+        for sample in samples:
+            with self.subTest(sample=sample):
+                self.permit_retry()
+                clock = Clock()
+
+                def invalid(command, **kwargs):
+                    return subprocess.CompletedProcess(command, 0, sample, b"PRIVATE")
+
+                result, calls, _ = self.run_mode("recover", invalid, clock)
+                self.assertEqual(result, 1)
+                self.assertEqual(len(calls), 1)
+                self.assertEqual(clock.sleeps, [])
+                self.assertFalse(self.environment.exists())
+                self.assertEqual(setup.read_result(self.result)["status"], "unverified_disposable_device")
 
     def test_failed_recovery_cleans_only_created_uuid_and_cannot_retry_again(self):
         self.permit_retry("privacy")

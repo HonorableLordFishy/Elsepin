@@ -14,6 +14,9 @@ APP = Path(".build/simulator-validation/Build/Products/Release-iphonesimulator/E
 BUNDLE = "com.n3mostudio.elsepin.validation"
 INITIAL_TIMEOUTS = {"install": 120, "privacy": 20}
 RECOVERY_TIMEOUTS = {"install": 180, "privacy": 30}
+INVENTORY_SECONDS = 60
+INVENTORY_COMMAND_SECONDS = 20
+INVENTORY_POLL_SECONDS = 2
 DISPOSABLE_NAME = "Elsepin disposable validation"
 
 
@@ -142,7 +145,26 @@ def install_and_grant(device, attempt):
 
 
 def verify_owned_destination(device, runtime, attempt):
-    raw = execute("inventory", ["list", "devices", "--json"], 20, attempt)
+    deadline = time.monotonic() + INVENTORY_SECONDS
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise SetupFailure("inventory", "deadline_exceeded")
+        try:
+            raw = execute("inventory", ["list", "devices", "--json"],
+                          min(INVENTORY_COMMAND_SECONDS, remaining), attempt)
+        except SetupFailure as failure:
+            if failure.phase != "inventory" or failure.status != "timed_out":
+                raise
+            # Only the read-only query retries. execute uses subprocess.run,
+            # which kills and waits for its timed-out child before returning.
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(INVENTORY_POLL_SECONDS, remaining))
+            continue
+        if time.monotonic() >= deadline:
+            raise SetupFailure("inventory", "deadline_exceeded")
+        break
     try:
         if len(raw) > 1024 * 1024:
             raise ValueError()
@@ -154,6 +176,8 @@ def verify_owned_destination(device, runtime, attempt):
         state = matching[0].get("state")
         if state not in {"Booted", "Shutdown"}:
             raise ValueError()
+        if time.monotonic() >= deadline:
+            raise SetupFailure("inventory", "deadline_exceeded")
         return state
     except (ValueError, KeyError, TypeError):
         raise SetupFailure("inventory", "unverified_disposable_device") from None
