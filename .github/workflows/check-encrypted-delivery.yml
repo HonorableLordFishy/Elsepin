@@ -1,0 +1,26 @@
+name: Check encrypted Elsepin delivery controls
+on:
+  push:
+    branches: [codex/delivery-closeout-107]
+    paths:
+      - 'scripts/*delivery*'
+      - 'scripts/*pickup*'
+      - 'scripts/delivery-tests/**'
+      - '.github/workflows/*delivery*'
+permissions:
+  contents: read
+jobs:
+  encryption_checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Test sealing, strict receipts and bounded deletion using dummy data
+        env:
+          ELSEPIN_PYTHON: python3
+        run: node --test scripts/delivery-tests/encrypted-ipa-delivery.test.mjs scripts/delivery-tests/delete-verified-pickup.test.mjs

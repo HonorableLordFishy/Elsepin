@@ -3,7 +3,7 @@ name: Build and encrypt Elsepin 107 for owner pickup
 on:
   push:
     branches: [codex/build107-encrypted-delivery]
-    paths: [.github/delivery/build107-recipient.pub.pem]
+    paths: [.github/delivery/build107-recipient.pub.pem, .github/workflows/build107-encrypted-delivery.yml]
 
 permissions:
   contents: read
@@ -22,10 +22,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          verification=$(gh api repos/HonorableLordFishy/Elsepin/actions/runs/47182390553 \
+          verification=$(gh api repos/HonorableLordFishy/Elsepin/actions/runs/47190522031 \
             --jq '[.head_sha, .head_branch, .path, .status, .conclusion] | join(" ")')
-          test "$verification" = 'ffe9fbfab950dbae2ea4164fcaac3294c9099984 codex/closeout-107 .github/workflows/validate-ios26-functional.yml completed success'
-          verified_jobs=$(gh api repos/HonorableLordFishy/Elsepin/actions/runs/47182390553/jobs \
+          test "$verification" = 'b26d359959ce7f2adda74527772d6568a53241ad codex/rust-app-107 .github/workflows/validate-ios26-functional.yml completed success'
+          verified_jobs=$(gh api repos/HonorableLordFishy/Elsepin/actions/runs/47190522031/jobs \
             --jq '[.jobs[] | select((.name == "production_compile" or .name == "functional_ios26") and .conclusion == "success")] | length')
           test "$verified_jobs" = 2
           echo 'Verified exact source and both required native jobs.'
@@ -38,7 +38,7 @@ jobs:
       - name: Check out the verified application source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ffe9fbfab950dbae2ea4164fcaac3294c9099984
+          ref: b26d359959ce7f2adda74527772d6568a53241ad
           path: source
           persist-credentials: false
       - name: Prepare Node.js
@@ -49,7 +49,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = ffe9fbfab950dbae2ea4164fcaac3294c9099984
+          test "$(git rev-parse HEAD)" = b26d359959ce7f2adda74527772d6568a53241ad
           python3 scripts/check_app_identity.py
           python3 scripts/package_helpers.py --check
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -60,7 +60,9 @@ jobs:
       - name: Build the app and Live Activity extension
         id: ipa
         working-directory: source
-        run: bash scripts/build-ipa.sh
+        run: |
+          bash scripts/build-ipa.sh
+          python3 scripts/check-route-index-link.py build/DerivedData/Build/Products/Release-iphoneos/Locus.app/Locus
       - name: Verify the package and encrypt it for the recipient
         env:
           IPA_PATH: ${{ steps.ipa.outputs.ipa_path }}

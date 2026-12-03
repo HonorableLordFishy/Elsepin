@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 const repository = 'HonorableLordFishy/Elsepin';
-const source = 'ffe9fbfab950dbae2ea4164fcaac3294c9099984';
+const source = 'b26d359959ce7f2adda74527772d6568a53241ad';
 const branch = 'codex/build107-encrypted-delivery';
 const workflow = '.github/workflows/build107-encrypted-delivery.yml';
 const artifactName = 'Elsepin-107-encrypted-pickup';
