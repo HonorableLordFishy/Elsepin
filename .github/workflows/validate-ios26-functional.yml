@@ -7,6 +7,30 @@ on:
 permissions:
   contents: read
 jobs:
+  production_compile:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare production project
+        run: |
+          xcodebuild -version
+          brew install xcodegen xcbeautify
+          xcodegen generate
+      - name: Compile production app and Live Activity extension
+        run: |
+          set -o pipefail
+          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
+          test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
   functional_ios26:
     runs-on: macos-15-intel
     # Leave reporting headroom for the bounded UI batches after compilation.
@@ -15,8 +39,8 @@ jobs:
       # macOS 15 defaults to Xcode 16.4; select the installed SDK26 toolchain.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       VALIDATION_RUNTIME_VERSION: "26.2"
-      # Enable only for the unresolved marker diagnosis; final acceptance uses 0.
-      ELSEPIN_MARKER_PICKER_PROBE: "1"
+      # Acceptance exercises the production picker with no diagnostic observer.
+      ELSEPIN_MARKER_PICKER_PROBE: "0"
     defaults:
       run:
         shell: bash
@@ -64,7 +88,7 @@ jobs:
       # This workflow checks all 15 UI methods on the supported iOS 26.2
       # simulator. The existing SDK-26 generator uses the app's legacy
       # resource/MetricKit paths; iOS 27 diagnostics are not exercised here.
-      # Production app/extension compilation remains in the Xcode 27 workflow
+      # Production app/extension compilation runs in the separate Xcode 27 job
       # because the production sources reference SDK-27 diagnostic APIs.
       # macOS 15 includes this runtime and iPhone 17. This is separate OS
       # coverage, not evidence that iOS 26.5/27 host stalls are resolved.
