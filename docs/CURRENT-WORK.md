@@ -2,26 +2,27 @@
 
 Updated 3 December 2026. PROJECT_STATUS.md is the authoritative continuation checkpoint.
 
-Rust is integrated into the production app. ARM source b26d3599 / run 47190522031
-has passed production compilation, 747 Swift checks, 127 Python checks, Rust host AND
-iOS simulator adapter verification, and 15/16 UI checks. All three marker journeys pass,
-including the actual app's shared Rust cache assertion. The final selective backup case
-is running. Fetch completed logs for exact adapter timing and final UI evidence.
+Rust is integrated into the production app. Exact source b26d359959ce7f2adda74527772d6568a53241ad
+passed native run 47190522031: production app/extension, 747 Swift, 127 Python, 7 Rust
+unit tests, host AND iOS simulator adapter checks, and all 16 UI checks (zero failures
+or skips). The moving UI case verifies actual shared Rust index reuse and queries.
+See docs/RUST-APP-VERIFICATION-107.md for counts and measured performance.
 
 Intel comparison 88523db4 / run 47191427020 has identical app/test code. Production,
-portable/host checks and simulator compilation pass; bounded simulator setup recovery
-is running. Swift-only baseline ffe9fbfa finished 14/16. Do not attribute the historical
-picker/swipe failures solely to AX latency or infer a universal fix from one passing run.
+portable/host and simulator adapter checks pass; first XCTest launch is running after
+bounded setup recovery. This diagnostic run is not the package source. The old
+Swift-only baseline ffe9fbfa finished 14/16. Its historical root causes are not proven.
 
-The Windows execution workspace disconnected. Source/handoffs are safe on GitHub;
-the delivery private key is local/ignored on that workspace. The user has already been
-asked to reconnect. No IPA/artifact exists. Preserve the existing key.
+The Windows execution workspace disconnected. All source/handoffs are safe on GitHub;
+the existing private receiver key remains local/ignored in the delivery worktree.
+The user was already asked to reconnect. No IPA/artifact exists. Preserve that key.
 
-Delivery controls 83fb103b on codex/delivery-closeout-107 bind to b26d3599 and native
-run 47190522031. All 18 encryption/receipt/deletion checks passed in 47195832009.
-Activate only after full native success and receiver access. Consent covers encrypted
-pickup with deletion afterward, never raw public IPA. Version/build 2.6.1 (107) has
-never been packaged. No paid billing or public release.
+Delivery controls 83fb103b on codex/delivery-closeout-107 bind to verified source
+b26d3599 and successful run 47190522031. All 18 encryption/receipt/deletion checks
+passed in 47195832009. Activate only when receiver access returns. Consent covers
+encrypted pickup with deletion afterward, never raw public IPA. Version/build
+2.6.1 (107) has never been packaged. No paid billing or public release.
 
-Continue tests, update handoffs, then finish verified delivery. Physical-device/battery
-and built-in VPN limits remain; do not call the whole app accepted.
+After reconnection, cleanly fast-forward local worktrees without deleting ignored keys;
+build, receive/decrypt/verify, delete the exact ciphertext artifact, and deliver.
+Physical-device battery/heat and built-in VPN remain unverified/unimplemented.

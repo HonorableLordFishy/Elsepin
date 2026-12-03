@@ -8,8 +8,8 @@ the actual app, verify it, deliver an IPA, and preserve handoffs throughout.
 
 | Candidate | Native run | Last observed state |
 | --- | --- | --- |
-| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 passed. Functional job 144554427670 passed portable tests, Rust host AND iOS simulator adapter checks, simulator compilation/live exports and 15/16 UI checks (startup, large text, all marker journeys, loading/navigation, search/data and performance). Final selective backup check is running. |
-| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests, Rust host checks and simulator app/tests compilation; bounded simulator setup recovery is running. |
+| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 passed. Functional job 144554427670 completed successfully: 747 Swift, 127 Python, 7 Rust unit tests, Rust host AND iOS simulator adapter verification, simulator compilation/live exports, and all 16/16 UI checks with zero failures or skips. |
+| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests, Rust host and simulator adapter checks, simulator app/tests compilation and bounded setup recovery; first XCTest launch is running. |
 
 Both candidates have identical app and test code. Only workflow/handoff files differ.
 The comparison branch uses standard free macos-15-intel (4 CPUs, 14 GB RAM); the
@@ -46,7 +46,7 @@ new packaged code revision needs a larger number. Do not publish a release.
 - Native verifier checks 7,115 nearest results against Swift AND fallback scan, 2,860
   candidate lists, C statuses, malformed input, oversized fallback, 256 concurrent reads
   and 16 release/recreate cycles. It also measures paired production-adapter construction
-  and query latency. ARM host and iOS simulator adapter verification passed; fetch completed logs for exact timing.
+  and query latency. ARM host and iOS simulator adapter verification passed. Exact counts and paired timing are in docs/RUST-APP-VERIFICATION-107.md.
 - Moving UI case checks that the real active route reuses and queries its shared Rust
   index. All 16 UI methods remain enabled.
 
@@ -60,7 +60,7 @@ have now passed. No production app changes were needed for that correction.
 Local 127 Python, identity, appearance, whitespace, validation-generator configuration
 and Rust provenance checks passed before publication. Windows has no local Swift/Xcode.
 
-## Remaining interaction investigation
+## Interaction verification and earlier failures
 
 Completed Swift-only baseline ffe9fbfab950dbae2ea4164fcaac3294c9099984 /
 [47182390553](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47182390553):
@@ -99,13 +99,17 @@ Earlier Swift checkpoint work at 80k points improved 6.272 to 3.131 ms; saved-na
 filtering improved 24.5%. Standalone Rust construction was 9.45 to 4.41 ms (80k rolling)
 and 40.81 to 8.13 ms (80k hairpins), with off-route p95 regressing 1.67 to 1.75 microseconds
 and larger host binary/RSS. These are individual computations, not whole-app or battery
-gains. New adapter timing is pending log collection.
+gains. New paired simulator adapter construction medians: rolling 2k 0.301 to 0.099 ms;
+rolling 80k 23.221 to 13.299 ms (42.7% less time); hairpins 80k 40.806 to 10.904 ms
+(73.3% less time). Simulator query p95: 1.500 to 0.459, 6.042 to 5.584, and 7.584 to
+7.458 microseconds respectively. These are same-process fixture comparisons, not a
+physical-phone energy study or a promise of whole-app acceleration.
 
 The user asked whether Rust will be noticeably faster, more efficient and reliable.
 Answer candidly: large-route preparation may improve, ordinary use may feel similar,
 and even 2x for a millisecond-scale operation can be modest overall. Caching/reduced
 background work may matter more for energy. No physical battery/heat improvement is
-measured. Production, host/simulator adapter and 15/16 UI checks pass; the last UI case is pending.
+measured. Production, host/simulator adapter and all 16 UI checks pass. Device acceptance remains unmeasured.
 
 ## Delivery controls and limits
 
@@ -138,8 +142,9 @@ The sandbox could not write the old desktop destination even before disconnect.
 
 ## Next actions
 
-1. Monitor both current runs; retrieve completed logs for Rust metrics and all UI results.
-2. Fix demonstrated failures without dropping cases or lengthening the acceptance limit.
+1. The ARM candidate is fully verified; preserve b26d3599 as the packaging source.
+2. Monitor the optional Intel comparison and record its final result. Do not rerun the
+   already passing ARM suite unless source changes or new evidence warrants it.
 3. Save exact source/run/results here after each meaningful result.
 4. Once native verification and workstation access are available, activate the prepared
    delivery controls, build, receive/decrypt/verify IPA, delete temporary ciphertext,
