@@ -13,6 +13,8 @@ jobs:
     if: github.repository == 'HonorableLordFishy/Elsepin'
     runs-on: xcode-27
     timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - name: Check out the reviewed delivery controls
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
