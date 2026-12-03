@@ -1,4 +1,4 @@
-name: Validate Elsepin full flows on iOS 26.5
+name: Validate Elsepin full flows on iOS 26.2
 on:
   push:
     branches: [codex/ios26-functional-107]
@@ -8,12 +8,12 @@ permissions:
   contents: read
 jobs:
   functional_ios26:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel
     # Leave reporting headroom for the bounded UI batches after compilation.
     timeout-minutes: 90
     env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      VALIDATION_RUNTIME_VERSION: "26.5"
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      VALIDATION_RUNTIME_VERSION: "26.2"
     defaults:
       run:
         shell: bash
@@ -58,11 +58,13 @@ jobs:
           # Runtime registrations can outlive an image during host cleanup.
           python3 scripts/wait_validation_runtime.py
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
-      # This workflow checks all 15 UI methods on the supported iOS 26.5
+      # This workflow checks all 15 UI methods on the supported iOS 26.2
       # simulator. The existing SDK-26 generator uses the app's legacy
       # resource/MetricKit paths; iOS 27 diagnostics are not exercised here.
       # Production app/extension compilation remains in the Xcode 27 workflow
       # because the production sources reference SDK-27 diagnostic APIs.
+      # macOS 15 includes this runtime and iPhone 17. This is separate OS
+      # coverage, not evidence that iOS 26.5/27 host stalls are resolved.
       - name: Compile Release simulator app and tests
         run: |
           set -o pipefail

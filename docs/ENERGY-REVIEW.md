@@ -1,4 +1,44 @@
-# Elsepin energy review — 6 November 2026
+# Elsepin energy review
+
+## Build 107 candidate - 3 December 2026
+
+Application inputs remain `a90f248c6043846979ba6a338c5236d847643468`.
+See [project status](../PROJECT_STATUS.md) for exact validation runs and unresolved
+interaction checks. Build 107 has not been packaged or accepted on a phone.
+
+- Setup connection monitoring runs only while its screen is active. Leaving the
+  screen or backgrounding stops its one-second interface checks and path monitor;
+  foregrounding restarts them. Pairing service lifetime remains separate.
+- Queued automatic Companion checks recheck generation, enabled state and request
+  state after suspension, before starting obsolete network work. Explicit manual
+  checks remain available.
+- Saved-route loading moves decoding away from the main actor; guarded writes
+  preserve loading/error/workspace boundaries. Prepared name tokens, checkpoint
+  track reuse and batched widget ID persistence avoid repeated computation and I/O.
+  These are workload reductions, not measurements of device power consumption.
+- Matched checkpoint benchmarks reduced median time from 241.792 to 166.667
+  microseconds for 2,000 points and from 6,272.375 to 3,131.292 microseconds for
+  80,000 points (31 trials). Earlier prepared filtering reduced the median paired
+  cost by 24.5% for 1,000 rows. Preserve route correctness and update cadence.
+
+Portable/native compilation and several simulator journeys have passed, but
+the marker selector and final UI acceptance remain unresolved. Simulator launch,
+tab, CPU and memory observations include automation and host contention; they do
+not establish battery life, physical first-frame time or a leak. The increasing
+three-sample memory series needs longer matched profiling before attributing it
+to an app-owned resource.
+
+Physical acceptance still needs the same route and settings on the same phone:
+foreground, locked active session, paused/held session and stopped idle, with
+comparable network and thermal conditions. Record successful Stop/clear and
+return-to-real-location behavior alongside power/thermal observations. No battery
+percentage improvement is claimed, and no polling timer, movement slowdown or
+background-service change was introduced just to improve a benchmark.
+
+The reviews below are historical and remain useful for preserving existing
+resource ownership and safety decisions.
+
+## Review - 6 November 2026
 
 ## Build 73: targeted optional-work reduction
 
