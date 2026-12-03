@@ -1,27 +1,35 @@
 # Encrypted delivery checkpoint
 
-3 December 2026. This is an inactive preparation branch; no IPA is being built.
+3 December 2026. This is an inactive preparation branch; no IPA has been built.
 
-The controls now bind to Rust application source b26d359959ce7f2adda74527772d6568a53241ad, branch codex/rust-app-107,
-and native run 47190522031. That run is still pending, so the package workflow's
-exact-source/two-job gate must not be bypassed. A separate Ubuntu workflow checks
-the 18 dummy-data encryption/receipt/deletion tests after this binding change.
-The package build additionally verifies all three live Rust exports before encryption.
+Controls 83fb103b bind to Rust app source b26d359959ce7f2adda74527772d6568a53241ad,
+branch codex/rust-app-107, and native run 47190522031. That run completed successfully:
+both required jobs passed, including 747 Swift / 127 Python / 7 Rust tests, host and
+simulator adapter checks, and all 16 UI cases. Do not bypass its exact-source gate.
 
-The Windows execution workspace disconnected. The existing private receiver key is
-local/ignored in the delivery worktree (.build/build107-private.pem); do not upload,
-print, replace or rotate it. The public key is unchanged. Ask for workspace reconnection
-only if still missing; the user has already been asked. Source and controls are on GitHub.
+All 18 dummy-data encryption/receipt/deletion checks passed in run 47195832009,
+job 144573536673. The package build verifies all three live Rust exports before
+encryption. Later documentation-only commits do not change the pinned app source.
 
-Activate codex/build107-encrypted-delivery only after native success and readiness to
-receive/decrypt/verify. The workflow triggers on a reviewed public-key or build-workflow
-change on that active branch. It never uploads the raw IPA; only authenticated ciphertext
-is eligible. After receiving, verify the artifact digest, decrypt with the existing key,
-verify IPA byte count/SHA-256, bundle version/build/IDs and embedded helper bytes, then
-commit the exact verified receipt to delete its one ciphertext artifact and verify absence.
+The Windows execution workspace disconnected. The existing private receiver key remains
+local and ignored in the delivery worktree. Never upload, print, replace or rotate it.
+The public key is unchanged. The user has already been asked to reconnect; do not infer
+an answer. Source and controls are preserved on GitHub.
 
-User consent covers encrypted temporary pickup with deletion afterward. It does not
-authorize raw IPA GitHub/Filebin upload, paid runners, a public release or key disclosure.
-Build 2.6.1 (107) still has no package. If source changes, update all control/test bindings
-and exact native gate before activation. The main handoff is PROJECT_STATUS.md on
-codex/rust-app-107, not older app notes inherited by this delivery-only branch.
+Native verification is complete. Activate codex/build107-encrypted-delivery only when
+the receiver workspace can download/decrypt/verify. The workflow triggers on a reviewed
+public-key or build-workflow change on that active branch. Never upload the raw IPA;
+only authenticated ciphertext is eligible. Verify the artifact digest, decrypt with
+the existing key, verify IPA byte count/SHA-256, app and extension versions/IDs and
+embedded helper bytes, then commit the exact verified receipt to delete the one
+ciphertext artifact and verify absence.
+
+Consent covers temporary encrypted pickup with deletion afterward. It does not authorize
+raw IPA GitHub/Filebin upload, paid runners, a public release or key disclosure.
+Build 2.6.1 (107) still has no package. If source changes, update all control/test
+bindings and exact native verification before activation.
+
+The verified app and current handoff are also on codex/closeout-107.
+Read PROJECT_STATUS.md there or on codex/rust-app-107; older app notes inherited by
+this delivery-only branch are historical. On reconnection, cleanly fast-forward local
+worktrees while preserving the ignored private key and other local work.
