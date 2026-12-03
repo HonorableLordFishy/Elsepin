@@ -1,3 +1,12 @@
+# Runner comparison checkpoint
+
+3 December 2026: codex/rust-intel-107 compares the identical b26d3599 app/test source
+on the free 14 GB Intel runner; only workflow and handoff differ. ARM run 47190522031
+has passed Rust host adapter parity/ownership and is compiling simulator tests. Keep it
+for ARM runtime evidence. Original Swift baseline finished 14/16, failing moving-picker
+return and route-page swipe. Single-snapshot observation is not yet proven to fix either.
+Read PROJECT_STATUS.md for exact sources/jobs and delivery restrictions. No IPA exists.
+
 # Current work
 
 Updated 3 December 2026. **PROJECT_STATUS.md is the detailed resumption checkpoint.**

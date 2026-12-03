@@ -3,7 +3,33 @@
 Updated 3 December 2026. Read this first, then AGENTS.md and docs/CURRENT-WORK.md.
 Earlier investigation checkpoints remain in Git history.
 
-## Resume here
+## Current runner comparison
+
+The active comparison branch is `codex/rust-intel-107`, based on **b26d359959ce7f2adda74527772d6568a53241ad**.
+Only workflow/hand-off files differ; production app, Rust adapter and all UI tests are
+identical. The workflow selects standard free macos-15-intel (4 CPUs / 14 GB) on this
+branch and compiles the simulator harness for the host architecture. Production
+compilation remains on xcode-27. Official runner docs/image inventory confirm Xcode
+26.3 and iOS 26.2 are present; no paid runner or billing change is involved.
+
+ARM run **47190522031** on b26d3599: production job 144554427105 pending; functional
+job 144554427670 has passed portable regressions, Rust core/production adapter host
+verification, and project preparation. Simulator app/tests are compiling. Host results
+include the 7,115 parity/fallback and 2,860 candidate cases and ownership checks; retrieve
+completed logs for exact timings. The prior rustfmt setup failure is resolved.
+
+Completed Swift baseline 47182390553: **14/16 UI methods passed**, including large text,
+startup, navigation, search, performance and selective backup. Moving picker return
+stayed held even in the later failure snapshot (line 1161); paged journey's swipe did not
+reveal Search (line 1359), before reaching picker/Stop. This is not proof of merely slow
+observation. The host had 3 CPUs / 7 GiB RAM, ~60 MB free, heavy compression and one-minute
+load 376 just after simulator boot; pressure during the later taps was not measured.
+The single-snapshot/async observer in b26d3599 is being verified, not assumed to fix these.
+
+Next: observe both native runs, diagnose demonstrated failures without dropping cases,
+then bind delivery to exact successful source/run. Build 107 remains uncreated.
+
+## Earlier integration checkpoint
 
 - User request: finish the app fixes and speed/efficiency work, integrate the new Rust route code into the actual app, test it, deliver a new IPA, and leave frequent durable handoffs. Do not stop at a plan.
 - Active branch: `codex/rust-app-107`. App candidate **2467dac2ca44d6534003a6cc6bb2c358299ca87b**, based on closeout b2266a0d. All 20 published source/config/test/handoff files were compared with local content and matched.

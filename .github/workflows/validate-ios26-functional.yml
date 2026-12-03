@@ -1,7 +1,7 @@
 name: Validate Elsepin full flows on iOS 26.2
 on:
   push:
-    branches: [codex/ios26-functional-107, codex/closeout-107, codex/rust-app-107]
+    branches: [codex/ios26-functional-107, codex/closeout-107, codex/rust-app-107, codex/rust-intel-107]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
@@ -34,7 +34,7 @@ jobs:
           python3 scripts/check-route-index-link.py .build/device-validation/Build/Products/Release-iphoneos/Locus.app/Locus
 
   functional_ios26:
-    runs-on: macos-15
+    runs-on: ${{ github.ref_name == 'codex/rust-intel-107' && 'macos-15-intel' || 'macos-15' }}
     # Leave reporting headroom for the bounded UI batches after compilation.
     timeout-minutes: 90
     env:
@@ -116,7 +116,7 @@ jobs:
       - name: Build production adapter verifier for simulator
         run: |
           swiftc -O -D ELSEPIN_REQUIRE_RUST -I Vendor/RouteIndex/include \
-            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios18.0-simulator \
+            -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target "$(uname -m)-apple-ios18.0-simulator" \
             Shared/RouteGeometry.swift scripts/route-index-app-check/main.swift \
             .build/simulator-validation/Build/Products/Release-iphonesimulator/libelsepin_route_index.a \
             -o "$RUNNER_TEMP/route-index-sim"
