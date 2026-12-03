@@ -20,11 +20,13 @@ other uses standard macos-15 ARM (3 CPUs, 7 GB). Production remains on xcode-27.
 Xcode 26.3 / iOS 26.2 / iPhone 17 are selected for functional validation. No paid
 runner or billing change. Check live status before acting.
 
-**The Windows execution workspace disconnected during these runs.** All candidate
-source and handoffs were published and compared with local content before disconnect.
-GitHub tools remain available. The user has been asked to reconnect the workspace;
-do not assume a reply or a restored connection. Final encrypted pickup requires the
-ignored private key in the delivery worktree. No encrypted artifact or IPA exists yet.
+The Windows workspace reconnected and all four worktrees were fast-forwarded safely.
+The original receiver key matches the committed public recipient; all 18 delivery
+tests passed again locally. Encrypted package run
+[47231181809](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47231181809)
+is active from delivery controls 895f9f0174e13f3ff2739da09fdc703c0f6dd7ca.
+The exact-source native gate and encryption checks passed; compilation is running.
+No IPA delivery or ciphertext cleanup is complete yet.
 
 Version remains **2.6.1 (107)** in app and extension; never packaged. Every subsequent
 new packaged code revision needs a larger number. Do not publish a release.
