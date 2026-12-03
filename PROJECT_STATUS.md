@@ -9,7 +9,10 @@ the actual app, verify it, deliver an IPA, and preserve handoffs throughout.
 | Candidate | Native run | Last observed state |
 | --- | --- | --- |
 | b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 passed. Functional job 144554427670 completed successfully: 747 Swift, 127 Python, 7 Rust unit tests, Rust host AND iOS simulator adapter verification, simulator compilation/live exports, and all 16/16 UI checks with zero failures or skips. |
-| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests, Rust host and simulator adapter checks, simulator app/tests compilation and bounded setup recovery; first XCTest launch is running. |
+| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests, Rust host/simulator adapter checks, production/simulator compilation and setup recovery. Functional job then failed during first XCTest launch (exit 65, runner_or_process_failure, no named test result); later UI batches were skipped. |
+
+The verified app and latest handoff are also fast-forwarded to codex/closeout-107.
+Later branch commits only update documentation; packaging remains pinned to b26d3599.
 
 Both candidates have identical app and test code. Only workflow/handoff files differ.
 The comparison branch uses standard free macos-15-intel (4 CPUs, 14 GB RAM); the
@@ -87,6 +90,12 @@ never changes a failure into success. The new selection_ms includes capture/walk
 preview_ms is local evaluation; these are not directly comparable with old per-read times.
 All three marker journeys now pass on the ARM candidate, including the prior picker and swipe failures and the real-app shared Rust cache assertion. One passing run does not establish a universal flake rate or prove the historical root cause.
 
+Intel comparison evidence: before boot, 4.54 GB free and one-minute load 7.12; after
+boot, 16.9 MB free and load 496.32 on 4 CPUs, with simulator inventory timing out.
+After bounded recovery setup and the Rust simulator harness passed, but XCTest exited
+65 before a named test result. More RAM alone did not remove the setup/startup problem.
+This does not prove the precise runner/process failure cause or a Rust app regression.
+
 The large-text product fix passes effective Dynamic Type into the Map options sheet.
 Earlier Equatable picker/sheet isolation changes remain. Preserve saved-route loading
 guards, cache/search/checkpoint reuse, reduced writes, background setup-monitor changes,
@@ -121,7 +130,7 @@ Inactive controls are at 83fb103b22857d0b965f5681ff16d63f0b2557ef on
 codex/delivery-closeout-107. All 18 encryption/receipt/deletion tests passed in
 [47195832009](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47195832009),
 job 144573536673, with zero failures.
-The delivery worktree retains .build/build107-private.pem, which must never be uploaded
+The delivery worktree retains the ignored private receiver key, which must never be uploaded
 or printed. Only its public counterpart is committed. Do not rotate the key just because
 the workstation disconnected.
 
@@ -143,8 +152,9 @@ The sandbox could not write the old desktop destination even before disconnect.
 ## Next actions
 
 1. The ARM candidate is fully verified; preserve b26d3599 as the packaging source.
-2. Monitor the optional Intel comparison and record its final result. Do not rerun the
-   already passing ARM suite unless source changes or new evidence warrants it.
+2. Intel comparison completed with a startup runner/process failure, without a named
+   failing assertion. Its exact cause is unresolved; do not rerun unchanged merely to
+   chase a green diagnostic run. The ARM suite fully passed on the package source.
 3. Save exact source/run/results here after each meaningful result.
 4. Once native verification and workstation access are available, activate the prepared
    delivery controls, build, receive/decrypt/verify IPA, delete temporary ciphertext,

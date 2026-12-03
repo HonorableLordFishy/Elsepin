@@ -62,5 +62,10 @@ Do not activate packaging until it can receive/decrypt/verify the result. Only
 ciphertext may be temporarily uploaded, and its exact artifact must be deleted
 after successful receipt. No raw IPA or public release is authorized.
 
-An optional Intel host comparison runs at 47191427020 from 88523db4 with the same
-app/test code. Its remaining results do not change the exact source selected above.
+The optional Intel comparison 47191427020 at 88523db4 used identical app/test code.
+Production, portable, Rust host/simulator and simulator compilation checks passed.
+XCTest then exited 65 during startup, reported as runner_or_process_failure without a
+named test result; later UI batches were skipped. The exact cause is unresolved.
+The Intel machine had 4.54 GB free before boot, then 16.9 MB free and a one-minute
+load of 496.32 on 4 CPUs after boot. Twice the RAM did not prevent severe setup load.
+This diagnostic failure does not change the verified ARM source selected for packaging.
