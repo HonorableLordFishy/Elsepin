@@ -58,6 +58,8 @@ jobs:
           assert action.get("codeCoverageEnabled", "NO") == "NO"
           print("VALIDATION_SCHEME release=true debugger=false coverage=false")
           PY
+          # Runtime registrations can outlive an image during host cleanup.
+          python3 scripts/wait_validation_runtime.py
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
       - name: Compile production app and extension
         run: |
@@ -71,6 +73,8 @@ jobs:
             ':(exclude)Validation/UITests/ElsepinFlowUITests.swift' \
             ':(exclude)Validation/UITests/ElsepinPerformanceUITests.swift' \
             ':(exclude)scripts/make_validation_project.py' \
+            ':(exclude)scripts/wait_validation_runtime.py' \
+            ':(exclude)scripts/tests/test_wait_validation_runtime.py' \
             ':(exclude)PROJECT_STATUS.md' \
             ':(exclude)docs/CURRENT-WORK.md' \
             ':(exclude)docs/CHANGE-LEDGER.md'; then
@@ -95,6 +99,11 @@ jobs:
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify
+      - name: Verify selected simulator runtime image
+        timeout-minutes: 3
+        run: |
+          # Compilation takes several minutes; recheck the selected image.
+          python3 scripts/wait_validation_runtime.py --runtime "$VALIDATION_SIMULATOR_RUNTIME"
       - name: Boot disposable simulator
         timeout-minutes: 15
         run: |

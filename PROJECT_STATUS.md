@@ -1,6 +1,6 @@
 # Elsepin project status
 
-Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code. This is the current technical checkpoint; earlier revisions preserve the full investigation history.
+Updated: 3 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md` before changing code. This is the current technical checkpoint; earlier revisions preserve the full investigation history.
 
 ## Current state
 
@@ -11,7 +11,10 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 - Final report-only corrections are `f2ae304662b50450a2c090a905366edaa2864639`. All **70 Python checks**, identity and appearance checks passed in [46973789765](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46973789765), verification source `5190d20aedee37cc55ef444d58b62501b5770a55`, job `143795508648`.
 - Marker comparison [46979920629](https://github.com/HonorableLordFishy/Elsepin/actions/runs/46979920629), exact source `a0e5753b0d275e1caa6ef1000280389e33f3d38f`: attempt 1/job `143817788272` passed 745 Swift / 71 Python, scheme checks and Release simulator compilation, but produced **no UI results**. Install exited 149 with the exact CoreSimulator Shutdown diagnostic. Recovery installed successfully in 138.336 s; its privacy command timed out at 32.992 s, and both cleanup commands timed out. Readiness correctly failed. An unchanged fresh-runner retry (attempt 2) was requested after inspecting these infrastructure failures. Startup plus three marker methods remain required; do not claim them passed.
 - The last complete native suite passed **745 Swift tests and 12 of 13 UI methods**. Selective settings backup/export/import/relaunch and launch-clock reporting are resolved. The next marker comparison retains the original combined flow and adds short active-route/idle controls; its new test/report changes await verification.
-- Private transfer passed synthetic compatibility checks. The computer receiver is unavailable. Do not start a timed IPA transfer until it reconnects; do not substitute a public package upload.
+- Marker comparison attempt 2/job `143830660251` also failed before any UI methods ran: install passed in 33.372 s, privacy timed out at 25.555 s, and recovery inventory timed out at 22.321 s. Release simulator compilation and all 745 Swift / 71 Python checks passed. This is simulator infrastructure failure, not a passing or failing result for the new marker comparison.
+- A runtime-image readiness gate now runs before simulator selection and again before boot. The exact runner image (`xcode-27-arm64/20261123.0387.2`) has an [upstream report](https://github.com/actions/runner-images/issues/14946#issuecomment-7243044940) of image recycling while device registrations remain available. It requires a matching Ready iOS image with an accessible absolute mount path and no transitioning iOS image. It waits at most 120 s with commands bounded to 20 s, performs no host mutations, and publishes only fixed counts/status. Existing boot, setup and UI limits are unchanged. All 79 Python checks plus identity/appearance pass locally, including eight new runtime-state/deadline/privacy cases. Native verification is pending; this mitigation does not establish the cause of the two setup failures or prevent a later unmount.
+- The Windows workspace is available again. All 620 tracked files in a new independent verification copy were checked against the current GitHub tree; older dirty checkouts are preserved. All 71 existing Python checks passed locally.
+- Private transfer passed synthetic compatibility checks, but the local receiver currently cannot connect to the configured mailbox/relay. Do not start a timed IPA transfer until connectivity is verified; do not substitute a public package upload. An encrypted artifact alternative requires an explicit delivery decision before use.
 - Physical battery/heat, signing/installation and real-device session acceptance are unmeasured. Simulator/source evidence cannot establish these.
 
 ## Implemented and preserved
@@ -53,8 +56,8 @@ Updated: 2 December 2026. Read this file, `AGENTS.md`, and `docs/CURRENT-WORK.md
 
 | Work | Previous | Candidate | Scope |
 | --- | ---: | ---: | --- |
-| Checkpoint, 2,000 points | 241.792 µs | 166.667 µs | Matched p50, 31 trials in a90 run |
-| Checkpoint, 80,000 points | 6,272.375 µs | 3,131.292 µs | Same matched process/fixture |
+| Checkpoint, 2,000 points | 241.792 �s | 166.667 �s | Matched p50, 31 trials in a90 run |
+| Checkpoint, 80,000 points | 6,272.375 �s | 3,131.292 �s | Same matched process/fixture |
 | Saved-name filter, 1,000 rows | 5.684 ms | 4.290 ms | Earlier run 46935428354; 31 paired trials, median batch divided by three filters |
 
 - Prepared filtering won all 31 pairs in that run; median paired reduction 24.5%. Runner/run timings vary. These are local computations, not app startup or network latency.
