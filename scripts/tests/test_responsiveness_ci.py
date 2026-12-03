@@ -99,6 +99,61 @@ class ResponsivenessRunTests(unittest.TestCase):
 
 
 class ResponsivenessReportTests(unittest.TestCase):
+    def marker_ax(self, **changes):
+        payload = {"journey": "marker_active", "target": "held", "picker_count": 1,
+                   "target_exists": True, "target_selected": True,
+                   "other_exists": True, "other_selected": False,
+                   "preview_count": 1, "preview_exists": True,
+                   "preview_has_held_caption": False, "preview_has_moving_caption": True}
+        return payload | changes
+
+    def test_marker_ax_preserves_selection_preview_disagreement_without_raw_text(self):
+        for changes in ({}, {"target_selected": False, "preview_has_held_caption": True,
+                            "preview_has_moving_caption": False},
+                        {"target_exists": False, "target_selected": False, "picker_count": 0},
+                        {"picker_count": 2, "preview_count": 2},
+                        {"preview_exists": False, "preview_count": 0, "preview_has_moving_caption": False}):
+            payload = self.marker_ax(**changes)
+            with self.subTest(changes=changes):
+                self.assertEqual(ci.safe_log_records(["PRIVATE PREFIX ELSEPIN_MARKER_AX " + json.dumps(payload)]),
+                                 [("UI_MARKER_AX", payload)])
+        for journey in ("marker_active", "marker_idle", "marker_paged"):
+            for target in ("held", "moving"):
+                payload = self.marker_ax(journey=journey, target=target)
+                self.assertEqual(ci.marker_ax_payload(json.dumps(payload)), payload)
+
+    def test_marker_ax_keeps_non_atomic_count_changes_and_late_agreement_as_evidence(self):
+        # These snapshots occur after a failed wait. They must not become pass records.
+        payload = self.marker_ax(picker_count=0, preview_count=0,
+                                 preview_has_held_caption=True, preview_has_moving_caption=False)
+        records = ci.safe_log_records(["ELSEPIN_MARKER_AX " + json.dumps(payload)])
+        self.assertEqual(records, [("UI_MARKER_AX", payload)])
+        self.assertNotIn("UI_TEST", str(records))
+
+    def test_marker_ax_rejects_unknown_fields_types_enums_and_unbounded_values(self):
+        for changes in ({"journey": "PRIVATE"}, {"target": "PRIVATE"}, {"journey": []},
+                        {"target": False}, {"label": "PRIVATE"}, {"frame": [0, 0, 1, 1]},
+                        {"target_selected": 1}, {"picker_count": True}, {"preview_count": 1.0},
+                        {"picker_count": 3}, {"preview_count": -1}, {"picker_count": float("nan")},
+                        {"target_exists": False}, {"other_exists": False, "other_selected": True},
+                        {"preview_exists": False}):
+            with self.subTest(changes=changes):
+                self.assertEqual(ci.safe_log_records(["ELSEPIN_MARKER_AX " + json.dumps(self.marker_ax(**changes))]), [])
+        missing = self.marker_ax()
+        del missing["preview_exists"]
+        self.assertIsNone(ci.marker_ax_payload(json.dumps(missing)))
+
+    def test_marker_ax_rejects_duplicate_keys_malformed_payloads_and_unknown_lines(self):
+        raw = json.dumps(self.marker_ax())
+        duplicate = raw.replace('"target": "held"', '"target": "moving", "target": "held"')
+        for payload in (duplicate, "{}", "[]", "{broken}", " " * 2049, raw + " trailing",
+                        "[" * 1500 + "]" * 1500):
+            with self.subTest(payload=payload[:80]):
+                self.assertIsNone(ci.marker_ax_payload(payload))
+                self.assertEqual(ci.safe_log_records(["ELSEPIN_MARKER_AX " + payload]), [])
+        self.assertEqual(ci.safe_log_records(["ELSEPIN_UNKNOWN_AX " + raw]), [])
+        self.assertEqual(ci.safe_log_records(["ELSEPIN_MARKER_AX " + raw + " PRIVATE"]), [])
+
     def test_files_navigation_projects_only_fixed_phases_and_bounded_times(self):
         line = "ELSEPIN_FILES_NAV surface=files phase=destination_ready elapsed_seconds=12.345"
         self.assertEqual(ci.safe_log_records(["PRIVATE " + line]), [("UI_FILES_NAV", {

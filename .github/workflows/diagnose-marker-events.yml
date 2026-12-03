@@ -7,6 +7,30 @@ on:
 permissions:
   contents: read
 jobs:
+  production_compile:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare production project
+        run: |
+          xcodebuild -version
+          brew install xcodegen xcbeautify
+          xcodegen generate
+      - name: Compile production app and Live Activity extension
+        run: |
+          set -o pipefail
+          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
+          test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
   marker_events_diagnostic:
     runs-on: macos-15-intel
     # Preserve the existing overall cap and every command/test deadline.

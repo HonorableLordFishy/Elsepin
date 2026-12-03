@@ -1,9 +1,32 @@
 import MapKit
 import SwiftUI
 
-struct MapOptionsMenu: View {
+/// Filter unrelated parent updates before constructing the sheet's contents.
+struct MapOptionsMenu: View, Equatable {
     @Binding var isPresented: Bool
-    @EnvironmentObject private var session: SpoofSession
+    @Binding private var mapStyle: Int
+    private let initialUsage: MapLocationSymbol.Usage
+    private let mode: TravelMode
+    private let presentationSnapshot: Bool
+    private let mapStyleSnapshot: Int
+
+    init(isPresented: Binding<Bool>, initialUsage: MapLocationSymbol.Usage,
+         mode: TravelMode, mapStyle: Binding<Int>) {
+        self._isPresented = isPresented
+        self._mapStyle = mapStyle
+        self.initialUsage = initialUsage
+        self.mode = mode
+        self.presentationSnapshot = isPresented.wrappedValue
+        self.mapStyleSnapshot = mapStyle.wrappedValue
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        // Stored values matter: both live Bindings can point at the new value.
+        lhs.presentationSnapshot == rhs.presentationSnapshot
+            && lhs.initialUsage == rhs.initialUsage
+            && lhs.mode == rhs.mode
+            && lhs.mapStyleSnapshot == rhs.mapStyleSnapshot
+    }
 
     var body: some View {
         Button { isPresented = true } label: {
@@ -14,8 +37,7 @@ struct MapOptionsMenu: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Map options")
         .sheet(isPresented: $isPresented) {
-            MapOptionsSheet(usage: session.journey != nil || session.joystickActive ? .moving : .held,
-                            mode: session.travelMode, mapStyle: $session.mapStyleIndex)
+            MapOptionsSheet(usage: initialUsage, mode: mode, mapStyle: $mapStyle)
         }
     }
 }
@@ -84,7 +106,10 @@ private struct MapOptionsSheet: View {
     }
 
     private var usagePicker: some View {
-        MarkerUsagePicker(usage: $usage).equatable()
+        Picker("Location icon", selection: $usage) {
+            Text("When stopped").tag(MapLocationSymbol.Usage.held)
+            Text("While moving").tag(MapLocationSymbol.Usage.moving)
+        }
     }
 
     private var icons: some View {
@@ -132,29 +157,6 @@ private struct MapOptionsSheet: View {
                 .accessibilityAddTraits(selection == symbol ? .isSelected : [])
                 .accessibilityIdentifier("map.icon.\(symbol.rawValue)")
             }
-        }
-    }
-}
-
-/// Keep active-route publications from rebuilding the native control during a tap.
-/// Compare captured values: reading both live bindings could hide a real change.
-private struct MarkerUsagePicker: View, Equatable {
-    @Binding private var usage: MapLocationSymbol.Usage
-    private let usageSnapshot: MapLocationSymbol.Usage
-
-    init(usage: Binding<MapLocationSymbol.Usage>) {
-        self._usage = usage
-        self.usageSnapshot = usage.wrappedValue
-    }
-
-    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.usageSnapshot == rhs.usageSnapshot
-    }
-
-    var body: some View {
-        Picker("Location icon", selection: $usage) {
-            Text("When stopped").tag(MapLocationSymbol.Usage.held)
-            Text("While moving").tag(MapLocationSymbol.Usage.moving)
         }
     }
 }

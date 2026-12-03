@@ -998,7 +998,10 @@ struct MapHomeView: View {
             } else if planner.preparedRoute != nil {
                 mapButton("point.topleft.down.to.point.bottomright.curvepath", label: "Edit prepared route") { planner.editPreparedRoute() }
             }
-            MapOptionsMenu(isPresented: $showMapOptions)
+            MapOptionsMenu(isPresented: $showMapOptions,
+                           initialUsage: session.journey != nil || session.joystickActive ? .moving : .held,
+                           mode: session.travelMode, mapStyle: $session.mapStyleIndex)
+                .equatable()
             if displayedRoute == nil {
                 mapButton("pencil.tip", label: "Draw a route") { beginDrawing() }
             }

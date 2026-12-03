@@ -1068,10 +1068,47 @@ final class ElsepinFlowUITests: XCTestCase {
                     usage.button.isSelected && preview.label.contains(usage.caption)
                 }, object: usage.button
             )
-            XCTAssertEqual(XCTWaiter.wait(for: [matchingState], timeout: 5), .completed,
+            let originalResult = XCTWaiter.wait(for: [matchingState], timeout: 5)
+            if originalResult != .completed {
+                recordMarkerAXFailure(target: usage.phase == "marker_held" ? "held" : "moving")
+            }
+            XCTAssertEqual(originalResult, .completed,
                            "The selected segment and preview should match \(usage.caption)")
             diagnosticPhase("\(usage.phase)_ready")
         }
+    }
+
+    /// A single failure-only snapshot after the original wait, never an extra retry.
+    private func recordMarkerAXFailure(target: String) {
+        guard let journey = diagnosticJourney,
+              ["marker_active", "marker_idle", "marker_paged"].contains(journey),
+              ["held", "moving"].contains(target) else { return }
+        let pickers = app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving"))
+        let pickerCount = min(pickers.count, 2)
+        let picker = pickers.firstMatch
+        let targetButton = picker.buttons[target == "held" ? "When stopped" : "While moving"]
+        let otherButton = picker.buttons[target == "held" ? "While moving" : "When stopped"]
+        let targetExists = targetButton.exists
+        let targetSelected = targetExists && targetButton.isSelected
+        let otherExists = otherButton.exists
+        let otherSelected = otherExists && otherButton.isSelected
+        let previews = app.descendants(matching: .any).matching(identifier: "map.iconPreview")
+        let previewCount = min(previews.count, 2)
+        let preview = previews.firstMatch
+        let previewExists = preview.exists
+        // The label is inspected locally once; only known caption booleans leave the runner.
+        let previewLabel = previewExists ? preview.label : ""
+        let payload: [String: Any] = [
+            "journey": journey, "target": target, "picker_count": pickerCount,
+            "target_exists": targetExists, "target_selected": targetSelected,
+            "other_exists": otherExists, "other_selected": otherSelected,
+            "preview_count": previewCount, "preview_exists": previewExists,
+            "preview_has_held_caption": previewLabel.contains("Held location marker"),
+            "preview_has_moving_caption": previewLabel.contains("Route or joystick marker")
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else { return }
+        FileHandle.standardError.write(Data(("ELSEPIN_MARKER_AX " + json + "\n").utf8))
     }
 
     func testMovingMarkerUsagePickerRoundTrip() {

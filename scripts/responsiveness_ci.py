@@ -88,6 +88,11 @@ MARKER_PICKER = re.compile(
     r"center_x=(-?\d{1,4}\.\d{3}) center_y=(-?\d{1,4}\.\d{3}) "
     r"tap_x=(-?\d{1,4}\.\d{3}) tap_y=(-?\d{1,4}\.\d{3})$"
 )
+MARKER_AX = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_MARKER_AX (\{.*\})$")
+MARKER_AX_BOOLEANS = {"target_exists", "target_selected", "other_exists", "other_selected",
+                      "preview_exists", "preview_has_held_caption", "preview_has_moving_caption"}
+MARKER_AX_COUNTS = {"picker_count", "preview_count"}
+MARKER_AX_KEYS = {"journey", "target"} | MARKER_AX_BOOLEANS | MARKER_AX_COUNTS
 TEST_RESULT = re.compile(
     r"^Test Case '-\[LocusValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\]' "
     r"(passed|failed) \((\d+(?:\.\d+)?) seconds\)\.$"
@@ -170,11 +175,45 @@ def compiler_category(message):
     return "compiler_error"
 
 
+def unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate_key")
+        result[key] = value
+    return result
+
+
+def marker_ax_payload(raw):
+    if not isinstance(raw, str) or len(raw) > 2048:
+        return None
+    try:
+        payload = json.loads(raw, object_pairs_hook=unique_json_object)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    if (not isinstance(payload, dict) or set(payload) != MARKER_AX_KEYS
+            or type(payload["journey"]) is not str or payload["journey"] not in ("marker_active", "marker_idle", "marker_paged")
+            or type(payload["target"]) is not str or payload["target"] not in ("held", "moving")
+            or any(type(payload[key]) is not bool for key in MARKER_AX_BOOLEANS)
+            or any(type(payload[key]) is not int or not 0 <= payload[key] <= 2 for key in MARKER_AX_COUNTS)
+            or payload["target_selected"] and not payload["target_exists"]
+            or payload["other_selected"] and not payload["other_exists"]
+            or (payload["preview_has_held_caption"] or payload["preview_has_moving_caption"]) and not payload["preview_exists"]):
+        return None
+    return payload
+
+
 def safe_log_records(lines):
     """Never forward raw diagnostics; source paths must belong to this checkout."""
     result = deque(maxlen=200)
     for line in lines:
         line = line.strip()
+        marker_ax = MARKER_AX.search(line)
+        if marker_ax:
+            payload = marker_ax_payload(marker_ax[1])
+            if payload is not None:
+                result.append(("UI_MARKER_AX", payload))
+            continue
         files = FILES_NAV.search(line)
         if files:
             elapsed = float(files[3])
