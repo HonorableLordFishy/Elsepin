@@ -1,39 +1,20 @@
-# Runner comparison checkpoint
-
-3 December 2026: codex/rust-intel-107 compares the identical b26d3599 app/test source
-on the free 14 GB Intel runner; only workflow and handoff differ. ARM run 47190522031
-has passed Rust host adapter parity/ownership and is compiling simulator tests. Keep it
-for ARM runtime evidence. Original Swift baseline finished 14/16, failing moving-picker
-return and route-page swipe. Single-snapshot observation is not yet proven to fix either.
-Read PROJECT_STATUS.md for exact sources/jobs and delivery restrictions. No IPA exists.
-
 # Current work
 
-Updated 3 December 2026. **PROJECT_STATUS.md is the detailed resumption checkpoint.**
+Updated 3 December 2026. PROJECT_STATUS.md is the authoritative continuation checkpoint.
 
-Active branch codex/rust-app-107, app candidate 2467dac2ca44d6534003a6cc6bb2c358299ca87b.
-Rust integration is written/published, not yet natively verified. Run 47187986259:
-production 144545222917 passed with all three live Rust exports; simulator 144545223603
-stopped before adapter compilation because rustfmt was missing. 747 Swift and 127 Python
-checks passed. Explicit component installation is staged, together with single-snapshot
-async marker observation retaining all behaviors and the original five-second limit. Existing 16 UI cases
-remain; moving-route case additionally checks the real shared Rust cache. Host/simulator
-adapter parity, ownership and paired timing checks are included. Local 127 Python,
-identity, appearance, configuration and provenance checks pass. No local Swift/Xcode.
+Rust app source and tests are published. ARM candidate b26d3599 is running 47190522031;
+Intel comparison 88523db4 is running 47191427020, with identical app/test code. ARM host
+Rust verification and simulator compilation have passed; runtime/UI results are pending.
+Initial production app+extension compile with live Rust exports passed at 2467dac2.
+Swift baseline ffe9fbfa finished 14/16; moving picker return and route swipe failed.
+Do not attribute both failures solely to AX latency or assume the new observer fixes them.
 
-Swift baseline ffe9fbfa/run 47182390553 passed large-text Map options and production
-compilation; marker batch failed again. Wait for complete job 144524935878 log to identify
-the assertion. Do not treat that Swift run as Rust verification or package from it.
+The Windows execution workspace disconnected. Source/handoffs are safe on GitHub and
+remote tests continue, but the delivery private key is local/ignored on that workspace.
+The user has been asked to reconnect. No IPA/artifact exists. Preserve the existing key.
+Delivery consent covers encrypted pickup with deletion afterward, never raw public IPA.
+Controls on codex/delivery-closeout-107 still require final Rust source/run bindings.
+Version/build 2.6.1 (107) has never been packaged. No paid billing or public release.
 
-User approval persists for public source/test publication and encrypted temporary IPA
-pickup with deletion afterward. Raw IPA public uploads, paid runners and publishing a
-release are not authorized. Keep the ignored receiver private key local. Delivery controls
-on codex/delivery-closeout-107/a2bb6ca1 still need the final Rust source/run binding.
-Build 107 remains uncreated. App and extension versions are 2.6.1 (107).
-
-Preserve earlier route loading/persistence/performance work, manual confirmation and Stop.
-Physical phone, battery and built-in VPN acceptance remain separate unresolved limits.
-Continue native verification, fix demonstrated issues, deliver verified IPA and record
-exact source/run/deletion evidence. Update handoffs throughout.
-
-Older detailed work history: git show a0ff1aca:docs/CURRENT-WORK.md.
+Continue tests, inspect concrete failures, update handoffs, then finish verified delivery.
+Physical-device/battery and built-in VPN limits remain; do not call the whole app accepted.

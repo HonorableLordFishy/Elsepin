@@ -1,125 +1,142 @@
-# Elsepin project status
+# Elsepin continuation checkpoint
 
 Updated 3 December 2026. Read this first, then AGENTS.md and docs/CURRENT-WORK.md.
-Earlier investigation checkpoints remain in Git history.
+The user's goal is to finish the app fixes, integrate the new Rust route code into
+the actual app, verify it, deliver an IPA, and preserve handoffs throughout.
 
-## Current runner comparison
+## Current candidates and runs
 
-The active comparison branch is `codex/rust-intel-107`, based on **b26d359959ce7f2adda74527772d6568a53241ad**.
-Only workflow/hand-off files differ; production app, Rust adapter and all UI tests are
-identical. The workflow selects standard free macos-15-intel (4 CPUs / 14 GB) on this
-branch and compiles the simulator harness for the host architecture. Production
-compilation remains on xcode-27. Official runner docs/image inventory confirm Xcode
-26.3 and iOS 26.2 are present; no paid runner or billing change is involved.
+| Candidate | Native run | Last observed state |
+| --- | --- | --- |
+| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 queued. Functional job 144554427670 passed portable tests, Rust host adapter checks, simulator app/test compilation, live exports and simulator verifier compilation; booting simulator. |
+| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 compiling. Functional job 144557675416 running portable tests. |
 
-ARM run **47190522031** on b26d3599: production job 144554427105 pending; functional
-job 144554427670 has passed portable regressions, Rust core/production adapter host
-verification, and project preparation. Simulator app/tests are compiling. Host results
-include the 7,115 parity/fallback and 2,860 candidate cases and ownership checks; retrieve
-completed logs for exact timings. The prior rustfmt setup failure is resolved.
+Both candidates have identical app and test code. Only workflow/handoff files differ.
+The comparison branch uses standard free macos-15-intel (4 CPUs, 14 GB RAM); the
+other uses standard macos-15 ARM (3 CPUs, 7 GB). Production remains on xcode-27.
+Xcode 26.3 / iOS 26.2 / iPhone 17 are selected for functional validation. No paid
+runner or billing change. Check live status before acting.
 
-Completed Swift baseline 47182390553: **14/16 UI methods passed**, including large text,
-startup, navigation, search, performance and selective backup. Moving picker return
-stayed held even in the later failure snapshot (line 1161); paged journey's swipe did not
-reveal Search (line 1359), before reaching picker/Stop. This is not proof of merely slow
-observation. The host had 3 CPUs / 7 GiB RAM, ~60 MB free, heavy compression and one-minute
-load 376 just after simulator boot; pressure during the later taps was not measured.
-The single-snapshot/async observer in b26d3599 is being verified, not assumed to fix these.
+**The Windows execution workspace disconnected during these runs.** All candidate
+source and handoffs were published and compared with local content before disconnect.
+GitHub tools remain available. The user has been asked to reconnect the workspace;
+do not assume a reply or a restored connection. Final encrypted pickup requires the
+ignored private key in the delivery worktree. No encrypted artifact or IPA exists yet.
 
-Next: observe both native runs, diagnose demonstrated failures without dropping cases,
-then bind delivery to exact successful source/run. Build 107 remains uncreated.
+Version remains **2.6.1 (107)** in app and extension; never packaged. Every subsequent
+new packaged code revision needs a larger number. Do not publish a release.
 
-## Earlier integration checkpoint
+## Rust integration now implemented
 
-- User request: finish the app fixes and speed/efficiency work, integrate the new Rust route code into the actual app, test it, deliver a new IPA, and leave frequent durable handoffs. Do not stop at a plan.
-- Active branch: `codex/rust-app-107`. App candidate **2467dac2ca44d6534003a6cc6bb2c358299ca87b**, based on closeout b2266a0d. All 20 published source/config/test/handoff files were compared with local content and matched.
-- Native run: [47187986259](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47187986259). Production job **144545222917 passed**, including live export verification of all three geometry ABI functions in the actual app executable (31,719,832 bytes). Simulator job **144545223603 failed before adapter compilation** because explicit cargo toolchain selection auto-installed the compiler without rustfmt. Its 747 Swift and 127 Python tests passed. The workflow fix explicitly installs rustfmt and Clippy before checks; runtime app verification is still pending.
-- Version/build **2.6.1 (107)**, still never packaged. Keep this candidate number until a package exists; later packaged code revisions need a larger number in app and extension together.
-- No IPA or public release exists for this candidate. No paid runner/billing changes.
+- Shared/RouteGeometry.swift is the production adapter. Supported routes default to
+  an owned immutable Rust handle. The app requires its real C module at compile time.
+  Constructor failure or more than 100,000 cleaned vertices uses the original Swift
+  index. A foreign query error uses an allocation-free Swift scan; valid no-match
+  remains nil. Both backends reject nonfinite preferred distances/ranges.
+- PlannedRouteGeometry still coalesces detached construction and shares results across
+  route copies, retaining cancellation and route-identity protections. Production
+  marker candidates and along-route search now reach Rust through the existing API.
+  MapKit screen refinement, widgets and Live Activities remain unchanged.
+- Vendor/RouteIndex core/header are identical to benchmark d5873955, with MIT coverage,
+  no external crate dependencies and Rust 1.100.0 pinned. Xcode prebuild compiles the
+  requested Apple architectures into BUILT_PRODUCTS_DIR and atomically replaces the
+  archive. Cargo is incremental; the phase reruns to prevent stale architecture slices.
+- Validation keeps actual Rust geometry while stubbing only the device connection
+  engine. Live-link checks require three C exports without forced linker anchors.
+- Native verifier checks 7,115 nearest results against Swift AND fallback scan, 2,860
+  candidate lists, C statuses, malformed input, oversized fallback, 256 concurrent reads
+  and 16 release/recreate cycles. It also measures paired production-adapter construction
+  and query latency. ARM host verification passed; fetch completed logs for exact timing.
+- Moving UI case checks that the real active route reuses and queries its shared Rust
+  index. All 16 UI methods remain enabled.
 
-## Next verification candidate
+Initial Rust source 2467dac2ca44d6534003a6cc6bb2c358299ca87b, run 47187986259:
+production job 144545222917 **passed**, including all three live Rust exports in the
+actual app executable (31,719,832 bytes). Functional job 144545223603 passed **747 Swift
+and 127 Python checks**, then stopped because explicit Cargo toolchain selection had
+not installed rustfmt. b26d3599 explicitly installs rustfmt and Clippy; host checks
+have now passed. No production app changes were needed for that correction.
 
-Two verification-only corrections are staged after 2467dac2. Explicitly install pinned
-rustfmt/Clippy before Cargo checks. Marker polling now uses one coherent accessibility
-snapshot, requires unique controls and the opposite segment unselected, and uses the
-main-actor async waiter. Both original taps, initial checks and five-second acceptance
-limit remain. A failure-only snapshot never converts a timeout into success. Earlier
-measured 0.5-2.1 second AX reads motivated removing serial remote reads; improvement is
-not yet measured. All 127 local Python checks still pass. No production app code changed.
+Local 127 Python, identity, appearance, whitespace, validation-generator configuration
+and Rust provenance checks passed before publication. Windows has no local Swift/Xcode.
 
-## Implemented and awaiting native verification
+## Remaining interaction investigation
 
-`Shared/RouteGeometry.swift` now selects an owned immutable Rust index by default for supported routes. The production app requires the real C module at compile time, preventing a silent Swift-only build. The original Swift index remains the constructor fallback for unsupported routes or a failed creation. A foreign query error uses an allocation-free Swift scan; valid no-match remains nil. Both backends reject nonfinite cursors/ranges.
+Completed Swift-only baseline ffe9fbfab950dbae2ea4164fcaac3294c9099984 /
+[47182390553](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47182390553):
+production job 144524935563 passed; functional job 144524935878 finished **14/16 UI passed**.
+Large-text Map options, startup, navigation, search, performance and selective backup passed.
 
-The existing `PlannedRouteGeometry` cache still coalesces detached construction, shares the index across route copies, and drops canceled/stale consumers. MapKit screen refinement, widgets and Live Activities are unchanged. Production marker candidates and along-route search reach Rust through the existing index API. The benchmark's trapping adapter was not copied into production.
+The failures were:
+1. testMovingMarkerUsagePickerRoundTrip, source line 1161: returning to moving left the
+   held segment selected and held caption visible even in the later failure snapshot.
+2. testMovingPauseResumeAndStop, line 1359: the swipe did not reveal Search. It failed
+   before reaching the picker, Pause/Resume/Stop assertions.
 
-- `Vendor/RouteIndex`: core/header identical to benchmark d5873955; MIT, no external crate dependencies; Rust 1.100.0 pinned.
-- `scripts/build-route-index.sh` and `project.yml`: build the requested Apple architectures into the app's products directory, atomically replace the archive, and link it. Cargo is incremental; the phase reruns to avoid stale architecture slices.
-- Validation generator retains the actual Rust archive while stubbing only the device connection engine. Link checks require three live C exports without forced linker anchors.
-- Native verifier: 7,115 nearest comparisons against Swift and the fallback scan, 2,860 candidate comparisons, C statuses, malformed inputs, oversized fallback, concurrent reads and release/recreate checks. Paired adapter timing measures construction and query latency, not full route readiness or battery.
-- Moving UI case now also checks that the actual active route reuses and queries its shared Rust index. All 16 original/current UI methods and their existing assertions remain enabled.
-- Local **127 Python checks**, identity and appearance checks pass. Disposable validation generation confirms Rust linkage and absence of device-only idevice linkage. Rust core/header provenance and whitespace checks pass. Swift/Rust compilation and runtime checks require the Mac run.
+Do not describe these failures as proven observation delays. At simulator boot the
+runner had about 60 MB free, heavy compression and a one-minute load of 376 on 3 CPUs;
+pressure during the later gestures was not measured. The Intel comparison tests
+whether a less constrained environment changes the outcome, not a controlled RAM-only
+experiment.
 
-## Separate Swift baseline
+b26d3599 improves test observation: one coherent AX snapshot, unique controls, target
+selected/opposite unselected, exactly one preview containing the intended caption and
+not the opposite caption. Main-actor async waiters retain both original taps, initial
+checks and the original five-second acceptance limit. A post-timeout diagnostic capture
+never changes a failure into success. The new selection_ms includes capture/walk and
+preview_ms is local evaluation; these are not directly comparable with old per-read times.
+This observer change is not yet proven to fix either interaction.
 
-Run [47182390553](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47182390553), source **ffe9fbfab950dbae2ea4164fcaac3294c9099984**, branch codex/closeout-107:
-production job 144524935563 passed; simulator job 144524935878 is still running.
-Startup, previously failing large-text Map options and navigation passed. The marker
-batch failed again; its completed job log is not available yet. Other batches continue.
-Inspect the completed log for the exact failing assertion before changing code.
-This is a Swift-only baseline and cannot qualify Rust delivery.
+The large-text product fix passes effective Dynamic Type into the Map options sheet.
+Earlier Equatable picker/sheet isolation changes remain. Preserve saved-route loading
+guards, cache/search/checkpoint reuse, reduced writes, background setup-monitor changes,
+directions, Settings search, native navigation, manual confirmation, Stop and Live Activity
+work from the earlier development pass.
 
-The large-text fix explicitly passes the effective Dynamic Type size into the Map
-options sheet. Both earlier Equatable isolation changes remain. Do not lose the
-saved-route loading guards, cached geometry/search tokens/checkpoint validation,
-reduced persistence writes, background setup-monitoring changes, directions, Settings
-search, navigation and Live Activity improvements from the earlier development pass.
+## Performance interpretation
 
-## Evidence carried forward
+Earlier Swift checkpoint work at 80k points improved 6.272 to 3.131 ms; saved-name
+filtering improved 24.5%. Standalone Rust construction was 9.45 to 4.41 ms (80k rolling)
+and 40.81 to 8.13 ms (80k hairpins), with off-route p95 regressing 1.67 to 1.75 microseconds
+and larger host binary/RSS. These are individual computations, not whole-app or battery
+gains. New adapter timing is pending log collection.
 
-| Evidence | Result and scope |
-| --- | --- |
-| 47167751662 / a0ff1aca | 745 Swift / 127 Python passed; production and simulator builds passed; all 15 original UI methods passed. New large-text method failed. |
-| 46960660596 / 9e19d055 | CloudFindMy 107/107; Companion 20 passed, Windows-only case skipped; embedded helper integrity passed. |
-| 46961898704 / 3aee94e1 | Windows Companion 20 passed, POSIX-only case skipped. Together both platforms cover all 21 cases. |
-| 46958394363 / 383eef8f | Production a90 + geometry d5873955 link probe passed. Link compatibility only, not runtime app use. |
-| 46831031138 / d5873955 | 7,115 standalone Swift/Rust agreements on host and iOS 27.2 simulator; 7 Rust tests and Clippy passed. |
+The user asked whether Rust will be noticeably faster, more efficient and reliable.
+Answer candidly: large-route preparation may improve, ordinary use may feel similar,
+and even 2x for a millisecond-scale operation can be modest overall. Caching/reduced
+background work may matter more for energy. No physical battery/heat improvement is
+measured. Build/host checks pass; runtime/UI acceptance is still pending.
 
-Measured earlier computation improvements: Swift checkpoint work at 80k points
-6.272 to 3.131 ms; saved-name filtering improved 24.5%. Standalone Rust construction
-80k rolling 9.45 to 4.41 ms and hairpins 40.81 to 8.13 ms, with an off-route p95
-regression 1.67 to 1.75 microseconds and larger host binary/RSS. These are not current
-app/device measurements or measured battery savings. New adapter results are pending.
+## Delivery controls and limits
 
-Existing idevice is a separate prebuilt Rust dependency (SHA-256
-05e6f58f082ee9f866a60763debe9b016e003005d424ac227b8d459686a2b575). Its exact upstream
-revision/build recipe remains undocumented; this is a reproducibility gap.
-
-## Delivery and remaining limits
-
-The user explicitly approved public source/handoff publication and native tests, and
-separately approved temporary **encrypted GitHub pickup and deletion afterward**.
+The user explicitly approved public source/handoff publication and native tests,
+and separately approved temporary encrypted GitHub pickup with deletion afterward.
 Raw IPA GitHub/Filebin upload remains prohibited. Do not run normal build-ipa.yml.
 
-Inactive delivery controls are at **a2bb6ca1c018835ba1d36af967f0841d18fcd431** on
-`codex/delivery-closeout-107`. All 18 encryption/receipt/deletion tests passed locally.
-A fresh recipient private key is local and ignored; only its public counterpart is
-committed. **Current controls still bind to ffe9fbfa/run 47182390553: update every source,
-branch and run gate to the final successful Rust candidate before packaging.**
-Do not trigger active codex/build107-encrypted-delivery until exact-source verification
-passes. Verify downloaded ciphertext digest, authenticated metadata and IPA identity;
-then delete its exact artifact with the verified receipt. Preserve older packages until
-the replacement is complete. Current sandbox cannot write the old desktop destination.
+Inactive controls are at a2bb6ca1c018835ba1d36af967f0841d18fcd431 on
+codex/delivery-closeout-107. All 18 encryption/receipt/deletion tests passed locally.
+The delivery worktree retains .build/build107-private.pem, which must never be uploaded
+or printed. Only its public counterpart is committed. Do not rotate the key just because
+the workstation disconnected.
 
-Ad-hoc packaging requires SideStore signing for the phone. Physical installation,
-pairing, sessions, real-location restoration, Files providers and battery/heat acceptance
-remain unmeasured. Built-in VPN is unimplemented: entitlement/provisioning and a signed
-device prototype remain required (docs/BUILT-IN-TUNNEL.md). Keep external LocalDevVPN
-working. Do not claim force-quit session continuity or full product completion.
+Controls still bind to ffe9fbfa/run 47182390553: update every source/branch/run binding
+to the final successful Rust candidate, rerun delivery checks, and verify live Rust
+exports again in the packaging executable before sealing. Require exact-source native
+verification before activating codex/build107-encrypted-delivery. After encrypted pickup:
+verify ciphertext digest, authenticated metadata, decrypted IPA byte count/hash, both
+bundle identities and embedded helpers; delete the exact ciphertext artifact with the
+verified receipt. Preserve prior packages until the replacement is complete.
+
+Ad-hoc packaging requires SideStore device signing. Physical installation/pairing,
+sessions, real-location restoration, Files providers and battery/heat acceptance are
+unmeasured. Built-in VPN remains unimplemented; entitlement/provisioning and a signed
+device prototype are required (docs/BUILT-IN-TUNNEL.md). Keep external LocalDevVPN working.
+The sandbox could not write the old desktop destination even before disconnect.
 
 ## Next actions
 
-1. Inspect both current runs; obtain Swift baseline marker failure details when its job completes.
-2. Resolve demonstrated Rust build/adapter/UI failures, preserve all coverage, and require successful production + simulator jobs on the final source.
-3. Record exact results and performance scope here. Rebind reviewed delivery controls, package, receive/decrypt/verify IPA, delete temporary ciphertext artifact, then deliver.
-4. Update this handoff after each meaningful result and before any pause. Never upload private keys, raw IPA, personal route data or raw simulator captures.
+1. Monitor both current runs; retrieve completed logs for Rust metrics and all UI results.
+2. Fix demonstrated failures without dropping cases or lengthening the acceptance limit.
+3. Save exact source/run/results here after each meaningful result.
+4. Once native verification and workstation access are available, rebind delivery controls,
+   build, receive/decrypt/verify IPA, delete temporary ciphertext, and deliver.
