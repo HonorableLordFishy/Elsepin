@@ -1,4 +1,4 @@
-name: Build and encrypt Elsepin 107 for owner pickup
+name: Build and encrypt verified Elsepin 107 for owner pickup
 
 on:
   push:
