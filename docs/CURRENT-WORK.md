@@ -9,9 +9,14 @@ or skips). The moving UI case verifies actual shared Rust index reuse and querie
 See docs/RUST-APP-VERIFICATION-107.md for counts and measured performance.
 
 Intel comparison 88523db4 / run 47191427020 has identical app/test code. Production,
-portable/host and simulator adapter checks pass; first XCTest launch is running after
-bounded setup recovery. This diagnostic run is not the package source. The old
+portable/host and simulator adapter checks passed; first XCTest launch failed with exit
+65 and runner_or_process_failure, no named assertion, after bounded setup recovery.
+The exact startup cause is unresolved. Later UI batches were skipped. This diagnostic
+run is not the package source. The old
 Swift-only baseline ffe9fbfa finished 14/16. Its historical root causes are not proven.
+
+The verified app and handoff are also fast-forwarded to codex/closeout-107. Subsequent
+branch commits only change docs; packaging stays pinned to the verified b26d3599.
 
 The Windows execution workspace disconnected. All source/handoffs are safe on GitHub;
 the existing private receiver key remains local/ignored in the delivery worktree.
