@@ -8,8 +8,8 @@ the actual app, verify it, deliver an IPA, and preserve handoffs throughout.
 
 | Candidate | Native run | Last observed state |
 | --- | --- | --- |
-| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 passed. Functional job 144554427670 passed portable tests, Rust host AND iOS simulator adapter checks, simulator compilation/live exports, startup and large-text Map options; marker journeys running. |
-| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests and Rust host checks; simulator app/tests compiling. |
+| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 passed. Functional job 144554427670 passed portable tests, Rust host AND iOS simulator adapter checks, simulator compilation/live exports and 15/16 UI checks (startup, large text, all marker journeys, loading/navigation, search/data and performance). Final selective backup check is running. |
+| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests, Rust host checks and simulator app/tests compilation; bounded simulator setup recovery is running. |
 
 Both candidates have identical app and test code. Only workflow/handoff files differ.
 The comparison branch uses standard free macos-15-intel (4 CPUs, 14 GB RAM); the
@@ -85,7 +85,7 @@ not the opposite caption. Main-actor async waiters retain both original taps, in
 checks and the original five-second acceptance limit. A post-timeout diagnostic capture
 never changes a failure into success. The new selection_ms includes capture/walk and
 preview_ms is local evaluation; these are not directly comparable with old per-read times.
-This observer change is not yet proven to fix either interaction.
+All three marker journeys now pass on the ARM candidate, including the prior picker and swipe failures and the real-app shared Rust cache assertion. One passing run does not establish a universal flake rate or prove the historical root cause.
 
 The large-text product fix passes effective Dynamic Type into the Map options sheet.
 Earlier Equatable picker/sheet isolation changes remain. Preserve saved-route loading
@@ -105,7 +105,7 @@ The user asked whether Rust will be noticeably faster, more efficient and reliab
 Answer candidly: large-route preparation may improve, ordinary use may feel similar,
 and even 2x for a millisecond-scale operation can be modest overall. Caching/reduced
 background work may matter more for energy. No physical battery/heat improvement is
-measured. Build/host checks pass; runtime/UI acceptance is still pending.
+measured. Production, host/simulator adapter and 15/16 UI checks pass; the last UI case is pending.
 
 ## Delivery controls and limits
 
@@ -113,16 +113,19 @@ The user explicitly approved public source/handoff publication and native tests,
 and separately approved temporary encrypted GitHub pickup with deletion afterward.
 Raw IPA GitHub/Filebin upload remains prohibited. Do not run normal build-ipa.yml.
 
-Inactive controls are at a2bb6ca1c018835ba1d36af967f0841d18fcd431 on
-codex/delivery-closeout-107. All 18 encryption/receipt/deletion tests passed locally.
+Inactive controls are at 83fb103b22857d0b965f5681ff16d63f0b2557ef on
+codex/delivery-closeout-107. All 18 encryption/receipt/deletion tests passed in
+[47195832009](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47195832009),
+job 144573536673, with zero failures.
 The delivery worktree retains .build/build107-private.pem, which must never be uploaded
 or printed. Only its public counterpart is committed. Do not rotate the key just because
 the workstation disconnected.
 
-Controls still bind to ffe9fbfa/run 47182390553: update every source/branch/run binding
-to the final successful Rust candidate, rerun delivery checks, and verify live Rust
-exports again in the packaging executable before sealing. Require exact-source native
-verification before activating codex/build107-encrypted-delivery. After encrypted pickup:
+Controls now bind to b26d3599 / codex/rust-app-107 / run 47190522031. The package
+workflow requires that exact source and both native jobs to succeed, and rechecks all
+three live Rust exports before sealing. Its trigger accepts a reviewed public-key OR
+build-workflow change. Do not activate codex/build107-encrypted-delivery until native
+success AND receiver workspace/key access are available; never bypass the gate. After encrypted pickup:
 verify ciphertext digest, authenticated metadata, decrypted IPA byte count/hash, both
 bundle identities and embedded helpers; delete the exact ciphertext artifact with the
 verified receipt. Preserve prior packages until the replacement is complete.
@@ -138,5 +141,6 @@ The sandbox could not write the old desktop destination even before disconnect.
 1. Monitor both current runs; retrieve completed logs for Rust metrics and all UI results.
 2. Fix demonstrated failures without dropping cases or lengthening the acceptance limit.
 3. Save exact source/run/results here after each meaningful result.
-4. Once native verification and workstation access are available, rebind delivery controls,
-   build, receive/decrypt/verify IPA, delete temporary ciphertext, and deliver.
+4. Once native verification and workstation access are available, activate the prepared
+   delivery controls, build, receive/decrypt/verify IPA, delete temporary ciphertext,
+   and deliver. Rebind/retest controls only if the candidate changes.
