@@ -18,6 +18,7 @@ jobs:
     # Leave reporting headroom for the bounded UI batches after compilation.
     timeout-minutes: 90
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
       UI_FOCUS: ${{ inputs.focus || 'all' }}
     defaults:
       run:
@@ -63,30 +64,7 @@ jobs:
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
       - name: Compile production app and extension
         run: |
-          # Reuse the recorded production compile only when every other tracked
-          # input matches that exact revision. Any other change or diff error
-          # takes the normal compile path. Simulator builds are never reused.
-          if git diff --quiet a90f248c6043846979ba6a338c5236d847643468 HEAD -- . \
-            ':(exclude).github/workflows/validate-responsiveness.yml' \
-            ':(exclude)scripts/responsiveness_ci.py' \
-            ':(exclude)scripts/tests/test_responsiveness_ci.py' \
-            ':(exclude)Validation/UITests/ElsepinFlowUITests.swift' \
-            ':(exclude)Validation/UITests/ElsepinPerformanceUITests.swift' \
-            ':(exclude)scripts/make_validation_project.py' \
-            ':(exclude)scripts/wait_validation_runtime.py' \
-            ':(exclude)scripts/tests/test_wait_validation_runtime.py' \
-            ':(exclude)PROJECT_STATUS.md' \
-            ':(exclude)docs/CURRENT-WORK.md' \
-            ':(exclude)docs/CHANGE-LEDGER.md'; then
-            echo 'PRODUCTION_COMPILE_REUSED source=a90f248c6043846979ba6a338c5236d847643468 run=46957599177'
-            # Twelve existing UI cases and launch clock collection passed with
-            # this app source. Recheck the original marker journey plus direct
-            # active/idle comparisons. App changes still run the complete suite.
-            if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-              echo 'UI_FOCUS=marker-recheck' >> "$GITHUB_ENV"
-            fi
-            exit 0
-          fi
+          # A toolchain change requires fresh production compilation and all UI cases.
           set -o pipefail
           xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
@@ -104,11 +82,13 @@ jobs:
         run: |
           # Compilation takes several minutes; recheck the selected image.
           python3 scripts/wait_validation_runtime.py --runtime "$VALIDATION_SIMULATOR_RUNTIME"
+          python3 scripts/report_validation_host.py --phase pre_boot
       - name: Boot disposable simulator
         timeout-minutes: 15
         run: |
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+          python3 scripts/report_validation_host.py --phase post_boot
       - name: Install validation app with bounded phases
         id: install
         continue-on-error: true
@@ -124,6 +104,10 @@ jobs:
         if: ${{ always() && !cancelled() && steps.install.outcome != 'skipped' }}
         run: |
           python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Report bounded host health after setup failure
+        if: ${{ !cancelled() && steps.install.outcome == 'failure' }}
+        timeout-minutes: 2
+        run: python3 scripts/report_validation_host.py --phase setup_failure
       - name: Check first XCTest launch
         id: startup
         timeout-minutes: 10
