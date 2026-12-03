@@ -1,4 +1,4 @@
-"""Bound setup and allow one fresh-device retry for a timeout or confirmed shutdown."""
+"""Bound setup and allow one owned-device restart after a timeout or shutdown."""
 import argparse
 import json
 import os
@@ -183,18 +183,17 @@ def verify_owned_destination(device, runtime, attempt):
         raise SetupFailure("inventory", "unverified_disposable_device") from None
 
 
-def cleanup_created_device(device):
-    # Only the UUID returned by this helper's successful create call is eligible.
-    for phase, command in (("cleanup_shutdown", "shutdown"), ("cleanup_delete", "delete")):
-        try:
-            execute(phase, [command, device], 20, 2)
-        except SetupFailure:
-            pass  # Primary failure has already been recorded and remains failure.
+def cleanup_restarted_device(device):
+    # Eligible only after ownership verification and an attempted recovery boot.
+    try:
+        execute("cleanup_shutdown", ["shutdown", device], 20, 2)
+    except SetupFailure:
+        pass  # Primary failure has already been recorded and remains failure.
 
 
 def run_setup(mode, result_path):
     attempt = 1 if mode == "install" else 2
-    created = None
+    recovery_device = None
     if mode == "recover":
         previous = read_result(result_path)
         if (not previous or previous.get("version") != 1
@@ -205,7 +204,7 @@ def run_setup(mode, result_path):
     try:
         write_result(result_path, attempt, "preflight", "started")
         set_retryable(False)
-        device, device_type, runtime = destination()
+        device, _, runtime = destination()
         validate_app()
         if mode == "recover":
             state = verify_owned_destination(device, runtime, attempt)
@@ -213,22 +212,12 @@ def run_setup(mode, result_path):
                 execute("shutdown_original", ["shutdown", device], 30, attempt)
             else:
                 emit("shutdown_original", "already_shutdown", attempt)
-            raw = execute("create", ["create", DISPOSABLE_NAME + " recovery", device_type, runtime], 30, attempt)
-            try:
-                candidate = checked_uuid(raw.decode("ascii").strip())
-                if candidate == device:
-                    raise SetupFailure("create", "invalid_created_destination")
-                created = candidate
-            except (UnicodeError, SetupFailure):
-                raise SetupFailure("create", "invalid_created_destination") from None
-            device = created
+            # Reuse the verified, already-initialized disposable device. Do not
+            # start a second device's first boot while the host is under pressure.
+            recovery_device = device
             execute("boot", ["boot", device], 60, attempt)
             execute("bootstatus", ["bootstatus", device, "-b"], 270, attempt)
         install_and_grant(device, attempt)
-        if created:
-            # Later UI steps must use the new device, only after full setup succeeds.
-            with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as stream:
-                stream.write("VALIDATION_SIMULATOR=" + created + "\n")
         write_result(result_path, attempt, "ready", "ready")
         emit("ready", "ready", attempt)
         return 0
@@ -236,14 +225,14 @@ def run_setup(mode, result_path):
         emit(failure.phase, failure.status, attempt, exit_code=failure.exit_code)
         write_result(result_path, attempt, failure.phase, failure.status, failure.exit_code)
         set_retryable(attempt == 1 and retryable(failure.phase, failure.status))
-        if created:
-            cleanup_created_device(created)
+        if recovery_device:
+            cleanup_restarted_device(recovery_device)
         return 1
     except (OSError, KeyError):
         write_result(result_path, attempt, "setup", "setup_io_error")
         emit("setup", "setup_io_error", attempt)
-        if created:
-            cleanup_created_device(created)
+        if recovery_device:
+            cleanup_restarted_device(recovery_device)
         return 1
 
 

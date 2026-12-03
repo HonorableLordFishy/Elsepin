@@ -65,13 +65,12 @@ class SimulatorSetupTests(unittest.TestCase):
             output = json.dumps({"devices": {RUNTIME: [{
                 "udid": OLD, "name": setup.DISPOSABLE_NAME, "state": "Booted",
             }]}}).encode()
-        elif command[2] == "create":
-            output = (NEW + "\n").encode()
         else:
             output = b"PRIVATE COMMAND OUTPUT"
         return subprocess.CompletedProcess(command, 0, output, b"PRIVATE STDERR")
 
     def run_mode(self, mode, effect=None, clock=None):
+        environment_before = self.environment.read_bytes() if self.environment.exists() else None
         def invoke(command, **kwargs):
             try:
                 return (effect or self.success)(command, **kwargs)
@@ -87,6 +86,8 @@ class SimulatorSetupTests(unittest.TestCase):
             command = stack.enter_context(patch.object(setup.subprocess, "run", side_effect=invoke))
             result = setup.run_setup(mode, self.result)
         self.assertNotIn("PRIVATE", output.getvalue())
+        self.assertTrue(all(call.args[0][2] not in {"create", "delete"} for call in command.call_args_list))
+        self.assertEqual(self.environment.read_bytes() if self.environment.exists() else None, environment_before)
         return result, command.call_args_list, output.getvalue()
 
     def permit_retry(self, phase="install"):
@@ -147,7 +148,7 @@ class SimulatorSetupTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(setup.read_result(self.result)["status"], "invalid_app_bundle")
 
-    def test_confirmed_shutdown_error_allows_one_verified_fresh_device_recovery(self):
+    def test_confirmed_shutdown_error_allows_one_verified_owned_device_restart(self):
         diagnostic = (b"An error was encountered processing the command "
                       b"(domain=com.apple.CoreSimulator.SimError, code=405):\n"
                       b"Unable to lookup in current state: Shutdown\nPRIVATE PATH\n")
@@ -189,7 +190,7 @@ class SimulatorSetupTests(unittest.TestCase):
                            b"An error was encountered processing the command (domain=MIInstallerErrorDomain, code=123456):"):
             self.assertEqual(setup.classify_failure(diagnostic), "command_failed")
 
-    def test_shutdown_error_during_recovery_cannot_loop_and_cleans_only_new_device(self):
+    def test_shutdown_error_during_recovery_cannot_loop_and_only_shuts_down_owned_device(self):
         self.permit_retry()
         def fail(command, **kwargs):
             if command[2] == "install":
@@ -198,27 +199,31 @@ class SimulatorSetupTests(unittest.TestCase):
             return self.success(command, **kwargs)
         result, calls, _ = self.run_mode("recover", fail)
         self.assertEqual(result, 1)
-        self.assertEqual([c.args[0][2:] for c in calls[-2:]], [["shutdown", NEW], ["delete", NEW]])
+        self.assertEqual(calls[-1].args[0][2:], ["shutdown", OLD])
+        self.assertEqual(calls[-1].kwargs["timeout"], 20)
         self.assertTrue(self.output.read_text().endswith("retryable=false\n"))
         result, calls, _ = self.run_mode("recover")
         self.assertEqual(result, 1)
         self.assertEqual(calls, [])
 
-    def test_recovery_uses_same_model_runtime_and_only_publishes_ready_uuid(self):
+    def test_recovery_reboots_only_original_uuid_without_rewriting_environment(self):
         self.permit_retry()
+        self.environment.write_text("EXISTING=unchanged\n", encoding="utf-8")
         result, calls, _ = self.run_mode("recover")
         self.assertEqual(result, 0)
         commands = [c.args[0] for c in calls]
         self.assertEqual([c[2] for c in commands],
-                         ["list", "shutdown", "create", "boot", "bootstatus", "install", "privacy"])
-        self.assertEqual(commands[1][3], OLD)
-        self.assertEqual(commands[2][-2:], [MODEL, RUNTIME])
-        self.assertTrue(all(c[3] == NEW for c in commands[3:]))
-        self.assertEqual([c.kwargs["timeout"] for c in calls], [20, 30, 30, 60, 270, 180, 30])
-        self.assertEqual(self.environment.read_text(), "VALIDATION_SIMULATOR=" + NEW + "\n")
+                         ["list", "shutdown", "boot", "bootstatus", "install", "privacy"])
+        self.assertTrue(all(c[3] == OLD for c in commands[1:]))
+        self.assertEqual([c.kwargs["timeout"] for c in calls], [20, 30, 60, 270, 180, 30])
+        self.assertEqual(self.environment.read_text(), "EXISTING=unchanged\n")
         self.assertEqual(setup.read_result(self.result)["attempt"], 2)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(setup.verify(self.result), 0)
+        result, calls, _ = self.run_mode("recover")
+        self.assertEqual((result, calls), (1, []))
 
-    def test_inventory_timeout_then_verified_reply_creates_only_one_recovery_device(self):
+    def test_inventory_timeout_then_verified_reply_restarts_only_original_device(self):
         self.permit_retry()
         clock, inventories = Clock(), 0
 
@@ -235,11 +240,10 @@ class SimulatorSetupTests(unittest.TestCase):
         self.assertEqual(clock.now, 22)
         self.assertEqual(clock.sleeps, [2])
         self.assertEqual([c.args[0][2] for c in calls],
-                         ["list", "list", "shutdown", "create", "boot", "bootstatus", "install", "privacy"])
-        self.assertEqual([c.kwargs["timeout"] for c in calls], [20, 20, 30, 30, 60, 270, 180, 30])
-        self.assertEqual(calls[2].args[0][3], OLD)
-        self.assertEqual(calls[3].args[0][-2:], [MODEL, RUNTIME])
-        self.assertEqual(self.environment.read_text(), "VALIDATION_SIMULATOR=" + NEW + "\n")
+                         ["list", "list", "shutdown", "boot", "bootstatus", "install", "privacy"])
+        self.assertEqual([c.kwargs["timeout"] for c in calls], [20, 20, 30, 60, 270, 180, 30])
+        self.assertTrue(all(c.args[0][3] == OLD for c in calls[2:]))
+        self.assertFalse(self.environment.exists())
         result, calls, _ = self.run_mode("recover")
         self.assertEqual((result, calls), (1, []))
 
@@ -262,7 +266,7 @@ class SimulatorSetupTests(unittest.TestCase):
         result, calls, _ = self.run_mode("recover")
         self.assertEqual((result, calls), (1, []))
 
-    def test_late_inventory_reply_cannot_authorize_shutdown_or_create(self):
+    def test_late_inventory_reply_cannot_authorize_shutdown_or_boot(self):
         for elapsed in (60, 61):
             with self.subTest(elapsed=elapsed):
                 self.permit_retry()
@@ -301,6 +305,7 @@ class SimulatorSetupTests(unittest.TestCase):
     def test_malformed_unowned_or_unknown_state_inventory_is_not_retried(self):
         samples = [b"PRIVATE", b"{}", b"[]"]
         owner = {"udid": OLD, "name": setup.DISPOSABLE_NAME, "state": "Booted"}
+        samples.append(json.dumps({"devices": {RUNTIME + "-1": [owner]}}).encode())
         for devices in ([], [owner, owner], [owner | {"name": "PRIVATE"}],
                         [owner | {"udid": NEW}], [owner | {"state": "Booting"}]):
             samples.append(json.dumps({"devices": {RUNTIME: devices}}).encode())
@@ -319,21 +324,33 @@ class SimulatorSetupTests(unittest.TestCase):
                 self.assertFalse(self.environment.exists())
                 self.assertEqual(setup.read_result(self.result)["status"], "unverified_disposable_device")
 
-    def test_failed_recovery_cleans_only_created_uuid_and_cannot_retry_again(self):
-        self.permit_retry("privacy")
-        def fail(command, **kwargs):
-            if command[2] == "install":
-                raise subprocess.TimeoutExpired(command, kwargs["timeout"])
-            return self.success(command, **kwargs)
-        result, calls, _ = self.run_mode("recover", fail)
-        self.assertEqual(result, 1)
-        self.assertFalse(self.environment.exists())
-        self.assertEqual([c.args[0][2:] for c in calls[-2:]], [["shutdown", NEW], ["delete", NEW]])
-        self.assertEqual(setup.read_result(self.result)["status"], "timed_out")
-        self.assertEqual(setup.read_result(self.result)["attempt"], 2)
-        result, calls, _ = self.run_mode("recover")
-        self.assertEqual(result, 1)
-        self.assertEqual(calls, [])
+    def test_failed_restart_has_one_verified_shutdown_and_no_readiness_or_second_recovery(self):
+        for phase in ("boot", "bootstatus", "install", "privacy"):
+            for cleanup_fails in (False, True):
+                with self.subTest(phase=phase, cleanup_fails=cleanup_fails):
+                    self.permit_retry("privacy")
+
+                    def fail(command, **kwargs):
+                        if command[2] == phase or (cleanup_fails and command[2] == "shutdown" and kwargs["timeout"] == 20):
+                            raise subprocess.TimeoutExpired(command, kwargs["timeout"], output=b"PRIVATE")
+                        return self.success(command, **kwargs)
+
+                    result, calls, output = self.run_mode("recover", fail)
+                    self.assertEqual(result, 1)
+                    self.assertTrue(all(c.args[0][3] == OLD for c in calls[1:]))
+                    self.assertEqual(calls[-1].args[0][2:], ["shutdown", OLD])
+                    self.assertEqual(calls[-1].kwargs["timeout"], 20)
+                    records = [json.loads(line.removeprefix("SIMULATOR_SETUP ")) for line in output.splitlines()]
+                    self.assertEqual(sum(r["phase"] == "cleanup_shutdown" and r["status"] == "started" for r in records), 1)
+                    self.assertEqual(sum(c.args[0][2] == "boot" for c in calls), 1)
+                    self.assertEqual(setup.read_result(self.result), {
+                        "version": 1, "attempt": 2, "phase": phase, "status": "timed_out",
+                    })
+                    self.assertTrue(self.output.read_text().endswith("retryable=false\n"))
+                    with redirect_stdout(io.StringIO()):
+                        self.assertEqual(setup.verify(self.result), 1)
+                    result, calls, _ = self.run_mode("recover")
+                    self.assertEqual((result, calls), (1, []))
 
     def test_missing_or_non_timeout_result_cannot_authorize_recovery(self):
         for result in (None, {}, {"version": 1, "attempt": 1, "status": "started", "phase": "install"},
@@ -372,28 +389,37 @@ class SimulatorSetupTests(unittest.TestCase):
             return result
         result, calls, _ = self.run_mode("recover", shutdown)
         self.assertEqual(result, 0)
-        self.assertNotIn("shutdown", [c.args[0][2] for c in calls])
+        self.assertEqual([c.args[0][2] for c in calls], ["list", "boot", "bootstatus", "install", "privacy"])
+        self.assertTrue(all(c.args[0][3] == OLD for c in calls[1:]))
 
-    def test_real_shutdown_error_stops_before_create(self):
-        self.permit_retry()
-        def fail(command, **kwargs):
-            if command[2] == "shutdown":
-                return subprocess.CompletedProcess(command, 2, b"", b"PRIVATE")
-            return self.success(command, **kwargs)
-        result, calls, _ = self.run_mode("recover", fail)
-        self.assertEqual(result, 1)
-        self.assertEqual([c.args[0][2] for c in calls], ["list", "shutdown"])
+    def test_initial_shutdown_failure_stops_without_boot_or_cleanup_retry(self):
+        for failure in ("nonzero", "timeout", "unavailable"):
+            with self.subTest(failure=failure):
+                self.permit_retry()
 
-    def test_invalid_create_output_is_not_used_or_published(self):
-        self.permit_retry()
-        def invalid(command, **kwargs):
-            if command[2] == "create":
-                return subprocess.CompletedProcess(command, 0, (NEW + "\nPRIVATE").encode(), b"")
-            return self.success(command, **kwargs)
-        result, calls, _ = self.run_mode("recover", invalid)
-        self.assertEqual(result, 1)
-        self.assertEqual([c.args[0][2] for c in calls], ["list", "shutdown", "create"])
-        self.assertFalse(self.environment.exists())
+                def fail(command, **kwargs):
+                    if command[2] == "shutdown":
+                        if failure == "timeout":
+                            raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+                        if failure == "unavailable":
+                            raise OSError("PRIVATE")
+                        return subprocess.CompletedProcess(command, 2, b"", b"PRIVATE")
+                    return self.success(command, **kwargs)
+
+                result, calls, output = self.run_mode("recover", fail)
+                self.assertEqual(result, 1)
+                self.assertEqual([c.args[0][2] for c in calls], ["list", "shutdown"])
+                self.assertNotIn("cleanup_shutdown", output)
+                result, calls, _ = self.run_mode("recover")
+                self.assertEqual((result, calls), (1, []))
+
+    def test_invalid_destination_never_authorizes_inventory_or_cleanup(self):
+        for key in ("VALIDATION_SIMULATOR", "VALIDATION_SIMULATOR_DEVICE_TYPE", "VALIDATION_SIMULATOR_RUNTIME"):
+            with self.subTest(key=key), patch.dict(os.environ, {key: "PRIVATE"}):
+                self.permit_retry()
+                result, calls, output = self.run_mode("recover")
+                self.assertEqual((result, calls), (1, []))
+                self.assertNotIn("cleanup_shutdown", output)
 
     def test_verification_never_accepts_missing_started_or_failed_setup(self):
         with redirect_stdout(io.StringIO()):
