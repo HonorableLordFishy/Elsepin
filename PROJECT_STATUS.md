@@ -8,8 +8,8 @@ the actual app, verify it, deliver an IPA, and preserve handoffs throughout.
 
 | Candidate | Native run | Last observed state |
 | --- | --- | --- |
-| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 queued. Functional job 144554427670 passed portable tests, Rust host adapter checks, simulator app/test compilation, live exports and simulator verifier compilation; booting simulator. |
-| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 compiling. Functional job 144557675416 running portable tests. |
+| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 passed. Functional job 144554427670 passed portable tests, Rust host AND iOS simulator adapter checks, simulator compilation/live exports, startup and large-text Map options; marker journeys running. |
+| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests and Rust host checks; simulator app/tests compiling. |
 
 Both candidates have identical app and test code. Only workflow/handoff files differ.
 The comparison branch uses standard free macos-15-intel (4 CPUs, 14 GB RAM); the
@@ -46,7 +46,7 @@ new packaged code revision needs a larger number. Do not publish a release.
 - Native verifier checks 7,115 nearest results against Swift AND fallback scan, 2,860
   candidate lists, C statuses, malformed input, oversized fallback, 256 concurrent reads
   and 16 release/recreate cycles. It also measures paired production-adapter construction
-  and query latency. ARM host verification passed; fetch completed logs for exact timing.
+  and query latency. ARM host and iOS simulator adapter verification passed; fetch completed logs for exact timing.
 - Moving UI case checks that the real active route reuses and queries its shared Rust
   index. All 16 UI methods remain enabled.
 
