@@ -9,14 +9,18 @@ import UIKit
 @MainActor
 struct ValidationMarkerPickerProbe: UIViewRepresentable {
     let usage: MapLocationSymbol.Usage
+    // A separate read-only handle; the Picker keeps its original Binding unchanged.
+    let selection: Binding<MapLocationSymbol.Usage>
 
     func makeUIView(context: Context) -> Anchor { Anchor(frame: .zero) }
-    func updateUIView(_ view: Anchor, context: Context) { view.update(usage) }
+    func updateUIView(_ view: Anchor, context: Context) { view.update(usage, selection: selection) }
     static func dismantleUIView(_ view: Anchor, coordinator: ()) { view.invalidate() }
 
     final class Anchor: UIView {
         private weak var control: UISegmentedControl?
         private var usage: MapLocationSymbol.Usage?
+        private var selection: Binding<MapLocationSymbol.Usage>?
+        private var updates = 0
         private var queued = false
         private var attempts = 0
         private var lastMatchCount: Int?
@@ -32,8 +36,10 @@ struct ValidationMarkerPickerProbe: UIViewRepresentable {
         }
         required init?(coder: NSCoder) { fatalError("Programmatic validation anchor") }
 
-        func update(_ value: MapLocationSymbol.Usage) {
+        func update(_ value: MapLocationSymbol.Usage, selection: Binding<MapLocationSymbol.Usage>) {
             guard !invalidated else { return }
+            self.selection = selection
+            updates = min(updates + 1, 65_535)
             let old = usage
             usage = value
             if old != value {
@@ -93,14 +99,14 @@ struct ValidationMarkerPickerProbe: UIViewRepresentable {
             control = candidate
             attached = true
             generation += 1
-            candidate.addTarget(self, action: #selector(valueChanged(_:)), for: .valueChanged)
+            candidate.addTarget(self, action: #selector(valueChanged(_:forEvent:)), for: .valueChanged)
             record(.attached, matches: 1)
             sampleNextTurn()
         }
 
-        @objc private func valueChanged(_ sender: UISegmentedControl) {
+        @objc private func valueChanged(_ sender: UISegmentedControl, forEvent event: UIEvent?) {
             guard sender === control else { return }
-            record(.nativeChanged)
+            record(.nativeChanged, input: MarkerPickerInput.capture(sender, event: event))
             sampleNextTurn()
         }
 
@@ -116,7 +122,7 @@ struct ValidationMarkerPickerProbe: UIViewRepresentable {
         func detach() {
             guard attached else { return }
             record(.detached)
-            control?.removeTarget(self, action: #selector(valueChanged(_:)), for: .valueChanged)
+            control?.removeTarget(self, action: #selector(valueChanged(_:forEvent:)), for: .valueChanged)
             self.control = nil
             attached = false
             generation += 1
@@ -127,9 +133,11 @@ struct ValidationMarkerPickerProbe: UIViewRepresentable {
         func invalidate() {
             invalidated = true
             detach()
+            selection = nil
         }
 
-        private func record(_ event: MarkerPickerTrace.Event, matches: Int = -1) {
+        private func record(_ event: MarkerPickerTrace.Event, matches: Int = -1,
+                            input: MarkerPickerInput = .none) {
             guard let usage else { return }
             let native: Int
             if let control {
@@ -137,8 +145,88 @@ struct ValidationMarkerPickerProbe: UIViewRepresentable {
             } else { native = -2 }
             MarkerPickerTrace.record(probe: probe, generation: generation, event: event,
                                      native: native, usage: usage == .moving ? "moving" : "held",
-                                     matches: matches)
+                                     live: selection.map { $0.wrappedValue == .moving ? "moving" : "held" } ?? "unavailable",
+                                     updates: updates, input: input, matches: matches)
         }
+    }
+}
+
+/// Fixed synthetic geometry only. Segment widths are UIKit's configured widths,
+/// not private subview frames. Physical touch side is never treated as selection.
+private struct MarkerPickerInput: Codable, Sendable {
+    enum Status: String, Codable, Sendable {
+        case notApplicable = "not_applicable", missingEvent = "missing_event"
+        case nonTouchEvent = "non_touch_event", noTouches = "no_touches"
+        case multipleTouches = "multiple_touches", unrelatedTouch = "unrelated_touch"
+        case invalidGeometry = "invalid_geometry", single
+    }
+    var status: Status = .notApplicable
+    var count = 0
+    var related = 0
+    var phase = -1
+    var x = -9_999
+    var y = -9_999
+    var inside = -1
+    var direction = -1
+    var proportional = -1
+    var width0 = -1
+    var width1 = -1
+
+    static let none = Self()
+
+    @MainActor
+    static func capture(_ control: UISegmentedControl, event: UIEvent?) -> Self {
+        var result = Self()
+        result.direction = control.effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 : 0
+        result.proportional = control.apportionsSegmentWidthsByContent ? 1 : 0
+        let bounds = control.bounds
+        let validBounds = bounds.minX.isFinite && bounds.minY.isFinite
+            && bounds.width.isFinite && bounds.height.isFinite
+            && bounds.width > 0 && bounds.height > 0
+        if validBounds, control.numberOfSegments == 2 {
+            func configuredWidth(_ index: Int) -> Int {
+                let width = control.widthForSegment(at: index)
+                let normalized = width / bounds.width
+                guard width.isFinite, width >= 0, normalized.isFinite else { return -1 }
+                return Int((min(normalized, 10) * 1_000).rounded())
+            }
+            result.width0 = configuredWidth(0)
+            result.width1 = configuredWidth(1)
+        }
+        guard let event else { result.status = .missingEvent; return result }
+        guard event.type == .touches else { result.status = .nonTouchEvent; return result }
+        guard let touches = event.allTouches, !touches.isEmpty else {
+            result.status = .noTouches; return result
+        }
+        result.count = min(touches.count, 2)
+        let related = touches.filter { touch in
+            guard let view = touch.view else { return false }
+            return view === control || view.isDescendant(of: control)
+        }
+        result.related = min(related.count, 2)
+        guard touches.count == 1 else { result.status = .multipleTouches; return result }
+        guard let touch = related.first else { result.status = .unrelatedTouch; return result }
+        switch touch.phase {
+        case .began: result.phase = 0
+        case .moved: result.phase = 1
+        case .stationary: result.phase = 2
+        case .ended: result.phase = 3
+        case .cancelled: result.phase = 4
+        default: result.phase = 5
+        }
+        let point = touch.location(in: control)
+        let x = (point.x - bounds.minX) / bounds.width
+        let y = (point.y - bounds.minY) / bounds.height
+        guard validBounds, point.x.isFinite, point.y.isFinite, x.isFinite, y.isFinite else {
+            result.status = .invalidGeometry; return result
+        }
+        result.status = .single
+        // Clamping retains a bounded indication of an outside touch. `inside`
+        // distinguishes outside points; no exact outside distance is promised.
+        result.x = Int((min(max(x, -1), 2) * 1_000).rounded())
+        result.y = Int((min(max(y, -1), 2) * 1_000).rounded())
+        result.inside = bounds.contains(point) ? 1 : 0
+        return result
     }
 }
 
@@ -156,6 +244,9 @@ private enum MarkerPickerTrace {
         let event: Event
         let native: Int
         let usage: String
+        let live: String
+        let updates: Int
+        let input: MarkerPickerInput
         let matches: Int
         let milliseconds: Int
     }
@@ -168,10 +259,12 @@ private enum MarkerPickerTrace {
     private static var probes = 0
 
     static func nextProbe() -> Int { probes += 1; return probes }
-    static func record(probe: Int, generation: Int, event: Event, native: Int, usage: String, matches: Int) {
+    static func record(probe: Int, generation: Int, event: Event, native: Int, usage: String,
+                       live: String, updates: Int, input: MarkerPickerInput, matches: Int) {
         guard enabled, rows.count < 80 else { return }
         rows.append(Row(sequence: rows.count + 1, probe: probe, generation: generation,
-                        event: event, native: native, usage: usage, matches: matches,
+                        event: event, native: native, usage: usage, live: live,
+                        updates: updates, input: input, matches: matches,
                         milliseconds: Int((ProcessInfo.processInfo.systemUptime - started) * 1_000)))
         let snapshot = rows
         let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]

@@ -6,7 +6,7 @@ ANCHOR = '''        Picker("Location icon", selection: $usage) {
             Text("While moving").tag(MapLocationSymbol.Usage.moving)
         }'''
 BACKGROUND = '''
-        .background(ValidationMarkerPickerProbe(usage: usage)
+        .background(ValidationMarkerPickerProbe(usage: usage, selection: $usage)
             .allowsHitTesting(false).accessibilityHidden(true))'''
 GUARD = '''#if !ELSEPIN_UI_TESTING || !targetEnvironment(simulator)
 #error("Marker probe sources are simulator validation only")
