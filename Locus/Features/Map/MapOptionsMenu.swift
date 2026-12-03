@@ -3,6 +3,7 @@ import SwiftUI
 
 /// Filter unrelated parent updates before constructing the sheet's contents.
 struct MapOptionsMenu: View, Equatable {
+    @Environment(\.dynamicTypeSize) private var textSize
     @Binding var isPresented: Bool
     @Binding private var mapStyle: Int
     private let initialUsage: MapLocationSymbol.Usage
@@ -38,6 +39,7 @@ struct MapOptionsMenu: View, Equatable {
         .accessibilityLabel("Map options")
         .sheet(isPresented: $isPresented) {
             MapOptionsSheet(usage: initialUsage, mode: mode, mapStyle: $mapStyle)
+                .dynamicTypeSize(textSize)
         }
     }
 }
