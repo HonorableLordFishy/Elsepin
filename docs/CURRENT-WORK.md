@@ -10,7 +10,8 @@ production app/extension and simulator builds, and all 15 original UI checks.
 The new large-text Map options case failed. The candidate explicitly forwards
 the current text size into that sheet and awaits native validation. All 16 cases
 remain. Local 127 Python tests, identity/appearance and whitespace checks pass.
-Native run 47182390553 is queued at source ffe9fbfa. The user approved this public
+Native run 47182390553 is running at source ffe9fbfa. Production app and Live
+Activity compilation passed; simulator compilation is running. The user approved this public
 source/checkpoint push and temporary encrypted IPA pickup followed by deletion;
 raw IPA uploads remain prohibited. All 18 encrypted-delivery tests pass locally.
 
