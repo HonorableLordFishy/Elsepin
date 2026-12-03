@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   package:
@@ -16,6 +17,18 @@ jobs:
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
+      - name: Require successful native verification of this exact source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verification=$(gh api repos/HonorableLordFishy/Elsepin/actions/runs/47182390553 \
+            --jq '[.head_sha, .head_branch, .path, .status, .conclusion] | join(" ")')
+          test "$verification" = 'ffe9fbfab950dbae2ea4164fcaac3294c9099984 codex/closeout-107 .github/workflows/validate-ios26-functional.yml completed success'
+          verified_jobs=$(gh api repos/HonorableLordFishy/Elsepin/actions/runs/47182390553/jobs \
+            --jq '[.jobs[] | select((.name == "production_compile" or .name == "functional_ios26") and .conclusion == "success")] | length')
+          test "$verified_jobs" = 2
+          echo 'Verified exact source and both required native jobs.'
       - name: Check out the reviewed delivery controls
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -25,7 +38,7 @@ jobs:
       - name: Check out the verified application source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: a90f248c6043846979ba6a338c5236d847643468
+          ref: ffe9fbfab950dbae2ea4164fcaac3294c9099984
           path: source
           persist-credentials: false
       - name: Prepare Node.js
@@ -36,7 +49,7 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a90f248c6043846979ba6a338c5236d847643468
+          test "$(git rev-parse HEAD)" = ffe9fbfab950dbae2ea4164fcaac3294c9099984
           python3 scripts/check_app_identity.py
           python3 scripts/package_helpers.py --check
           command -v xcodegen >/dev/null || brew install xcodegen

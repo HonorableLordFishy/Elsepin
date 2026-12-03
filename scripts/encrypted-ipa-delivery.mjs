@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const format = 'elsepin-encrypted-ipa-2';
 const version = '2.6.1';
 const build = '107';
-const source = 'a90f248c6043846979ba6a338c5236d847643468';
+const source = 'ffe9fbfab950dbae2ea4164fcaac3294c9099984';
 const rsaOptions = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 const verifier = fileURLToPath(new URL('./verify-delivery-ipa.py', import.meta.url));
 

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { deleteVerifiedPickup } from '../delete-verified-pickup.mjs';
 
 const receipt = {
-  verified_locally: true, source: 'a90f248c6043846979ba6a338c5236d847643468', version: '2.6.1', build: '107',
+  verified_locally: true, source: 'ffe9fbfab950dbae2ea4164fcaac3294c9099984', version: '2.6.1', build: '107',
   run: '107000000', head: 'a'.repeat(40), sha256: 'b'.repeat(64), bytes: 1234,
   artifact_id: 12345, artifact_digest: 'sha256:' + 'c'.repeat(64),
 };

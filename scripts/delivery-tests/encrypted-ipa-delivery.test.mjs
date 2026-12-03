@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../encrypted-ipa-delivery.mjs', import.meta.url));
 const runID = '107000000';
 const head = 'a'.repeat(40);
-const source = 'a90f248c6043846979ba6a338c5236d847643468';
+const source = 'ffe9fbfab950dbae2ea4164fcaac3294c9099984';
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function run(command, args, expectedStatus = 0) {
