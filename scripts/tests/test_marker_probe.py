@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from project_probe_trace import project
-from validation_marker_probe import ANCHOR, BACKGROUND, GUARD, marker_probe_sources
+from validation_marker_probe import ANCHOR, BACKGROUND, GUARD, marker_probe_enabled, marker_probe_sources
 
 
 def sample(**updates):
@@ -17,6 +17,32 @@ def sample(**updates):
 
 
 class MarkerProbeTests(unittest.TestCase):
+    def test_probe_requires_explicit_build_opt_in(self):
+        self.assertFalse(marker_probe_enabled({}))
+        self.assertFalse(marker_probe_enabled({"ELSEPIN_MARKER_PICKER_PROBE": "0"}))
+        self.assertTrue(marker_probe_enabled({"ELSEPIN_MARKER_PICKER_PROBE": "1"}))
+        for value in ["", "true", "false", "yes", "2"]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                marker_probe_enabled({"ELSEPIN_MARKER_PICKER_PROBE": value})
+
+    def test_default_keeps_production_source_and_ignores_stale_generated_copy(self):
+        repo = Path(__file__).resolve().parents[2]
+        production = (repo / "Locus/Features/Map/MapOptionsMenu.swift").read_bytes()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / "Locus/Features/Map/MapOptionsMenu.swift"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(production)
+            self.assertEqual(marker_probe_sources(root), ([], []))
+            self.assertEqual(target.read_bytes(), production)
+            self.assertFalse((root / ".build").exists())
+            _, sources = marker_probe_sources(root, enabled=True)
+            generated = root / sources[0]["path"]
+            previous_bytes = generated.read_bytes()
+            self.assertEqual(marker_probe_sources(root), ([], []))
+            self.assertEqual(generated.read_bytes(), previous_bytes)
+            self.assertEqual(target.read_bytes(), production)
+
     def test_retains_native_swiftui_divergence_and_next_turn_order(self):
         rows = [sample(), sample(sequence=2, event="next_turn", usage="moving", milliseconds=124)]
         self.assertEqual(project(json.dumps(rows).encode()), rows)
@@ -40,7 +66,7 @@ class MarkerProbeTests(unittest.TestCase):
             target = root / "Locus/Features/Map/MapOptionsMenu.swift"
             target.parent.mkdir(parents=True)
             target.write_bytes(production)
-            excluded, sources = marker_probe_sources(root)
+            excluded, sources = marker_probe_sources(root, enabled=True)
             generated = (root / sources[0]["path"]).read_text(encoding="utf-8")
             self.assertEqual(excluded, ["Features/Map/MapOptionsMenu.swift"])
             self.assertEqual(target.read_bytes(), production)
@@ -49,7 +75,7 @@ class MarkerProbeTests(unittest.TestCase):
             for source in ["missing anchor", ANCHOR + "\n" + ANCHOR]:
                 target.write_text(source, encoding="utf-8")
                 with self.assertRaises(ValueError):
-                    marker_probe_sources(root)
+                    marker_probe_sources(root, enabled=True)
 
 
 if __name__ == "__main__":

@@ -15,6 +15,8 @@ jobs:
       # macOS 15 defaults to Xcode 16.4; select the installed SDK26 toolchain.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       VALIDATION_RUNTIME_VERSION: "26.2"
+      # Enable only for the unresolved marker diagnosis; final acceptance uses 0.
+      ELSEPIN_MARKER_PICKER_PROBE: "1"
     defaults:
       run:
         shell: bash
@@ -127,7 +129,7 @@ jobs:
         run: |
           python3 scripts/responsiveness_ci.py run --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
       - name: Read passive native picker trace even after failure
-        if: ${{ !cancelled() && steps.marker_regressions.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.marker_regressions.outcome != 'skipped' && env.ELSEPIN_MARKER_PICKER_PROBE == '1' }}
         timeout-minutes: 2
         run: |
           python3 scripts/project_probe_trace.py --device "$VALIDATION_SIMULATOR"

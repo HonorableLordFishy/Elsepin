@@ -1,4 +1,4 @@
-"""Instrument a generated simulator copy, never the production map-options source."""
+"""Opt into a generated simulator probe; normal validation uses production sources."""
 from pathlib import Path
 
 ANCHOR = '''        Picker("Location icon", selection: $usage) {
@@ -14,7 +14,16 @@ GUARD = '''#if !ELSEPIN_UI_TESTING || !targetEnvironment(simulator)
 '''
 
 
-def marker_probe_sources(root: Path):
+def marker_probe_enabled(environment):
+    value = environment.get("ELSEPIN_MARKER_PICKER_PROBE", "0")
+    if value not in {"0", "1"}:
+        raise ValueError("ELSEPIN_MARKER_PICKER_PROBE must be 0 or 1")
+    return value == "1"
+
+
+def marker_probe_sources(root: Path, *, enabled: bool = False):
+    if not enabled:
+        return [], []
     relative = "Features/Map/MapOptionsMenu.swift"
     source = (root / "Locus" / relative).read_text(encoding="utf-8")
     if source.count(ANCHOR) != 1:
