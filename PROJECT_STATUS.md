@@ -11,6 +11,8 @@ This file is the current handoff. Earlier investigation checkpoints remain in Gi
 - Latest completed validation: [47167751662](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47167751662), source `a0ff1aca`, production job `144472401011`, simulator job `144472401426`. Production app + Live Activity compile passed; **745 Swift and 127 Python checks passed; all 15 original UI methods passed**, zero skips. The newly added 16th large-text Map options method failed at line 1246, expecting menu interaction but finding a segmented control. This run was on standard Apple Silicon macOS 15, Xcode 26.3 / iOS 26.2; it does not establish iOS 27 simulator acceptance.
 - Current candidate fix: MapOptionsMenu reads the effective Dynamic Type environment and passes it explicitly to its sheet, matching the existing directions-sheet presentation. Both previously passing marker-isolation changes from 07b2857/89f4bdf are preserved. Native confirmation is pending; do not call the large-text defect fixed yet.
 - Full 16-method workflow now runs the large-text case immediately after startup so its result arrives earlier. All original assertions, cases, time limits and no-probe acceptance remain unchanged. Local 127 Python checks, identity/appearance and whitespace checks pass. A new native run is the next action after publication.
+- Current native run: [47182390553](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47182390553), exact source `ffe9fbfab950dbae2ea4164fcaac3294c9099984`. Both jobs are queued as of this checkpoint. Production job `144524935563`; simulator job `144524935878`.
+- The user explicitly approved pushing the reviewed source/workflow/handoff to this public repository and running tests. The four uploaded files were compared with local bytes and matched.
 - No IPA exists for this candidate, no release was published, and no paid runner/billing change was made.
 
 ## Implemented product work to preserve
@@ -48,7 +50,7 @@ Windows has no local Swift/Xcode. Use the environment-provided Python runtime an
 ## Delivery and product limits
 
 - User previously required private delivery and no raw IPA on GitHub/Filebin. Direct mailbox/relay failed in the prior session. Prepared inactive branch `codex/encrypted-delivery-prep-107` contains encrypted-only temporary artifact pickup and 18 passing Node checks; its source binding/key must be reviewed/updated for this candidate before use.
-- Prior explicit question about encrypted-only GitHub pickup had no answer. Verify current consent/constraints before uploading an encrypted package; never silently upload raw IPA. User's latest broad completion request authorizes coding/tests/build, but does not erase the specific delivery restriction.
+- On 3 December the user explicitly approved **encrypted GitHub pickup and deletion afterward**. Raw IPA uploads remain prohibited. The receiver controls now bind to ffe9fbfa; all 18 delivery tests pass locally. A fresh RSA recipient keypair is prepared; only the public key is eligible for upload. Private key is local/ignored. Start packaging only after the pinned native run passes; verify/decrypt the received IPA and delete its exact ciphertext artifact.
 - Existing build-ipa.yml uploads raw IPA: do not run it for this private delivery request. Preserve prior packages until replacement is complete and verified. The current sandbox cannot write to the previously requested desktop destination. A permitted deliverable location or user move may be necessary.
 - Packaging uses ad-hoc placeholders; SideStore must sign for the physical device. Do not claim installation/signing acceptance.
 - Built-in developer VPN is unimplemented: see docs/BUILT-IN-TUNNEL.md. Entitlement/provisioning support and a signed-device prototype remain required. Current external LocalDevVPN path stays available. Do not promise that force-quitting preserves session execution.
@@ -56,7 +58,7 @@ Windows has no local Swift/Xcode. Use the environment-provided Python runtime an
 
 ## Next actions
 
-1. Run local Python, identity, appearance and whitespace checks; publish candidate and full native workflow.
+1. Native run 47182390553 is queued. Local 127 Python/identity/appearance/whitespace checks and remote file comparison passed.
 2. Observe large-text first, then all 15 original cases and production build. Fix demonstrated failures without dropping coverage. Update this file with exact commit/run/results immediately.
-3. Review concrete private pickup controls and resolve delivery consent/key/source binding; package only the verified candidate and verify identity/version/resources/digest.
+3. Delivery consent is granted. Complete the prepared encrypted delivery branch with the final verified source binding; package, verify/decrypt, then delete the exact ciphertext artifact. Keep the local private key out of Git and tool output.
 4. Record delivery result and remaining physical-device/Rust/VPN boundaries candidly. Sync handoff after each meaningful result and before any pause.
