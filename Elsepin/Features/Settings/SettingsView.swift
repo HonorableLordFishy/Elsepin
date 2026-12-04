@@ -10,6 +10,7 @@ struct SettingsView: View {
     @EnvironmentObject private var updates: AppUpdateController
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
+    @State private var showAppearance = false
     @ObservedObject private var demo = DevModeController.shared
 
     var body: some View {
@@ -37,6 +38,7 @@ struct SettingsView: View {
                         setting(.remoteFindMy)
                     }.elsepinSettingsRows()
                     Section("Display & alerts") {
+                        setting(.minimizeMap, value: preferences.mapInterface.isMinimized ? "On" : "Off")
                         setting(.activity, value: preferences.liveActivities ? "On" : "Off")
                         setting(.widgets)
                         setting(.notifications)
@@ -62,7 +64,7 @@ struct SettingsView: View {
                 } else {
                     let matches = SettingsDestination.results(for: search)
                     #if ELSEPIN_TUNNEL_SIGNING_CHECK
-                    let vpnMatches = "Development VPN LocalDevVPN tunnel".localizedCaseInsensitiveContains(
+                    let vpnMatches = "Development VPN (Experimental) LocalDevVPN tunnel".localizedCaseInsensitiveContains(
                         search.trimmingCharacters(in: .whitespacesAndNewlines))
                     #else
                     let vpnMatches = false
@@ -79,6 +81,7 @@ struct SettingsView: View {
                 }
             }
             .elsepinSettingsScreen().loggedNavigationTitle("Settings")
+            .navigationDestination(isPresented: $showAppearance) { AppearanceSettingsView() }
             // Keep the title compact, while the native drawer still reveals search
             // on scroll. Reserve content spacing instead of overlaying a search bar.
             .navigationBarTitleDisplayMode(.inline)
@@ -99,7 +102,7 @@ struct SettingsView: View {
         NavigationLink { DevelopmentTunnelSettingsView() } label: {
             HStack(spacing: 12) {
                 ElsepinSettingsIcon(symbol: "lock.shield")
-                Text("Development VPN").foregroundStyle(.primary)
+                Text("Development VPN (Experimental)").foregroundStyle(.primary)
             }.frame(minHeight: 44)
         }.accessibilityIdentifier("settings.vpn")
     }
@@ -107,27 +110,56 @@ struct SettingsView: View {
 
     private var settingsIdentity: some View {
         Section {
-            NavigationLink { AppearanceSettingsView() } label: {
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout(spacing: 16))
-                layout {
-                    ElsepinAppIconPreview(selection: preferences.iconSelection, size: 70)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
-                        Text("Appearance").elsepinTitle().foregroundStyle(.primary)
-                        Text(preferences.visualStyle.title + " · " + (preferences.glassPanel ? "Glass" : "Solid"))
-                            .elsepinSupportingText()
-                    }.fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 12) {
+                Button { showAppearance = true } label: {
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 16))
+                    HStack(spacing: 8) {
+                        layout {
+                            ElsepinAppIconPreview(selection: preferences.iconSelection, size: 70)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
+                                Text("Appearance").elsepinTitle().foregroundStyle(.primary)
+                                Text(preferences.visualStyle.title + " · " + (preferences.glassPanel ? "Glass" : "Solid"))
+                                    .elsepinSupportingText()
+                            }.fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 16)
-            }.accessibilityIdentifier("settings.appearance")
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings.appearance")
+                minimizeCircle
+            }
+            .padding(.vertical, 16)
         }.elsepinSettingsRows()
     }
 
-    private func setting(_ item: SettingsDestination, value: String? = nil) -> some View {
-        NavigationLink { destination(for: item) } label: {
+    private var minimizeCircle: some View {
+        let enabled = preferences.mapInterface.isMinimized
+        return Button { preferences.mapInterface.isMinimized.toggle() } label: {
+            Image(systemName: enabled ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(enabled ? ElsepinTheme.onAccent : ElsepinTheme.accent)
+                .frame(width: 44, height: 44)
+                .background(enabled ? ElsepinTheme.accent : ElsepinTheme.accent.opacity(0.12), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Minimize UI")
+        .accessibilityValue(enabled ? "On" : "Off")
+        .accessibilityAddTraits(enabled ? .isSelected : [])
+        .accessibilityIdentifier("settings.minimize.toggle")
+    }
+
+    @ViewBuilder private func setting(_ item: SettingsDestination, value: String? = nil) -> some View {
+        let link = NavigationLink { destination(for: item) } label: {
             HStack(spacing: 12) {
                 ElsepinSettingsIcon(symbol: item.symbol)
                 VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
@@ -149,10 +181,16 @@ struct SettingsView: View {
                 }
             }.frame(minHeight: 44)
         }
+        if item == .minimizeMap {
+            link.accessibilityIdentifier("settings.minimize")
+        } else {
+            link
+        }
     }
 
     @ViewBuilder private func destination(for item: SettingsDestination) -> some View {
         switch item {
+        case .minimizeMap: MapInterfaceSettingsView()
         case .updates:
             List { AppUpdateStatusSection() }.elsepinSettingsScreen().loggedNavigationTitle("Software updates").navigationBarTitleDisplayMode(.inline)
         case .connection: ConnectionSettingsView()
@@ -308,6 +346,9 @@ struct ConnectionSettingsView: View {
 
 struct DevelopmentTunnelSettingsView: View {
     @EnvironmentObject private var session: SpoofSession
+    #if ELSEPIN_TUNNEL_SIGNING_CHECK
+    @EnvironmentObject private var preferences: SessionPreferences
+    #endif
     @Environment(\.scenePhase) private var scenePhase
     @State private var tunnelIP = TunnelConfig.externalIP
     @State private var matchingInterface = LocalDevVPN.hasMatchingInterface
@@ -321,6 +362,10 @@ struct DevelopmentTunnelSettingsView: View {
             DevelopmentTunnelSigningSection(canStart: {
                 !session.hasSession && session.canChangeTunnelAddress && !matchingInterface
             }, controller: builtIn)
+            Section {
+                Toggle("Show VPN icon on map", isOn: $preferences.showVPNShortcut)
+                    .accessibilityIdentifier("developmentTunnel.showMapShortcut")
+            }.elsepinSettingsRows()
             PairedDeveloperConnectionSection()
             #endif
             Section {

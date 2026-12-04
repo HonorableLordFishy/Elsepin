@@ -8,6 +8,7 @@ struct NextRouteEditor: View {
     let onSave: (NextRoutePlan) -> Void
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @StateObject private var nextPlanner = RoutePlanner()
     @State private var showSearch = false
     @State private var pendingDestination: RoutePlace?
@@ -69,6 +70,7 @@ struct NextRouteEditor: View {
                     pendingDestination = place
                     showSearch = false
                 }
+                .dynamicTypeSize(typeSize)
             }
             .sheet(isPresented: $showPlanner, onDismiss: { nextPlanner.cancel() }) {
                 RoutePlannerSheet(nextRouteMode: true, onPrepared: { prepared in

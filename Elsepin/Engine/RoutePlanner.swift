@@ -79,7 +79,7 @@ final class RoutePlanner: ObservableObject {
     @Published var preferWalkingPaths = AppDataWorkspace.defaults.bool(forKey: "locus.preferWalkingPaths") {
         didSet { AppDataWorkspace.defaults.set(preferWalkingPaths, forKey: "locus.preferWalkingPaths") }
     }
-    private var generation = UUID()
+    private(set) var generation = UUID()
     private var task: Task<Void, Never>?
     private var previousDraft: DraftSnapshot?
     private var pendingPathEdit: PathEdit?
@@ -155,6 +155,7 @@ final class RoutePlanner: ObservableObject {
 
     func switchDraftPath(movement choice: RouteLegChoice? = nil, for legID: UUID? = nil) {
         guard !isLoading, var other = pathAlternative, let current = selectedRoute,
+              legID == nil || other.legID == nil || other.legID == legID,
               other.waypoints.map(\.id) == current.stops.map(\.id),
               let snapshot = draftSnapshot(),
               var reverse = snapshot.alternate(for: PathEdit(legID: other.legID, choices: [:]),
@@ -667,6 +668,14 @@ final class RoutePlanner: ObservableObject {
     func setSectionChoice(_ choice: RouteLegChoice, for id: UUID, defaultMode: TravelMode,
                           pathChoice: RouteLegPathChoice = .recalculate) {
         guard !isLoading, choice.isValid else { return }
+        let previous = sectionChoice(for: id, defaultMode: defaultMode)
+        let keepsExactPath = selectedRoute?.source.isAutomatic == false
+        let keepsGeometry = RouteLegPathPolicy.keepsGeometry(from: previous.mode, to: choice.mode,
+                                                             exactPath: keepsExactPath, choice: pathChoice)
+        guard keepsGeometry || !exceedsDirectionsStopLimit else {
+            error = "New directions support up to eight stops. Remove stops first, or keep this path."
+            return
+        }
         let previousDraft = draftSnapshot()
         syncPathStops()
         let targets = waypoints.map(\.id) + [RouteLegChoice.destinationID]
@@ -676,13 +685,10 @@ final class RoutePlanner: ObservableObject {
         for target in targets where choices[target] == nil {
             choices[target] = sectionChoice(for: target, defaultMode: defaultMode)
         }
-        let previous = choices[id] ?? fallback
         choices[id] = choice
-        let keepsExactPath = selectedRoute?.source.isAutomatic == false
         // Speed changes (and Walk/Run or Cycle/E-bike switches) don't require
         // MapKit. Preserve the path, other legs and old mixed-section backups.
-        if let route = selectedRoute,
-           RouteLegPathPolicy.keepsGeometry(from: previous.mode, to: choice.mode, exactPath: keepsExactPath, choice: pathChoice) {
+        if let route = selectedRoute, keepsGeometry {
             var updated = alternatives
             for index in updated.indices {
                 guard applyMovement([id: choice], in: &updated[index], fallback: fallback) else {
@@ -738,6 +744,10 @@ final class RoutePlanner: ObservableObject {
             return route.stops.map { TripWaypoint(id: $0.id, name: $0.name, point: route.track.point(at: $0.metres), waitSeconds: $0.waitSeconds, signal: $0.signal) }
         }
         return waypoints
+    }
+
+    var exceedsDirectionsStopLimit: Bool {
+        editableWaypoints.count > 8
     }
 
     func applyPlaceEdits(_ places: [TripWaypoint], mode: TravelMode) {

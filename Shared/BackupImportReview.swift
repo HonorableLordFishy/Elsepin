@@ -3,7 +3,7 @@ import Foundation
 /// A backup stays compatible with Locus/Shift v1/v2. Selection is a separate,
 /// temporary plan; unselected preferences are copied from the current device.
 enum BackupSettingValue: Equatable {
-    case boolean(Bool), text(String), number(Double)
+    case boolean(Bool), text(String), number(Double), layout(MapInterfacePreferences)
     func matches(_ other: Self) -> Bool {
         if case .number(let a) = self, case .number(let b) = other { return abs(a - b) < 0.000000001 }
         return self == other
@@ -20,12 +20,13 @@ enum BackupSettingGroup: String, CaseIterable, Identifiable {
 }
 
 enum BackupSettingKey: String, CaseIterable, Identifiable {
+    case mapInterface, showVPNShortcut
     case interfaceScale, mapPinSize, mapPinVisibilityMiles, turnJumpLeadSeconds
     case visualStyle, material, glassPanel, speedUnit, smoothMovement, preferWalkingPaths, shortcuts, walkSpeed, runSpeed, cycleSpeed, eBikeSpeed, driveSpeed, liveActivities, hideLocation, hideIslandLocation, lockScreenProgress, islandProgress, islandTimer, showFindMyStatus, showLife360Status, connectionAlerts, reminderMinutes, connectionCheckSeconds, saveRecentLocations, recentHistoryRetention, mapStyle, showSavedPinsOnMap, showNamedAreasOnMap
     var id: String { rawValue }
     var group: BackupSettingGroup {
         switch self {
-        case .visualStyle, .material, .glassPanel, .interfaceScale, .mapStyle, .showSavedPinsOnMap, .showNamedAreasOnMap, .mapPinSize, .mapPinVisibilityMiles:
+        case .visualStyle, .material, .glassPanel, .interfaceScale, .mapStyle, .showSavedPinsOnMap, .showNamedAreasOnMap, .mapPinSize, .mapPinVisibilityMiles, .mapInterface, .showVPNShortcut:
             return .appearanceAndMap
         case .speedUnit, .smoothMovement, .turnJumpLeadSeconds, .preferWalkingPaths, .shortcuts, .walkSpeed, .runSpeed, .cycleSpeed, .eBikeSpeed, .driveSpeed:
             return .movement
@@ -66,6 +67,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .connectionCheckSeconds: return "Connection check interval"
         case .saveRecentLocations: return "Save recent locations"
         case .recentHistoryRetention: return "History retention"
+        case .mapInterface: return "Minimize UI and presets"
+        case .showVPNShortcut: return "VPN shortcut on map"
         case .mapStyle: return "Map style"
         case .showSavedPinsOnMap: return "Pins on map"
         case .showNamedAreasOnMap: return "Areas on map"
@@ -77,7 +80,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch self {
         case .visualStyle: return p.visualStyle.map { .text($0.title) }
         case .material: return p.material.map { .text($0.rawValue.capitalized) }
-        case .interfaceScale: return p.interfaceScale.map { .text($0.title) }
+        case .interfaceScale: return p.resolvedInterfaceScale.map { .text($0.title) }
         case .glassPanel: return p.material == nil ? .boolean(p.glassPanel) : nil
         case .speedUnit: return p.speedUnit.map { .text($0.title) }
         case .smoothMovement: return .boolean(p.smoothMovement)
@@ -102,9 +105,14 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .connectionCheckSeconds: return (p.display?.connectionCheckSeconds).map { .text("\($0) seconds") }
         case .saveRecentLocations: return (p.display?.saveRecentLocations).map { .boolean($0) }
         case .recentHistoryRetention: return p.display.map { .text($0.recentHistoryRetention.title) }
-        case .mapStyle: return p.display.map { .text(["Standard", "Satellite + labels", "Satellite"].indices.contains($0.mapStyle) ? ["Standard", "Satellite + labels", "Satellite"][$0.mapStyle] : "Unknown") }
+        case .mapStyle: return p.display.map {
+            let titles = ["Standard", "Satellite + names", "Satellite"]
+            return .text(titles.indices.contains($0.mapStyle) ? titles[$0.mapStyle] : "Unknown")
+        }
         case .showSavedPinsOnMap: return (p.display?.showSavedPinsOnMap).map { .boolean($0) }
         case .showNamedAreasOnMap: return (p.display?.showNamedAreasOnMap).map { .boolean($0) }
+        case .mapInterface: return p.display?.mapInterface.map(BackupSettingValue.layout)
+        case .showVPNShortcut: return p.display?.showVPNShortcut.map(BackupSettingValue.boolean)
         case .mapPinSize: return p.display?.mapPinSize.map { .text("\(Int($0)) points") }
         case .mapPinVisibilityMiles: return p.display?.mapPinVisibilityMiles.map { .number($0) }
         }
@@ -122,6 +130,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch effectiveValue(in: p) {
         case .boolean(let flag): return flag ? "On" : "Off"
         case .text(let text): return text
+        case .layout(let layout): return "\(layout.isMinimized ? "On" : "Off") · \(layout.selection.name) · \(layout.presets.count) custom"
         case .number(let speed):
             if self == .mapPinVisibilityMiles { return SavedPinVisibility.label(miles: speed) }
             let unit = p.speedUnit ?? .mph
@@ -134,7 +143,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch self {
         case .visualStyle: current.visualStyle = incoming.visualStyle
         case .material: current.material = incoming.material
-        case .interfaceScale: current.interfaceScale = incoming.interfaceScale
+        case .interfaceScale: current.setInterfaceScale(incoming.resolvedInterfaceScale)
         case .glassPanel:
             current.glassPanel = incoming.glassPanel
             if current.material != nil { current.material = incoming.glassPanel ? .glass : .solid }
@@ -151,6 +160,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         default:
             guard let source = incoming.display, var target = current.display else { throw BackupError.invalid }
             switch self {
+            case .mapInterface: target.mapInterface = source.mapInterface
+            case .showVPNShortcut: target.showVPNShortcut = source.showVPNShortcut
             case .liveActivities: target.liveActivities = source.liveActivities
             case .hideLocation: target.hideLocation = source.hideLocation
             case .hideIslandLocation: target.hideIslandLocation = source.hideIslandLocation

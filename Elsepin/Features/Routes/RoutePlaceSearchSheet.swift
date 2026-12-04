@@ -2,6 +2,8 @@ import MapKit
 import SwiftUI
 
 struct RoutePlaceSearchSheet: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.interfaceScale) private var scale
     let title: String
     let onChoose: (RoutePlace) -> Void
     let onPreviewTeleport: ((RoutePlace) -> Void)?
@@ -153,6 +155,7 @@ struct RoutePlaceSearchSheet: View {
             }
             .sheet(isPresented: $showSearchArea) {
                 PlaceSearchAreaPicker(initialRegion: searchArea ?? nearbyRegion ?? MKCoordinateRegion(.world)) { changeSearchArea($0) }
+                    .dynamicTypeSize(typeSize)
             }
             .onChange(of: query) { _, value in
                 cancelSearch()
@@ -171,6 +174,7 @@ struct RoutePlaceSearchSheet: View {
                     pendingAction = (action, result)
                     selectedPlace = nil
                 }
+                .dynamicTypeSize(typeSize)
             }
             .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
             .alert("Name route", isPresented: $renameTrip) {
@@ -198,8 +202,10 @@ struct RoutePlaceSearchSheet: View {
                 showSearchArea = true
             } label: {
                 Label(searchArea == nil ? "Search area" : "Search in map area", systemImage: "map")
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }.layoutPriority(1)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+            .layoutPriority(1)
             Spacer()
             if isResolving {
                 Button { cancelSearch() } label: {
@@ -216,8 +222,9 @@ struct RoutePlaceSearchSheet: View {
                 .accessibilityHint("A place search is in progress")
             } else if searchArea != nil {
                 Button { changeSearchArea(nil) } label: {
-                    Text("Reset").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    Text("Reset").frame(minWidth: 44)
                 }
+                .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true, horizontalPadding: 8))
             }
         }
         .font(.subheadline).buttonStyle(.borderless).padding(.horizontal, 16)
@@ -227,11 +234,14 @@ struct RoutePlaceSearchSheet: View {
         let detail = [kind, subtitle.isEmpty ? nil : subtitle].compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 12) {
             Image(systemName: symbol).frame(width: 24).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: scale.compactMetric(regular: 4, compact: 4, textSize: typeSize)) {
                 Text(name).font(.body.weight(.medium)).foregroundStyle(.primary)
                 if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
             }
-        }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).contentShape(Rectangle())
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: scale.compactMetric(regular: 52, compact: 50, step: 2, textSize: typeSize), alignment: .leading)
+        .contentShape(Rectangle())
     }
 
     private func searchAll() {

@@ -8,11 +8,14 @@ struct RouteSearchField: View {
     let prompt: String
     let submit: () -> Void
     @Environment(\.elsepinVisualStyle) private var style
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.interfaceScale) private var scale
 
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField(prompt, text: $query)
+                .font(.body)
                 .textFieldStyle(.plain).focused($focused).submitLabel(.search)
                 .autocorrectionDisabled().onSubmit(submit)
                 .accessibilityLabel(prompt)
@@ -27,7 +30,8 @@ struct RouteSearchField: View {
         .padding(.leading, 12).padding(.trailing, query.isEmpty ? 12 : 0)
         .frame(minHeight: 44)
         .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 14))
-        .padding(.horizontal, 16).padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, scale.compactMetric(regular: 8, compact: 6, textSize: typeSize))
         .background(ElsepinCanvas())
     }
 }

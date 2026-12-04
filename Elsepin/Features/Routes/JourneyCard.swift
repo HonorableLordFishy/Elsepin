@@ -116,8 +116,7 @@ struct RoutePlaybackControls: View {
                         Label(session.stopButtonTitle, systemImage: "location.slash")
                             .font(.caption.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).foregroundStyle(ElsepinTheme.danger)
-                    .background(ElsepinTheme.danger.opacity(0.12), in: RoundedRectangle(cornerRadius: 14))
+                    .buttonStyle(ElsepinActionStyle(kind: .destructive, immediatePress: true, compact: true, horizontalPadding: 8))
                     .disabled(session.status == .stopping)
                 }
             }
@@ -213,7 +212,13 @@ struct StopSpoofingButton<Label: View>: View {
             Button("Keep spoofing", role: .cancel) { pendingStop = nil }
                 .keyboardShortcut(.defaultAction)
         } message: { _ in
-            Text(cellularPath ? "You’re on cellular. Starting again requires Wi-Fi or a hotspot." : "Elsepin will ask your iPhone to clear the simulated location.")
+            if cellularPath {
+                Text("You’re on cellular. Starting again requires Wi-Fi or a hotspot.")
+            } else if SessionLifetime.shared.stopPending {
+                Text("Your iPhone may still be using the simulated location. Elsepin will try to clear it again.")
+            } else {
+                Text("Ask your iPhone to restore your real location.")
+            }
         }
         // Let the system pick a contrasting label for the alert's preferred action.
         .tint(nil as Color?)

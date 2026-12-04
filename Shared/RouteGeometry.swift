@@ -99,6 +99,34 @@ struct RouteTrack: Sendable {
         return metres < 0 ? points.startIndex : segmentEnd(at: metres)
     }
 
+    /// Geometry between two playback samples. Bounds work even for a pathological track.
+    func turnSpan(from start: Double, to end: Double) -> (turns: Int, examined: Int, truncated: Bool, chordError: Double) {
+        guard start.isFinite, end.isFinite, start >= 0, end <= length, end > start else {
+            return (0, 0, false, 0)
+        }
+        let first = firstVertex(after: start)
+        let last = firstVertex(after: end)
+        let limit = min(first + 64, last)
+        let origin = point(at: start)
+        let target = point(at: end)
+        let metresPerRadian = 6_371_000 * max(0.000001, cos(origin.latitude * .pi / 180))
+        let dx = RoutePoint.longitudeDelta(target.longitude - origin.longitude) * .pi / 180
+        let dy = target.mercatorY - origin.mercatorY
+        let squared = dx * dx + dy * dy
+        var turns = 0, examined = 0, error = 0.0
+        for index in first..<limit where index < points.count - 1 && cumulative[index] < end {
+            examined += 1
+            let before = course(at: (cumulative[index - 1] + cumulative[index]) * 0.5)
+            let angle = abs(RoutePoint.longitudeDelta(course(at: cumulative[index]) - before))
+            if angle >= 25 { turns += 1 }
+            let x = RoutePoint.longitudeDelta(points[index].longitude - origin.longitude) * .pi / 180
+            let y = projectedY[index] - origin.mercatorY
+            let t = squared > 0 ? min(1, max(0, (x * dx + y * dy) / squared)) : 0
+            error = max(error, hypot(x - dx * t, y - dy * t) * metresPerRadian)
+        }
+        return (turns, examined, last > limit && cumulative[limit] < end, error)
+    }
+
     func nearest(to query: RoutePoint, preferredDistance: Double = 0,
                  continuityTolerance: Double = 0) -> (metres: Double, point: RoutePoint)? {
         guard query.isValid else { return nil }

@@ -74,6 +74,7 @@ struct ElsepinActionStyle: ButtonStyle {
     var immediatePress: Bool = false
     var compact: Bool = false
     var cornerRadius: CGFloat? = nil
+    var horizontalPadding: CGFloat = 13
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var foreground: Color { kind == .primary ? ElsepinTheme.onAccent : kind == .destructive ? ElsepinTheme.danger : .primary }
@@ -83,7 +84,7 @@ struct ElsepinActionStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let surface = configuration.label
             .font(.subheadline.weight(.semibold))
-            .padding(.horizontal, 13).frame(minHeight: compact ? 44 : 48)
+            .padding(.horizontal, horizontalPadding).frame(minHeight: compact ? 44 : 48)
             .foregroundStyle(foreground)
             .background(background, in: shape)
             .contentShape(shape)

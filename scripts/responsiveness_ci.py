@@ -14,6 +14,7 @@ import threading
 
 FLOW = "ElsepinFlowUITests/"
 PERF = "ElsepinPerformanceUITests/"
+SEEK = "ElsepinRouteSeekUITests/"
 STARTUP = FLOW + "testNativeTabsStartupControl"
 LOADING = FLOW + "testDeferredLibraryLoadPreservesRoutesAndKeepsTabsUsable"
 NATIVE = FLOW + "testNativeTabsPreserveDrillDownInLightAppearance"
@@ -76,6 +77,43 @@ FOCUSES = {
         FLOW + "testTurnByTurnPreviewAndStepDistanceAtLargestText",
         FLOW + "testReviewAndJumpBeforeUpcomingTurn",
     ],
+    "build111-compact": [
+        FLOW + "testExtraAndUltraCompactReducePreviewSpacing",
+        FLOW + "testWhereToSearchTextFollowsInterfaceSize",
+        FLOW + "testMovementSpeedResetRestoresModeDefault",
+        FLOW + "testMovingPauseResumeAndStop",
+    ],
+    "build111-legs": [
+        FLOW + "testInlineLegPathChoiceResetsAndBackDiscardsAtLargestText",
+        FLOW + "testInlineNewLegDirectionsRecalculatesOnceAndPreservesSavedStops",
+        FLOW + "testRestorePreviousPathAfterReopeningKeepsNewSpeed",
+    ],
+    "build111-jumps": [
+        SEEK + "testPausedJumpWaitsForAcknowledgementAndKeepsDetailZoom",
+        SEEK + "testBackwardJumpRefreshesChangedLeadAndRevealsEarlierPoint",
+        SEEK + "testFailedJumpLeavesTheCameraWhereItWas",
+        SEEK + "testJumpInOverviewKeepsFitAndReturnsToAcknowledgedPoint",
+        SEEK + "testNewMapPanWinsOverAcknowledgedJump",
+        FLOW + "testReviewAndJumpBeforeUpcomingTurn",
+    ],
+    "build111-presets": [
+        FLOW + "testMinimizeCircleCenterAndRimToggleWhileAppearanceTitleNavigates",
+        FLOW + "testMinimalMapRetainsActiveRouteStatusPauseAndStopAndRestoresTools",
+        FLOW + "testCustomMinimizedMapPresetRetainsSelectedMapOptionsAfterRelaunch",
+    ],
+    "build111-vpn": [
+        FLOW + "testBuiltInTunnelConnectRequiresConfirmation",
+        FLOW + "testBuiltInVPNMapAndSettingsOpenTheSameServiceStatus",
+        FLOW + "testDirectWiFiFixtureUsesVerifiedEndpointForTeleportAndClear",
+        FLOW + "testDirectWiFiFixtureKeepsExternalPathWhenServiceIsUnavailable",
+        FLOW + "testDevelopmentTunnelSettingsHasOneProviderActionAndAdvancedAddress",
+        FLOW + "testHeldLocationReopensUnverifiedUntilExplicitStop",
+    ],
+    "build111-tight-turns": [
+        SEEK + "testTightTurnFixtureRecordsLowerSpeedReference",
+        SEEK + "testTightTurnsAt185MPHWithFixedAndFollowingCamera",
+        SEEK + "testTightTurnsAt200MPHWithFixedAndFollowingCamera",
+    ],
     "regressions": [
         FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
         FLOW + "testMovingPauseResumeAndStop",
@@ -90,6 +128,15 @@ FOCUSES = {
     ],
 }
 KNOWN_TESTS = set().union(*map(set, FOCUSES.values()), {LEGACY_MAP_ZOOM})
+BUILD111_DEADLINES = {
+    "build111-compact": 480, "build111-legs": 540, "build111-jumps": 780,
+    "build111-presets": 540, "build111-vpn": 660, "build111-tight-turns": 660,
+}
+TIGHT_TURN_CASES = {(25, "close", "fixed"), (85, "close", "fixed")} | {
+    (mph, zoom, camera) for mph in (185, 200)
+    for zoom in ("close", "wide") for camera in ("fixed", "follow")
+}
+TIGHT_TURN = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_TIGHT_TURN (\{.*\})$")
 PHASES = set("""
 launch_requested launch_returned permissions_begin permissions_complete
 banner_wait_begin banner_ready map_ready settings_requested settings_ready
@@ -299,11 +346,77 @@ def marker_predicate_payload(raw):
     return payload
 
 
+def tight_turn_payload(raw):
+    """Allow only bounded numerical series and fixed simulator fixture labels."""
+    if len(raw) > 16_384:
+        return None
+    try:
+        payload = json.loads(raw, object_pairs_hook=unique_json_object)
+    except (ValueError, TypeError, RecursionError):
+        return None
+    if not isinstance(payload, dict) or set(payload) != {"mph", "zoom", "camera", "write", "map"}:
+        return None
+    if (type(payload["mph"]) is not int or type(payload["zoom"]) is not str
+            or type(payload["camera"]) is not str
+            or (payload["mph"], payload["zoom"], payload["camera"]) not in TIGHT_TURN_CASES):
+        return None
+    write_ranges = [(0, 35_000), (0, 5_000), (0, 5_000), (0, 5_000), (0, 5_000),
+                    (0, 64), (0, 64), (0, 1), (0, 5_000), (25, 200), (0, 1)]
+    map_ranges = [(0, 35_000), (0, 5_000), (-20_000, 20_000), (-20_000, 20_000),
+                  (0, 10_000), (0, 10_000), (-360, 360), (0, 1)]
+    for name, ranges in (("write", write_ranges), ("map", map_ranges)):
+        rows = payload[name]
+        minimum = 5 if name == "write" else 2
+        if not isinstance(rows, list) or not minimum <= len(rows) <= 120:
+            return None
+        for row in rows:
+            if (not isinstance(row, list) or len(row) != len(ranges)
+                    or any(type(value) is not int or not low <= value <= high
+                           for value, (low, high) in zip(row, ranges))):
+                return None
+        if any(first[0] > second[0] for first, second in zip(rows, rows[1:])):
+            return None
+    if any(row[2] < row[1] or row[5] > row[6] or row[9] != payload["mph"] or row[10]
+           for row in payload["write"]):
+        return None
+    if any(row[7] != (payload["camera"] == "follow") for row in payload["map"]):
+        return None
+    zoom = statistics.median(row[5] for row in payload["map"])
+    if (payload["zoom"] == "close" and not 100 <= zoom <= 1_000
+            or payload["zoom"] == "wide" and not 2_000 <= zoom <= 10_000):
+        return None
+    return payload
+
+
+def tight_turn_summary(payload):
+    writes, viewports = payload["write"], payload["map"]
+    elapsed = (writes[-1][0] - writes[0][0]) / 1000
+    travelled = writes[-1][2] - writes[0][2]
+    return {
+        "acknowledged_samples": len(writes),
+        "viewport_samples": len(viewports),
+        "achieved_mph": round(travelled / elapsed / 0.44704, 2) if elapsed > 0 else None,
+        "median_ack_interval_ms": statistics.median(row[3] for row in writes),
+        "max_ack_interval_ms": max(row[3] for row in writes),
+        "max_write_latency_ms": max(row[4] for row in writes),
+        "max_chord_error_metres": max(row[8] for row in writes),
+        "samples_spanning_multiple_turns": sum(row[5] >= 2 for row in writes),
+        "max_marker_center_offset_metres": max(row[4] for row in viewports),
+        "median_zoom_metres": statistics.median(row[5] for row in viewports),
+    }
+
+
 def safe_log_records(lines):
     """Never forward raw diagnostics; source paths must belong to this checkout."""
     result = deque(maxlen=200)
     for line in lines:
         line = line.strip()
+        turn = TIGHT_TURN.search(line)
+        if turn:
+            payload = tight_turn_payload(turn[1])
+            if payload is not None:
+                result.append(("UI_TIGHT_TURN", payload))
+            continue
         launch_issue = LAUNCH_ISSUE.search(line)
         if launch_issue:
             phase, iteration, issue_type, category = launch_issue.groups()
@@ -380,7 +493,7 @@ def safe_log_records(lines):
                                             "elapsed_seconds": elapsed}))
             continue
         assertion = re.search(
-            r"(Elsepin(?:Flow|Backup|Performance)UITests\.swift):(\d{1,6}): error: "
+            r"(Elsepin(?:Flow|Backup|Performance|RouteSeek)UITests\.swift):(\d{1,6}): error: "
             r"-\[(?:Elsepin|Locus)ValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\] : (.*)$", line
         )
         if assertion:
@@ -578,14 +691,14 @@ def read_json(path):
         return None
 
 
-def xcresult_json(bundle, command, output, *, test_id=None):
+def xcresult_json(bundle, command, output, *, test_id=None, timeout=None):
     args = ["xcrun", "xcresulttool", "get", "test-results", command,
             "--path", str(bundle), "--compact"]
     if test_id is not None:
         args.extend(["--test-id", test_id])
     try:
         result = subprocess.run(
-            args, capture_output=True, timeout=45 if test_id is not None else 90, check=False,
+            args, capture_output=True, timeout=timeout or (45 if test_id is not None else 90), check=False,
         )
         if result.returncode != 0 or len(result.stdout) > MAX_JSON_BYTES:
             return None
@@ -607,7 +720,7 @@ def run_ui(directory, focus):
         "-derivedDataPath", ".build/simulator-validation", "-resultBundlePath",
         str(directory / "tests.xcresult"), "-parallel-testing-enabled", "NO",
         "-test-timeouts-enabled", "YES",
-        "-default-test-execution-time-allowance", "240" if focus == "startup" else "180",
+        "-default-test-execution-time-allowance", "240" if focus in ("startup", "build111-tight-turns") else "180",
         "-maximum-test-execution-time-allowance", "900" if focus == "selective-backup" else "240",
     ]
     command += ["-only-testing:ElsepinValidationUITests/" + test for test in selected]
@@ -626,7 +739,10 @@ def run_ui(directory, focus):
                         log.flush()
                         if emitted < 200:
                             for kind, payload in safe_log_records([raw.decode("utf-8", errors="replace")]):
-                                emit(kind, payload)
+                                if kind == "UI_TIGHT_TURN":
+                                    emit("UI_TIGHT_TURN_SUMMARY", {**tight_turn_key(payload), **tight_turn_summary(payload)})
+                                else:
+                                    emit(kind, payload)
                                 emitted += 1
                 except (OSError, ValueError):
                     pass  # A timed-out process may leave a closing pipe.
@@ -634,7 +750,7 @@ def run_ui(directory, focus):
             reader = threading.Thread(target=retain_and_report, daemon=True)
             reader.start()
             try:
-                outcome["exit_code"] = process.wait(timeout=480 if focus == "startup" else 1200)
+                outcome["exit_code"] = process.wait(timeout=BUILD111_DEADLINES.get(focus, 480 if focus == "startup" else 1200))
             except subprocess.TimeoutExpired:
                 outcome["timed_out"] = True
                 outcome["exit_code"] = 124
@@ -660,19 +776,61 @@ def run_ui(directory, focus):
     return 0 if outcome["exit_code"] == 0 else 1
 
 
+def tight_turn_key(payload):
+    return {key: payload[key] for key in ("mph", "zoom", "camera")}
+
+
 def report(directory, focus):
     selected = FOCUSES[focus]
     log_path = directory / "xcode.log"
     zoom_results = {test: set() for test in MAP_ZOOM} if focus == "map-zoom" else {}
+    build111_results = {test: set() for test in selected} if focus in BUILD111_DEADLINES else {}
+    measurements, conflicts = {}, set()
     if log_path.is_file():
         with log_path.open(encoding="utf-8", errors="replace") as log:
             for kind, payload in safe_log_records(log):
-                emit(kind, payload)
+                if focus == "build111-tight-turns" and kind == "UI_TIGHT_TURN":
+                    key = (payload["mph"], payload["zoom"], payload["camera"])
+                    if key in measurements and measurements[key] != payload:
+                        conflicts.add(key)
+                    else:
+                        measurements[key] = payload
+                    continue
+                if kind != "UI_TIGHT_TURN":
+                    emit(kind, payload)
                 if kind == "UI_TEST" and payload["test"] in zoom_results:
                     zoom_results[payload["test"]].add(payload["result"])
+                if kind == "UI_TEST" and payload["test"] in build111_results:
+                    build111_results[payload["test"]].add(payload["result"])
     all_zoom_cases_passed = all(statuses == {"passed"} for statuses in zoom_results.values())
     if zoom_results:
         emit("UI_MAP_ZOOM_CASES", {test: sorted(results) for test, results in zoom_results.items()})
+    if build111_results:
+        emit("UI_BUILD111_CASES", {test: sorted(results) for test, results in build111_results.items()})
+    turns_ok = True
+    if focus == "build111-tight-turns":
+        cases = []
+        for key in sorted(measurements.keys() - conflicts):
+            payload = measurements[key]
+            summary = tight_turn_summary(payload)
+            emit("UI_TIGHT_TURN_SUMMARY", {**tight_turn_key(payload), **summary})
+            cases.append({**payload, "summary": summary})
+        missing = sorted(TIGHT_TURN_CASES - (measurements.keys() - conflicts))
+        turns_ok = not missing
+        if directory.is_dir():
+            evidence = {
+                "fixture": "synthetic_simulator",
+                "frame_presentation_measured": False,
+                "write_columns": ["elapsed_ms", "from_metres", "to_metres", "interval_ms", "latency_ms",
+                                  "intermediate_turns", "examined_vertices", "truncated", "chord_error_metres",
+                                  "cruise_mph", "smooth"],
+                "map_columns": ["elapsed_ms", "confirmed_metres", "marker_x_points", "marker_y_points",
+                                "center_offset_metres", "zoom_metres", "heading_degrees", "following"],
+                "missing_cases": missing, "conflicting_cases": sorted(conflicts), "cases": cases,
+            }
+            (directory / "tight-turn-measurements.json").write_text(
+                json.dumps(evidence, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+        emit("UI_TIGHT_TURN_CASES", {"observed": len(cases), "expected": len(TIGHT_TURN_CASES), "missing": missing})
     outcome = read_json(directory / "exit.json")
     if isinstance(outcome, dict):
         emit("UI_PROCESS", {k: outcome[k] for k in ("exit_code", "timed_out", "launch_failed")
@@ -680,7 +838,9 @@ def report(directory, focus):
     else:
         emit("UI_PROCESS", {"completion_record_missing": True})
     bundle = directory / "tests.xcresult"
-    summary = xcresult_json(bundle, "summary", directory / "summary.json") if bundle.is_dir() else None
+    summary = (xcresult_json(bundle, "summary", directory / "summary.json", timeout=45)
+               if bundle.is_dir() and build111_results else
+               xcresult_json(bundle, "summary", directory / "summary.json") if bundle.is_dir() else None)
     counts = summary_counts(summary)
     emit("UI_COUNTS", {"passed_failed_skipped": counts, "expected": len(selected)})
     if isinstance(summary, dict) and isinstance(summary.get("testFailures"), list):
@@ -691,7 +851,8 @@ def report(directory, focus):
                              or known_test(failure.get("testName")) or "unknown_selected_test"),
                     "category": failure_category(failure.get("failureText", "")),
                 })
-    raw_metrics = xcresult_json(bundle, "metrics", directory / "metrics.json") if bundle.is_dir() else None
+    raw_metrics = (xcresult_json(bundle, "metrics", directory / "metrics.json")
+                   if bundle.is_dir() and not build111_results else None)
     metrics = metric_records(raw_metrics, selected)
     if LAUNCH in selected and (
         not numeric_metrics_complete([LAUNCH], metrics) or not required_metrics_complete([LAUNCH], metrics)
@@ -712,7 +873,7 @@ def report(directory, focus):
         })
     emit("UI_METRICS_COMPLETE", {"required_numeric_metrics_present": metrics_ok})
     passed = counts == (len(selected), 0, 0) and isinstance(outcome, dict) and outcome.get("exit_code") == 0
-    return 0 if passed and metrics_ok and all_zoom_cases_passed else 1
+    return 0 if passed and metrics_ok and all_zoom_cases_passed and turns_ok else 1
 
 
 def main():

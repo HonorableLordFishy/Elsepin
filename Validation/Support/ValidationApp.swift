@@ -31,6 +31,16 @@ enum ValidationFixture {
     static var routePace: Bool { scenario == "route-pace" || routePaceSteady || routePaceDwell }
     static var routePaceSteady: Bool { scenario == "route-pace-steady" }
     static var routePaceDwell: Bool { scenario == "route-pace-dwell" }
+    static var routeSeekResult: String? { ProcessInfo.processInfo.environment["ELSEPIN_TEST_SEEK_RESULT"] }
+    static var tightTurns: Bool { scenario == "route-tight-turns" }
+    static var tightTurnSpeed: Double {
+        let configured = ProcessInfo.processInfo.environment["ELSEPIN_TEST_TIGHT_TURN_MPH"].flatMap(Double.init)
+        return configured.flatMap { [25.0, 85, 185, 200].contains($0) ? $0 : nil } ?? 200
+    }
+    static var tightTurnZoom: Double {
+        ProcessInfo.processInfo.environment["ELSEPIN_TEST_TIGHT_TURN_CAMERA"] == "wide" ? 5000 : 300
+    }
+    static var tightTurnFollow: Bool { !ProcessInfo.processInfo.arguments.contains("--fixed-camera") }
     static var mapZoomWorkload: String? {
         let prefix = "home-map-zoom-"
         guard scenario.hasPrefix(prefix) else { return nil }
@@ -83,6 +93,15 @@ enum ValidationFixture {
         CLLocationCoordinate2D(latitude: 40.770, longitude: $0)
     }
     static var route: PlannedRoute {
+        if tightTurns {
+            let locations = [
+                CLLocationCoordinate2D(latitude: 40.77, longitude: -73.981),
+                CLLocationCoordinate2D(latitude: 40.77, longitude: -73.980855),
+                CLLocationCoordinate2D(latitude: 40.77015, longitude: -73.980855),
+                CLLocationCoordinate2D(latitude: 40.77015, longitude: -73.955)
+            ]
+            return makeRoute(locations, start: "Tight turns start", end: "Tight turns destination")
+        }
         if scenario == "route-search-coverage" {
             return makeRoute(searchCorridorPoints, start: "Test search start", end: "Test search destination")
         }
@@ -109,7 +128,7 @@ enum ValidationFixture {
         let track = RouteTrack(points.map { RoutePoint($0) })!
         return PlannedRoute(name: end,
             origin: RoutePlace(name: start, coordinate: points[0]),
-            destination: RoutePlace(name: end, coordinate: points[2]),
+            destination: RoutePlace(name: end, coordinate: points[points.count - 1]),
             coordinates: points, track: track, source: source, distance: track.length,
             notices: ["Synthetic test path only. These are not verified walking directions."],
             appleTravelTime: nil, instructions: instructions, calculatedAt: Date())
@@ -151,6 +170,9 @@ enum ValidationFixture {
         }
         let defaults = UserDefaults.standard
         let domain = Bundle.main.bundleIdentifier!
+        let preserveMapInterface = scenario == "home-solid-pin-layout"
+            && ProcessInfo.processInfo.arguments.contains("--preserve-map-interface")
+        let savedMapInterface = preserveMapInterface ? defaults.data(forKey: MapInterfacePreferences.defaultsKey) : nil
         if scenario == "home-professional-demo", ProcessInfo.processInfo.arguments.contains("--preserve-interface-scale") {
             if let keys = defaults.persistentDomain(forName: domain)?.keys {
                 for key in keys where key != InterfaceScale.defaultsKey {
@@ -160,6 +182,7 @@ enum ValidationFixture {
         } else {
             defaults.removePersistentDomain(forName: domain)
         }
+        if let savedMapInterface { defaults.set(savedMapInterface, forKey: MapInterfacePreferences.defaultsKey) }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appendingPathComponent("Locus"))
         UserDefaults.standard.set(false, forKey: "locus.liveActivities")
@@ -321,6 +344,7 @@ private struct ValidationHost: View {
     @State private var permissionsReady = false
     @State private var routeLibrarySnapshot = ""
     @State private var routePlaybackTrace = "[]"
+    @State private var routeTurnTrace = ""
     @State private var routeDwellTrace = "null"
     @State private var nativeGPXDiskReport = ""
     @State private var pinAddressReport = ""
@@ -344,7 +368,7 @@ private struct ValidationHost: View {
     private var sessionScenario: Bool {
         ValidationFixture.routeIdentityScenario
             || ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement",
-                "route-search-coverage", "route-camera", "route-directions-step"].contains(ValidationFixture.scenario)
+                "route-search-coverage", "route-camera", "route-directions-step", "route-tight-turns"].contains(ValidationFixture.scenario)
     }
 
     private func replaceRoute() async {
@@ -400,7 +424,7 @@ private struct ValidationHost: View {
                     Text(routeLibrarySnapshot).lineLimit(1)
                         .accessibilityIdentifier("validation.routeLibrarySnapshot")
                 }
-                if ValidationFixture.routePace {
+                if ValidationFixture.routePace || ValidationFixture.tightTurns {
                     Button {
                         routePlaybackTrace = LocationEngine.playbackTrace()
                         if ValidationFixture.routePaceDwell { routeDwellTrace = LocationEngine.dwellDepartureTrace() }
@@ -414,6 +438,19 @@ private struct ValidationHost: View {
                         Text("Dwell clock")
                             .accessibilityLabel(routeDwellTrace)
                             .accessibilityIdentifier("validation.dwellClockTrace")
+                    }
+                    if ValidationFixture.tightTurns {
+                        Button("Read route and viewport capture") {
+                            DeveloperLogObserver.shared.finishRouteTurnCapture(reason: "validation_read")
+                            Task {
+                                guard let data = try? await DeveloperLogStore.shared.export() else { return }
+                                routeTurnTrace = String(decoding: data, as: UTF8.self)
+                                    .split(separator: "\n").filter { $0.contains("\"event\":\"route_turn_capture_") }
+                                    .joined(separator: "\n")
+                            }
+                        }.accessibilityIdentifier("validation.readTurnCapture").frame(minHeight: 44)
+                        Text("Route and viewport capture").accessibilityLabel(routeTurnTrace)
+                            .accessibilityIdentifier("validation.turnCapture")
                     }
                 }
                 if ValidationFixture.scenario == "import-root" {
@@ -486,6 +523,12 @@ private struct ValidationHost: View {
                             }.accessibilityIdentifier("validation.releaseRouteCameraWrite").frame(minHeight: 44)
                         }
                     }
+                }
+                if ValidationFixture.scenario == "route-directions-step",
+                   ValidationFixture.routeSeekResult != nil, session.routeJumping {
+                    Button("Finish route jump write") {
+                        LocationEngine.releaseRouteSeekWrite()
+                    }.accessibilityIdentifier("validation.releaseRouteSeekWrite").frame(minHeight: 44)
                 }
                 if sessionScenario && !runSession {
                     Button("Start validation session") { runSession = true }
@@ -576,6 +619,14 @@ private struct ValidationHost: View {
             }
             .task(id: runSession) {
                 guard runSession else { return }
+                    if ValidationFixture.tightTurns {
+                        session.changeTravelMode(.drive)
+                        session.setSpeedMPH(ValidationFixture.tightTurnSpeed, for: .drive)
+                        DeveloperLogStore.shared.setEnabled(true)
+                        DeveloperLogObserver.shared.startRouteTurnCapture()
+                        _ = session.followRoute(ValidationFixture.route, pairing: pairing, smoothing: false)
+                        return
+                    }
                     if ValidationFixture.scenario == "route-camera" {
                         _ = session.teleport(to: CLLocationCoordinate2D(latitude: 37.779, longitude: -122.419), pairing: pairing)
                         return

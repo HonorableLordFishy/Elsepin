@@ -340,7 +340,7 @@ enum RouteBuilder {
         DeveloperLogStore.shared.record("directions_response_received", ["network": network.title, "routes": String(response.routes.count)])
         let matches = response.routes.filter { $0.transportType == request.transportType }
         guard !matches.isEmpty else { throw MissingRoute() }
-        let plans = matches.prefix(3).compactMap { route -> PlannedRoute? in
+        let plans = matches.prefix(3).enumerated().compactMap { alternative, route -> PlannedRoute? in
             let coordinates = sample(polyline: route.polyline, every: 12)
             guard let track = RouteTrack(coordinates.map(RoutePoint.init)) else { return nil }
             let metres = track.length
@@ -349,24 +349,43 @@ enum RouteBuilder {
             var geometry = RouteStepGeometry(track: track)
             var cumulative = 0.0
             var instructions: [RouteInstruction] = []
-            for step in steps {
+            for (stepIndex, step) in steps.enumerated() {
                 cumulative += max(0, step.distance)
                 let shape = Self.coordinates(of: step.polyline).map(RoutePoint.init)
                 let span = geometry.consume(shape, reportedDistance: step.distance)
-                guard !step.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                guard !step.instructions.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    if stepIndex < 8, DeveloperLogStore.shared.enabled {
+                        DeveloperLogStore.shared.record("directions_anchor", ["route_alternative": String(alternative),
+                            "step": String(stepIndex),
+                            "geometry": geometry.lastMatch?.rawValue ?? "unknown", "availability": "silent"])
+                    }
+                    continue
+                }
                 let estimate = stepTotal > 0 ? metres * cumulative / stepTotal : metres
                 let end = span?.upperBound ?? min(metres, max(instructions.last?.endDistance ?? 0, estimate))
                 let maneuver = span.flatMap { span in
                     shape.first.map { RouteManeuverAnchor(metres: span.lowerBound, point: $0) }
                 }
-                instructions.append(RouteInstruction(id: instructions.count, text: step.instructions,
-                    endDistance: end, isTurnByTurn: true, maneuver: maneuver))
+                let instruction = RouteInstruction(id: instructions.count, text: step.instructions,
+                    endDistance: end, isTurnByTurn: true, maneuver: maneuver)
+                if instructions.count < 4, DeveloperLogStore.shared.enabled {
+                    let availability = instruction.jumpAvailability(on: track, source: source,
+                                                                     previousEnd: instructions.last?.endDistance ?? 0)
+                    DeveloperLogStore.shared.record("directions_anchor", ["route_alternative": String(alternative),
+                        "step": String(stepIndex),
+                        "instruction": String(instructions.count), "geometry": geometry.lastMatch?.rawValue ?? "unknown",
+                        "availability": availability.diagnosticCode])
+                }
+                instructions.append(instruction)
             }
-            return PlannedRoute(name: route.name.isEmpty ? network.title : route.name,
+            let plan = PlannedRoute(name: route.name.isEmpty ? network.title : route.name,
                                 origin: start, destination: end, coordinates: coordinates,
                                 track: track, source: source, distance: metres, notices: route.advisoryNotices,
                                 appleTravelTime: route.expectedTravelTime > 0 ? route.expectedTravelTime : nil,
                                 instructions: instructions, calculatedAt: Date())
+            DeveloperLogStore.shared.record("directions_anchor_route",
+                ["route_alternative": String(alternative), "route": plan.id.uuidString])
+            return plan
         }
         guard !plans.isEmpty else { throw MissingRoute() }
         DeveloperLogStore.shared.record("directions_paths_decoded", ["network": network.title,

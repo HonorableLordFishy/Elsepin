@@ -417,8 +417,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["85.0 mph"].exists)
         XCTAssertTrue(app.staticTexts["Walk → Drive"].exists)
         let keepPath = routeControl(app.buttons["Keep path"])
-        XCTAssertTrue(keepPath.isSelected)
-        XCTAssertTrue(app.buttons["New directions"].isHittable)
+        XCTAssertTrue(app.buttons["New directions"].isSelected)
         capture("leg-walk-to-drive-inline")
         keepPath.tap()
         setDriveSpeedToMaximum()
@@ -430,6 +429,7 @@ final class ElsepinFlowUITests: XCTestCase {
         routeControl(app.buttons["Movement to Test pond"]).tap()
         app.buttons["E-bike"].tap()
         XCTAssertTrue(app.staticTexts["31.0 mph"].exists)
+        routeControl(app.buttons["Keep path"]).tap()
         let bike = try setVisibleSpeed("E-bike", position: 0.35)
         app.buttons["Done"].tap()
         saveRouteChanges()
@@ -530,24 +530,22 @@ final class ElsepinFlowUITests: XCTestCase {
         let newDirections = app.buttons["New directions"]
 
         routeControl(drive).tap()
-        XCTAssertTrue(routeControl(keepPath).isSelected)
+        XCTAssertTrue(routeControl(newDirections).isSelected)
         XCTAssertFalse(app.segmentedControls.buttons["Keep path"].exists)
         capture("leg-walk-to-drive-inline-largest-text")
-        routeControl(newDirections).tap()
-        XCTAssertTrue(newDirections.isSelected)
         XCTAssertGreaterThanOrEqual(keepPath.frame.height, 44)
         // Adjacent rows can report their shared edge with different floating-point rounding.
-        XCTAssertGreaterThanOrEqual(newDirections.frame.minY + 0.001, keepPath.frame.maxY)
+        XCTAssertGreaterThanOrEqual(keepPath.frame.minY + 0.001, newDirections.frame.maxY)
         let scopeNote = app.staticTexts["Recalculates the whole route through your stops."]
         XCTAssertTrue(routeControl(scopeNote).isHittable)
         capture("leg-walk-to-drive-inline-largest-text-scrolled")
 
+        routeControl(keepPath).tap()
+        XCTAssertTrue(keepPath.isSelected)
         routeControl(walk).tap()
         XCTAssertTrue(newDirections.waitForNonExistence(timeout: 5))
         routeControl(drive).tap()
-        XCTAssertTrue(routeControl(keepPath).isSelected)
-        routeControl(newDirections).tap()
-        XCTAssertTrue(newDirections.isSelected)
+        XCTAssertTrue(routeControl(newDirections).isSelected)
         let back = app.navigationBars["Leg movement"].buttons.matching(NSPredicate(format: "label != 'Done'")).firstMatch
         XCTAssertTrue(back.isHittable)
         back.tap()
@@ -570,7 +568,6 @@ final class ElsepinFlowUITests: XCTestCase {
         routeControl(app.buttons["Movement to Test cafe"]).tap()
         app.buttons["Drive"].tap()
         let newDirections = routeControl(app.buttons["New directions"])
-        newDirections.tap()
         XCTAssertTrue(newDirections.isSelected)
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Plan a route"].waitForExistence(timeout: 5))
@@ -634,7 +631,7 @@ final class ElsepinFlowUITests: XCTestCase {
         openCafeLeg("Open original leg")
         app.buttons["Drive"].tap()
         let speed = try setVisibleSpeed("Drive", position: 0.6)
-        routeControl(app.buttons["New directions"]).tap()
+        XCTAssertTrue(routeControl(app.buttons["New directions"]).isSelected)
         app.buttons["Done"].tap()
         // The switch in the reopened editor proves the recalculation finished.
         // Scrolling to the separate planner action first recycles the café row.
@@ -642,16 +639,27 @@ final class ElsepinFlowUITests: XCTestCase {
         let choice = app.switches["leg.switchPath"]
         XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(choice.label, "Restore previous Walk/Run path")
-        XCTAssertEqual(app.staticTexts["leg.pathFamily"].label, "Drive path")
+        XCTAssertFalse(app.staticTexts["leg.pathFamily"].exists)
         let restore = routeControl(choice)
         captureLayout("route-leg-recalculated-drive", app.screenshot())
         restore.tap()
+        routeControl(app.buttons["Run"]).tap()
+        XCTAssertFalse(choice.exists)
+        XCTAssertTrue(routeControl(app.buttons["New directions"]).isSelected)
+        routeControl(app.buttons["Keep path"]).tap()
+        routeControl(app.buttons["Cycle"]).tap()
+        XCTAssertFalse(choice.exists)
+        XCTAssertTrue(routeControl(app.buttons["New directions"]).isSelected)
+        routeControl(app.buttons["Drive"]).tap()
+        XCTAssertTrue(choice.exists)
+        XCTAssertEqual(choice.value as? String, "0")
+        routeControl(choice).tap()
         app.buttons["Done"].tap()
         XCTAssertFalse(app.buttons["planner.switchPath"].exists)
         if plannerBar.exists { captureLayout("route-planner-after-path-restore", app.screenshot()) }
         openCafeLeg("Open restored leg")
         XCTAssertEqual(app.switches["leg.switchPath"].label, "Use recalculated Drive path")
-        XCTAssertEqual(app.staticTexts["leg.pathFamily"].label, "Walk/Run path")
+        XCTAssertFalse(app.staticTexts["leg.pathFamily"].exists)
         if app.switches["leg.switchPath"].isHittable {
             captureLayout("route-leg-restored-walk", app.screenshot())
         }
@@ -696,7 +704,7 @@ final class ElsepinFlowUITests: XCTestCase {
         routeControl(moveToCafe).tap()
         app.buttons["Walk"].tap()
         XCTAssertTrue(app.staticTexts["Drive → Walk"].exists)
-        routeControl(app.buttons["New directions"]).tap()
+        XCTAssertTrue(routeControl(app.buttons["New directions"]).isSelected)
         app.buttons["Done"].tap()
         saveRouteChanges()
         closeRoute()
@@ -787,7 +795,7 @@ final class ElsepinFlowUITests: XCTestCase {
         openInterfaceScale()
         let scale = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: true)
         scale.adjust(toNormalizedSliderPosition: 0)
-        expectInterfaceScale("Smallest", towardTop: true)
+        expectInterfaceScale("Ultra compact", towardTop: true)
         openLibrary()
         let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Test park loop")).firstMatch
         XCTAssertTrue(trip.waitForExistence(timeout: 10))
@@ -1200,7 +1208,9 @@ final class ElsepinFlowUITests: XCTestCase {
     private func checkDirectWiFiFixture(_ scenario: String) {
         launch(scenario, narrow: false)
         let vpn = app.buttons["map.developmentVPN"]
-        XCTAssertTrue(vpn.waitForExistence(timeout: 10))
+        XCTAssertFalse(vpn.exists)
+        enableMapVPNShortcut()
+        reachable("map.developmentVPN")
         vpn.tap()
         let check = revealLayoutElement(app.buttons["developmentTunnel.checkService"])
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: check)
@@ -1238,13 +1248,14 @@ final class ElsepinFlowUITests: XCTestCase {
     func testBuiltInVPNMapAndSettingsOpenTheSameServiceStatus() {
         launch("home-solid-pin-layout", narrow: false)
         let icon = app.buttons["map.developmentVPN"]
-        XCTAssertTrue(icon.waitForExistence(timeout: 10))
-        XCTAssertTrue(icon.isHittable)
-        icon.tap()
         let nav = app.navigationBars["Development tunnel"]
-        XCTAssertTrue(nav.waitForExistence(timeout: 5))
         let service = app.descendants(matching: .any)["developmentTunnel.service"].firstMatch
-        XCTAssertTrue(service.exists)
+        XCTAssertFalse(icon.exists)
+        enableMapVPNShortcut()
+        reachable("map.developmentVPN")
+        icon.tap()
+        XCTAssertTrue(nav.waitForExistence(timeout: 5))
+        XCTAssertTrue(revealLayoutElement(service).isHittable)
         XCTAssertTrue(app.buttons["developmentTunnel.checkService"].exists)
         nav.buttons["Done"].tap()
         XCTAssertTrue(nav.waitForNonExistence(timeout: 5))
@@ -1252,7 +1263,28 @@ final class ElsepinFlowUITests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         revealLayoutElement(app.buttons["settings.vpn"]).tap()
         XCTAssertTrue(nav.waitForExistence(timeout: 5))
-        XCTAssertTrue(service.exists)
+        XCTAssertTrue(revealLayoutElement(service).isHittable)
+        let toggle = revealLayoutElement(app.switches["developmentTunnel.showMapShortcut"], towardTop: true)
+        XCTAssertEqual(toggle.value as? String, "1")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        nav.buttons.firstMatch.tap()
+        app.tabBars.buttons["Map"].tap()
+        XCTAssertTrue(icon.waitForNonExistence(timeout: 5))
+    }
+
+    private func enableMapVPNShortcut() {
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.vpn"], towardTop: true).tap()
+        let nav = app.navigationBars["Development tunnel"]
+        XCTAssertTrue(nav.waitForExistence(timeout: 5))
+        let toggle = revealLayoutElement(app.switches["developmentTunnel.showMapShortcut"])
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        nav.buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Map"].tap()
     }
 
     func testBuiltInTunnelConnectRequiresConfirmation() {
@@ -1856,7 +1888,7 @@ final class ElsepinFlowUITests: XCTestCase {
         }
         func expectSatellite() {
             let style = revealLayoutElement(pickerRow("Map style"))
-            expectPickerValue(style, title: "Map style", value: "Satellite")
+            expectPickerValue(style, title: "Map style", value: "Satellite + names")
         }
 
         openOptions()
@@ -1868,10 +1900,12 @@ final class ElsepinFlowUITests: XCTestCase {
         expectCaption("Route or joystick marker")
 
         revealLayoutElement(pickerRow("Map style")).tap()
-        let satellite = app.buttons["Satellite"]
+        let satellite = app.buttons["Satellite + names"]
         XCTAssertTrue(satellite.waitForExistence(timeout: 5))
         satellite.tap()
         expectSatellite()
+        XCTAssertTrue(revealLayoutElement(app.switches["Saved pins"]).isEnabled)
+        XCTAssertTrue(revealLayoutElement(app.switches["Named areas"]).isEnabled)
         closeOptions()
 
         // Local usage resets on the new presentation, while the session style remains.
@@ -1993,6 +2027,29 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Where do you want to go?"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.alerts["Stop spoofing?"].exists)
         capture("03-cleared-test-session")
+    }
+
+    func testMovementSpeedResetRestoresModeDefault() throws {
+        launch("moving", cellular: false)
+        let controls = app.buttons["Route controls and shortcuts"]
+        XCTAssertTrue(controls.waitForExistence(timeout: 10))
+        controls.tap()
+        app.buttons["Mode & speed"].tap()
+        let slider = app.sliders["movement.speedSlider"]
+        XCTAssertTrue(slider.waitForExistence(timeout: 5))
+        let reset = revealLayoutElement(app.buttons["movement.resetSpeed"])
+        XCTAssertTrue(reset.isEnabled)
+        XCTAssertGreaterThanOrEqual(reset.frame.height, 44)
+        let target = try XCTUnwrap(reset.label.components(separatedBy: " · ").last)
+
+        slider.adjust(toNormalizedSliderPosition: 0)
+        if slider.value as? String == target {
+            slider.adjust(toNormalizedSliderPosition: 1)
+        }
+        XCTAssertNotEqual(slider.value as? String, target)
+        reset.tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", target), object: slider)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
     }
 
     private struct ConfirmedPlaybackWrite: Decodable {
@@ -2329,7 +2386,8 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(planner.waitForExistence(timeout: 10))
         routeControl(movement).tap()
         app.buttons["Drive"].tap()
-        XCTAssertTrue(routeControl(app.buttons["Keep path"]).isSelected)
+        XCTAssertTrue(routeControl(app.buttons["New directions"]).isSelected)
+        routeControl(app.buttons["Keep path"]).tap()
         setDriveSpeedToMaximum()
         app.buttons["Done"].tap()
 
@@ -3233,6 +3291,193 @@ final class ElsepinFlowUITests: XCTestCase {
 }
 
 extension ElsepinFlowUITests {
+    func testMinimizeCircleCenterAndRimToggleWhileAppearanceTitleNavigates() {
+        launch("home-solid-pin-layout", narrow: false)
+        app.tabBars.buttons["Settings"].tap()
+        let title = app.buttons["settings.appearance"]
+        let circle = app.buttons["settings.minimize.toggle"]
+        let appearance = app.navigationBars["Appearance"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(circle.isHittable)
+        XCTAssertGreaterThanOrEqual(circle.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(circle.frame.height, 44)
+
+        XCTAssertEqual(circle.value as? String, "Off")
+        circle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertEqual(circle.value as? String, "On")
+        XCTAssertFalse(appearance.exists)
+
+        circle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertEqual(circle.value as? String, "Off")
+        XCTAssertFalse(appearance.exists)
+
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5)).tap()
+        XCTAssertTrue(appearance.waitForExistence(timeout: 5))
+        appearance.buttons.firstMatch.tap()
+        XCTAssertEqual(circle.value as? String, "Off")
+    }
+
+    func testMinimalMapRetainsActiveRouteStatusPauseAndStopAndRestoresTools() {
+        launch("moving", narrow: false, cellular: false)
+        let map = app.tabBars.buttons["Map"]
+        let following = app.staticTexts["Following route"]
+        let directions = app.buttons["map.routeInstruction"]
+        let options = app.buttons["Map options"]
+        let follow = app.buttons["map.follow"]
+        let status = app.descendants(matching: .any).matching(identifier: "map.connectionStatus").firstMatch
+        XCTAssertTrue(following.waitForExistence(timeout: 10))
+        XCTAssertTrue(directions.isHittable)
+        XCTAssertTrue(options.isHittable)
+        XCTAssertTrue(follow.isHittable)
+
+        app.tabBars.buttons["Settings"].tap()
+        app.buttons["settings.minimize.toggle"].tap()
+        map.tap()
+        XCTAssertTrue(directions.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(options.exists)
+        XCTAssertFalse(follow.exists)
+        let connected = NSPredicate(format: "label == %@", "Location update sent")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: connected, object: status)],
+                                      timeout: 5), .completed)
+        XCTAssertTrue(status.isHittable)
+        reachable("session.pause")
+        reachable("session.stop")
+        capture("minimal-map-active-route")
+
+        app.buttons["session.pause"].tap()
+        let resume = app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Resume'")).firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        resume.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Pause'"))
+            .firstMatch.waitForExistence(timeout: 10))
+
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.minimize"]).tap()
+        let minimize = app.navigationBars["Minimize UI"]
+        XCTAssertTrue(minimize.waitForExistence(timeout: 5))
+        let enabled = revealLayoutElement(app.switches["mapInterface.enabled"], towardTop: true)
+        XCTAssertEqual(enabled.value as? String, "1")
+        enabled.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(enabled.value as? String, "0")
+        map.tap()
+        XCTAssertTrue(directions.waitForExistence(timeout: 5))
+        XCTAssertTrue(options.isHittable)
+        XCTAssertTrue(follow.isHittable)
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(minimize.waitForExistence(timeout: 5))
+        enabled.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(enabled.value as? String, "1")
+        map.tap()
+        XCTAssertTrue(directions.waitForNonExistence(timeout: 5))
+        confirmStop()
+        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
+    }
+
+    func testCustomMinimizedMapPresetRetainsSelectedMapOptionsAfterRelaunch() {
+        launch("home-solid-pin-layout", narrow: false)
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.minimize"]).tap()
+        let name = "Map options only"
+        revealLayoutElement(app.buttons["mapInterface.newPreset"], towardTop: true).tap()
+        let alert = app.alerts["New preset"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertEqual(alert.textFields.count, 1)
+        let nameField = alert.textFields.firstMatch
+        XCTAssertTrue(nameField.isHittable)
+        nameField.tap()
+        nameField.typeText(name)
+        alert.buttons["Create"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        let group = app.descendants(matching: .any).matching(identifier: "mapInterface.group.tools").firstMatch
+        revealLayoutElement(group).tap()
+        let layers = revealLayoutElement(app.switches["mapInterface.option.layers"])
+        XCTAssertEqual(layers.value as? String, "0")
+        layers.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(layers.value as? String, "1")
+        let enabled = revealLayoutElement(app.switches["mapInterface.enabled"], towardTop: true)
+        XCTAssertEqual(enabled.value as? String, "0")
+        enabled.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+
+        let map = app.tabBars.buttons["Map"]
+        func assertOnlyMapOptions() {
+            XCTAssertTrue(map.waitForExistence(timeout: 10))
+            if !map.isSelected { map.tap() }
+            reachable("Map options")
+            XCTAssertFalse(app.buttons["map.follow"].exists)
+            XCTAssertFalse(app.staticTexts["Where do you want to go?"].exists)
+            app.buttons["Map options"].tap()
+            let sheet = app.navigationBars["Map options"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            sheet.buttons["Done"].tap()
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        }
+        assertOnlyMapOptions()
+
+        app.terminate()
+        app.launchArguments.append("--preserve-map-interface")
+        app.launch()
+        XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
+        assertOnlyMapOptions()
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.minimize"]).tap()
+        let preset = revealLayoutElement(app.buttons["mapInterface.preset"], towardTop: true)
+        XCTAssertTrue(preset.label.contains(name) || (preset.value as? String) == name)
+    }
+
+    func testWhereToSearchTextFollowsInterfaceSize() {
+        launch("home-solid", narrow: false)
+
+        func searchResultHeight() -> CGFloat {
+            let search = app.staticTexts["Where do you want to go?"]
+            XCTAssertTrue(search.waitForExistence(timeout: 10))
+            search.tap()
+            let bar = app.navigationBars["Where to?"]
+            let field = app.textFields["route.searchField"]
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap()
+            field.typeText("cafe\n")
+            let result = app.staticTexts["Test cafe result for cafe"]
+            XCTAssertTrue(result.waitForExistence(timeout: 10))
+            let height = result.frame.height
+            bar.buttons["Cancel"].tap()
+            XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
+            return height
+        }
+
+        let standard = searchResultHeight()
+        openInterfaceScale()
+        selectSmallInterfaceScale(towardTop: true)
+        app.tabBars.buttons["Map"].tap()
+        XCTAssertLessThan(searchResultHeight(), standard)
+    }
+
+    func testExtraAndUltraCompactReducePreviewSpacing() {
+        launch("home-professional-demo", narrow: false)
+        openInterfaceScale()
+        let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: true)
+        let title = app.staticTexts["appearance.previewTitle"]
+        let detail = app.staticTexts["appearance.previewDetail"]
+        func previewGap() -> CGFloat {
+            let titleBottom = revealLayoutElement(title).frame.maxY
+            return detail.frame.minY - titleBottom
+        }
+
+        slider.adjust(toNormalizedSliderPosition: 2.0 / 6.0)
+        expectInterfaceScale("Compact", towardTop: true)
+        let compactGap = previewGap()
+        slider.adjust(toNormalizedSliderPosition: 1.0 / 6.0)
+        expectInterfaceScale("Extra compact", towardTop: true)
+        let extraGap = previewGap()
+        slider.adjust(toNormalizedSliderPosition: 0)
+        expectInterfaceScale("Ultra compact", towardTop: true)
+        XCTAssertLessThan(extraGap, compactGap)
+        XCTAssertLessThan(previewGap(), extraGap)
+        let decrease = revealLayoutElement(app.buttons["Decrease interface size"], towardTop: true)
+        XCTAssertFalse(decrease.isEnabled)
+        XCTAssertGreaterThanOrEqual(decrease.frame.height, 44)
+    }
+
     func testInterfaceScaleUpdatesLayoutAcrossTabsAndPersists() {
         launch("home-professional-demo", narrow: false)
         let map = app.tabBars.buttons["Map"]
@@ -3377,7 +3622,7 @@ extension ElsepinFlowUITests {
     private func selectSmallInterfaceScale(towardTop: Bool = false) {
         let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: towardTop)
         XCTAssertTrue(slider.isEnabled)
-        slider.adjust(toNormalizedSliderPosition: 0.25)
+        slider.adjust(toNormalizedSliderPosition: 0.5)
         expectInterfaceScale("Small", towardTop: towardTop)
     }
 

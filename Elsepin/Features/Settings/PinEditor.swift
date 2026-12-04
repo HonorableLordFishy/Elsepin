@@ -37,6 +37,7 @@ struct PinEditor: View {
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var position: MapCameraPosition = .automatic
     @State private var savedPinViewport = SavedPinMapViewport()
     @State private var visiblePins: [SavedPlace] = []
@@ -149,6 +150,7 @@ struct PinEditor: View {
             if draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft.name = place.name }
             center(place.coordinate)
         }
+        .dynamicTypeSize(typeSize)
     }
     private var pinMap: some View {
         MapReader { proxy in

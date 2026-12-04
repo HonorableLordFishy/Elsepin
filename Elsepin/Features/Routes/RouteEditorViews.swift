@@ -291,11 +291,12 @@ struct RouteSectionChoiceSheet: View {
     let onSave: (RouteLegChoice, RouteLegPathChoice, Bool) -> Void
     let keepsExactPath: Bool
     let pathFamily: String?
+    let exceedsDirectionsStopLimit: Bool
     let alternatePathTitle: String?
     @Environment(\.dismiss) private var dismiss
     @State private var mode: TravelMode
     @State private var speed: Double
-    @State private var pathChoice = RouteLegPathChoice.keepCurrent
+    @State private var pathChoice = RouteLegPathChoice.recalculate
     @State private var switchPath = false
     @State private var didSave = false
 
@@ -303,12 +304,21 @@ struct RouteSectionChoiceSheet: View {
         RouteLegPathPolicy.needsChoice(from: original.mode, to: mode, exactPath: keepsExactPath)
     }
 
+    private var canSwitchPath: Bool {
+        mode == original.mode && alternatePathTitle != nil
+    }
+
+    private var blockedByStopLimit: Bool {
+        needsPathChoice && pathChoice == .recalculate && exceedsDirectionsStopLimit
+    }
+
     init(title: String, choice: RouteLegChoice, keepsExactPath: Bool = false,
-         pathFamily: String? = nil, alternatePathTitle: String? = nil,
+         pathFamily: String? = nil, exceedsDirectionsStopLimit: Bool = false, alternatePathTitle: String? = nil,
          onSave: @escaping (RouteLegChoice, RouteLegPathChoice, Bool) -> Void) {
         self.title = title; original = choice; self.onSave = onSave
         self.keepsExactPath = keepsExactPath
         self.pathFamily = pathFamily
+        self.exceedsDirectionsStopLimit = exceedsDirectionsStopLimit
         self.alternatePathTitle = alternatePathTitle
         _mode = State(initialValue: choice.mode); _speed = State(initialValue: choice.speedMPH)
     }
@@ -317,11 +327,7 @@ struct RouteSectionChoiceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(title).font(.subheadline).foregroundStyle(.secondary)
-                    if let pathFamily {
-                        Label(pathFamily, systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                            .font(.footnote).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("leg.pathFamily")
-                    }
+                        .padding(.leading, 12)
                     VStack(spacing: 0) {
                         ForEach(TravelMode.allCases) { item in
                             Button { selectMode(item) } label: {
@@ -333,14 +339,14 @@ struct RouteSectionChoiceSheet: View {
                             }.buttonStyle(.plain).accessibilityAddTraits(mode == item ? .isSelected : [])
                         }
                     }
-                    if let alternatePathTitle {
+                    if canSwitchPath, let alternatePathTitle {
                         Divider()
                         Toggle(isOn: $switchPath) {
                             Text(alternatePathTitle).font(.subheadline.weight(.semibold))
                         }.frame(minHeight: 44).tint(ElsepinTheme.accent)
                             .accessibilityIdentifier("leg.switchPath")
                     }
-                    if needsPathChoice && !switchPath {
+                    if needsPathChoice {
                         Divider()
                         pathOptions
                     }
@@ -357,7 +363,7 @@ struct RouteSectionChoiceSheet: View {
             .toolbar {
                 if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done", action: save).disabled(didSave)
+                    Button("Done", action: save).disabled(didSave || blockedByStopLimit)
                 }
             }
         }
@@ -374,17 +380,25 @@ struct RouteSectionChoiceSheet: View {
             }
             if typeSize.isAccessibilitySize {
                 VStack(spacing: 0) {
-                    pathOption("Keep path", choice: .keepCurrent)
                     pathOption("New directions", choice: .recalculate)
+                    pathOption("Keep path", choice: .keepCurrent)
                 }
             } else {
                 Picker("Route path", selection: $pathChoice) {
-                    Text("Keep path").tag(RouteLegPathChoice.keepCurrent)
                     Text("New directions").tag(RouteLegPathChoice.recalculate)
+                    Text("Keep path").tag(RouteLegPathChoice.keepCurrent)
                 }.pickerStyle(.segmented)
             }
-            if pathChoice == .recalculate {
+            if blockedByStopLimit {
+                Text("New directions support up to eight stops. Choose Keep path to change movement here.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if pathChoice == .recalculate {
                 Text("Recalculates the whole route through your stops.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if let pathFamily {
+                Text("Keeps the \(pathFamily.lowercased()) at \(mode.title.lowercased()) speed.")
                     .font(.footnote).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -409,14 +423,18 @@ struct RouteSectionChoiceSheet: View {
         guard mode != newMode else { return }
         mode = newMode
         speed = newMode == original.mode ? original.speedMPH : session.usualSpeedMPH(for: newMode)
-        pathChoice = .keepCurrent
+        pathChoice = .recalculate
+        switchPath = false
     }
 
     private func save() {
-        guard !didSave else { return }
+        guard !didSave, !blockedByStopLimit else { return }
         didSave = true
         let choice = RouteLegChoice(mode: mode, speedMPH: mode.clampedSpeedMPH(speed))
-        if choice != original || switchPath { onSave(choice, needsPathChoice ? pathChoice : .keepCurrent, switchPath) }
+        let restore = canSwitchPath && switchPath
+        if choice != original || restore {
+            onSave(choice, needsPathChoice ? pathChoice : .keepCurrent, restore)
+        }
         dismiss()
     }
 }

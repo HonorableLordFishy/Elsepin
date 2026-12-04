@@ -2,7 +2,7 @@ import Foundation
 
 /// Diagnostic-only identity. Never participates in movement or backup state.
 struct RouteDiagnosticAttempt: Equatable {
-    enum Kind: String { case marker, retry, undo }
+    enum Kind: String { case marker, maneuver, retry, undo }
     let id: UUID
     let kind: Kind
     let routeID: UUID?

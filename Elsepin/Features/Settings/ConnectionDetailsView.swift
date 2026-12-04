@@ -69,7 +69,11 @@ private struct iPhoneLocationEvidenceView: View {
                         active: session.effectivePhase == .active, requestedAfter: check.requestedAt))
                 }
                 if check.requestedAt != nil { Text(check.message).font(.footnote).foregroundStyle(.secondary) }
-                Button("Check now") { check.check() }.frame(minHeight: 44)
+                Button { check.check() } label: {
+                    Label("Check now", systemImage: "arrow.clockwise")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                    .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
                     .disabled(session.effectivePhase != .active || scenePhase != .active)
                 if session.effectivePhase != .active { Text("Start a spoofing session first.").font(.footnote).foregroundStyle(.secondary) }
             } footer: { Text("Checks what this iPhone reports to Elsepin. It cannot check another app.") }.elsepinSettingsRows()

@@ -26,16 +26,16 @@ final class BackupImportReviewTests: XCTestCase {
         let old = try sample("Shift-Settings-Test")
         for scale in InterfaceScale.allCases {
             var backup = old
-            backup.preferences?.interfaceScale = scale
+            backup.preferences?.setInterfaceScale(scale)
             let decoded = try LibraryBackup.decode(backup.encoded())
-            XCTAssertEqual(decoded.preferences?.interfaceScale, scale)
+            XCTAssertEqual(decoded.preferences?.resolvedInterfaceScale, scale)
         }
 
         var backup = old
         backup.preferences?.interfaceScale = .largest
         let review = BackupImportReview(backup: backup, current: current)
         let change = try XCTUnwrap(review.changes.first { $0.key == .interfaceScale })
-        XCTAssertEqual(change.before, "Smallest")
+        XCTAssertEqual(change.before, "Compact")
         XCTAssertEqual(change.after, "Largest")
         XCTAssertTrue(change.changesValue)
         XCTAssertFalse(review.defaultSelection.settings.contains(.interfaceScale))
@@ -45,6 +45,41 @@ final class BackupImportReviewTests: XCTestCase {
         XCTAssertEqual(selected, expected)
         let unselected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.walkSpeed])).preferences)
         XCTAssertEqual(unselected.interfaceScale, .smallest)
+    }
+
+    func testLowerCompactInterfaceScaleExportsLegacyFallbackAndImportsAsOneChoice() throws {
+        struct LegacyBackup: Decodable {
+            struct Preferences: Decodable {
+                enum Scale: Int, Decodable { case smallest = 0, small, standard, large, largest }
+                let interfaceScale: Scale?
+            }
+            let preferences: Preferences?
+        }
+
+        var current = try context()
+        current.preferences.setInterfaceScale(.ultraCompact)
+        current.preferences.usualSpeeds["walk"] = 3
+        var backup = try sample("Shift-Settings-Test")
+        backup.preferences?.setInterfaceScale(.extraCompact)
+        let data = try backup.encoded()
+        XCTAssertEqual(try JSONDecoder().decode(LegacyBackup.self, from: data).preferences?.interfaceScale, .smallest)
+
+        let review = BackupImportReview(backup: try LibraryBackup.decode(data), current: current)
+        let change = try XCTUnwrap(review.changes.first { $0.key == .interfaceScale })
+        XCTAssertEqual(change.before, "Ultra compact")
+        XCTAssertEqual(change.after, "Extra compact")
+        let selected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.interfaceScale])).preferences)
+        XCTAssertEqual(selected.interfaceScale, .smallest)
+        XCTAssertEqual(selected.compactInterfaceScale, .extraCompact)
+        XCTAssertEqual(selected.usualSpeeds, current.preferences.usualSpeeds)
+        let unselected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.walkSpeed])).preferences)
+        XCTAssertEqual(unselected.resolvedInterfaceScale, .ultraCompact)
+
+        backup.preferences?.setInterfaceScale(.smallest)
+        let legacy = BackupImportReview(backup: try LibraryBackup.decode(backup.encoded()), current: current)
+        let imported = try XCTUnwrap(legacy.plan(BackupImportSelection(settings: [.interfaceScale])).preferences)
+        XCTAssertEqual(imported.resolvedInterfaceScale, .smallest)
+        XCTAssertNil(imported.compactInterfaceScale)
     }
 
     func testLegacyTextSizeDoesNotReplaceInterfaceScale() throws {

@@ -478,8 +478,9 @@ struct BottomControlsView: View {
     @State private var handleDrag = ControlTrayDrag()
     @GestureState private var handleTouchActive = false
     @State private var detailHeight: CGFloat = 0
-    private var compactMapTray: Bool { scale == .smallest && !typeSize.isAccessibilitySize }
-    private var activeTrayInset: CGFloat { compactMapTray ? 10 : 14 }
+    private var compactMapTray: Bool { scale.usesCompactLayout && !typeSize.isAccessibilitySize }
+    private var activeTrayInset: CGFloat { scale.compactMetric(regular: 14, compact: 10, textSize: typeSize) }
+    private var traySpacing: CGFloat { scale.compactMetric(regular: 10, compact: 4, textSize: typeSize) }
     private let activeTrayRadius: CGFloat = 27
     private var activeActionRadius: CGFloat { activeTrayRadius - activeTrayInset }
     private var compactJourneyControls: Bool { typeSize == .accessibility5 }
@@ -503,8 +504,10 @@ struct BottomControlsView: View {
 
     var body: some View {
         let address = previewAddress
-        VStack(spacing: compactMapTray ? 4 : 10) {
-            if session.journey != nil {
+        VStack(spacing: traySpacing) {
+            if preferences.mapInterface.isMinimized {
+                minimizedPanel
+            } else if session.journey != nil {
                 compactJourneyPanel
             } else {
             if session.joystickActive && collapsed {
@@ -531,7 +534,7 @@ struct BottomControlsView: View {
                 } else {
                     collapsibleDetails
                 }
-                VStack(spacing: compactMapTray ? 4 : 10) {
+                VStack(spacing: traySpacing) {
                     primaryActions
                     if session.effectivePhase == .disconnected || session.effectivePhase == .unverified {
                         SessionRetryButton().font(.caption.weight(.semibold))
@@ -547,7 +550,8 @@ struct BottomControlsView: View {
                 .fixedSize(horizontal: false, vertical: address != nil)
                 .layoutPriority(address == nil ? 0 : 1)
             }
-            .padding(.horizontal, compactMapTray ? 10 : 14).padding(.top, compactMapTray ? 6 : 12)
+            .padding(.horizontal, activeTrayInset)
+            .padding(.top, scale.compactMetric(regular: 12, compact: 6, textSize: typeSize))
             .frame(maxHeight: address == nil ? nil : availableHeight)
             .fixedSize(horizontal: false, vertical: address != nil)
             .modifier(ControlPanelStyle())
@@ -573,6 +577,10 @@ struct BottomControlsView: View {
         .onChange(of: interactionsAvailable) { _, available in if !available { interruptHandle() } }
         .onChange(of: session.activeRoute?.id) { _, _ in routeDetailsCollapsed = false }
         .onChange(of: reduceMotion) { _, _ in interruptHandle() }
+        .onChange(of: preferences.mapInterface.isMinimized) { _, _ in
+            if session.joystickActive { session.updateJoystick(vector: .zero) }
+            interruptHandle()
+        }
         .onAppear { if !handleTouchActive { handleDrag.gestureDidReset() } }
         .onDisappear { interruptHandle() }
     }
@@ -677,21 +685,7 @@ struct BottomControlsView: View {
                 .accessibilityLabel(routeDetailsCollapsed ? "Expand route details" : "Collapse route details")
                 .accessibilityValue(routeDetailsCollapsed ? "Collapsed" : "Expanded")
                 .accessibilityHint("Route progress, Pause or Resume, and Stop stay available.")
-                Menu {
-                    Button("Route details", systemImage: "list.bullet") { planner.isPresented = true }
-                    Button("Mode & speed", systemImage: "speedometer") { showMovementSheet = true }
-                    if session.nextRoutePlan != nil {
-                        Button("Cancel next route", systemImage: "xmark.circle") { session.cancelNextRoute() }
-                    }
-                    Button("End route and hold location", systemImage: "stop.fill") { session.stopRoute() }
-                        .disabled(session.isBusy || session.routeStopping)
-                    Divider()
-                    ForEach(PanelShortcut.allCases.filter { $0 != .pause && $0 != .speed && $0 != .batterySaver }) { item in
-                        Button { activate(item) } label: { Label(shortcutTitle(item), systemImage: shortcutIcon(item)) }
-                    }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 20)).frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel("Route controls and shortcuts")
+                routeActionsMenu
                 }
             }
             if !routeDetailsCollapsed {
@@ -745,6 +739,66 @@ struct BottomControlsView: View {
                 Text(session.suggestedFavoriteName(for: point)).font(.caption).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 teleportPin
             }
+        }
+    }
+
+    private var routeActionsMenu: some View {
+        Menu {
+            Button("Route details", systemImage: "list.bullet") { planner.isPresented = true }
+            Button("Mode & speed", systemImage: "speedometer") { showMovementSheet = true }
+            if session.nextRoutePlan != nil {
+                Button("Cancel next route", systemImage: "xmark.circle") { session.cancelNextRoute() }
+            }
+            Button("End route and hold location", systemImage: "stop.fill") { session.stopRoute() }
+                .disabled(session.isBusy || session.routeStopping)
+            Divider()
+            ForEach(PanelShortcut.allCases.filter { $0 != .pause && $0 != .speed && $0 != .batterySaver }) { item in
+                Button { activate(item) } label: { Label(shortcutTitle(item), systemImage: shortcutIcon(item)) }
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 20)).frame(width: 44, height: 44).contentShape(Rectangle())
+        }.accessibilityLabel("Route controls and shortcuts")
+    }
+
+    @ViewBuilder private var minimizedPanel: some View {
+        let layout = preferences.mapInterface
+        if let trip = session.journey, let route = session.activeRoute {
+            if layout.shows(.details) || layout.shows(.progress) {
+                VStack(alignment: .leading, spacing: 4) {
+                    if layout.shows(.details) {
+                        HStack {
+                            Text(route.destination.name).font(.headline)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            routeActionsMenu
+                        }
+                    }
+                    if layout.shows(.progress) {
+                        Text("\(JourneyText.distance(trip.remainingMetres)) remaining").font(.caption)
+                        ProgressView(value: trip.fraction).tint(ElsepinTheme.accent)
+                            .accessibilityLabel("Route progress")
+                    }
+                }.padding(10).modifier(ControlPanelStyle())
+            }
+            journeyActions(trip: trip)
+        } else {
+            if session.joystickActive {
+                HStack {
+                    Button { session.stopJoystick() } label: {
+                        Label("Close joystick", systemImage: "gamecontroller")
+                    }.buttonStyle(ElsepinActionStyle(kind: .secondary, compact: true))
+                    Spacer()
+                    JoystickPad(radius: 27, inputEnabled: joystickInputEnabled) { session.updateJoystick(vector: $0) }
+                }
+            }
+            primaryActions
+            if session.effectivePhase == .disconnected || session.effectivePhase == .unverified {
+                SessionRetryButton().font(.caption.weight(.semibold))
+            }
+        }
+        if layout.shows(.shortcuts) {
+            let arrangement = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
+            arrangement { trayItems }.modifier(ControlPanelStyle())
         }
     }
 
@@ -1040,25 +1094,19 @@ struct BottomControlsView: View {
                 if cornerRadius != nil && compactJourneyControls && !session.isStopping {
                     compactJourneyActionTitle(compactStopTitle, icon: session.recoveringRoute ? "xmark" : "stop.circle.fill")
                 } else {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 4) {
                         if session.isStopping { ProgressView().controlSize(.small) }
-                        else { Image(systemName: "stop.circle").font(typeSize.isAccessibilitySize ? .system(size: 20) : .subheadline) }
-                        if typeSize.isAccessibilitySize {
-                            Text(compactStopTitle)
-                        } else {
-                            ViewThatFits(in: .horizontal) {
-                                Text(session.stopButtonTitle).fixedSize()
-                                Text(compactStopTitle).lineLimit(1)
-                            }
+                        else if !typeSize.isAccessibilitySize {
+                            Image(systemName: "stop.circle")
                         }
+                        Text(compactStopTitle)
                     }
-                    .font(.subheadline.weight(.semibold))
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(ElsepinActionStyle(kind: .destructive, immediatePress: true,
-            compact: cornerRadius == nil, cornerRadius: cornerRadius))
+            compact: true, cornerRadius: cornerRadius, horizontalPadding: 8))
         .disabled(session.isStopping)
         .accessibilityLabel(session.stopButtonTitle)
         .accessibilityIdentifier("session.stop")

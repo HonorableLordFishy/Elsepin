@@ -30,6 +30,12 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("selective-backup", "180", "900", 1200),
             ("drive-speed", "180", "240", 1200),
             ("route-editing-directions", "180", "240", 1200),
+            ("build111-compact", "180", "240", 480),
+            ("build111-legs", "180", "240", 540),
+            ("build111-jumps", "180", "240", 780),
+            ("build111-presets", "180", "240", 540),
+            ("build111-vpn", "180", "240", 660),
+            ("build111-tight-turns", "240", "240", 660),
         ):
             with self.subTest(focus=focus), tempfile.TemporaryDirectory() as temp:
                 with (patch.dict(os.environ, {"VALIDATION_SIMULATOR": "disposable-device"}),
@@ -69,6 +75,9 @@ class ResponsivenessRunTests(unittest.TestCase):
             ci.FLOW + "testReviewAndJumpBeforeUpcomingTurn",
         ])
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
+        self.assertEqual(selected_by_focus["build111-vpn"], ci.FOCUSES["development-tunnel-settings"])
+        self.assertEqual(len(selected_by_focus["build111-jumps"]), 6)
+        self.assertEqual(len(selected_by_focus["build111-tight-turns"]), 3)
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
         self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
         self.assertEqual(selected_by_focus["map-zoom"], [
@@ -718,6 +727,53 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertEqual(records[0]["sample_count"], 60)
         self.assertEqual(len(records[0]["samples"]), 50)
         self.assertTrue(records[0]["samples_truncated"])
+
+
+class TightTurnEvidenceTests(unittest.TestCase):
+    def fixture(self, mph=200, zoom="close", camera="fixed"):
+        return {"mph": mph, "zoom": zoom, "camera": camera,
+                "write": [[500 * i, 40 * i, 40 * (i + 1), 500, 60, 2 if i == 0 else 0,
+                           2, 0, 8 if i == 0 else 0, mph, 0] for i in range(6)],
+                "map": [[250 * i, 20 * i, 150, 120, 22, 300 if zoom == "close" else 5000,
+                         0, int(camera == "follow")] for i in range(1, 7)]}
+
+    def test_strips_unlisted_fields_and_checks_fixture_camera_and_numeric_bounds(self):
+        case = self.fixture()
+        line = "PRIVATE PREFIX ELSEPIN_TIGHT_TURN " + json.dumps(case)
+        self.assertEqual(ci.safe_log_records([line]), [("UI_TIGHT_TURN", case)])
+        self.assertEqual(ci.tight_turn_summary(case)["achieved_mph"], 178.95)
+        self.assertEqual(ci.tight_turn_summary(case)["samples_spanning_multiple_turns"], 1)
+        self.assertEqual(ci.tight_turn_summary(case)["max_chord_error_metres"], 8)
+        for rejected in (
+            {**case, "latitude": 37.7},
+            {**case, "camera": "private camera"},
+            {**case, "zoom": "wide"},
+            {**case, "write": [[*case["write"][0][:5], True, *case["write"][0][6:]]] * 5},
+            {**case, "map": [[0, 1, -99999, 120, 22, 300, 0, 0]] * 2},
+        ):
+            self.assertEqual(ci.safe_log_records(["ELSEPIN_TIGHT_TURN " + json.dumps(rejected)]), [])
+        self.assertEqual(ci.safe_log_records([line + " PRIVATE SUFFIX"]), [])
+
+    def test_report_retains_partial_evidence_and_requires_every_matched_case(self):
+        cases = [self.fixture(*condition) for condition in sorted(ci.TIGHT_TURN_CASES)]
+        focus = "build111-tight-turns"
+        for records, status in ((cases, 0), (cases[:-1], 1), (cases + [{**cases[0], "map": cases[0]["map"][:-1]}], 1)):
+            with self.subTest(case_count=len(records)), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                (directory / "tests.xcresult").mkdir()
+                (directory / "exit.json").write_text('{"exit_code":0}')
+                (directory / "xcode.log").write_text(
+                    "\n".join("PRIVATE PREFIX ELSEPIN_TIGHT_TURN " + json.dumps(case) for case in records))
+                summary = {"passedTests": 3, "failedTests": 0, "skippedTests": 0}
+                with patch.object(ci, "xcresult_json", side_effect=[summary, []]), redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(ci.report(directory, focus), status)
+                path = directory / "tight-turn-measurements.json"
+                report = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(report["fixture"], "synthetic_simulator")
+                self.assertFalse(report["frame_presentation_measured"])
+                self.assertEqual(len(report["cases"]), 10 if status == 0 else 9)
+                self.assertNotIn("PRIVATE", output.getvalue())
+                self.assertNotIn("PRIVATE", path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

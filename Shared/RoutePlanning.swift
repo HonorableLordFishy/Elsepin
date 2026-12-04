@@ -198,6 +198,17 @@ struct AcceptedRouteSeek: Equatable {
     }
 }
 
+struct RouteSeekCompletion: Equatable {
+    let attemptID: UUID
+    let routeID: UUID
+    let generation: Int
+    let metres: Double
+
+    func isCurrent(routeID: UUID?, generation: Int) -> Bool {
+        self.routeID == routeID && self.generation == generation
+    }
+}
+
 /// A direction-step review commits to the side of the route cursor the user chose.
 enum RouteSeekDirection: Equatable {
     case forward, backward
@@ -288,10 +299,19 @@ struct RouteInstruction: Identifiable, Codable, Equatable {
         isTurnByTurn ?? (routeSource.isAutomatic && text != Self.suppliedPathText)
     }
 
+    func jumpAvailability(on track: RouteTrack, source: RoutePathSource, previousEnd: Double) -> RouteManeuverAvailability {
+        guard source.isAutomatic, isTurnByTurn == true else { return .unavailable(.noTurn) }
+        guard let maneuver else { return .unavailable(.missingAnchor) }
+        if maneuver.metres == 0, previousEnd == 0, maneuver.point.isValid,
+           maneuver.point.distance(to: track.points[0]) <= 1 { return .unavailable(.routeStart) }
+        guard maneuver.metres >= previousEnd - 0.01, maneuver.matches(track, endingAt: endDistance) else {
+            return .unavailable(.unverifiedAnchor)
+        }
+        return .available(maneuver)
+    }
+
     func jumpAnchor(on track: RouteTrack, source: RoutePathSource, previousEnd: Double) -> RouteManeuverAnchor? {
-        guard source.isAutomatic, isTurnByTurn == true, let maneuver,
-              maneuver.metres >= previousEnd - 0.01, maneuver.matches(track, endingAt: endDistance) else { return nil }
-        return maneuver
+        jumpAvailability(on: track, source: source, previousEnd: previousEnd).anchor
     }
 
     func rebased(id: Int, by offset: Double, limit: Double, from source: RoutePathSource) -> Self {

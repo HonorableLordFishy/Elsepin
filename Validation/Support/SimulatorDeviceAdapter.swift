@@ -12,6 +12,7 @@ enum LocationEngine {
     private static var acceptedWrites = 0
     private static var reconnectFailureSent = false
     @MainActor private static let routeCameraWrite = RouteWakeSignal()
+    @MainActor private static let routeSeekWrite = RouteWakeSignal()
     struct PlaybackWrite: Encodable {
         let latitude: Double
         let longitude: Double
@@ -76,6 +77,7 @@ enum LocationEngine {
         return fail
     }
     @MainActor static func releaseRouteCameraWrite() { routeCameraWrite.signal() }
+    @MainActor static func releaseRouteSeekWrite() { routeSeekWrite.signal() }
 
     static var setupCheckIsRunning: Bool { false }
     static func checkConnection(pairingPath: String, deviceIP: String,
@@ -100,7 +102,15 @@ enum LocationEngine {
             await routeCameraWrite.wait(after: 0)
             guard !Task.isCancelled else { return .failure(.notActive) }
         }
-        let observePlayback = ValidationFixture.routePace || ValidationFixture.scenario == "joystick-presets"
+        if ValidationFixture.scenario == "route-directions-step", latitude > 40.775,
+           let outcome = ValidationFixture.routeSeekResult {
+            // The test pauses close to the origin and selects the last step.
+            // Withhold that one distant write while it inspects the real map.
+            await routeSeekWrite.wait(after: 0)
+            guard !Task.isCancelled else { return .failure(.notActive) }
+            if outcome == "fail" { return .failure(.tunnelUnreachable) }
+        }
+        let observePlayback = ValidationFixture.routePace || ValidationFixture.tightTurns || ValidationFixture.scenario == "joystick-presets"
         let latency = observePlayback ? playbackLatencyMillis() : 60
         let startedAt = ProcessInfo.processInfo.systemUptime
         try? await Task.sleep(for: .milliseconds(latency))

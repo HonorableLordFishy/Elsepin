@@ -310,6 +310,19 @@ private final class ValidationRouteDriver: ObservableObject {
                     && planner.selectedRoute?.stops.first?.waitSeconds == 110 && planner.selectedRoute?.travelSections.first?.id == cafeID
                     && planner.selectedRoute?.travelSections.first?.speedMPH == 52 && requests.count == requestCount,
                   "Redo lost recalculated geometry, current speed or stop edits, or requested fresh directions", failures: &failures)
+            let previousPathID = planner.pathAlternative?.selectedID
+            fail = true
+            planner.setSectionChoice(.init(mode: .run, speedMPH: 6), for: cafeID, defaultMode: .walk)
+            await waitForDirections()
+            check(planner.error != nil && planner.canRestorePreviousRoute && requests.count == requestCount + 1,
+                  "Failed leg directions did not retain draft recovery", failures: &failures)
+            planner.restorePreviousRoute()
+            check(planner.selectedID == recalculated.id && planner.selectedRoute?.track.points == recalculated.track.points
+                    && planner.pathAlternative?.selectedID == previousPathID
+                    && planner.selectedRoute?.stops.first?.waitSeconds == 110
+                    && planner.sectionChoice(for: cafeID, defaultMode: .walk) == newSpeed,
+                  "Recovering failed leg directions lost previous geometry, history or movement", failures: &failures)
+            fail = false
             planner.discardPreparedRoute()
         } else { failures.append("Missing recalculated leg path") }
 
@@ -419,6 +432,20 @@ private final class ValidationRouteDriver: ObservableObject {
         check(planner.error != nil && planner.selectedID == longID && planner.editableWaypoints == longStops
                 && RoutePoint(planner.origin!.coordinate) == longStart && requests.count == requestCount,
               "Over-limit map edit mutated the existing route before rejection", failures: &failures)
+        let leg = longStops[0].id
+        let originalChoices = planner.sectionChoices
+        let originalPoints = planner.selectedRoute?.track.points
+        let drive = RouteLegChoice(mode: .drive, speedMPH: 25)
+        planner.setSectionChoice(drive, for: leg, defaultMode: .walk)
+        check(planner.exceedsDirectionsStopLimit && planner.error?.contains("eight stops") == true
+                && planner.selectedID == longID && planner.selectedRoute?.track.points == originalPoints
+                && planner.editableWaypoints == longStops && planner.sectionChoices == originalChoices
+                && !planner.isLoading && requests.count == requestCount,
+              "Over-limit leg directions changed the current path, stops or movement before rejection", failures: &failures)
+        planner.setSectionChoice(drive, for: leg, defaultMode: .walk, pathChoice: .keepCurrent)
+        check(planner.error == nil && planner.selectedID == longID && planner.selectedRoute?.track.points == originalPoints
+                && planner.sectionChoices[leg] == drive && requests.count == requestCount,
+              "Keep path did not apply movement on an over-limit route", failures: &failures)
         planner.useSaved(trip)
         report = failures.isEmpty ? "Passed" : failures.joined(separator: "; ")
     }

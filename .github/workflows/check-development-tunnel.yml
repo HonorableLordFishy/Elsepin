@@ -1,7 +1,7 @@
 name: Check Elsepin development tunnel settings and signing prototype
 on:
   push:
-    branches: [codex/development-tunnel-settings, codex/development-tunnel-map]
+    branches: [codex/development-tunnel-settings, codex/development-tunnel-map, codex/build111-route-map]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compile_signing_check:
     runs-on: xcode-27
-    timeout-minutes: 35
+    timeout-minutes: ${{ github.ref_name == 'codex/build111-route-map' && 50 || 35 }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -31,10 +31,29 @@ jobs:
           test -x "$app/Elsepin" && test -x "$provider/ElsepinTunnelCheckProvider"
           test -d "$app/PlugIns/ElsepinActivity.appex"
           test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$provider/Info.plist")" = "com.apple.networkextension.packet-tunnel"
+      - name: Check focused portable route and display models
+        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' }}
+        timeout-minutes: 10
+        run: |
+          swift test --filter '\.(RouteLegEditingTests|TripEditHistoryTests|RouteManeuverTests|RouteTimingTests|PrecisionControlsTests|MapInterfacePreferencesTests|AppearancePolicyTests|BackupImportReviewTests|AppResetTests|SetupReadinessTests)/'
+          python3 -m unittest discover -s scripts/tests -p test_responsiveness_ci.py
+      - name: Compile the ordinary host and Live Activity extension
+        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' }}
+        timeout-minutes: 18
+        run: |
+          set -o pipefail
+          xcodegen generate --spec project.yml
+          xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .build/ordinary-compile \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
+          app=.build/ordinary-compile/Build/Products/Release-iphoneos/Elsepin.app
+          test -x "$app/Elsepin"
+          test -d "$app/PlugIns/ElsepinActivity.appex"
+          test ! -d "$app/PlugIns/ElsepinTunnelCheckProvider.appex"
+          python3 scripts/check-route-index-link.py "$app/Elsepin"
   settings_ui:
     runs-on: macos-15
-    # Preserve the existing overall cap and every command/test deadline.
-    timeout-minutes: 60
+    timeout-minutes: ${{ github.ref_name == 'codex/build111-route-map' && 110 || 60 }}
     env:
       # macOS 15 defaults to Xcode 16.4; select the installed SDK26 toolchain.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -112,7 +131,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
       - name: Check Development tunnel settings and existing connection recovery
         id: settings_test
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ !cancelled() && github.ref_name != 'codex/build111-route-map' && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus development-tunnel-settings --directory "$RUNNER_TEMP/tunnel-settings"
@@ -121,3 +140,25 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus development-tunnel-settings --directory "$RUNNER_TEMP/tunnel-settings"
+      - name: Check Build 111 route, map and settings changes
+        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 72
+        run: |
+          status=0
+          for group in compact legs jumps presets vpn tight-turns; do
+            focus="build111-$group"
+            directory="$RUNNER_TEMP/$focus"
+            echo "::group::$focus"
+            python3 scripts/responsiveness_ci.py run --focus "$focus" --directory "$directory" || status=1
+            python3 scripts/responsiveness_ci.py report --focus "$focus" --directory "$directory" || status=1
+            echo "::endgroup::"
+          done
+          exit "$status"
+      - name: Retain sanitized synthetic tight-turn measurements
+        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build111-tight-turn-measurements
+          path: ${{ runner.temp }}/build111-tight-turns/tight-turn-measurements.json
+          if-no-files-found: ignore
+          retention-days: 7

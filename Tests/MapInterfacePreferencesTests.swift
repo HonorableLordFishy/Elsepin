@@ -1,0 +1,171 @@
+import XCTest
+@testable import SessionPresentation
+
+final class MapInterfacePreferencesTests: XCTestCase {
+    func testBuiltInCopyNamedCRUDAndSelectionSurviveDisableAndEnable() throws {
+        var layout = MapInterfacePreferences()
+        XCTAssertEqual(layout.selection, .minimal)
+        layout.set(.follow, visible: false)
+        XCTAssertTrue(layout.presets.isEmpty)
+        layout.set(.follow, visible: true)
+        let first = layout.selection
+        XCTAssertNotEqual(first.id, MapLayoutPreset.minimal.id)
+        XCTAssertEqual(first.controls, ["follow"])
+
+        layout.renameSelection(" \n ")
+        XCTAssertEqual(layout.selection, first)
+        layout.renameSelection(" Evening run ")
+        XCTAssertEqual(layout.selection.id, first.id)
+        XCTAssertEqual(layout.selection.name, "Evening run")
+        layout.addPreset(named: " ")
+        XCTAssertEqual(layout.presets.count, 1)
+        layout.addPreset(named: " Bike route ")
+        let second = layout.selection.id
+        XCTAssertNotEqual(second, first.id)
+        XCTAssertEqual(layout.selection.name, "Bike route")
+        layout.set(.follow, visible: false)
+        layout.set(.overview, visible: true)
+        XCTAssertEqual(layout.selection.controls, ["overview"])
+
+        layout.selectedID = first.id
+        XCTAssertEqual(layout.selection.controls, ["follow"])
+        layout.isMinimized = false
+        XCTAssertTrue(layout.shows(.overview))
+        layout.isMinimized = true
+        XCTAssertFalse(layout.shows(.overview))
+        XCTAssertEqual(layout.selection.id, first.id)
+
+        layout.selectedID = second
+        layout.deleteSelection()
+        XCTAssertEqual(layout.selection, .minimal)
+        XCTAssertEqual(layout.presets.map(\.id), [first.id])
+        XCTAssertTrue(layout.isMinimized)
+        XCTAssertFalse(layout.shows(.follow))
+    }
+
+    func testEveryGroupCombinationAndIndividualControls() {
+        let groups = MapControlGroup.allCases
+        XCTAssertEqual(groups.flatMap(\.controls).count, OptionalMapControl.allCases.count)
+        XCTAssertEqual(Set(groups.flatMap(\.controls)), Set(OptionalMapControl.allCases))
+        for mask in 0..<(1 << groups.count) {
+            let visibleGroups = Set(groups.enumerated().compactMap { index, group in
+                mask & (1 << index) == 0 ? nil : group
+            })
+            let visibleControls = visibleGroups.flatMap(\.controls)
+            var layout = MapInterfacePreferences()
+            layout.isMinimized = true
+            layout.addPreset(named: "Combination")
+            for control in visibleControls { layout.set(control, visible: true) }
+            for control in OptionalMapControl.allCases {
+                XCTAssertEqual(layout.shows(control), visibleGroups.contains(control.group), "\(mask), \(control)")
+            }
+            layout.isMinimized = false
+            XCTAssertTrue(OptionalMapControl.allCases.allSatisfy { layout.shows($0) })
+        }
+        var individual = MapInterfacePreferences()
+        individual.isMinimized = true
+        individual.set(.follow, visible: true)
+        individual.set(.jumpHint, visible: true)
+        XCTAssertTrue(individual.shows(.follow) && individual.shows(.jumpHint))
+        XCTAssertFalse(individual.shows(.overview) || individual.shows(.jump))
+    }
+
+    func testDecodingRepairsMissingCorruptAndUnknownSelections() throws {
+        let defaults = try JSONDecoder().decode(MapInterfacePreferences.self, from: Data("{}".utf8))
+        XCTAssertEqual(defaults, MapInterfacePreferences())
+        for selection in ["null", "42", #""missing""#] {
+            let json = """
+            {"isMinimized":true,"selectedID":\(selection),"presets":[
+              {"id":"minimal","name":"Invalid built-in","controls":["follow"]},
+              {"id":"","name":"Missing ID","controls":[]},
+              {"id":"empty","name":" ","controls":[]},
+              {"id":"custom","name":"Kept","controls":["follow","futureControl"]},
+              {"id":"custom","name":"Duplicate","controls":["directions"]}
+            ]}
+            """
+            var layout = try JSONDecoder().decode(MapInterfacePreferences.self, from: Data(json.utf8))
+            XCTAssertTrue(layout.isMinimized)
+            XCTAssertEqual(layout.selectedID, MapLayoutPreset.minimal.id)
+            XCTAssertEqual(layout.selection, .minimal)
+            XCTAssertEqual(layout.presets.map(\.name), ["Kept"])
+            layout.selectedID = "custom"
+            XCTAssertEqual(layout.selection.controls, ["follow", "futureControl"])
+            layout.set(.follow, visible: false)
+            XCTAssertEqual(layout.selection.controls, ["futureControl"])
+            let encoded = try JSONEncoder().encode(layout)
+            XCTAssertEqual(try JSONDecoder().decode(MapInterfacePreferences.self, from: encoded), layout)
+        }
+
+        var layout = MapInterfacePreferences()
+        layout.selectedID = "missing"
+        layout.set(.scale, visible: true)
+        XCTAssertEqual(layout.selection.controls, ["scale"])
+        XCTAssertEqual(layout.presets.count, 1)
+    }
+
+    func testPresetBackupRoundTripAndSelectiveLegacyImport() throws {
+        let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("docs/Shift-Settings-Test.json")
+        let legacy = try BackupImportReader.file(file).backup
+        var current = try XCTUnwrap(legacy.preferences)
+        _ = try XCTUnwrap(current.display)
+        var personal = MapInterfacePreferences()
+        personal.set(.details, visible: true)
+        current.display?.mapInterface = personal
+        current.usualSpeeds["walk"] = 2
+        let context = BackupImportContext(preferences: current, places: [], trips: [], areas: [])
+        let legacyReview = BackupImportReview(backup: legacy, current: context)
+        XCTAssertFalse(legacyReview.changes.contains { $0.key == .mapInterface })
+        let mergedLegacy = try XCTUnwrap(
+            legacyReview.plan(BackupImportSelection(settings: [.mapInterface, .walkSpeed])).preferences
+        )
+        XCTAssertEqual(mergedLegacy.display?.mapInterface, personal)
+
+        var incomingLayout = MapInterfacePreferences()
+        incomingLayout.isMinimized = true
+        incomingLayout.addPreset(named: "Bike route")
+        incomingLayout.set(.progress, visible: true)
+        var incoming = legacy
+        incoming.preferences?.display?.mapInterface = incomingLayout
+        var portable = try LibraryBackup.decode(incoming.encoded())
+        XCTAssertEqual(portable.preferences?.display?.mapInterface, incomingLayout)
+        let review = BackupImportReview(backup: portable, current: context)
+        XCTAssertTrue(review.changedSettings.contains(.mapInterface))
+        XCTAssertFalse(review.defaultSelection.settings.contains(.mapInterface))
+        let onlyPreset = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.mapInterface])).preferences)
+        var expected = current
+        expected.display?.mapInterface = incomingLayout
+        XCTAssertEqual(onlyPreset, expected)
+        let onlySpeed = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.walkSpeed])).preferences)
+        XCTAssertEqual(onlySpeed.display?.mapInterface, personal)
+
+        portable.preferences?.display?.mapInterface = MapInterfacePreferences()
+        let resetReview = BackupImportReview(backup: portable, current: context)
+        let reset = try XCTUnwrap(resetReview.plan(BackupImportSelection(settings: [.mapInterface])).preferences)
+        XCTAssertEqual(reset.display?.mapInterface, MapInterfacePreferences())
+    }
+
+    func testWorkspaceSettingsResetOnlyClearsTheSelectedWorkspacePreset() throws {
+        let personal = try workspace()
+        let demo = try workspace()
+        let key = MapInterfacePreferences.defaultsKey
+        XCTAssertTrue(AppResetRules.settingKeys.contains(key))
+        var layout = MapInterfacePreferences()
+        layout.isMinimized = true
+        layout.set(.search, visible: true)
+        let data = try JSONEncoder().encode(layout)
+        personal.set(data, forKey: key)
+        XCTAssertNil(demo.data(forKey: key))
+        demo.set(data, forKey: key)
+        AppResetRules.clearPreferences(in: personal, scope: .settings)
+        XCTAssertNil(personal.data(forKey: key))
+        XCTAssertEqual(demo.data(forKey: key), data)
+    }
+
+    private func workspace() throws -> UserDefaults {
+        let name = "Elsepin-map-interface-tests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        return defaults
+    }
+}

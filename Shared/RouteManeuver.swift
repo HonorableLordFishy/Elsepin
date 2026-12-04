@@ -10,22 +10,54 @@ struct RouteManeuverAnchor: Codable, Equatable {
     }
 }
 
+enum RouteManeuverAvailability: Equatable {
+    enum Reason: String, Equatable {
+        case routeStart, noTurn, missingAnchor, unverifiedAnchor
+
+        var title: String {
+            self == .routeStart ? "Start of route" : "No jump point for this instruction"
+        }
+    }
+
+    case available(RouteManeuverAnchor)
+    case unavailable(Reason)
+
+    var anchor: RouteManeuverAnchor? {
+        guard case .available(let anchor) = self else { return nil }
+        return anchor
+    }
+
+    var diagnosticCode: String {
+        switch self {
+        case .available: return "available"
+        case .unavailable(let reason): return reason.rawValue
+        }
+    }
+}
+
 /// Verifies each MapKit step in travel order, including steps without instruction
 /// text. An intersection may appear several times on the same route.
 struct RouteStepGeometry {
+    enum Match: String { case matched, emptyStep, invalidDistance, missingShape, discontinuity, earlierGap }
+
     let track: RouteTrack
     private var vertex: Int? = 0
+    private(set) var lastMatch: Match?
 
     init(track: RouteTrack) { self.track = track }
 
     mutating func consume(_ shape: [RoutePoint], reportedDistance: Double) -> ClosedRange<Double>? {
-        guard let start = vertex else { return nil }
-        guard reportedDistance.isFinite, reportedDistance >= 0 else { vertex = nil; return nil }
+        guard let start = vertex else { lastMatch = .earlierGap; return nil }
+        guard reportedDistance.isFinite, reportedDistance >= 0 else {
+            vertex = nil; lastMatch = .invalidDistance; return nil
+        }
         guard let first = shape.first else {
+            lastMatch = reportedDistance == 0 ? .emptyStep : .missingShape
             if reportedDistance != 0 { vertex = nil }
             return nil
         }
         vertex = nil
+        lastMatch = .discontinuity
         guard first.isValid, track.points[start].distance(to: first) <= 1 else { return nil }
         var index = start
         var previous = first
@@ -46,6 +78,7 @@ struct RouteStepGeometry {
         }
         guard index != start || reportedDistance <= 1 else { return nil }
         vertex = index
+        lastMatch = .matched
         return track.cumulative[start]...track.cumulative[index]
     }
 }

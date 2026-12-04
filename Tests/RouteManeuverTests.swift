@@ -70,6 +70,55 @@ final class RouteManeuverTests: XCTestCase {
         XCTAssertTrue(manual.canDispatch(from: 100))
     }
 
+    func testOriginAndMissingAnchorsAreDistinctFromAUsableEarlyTurn() throws {
+        let firstTurn = RoutePoint(latitude: 0, longitude: 0.00002)
+        let track = try XCTUnwrap(RouteTrack([a, firstTurn, c]))
+        let corner = track.cumulative[1], source = RoutePathSource.apple(.walking)
+        let origin = RouteInstruction(id: 0, text: "Head east", endDistance: 0, isTurnByTurn: true,
+                                      maneuver: .init(metres: 0, point: a))
+        let missing = RouteInstruction(id: 1, text: "Continue", endDistance: corner, isTurnByTurn: true)
+        let verified = RouteInstruction(id: 2, text: "Turn left", endDistance: track.length, isTurnByTurn: true,
+                                        maneuver: .init(metres: corner, point: firstTurn))
+        XCTAssertEqual(origin.jumpAvailability(on: track, source: source, previousEnd: 0), .unavailable(.routeStart))
+        XCTAssertEqual(missing.jumpAvailability(on: track, source: source, previousEnd: 0), .unavailable(.missingAnchor))
+        XCTAssertEqual(verified.jumpAvailability(on: track, source: source, previousEnd: corner),
+                       .available(try XCTUnwrap(verified.maneuver)))
+        let profile = RouteTimingProfile(track: track, mode: .walk, speed: 1.4, smooth: false, stops: [])
+        let target = try XCTUnwrap(profile.metres(before: corner, leadSeconds: 4))
+        XCTAssertEqual(target, 0)
+        XCTAssertNil(RouteSeekDirection(target: target, reviewedFrom: 0))
+        XCTAssertEqual(RouteSeekDirection(target: target, reviewedFrom: corner), .backward)
+    }
+
+    func testAcknowledgedSeekRejectsDifferentRouteOrCommandGeneration() {
+        let routeID = UUID()
+        let completion = RouteSeekCompletion(attemptID: UUID(), routeID: routeID, generation: 4, metres: 0)
+        XCTAssertTrue(completion.isCurrent(routeID: routeID, generation: 4))
+        XCTAssertFalse(completion.isCurrent(routeID: routeID, generation: 5))
+        XCTAssertFalse(completion.isCurrent(routeID: UUID(), generation: 4))
+        XCTAssertFalse(completion.isCurrent(routeID: nil, generation: 4))
+    }
+
+    func testTightTurnMeasurementDistinguishesTrackFromWriteChord() throws {
+        let points = [a, .init(latitude: 0, longitude: 0.00011),
+                      .init(latitude: 0.00015, longitude: 0.00011),
+                      .init(latitude: 0.00015, longitude: 0.018)]
+        let track = try XCTUnwrap(RouteTrack(points))
+        XCTAssertLessThan(track.cumulative[2] - track.cumulative[1], 40)
+        for mph in [25.0, 85, 185, 200] {
+            let step = mph * 0.44704 * MovementPlaybackClock.routeInterval
+            let first = track.turnSpan(from: 0, to: step)
+            XCTAssertFalse(first.truncated)
+            if mph == 25 { XCTAssertEqual(first.turns, 0) }
+            if mph == 85 { XCTAssertEqual(first.turns, 1) }
+            if mph >= 185 {
+                XCTAssertEqual(first.turns, 2)
+                XCTAssertGreaterThan(first.chordError, 4)
+            }
+            XCTAssertEqual(track.turnSpan(from: 120, to: 120 + step).chordError, 0, accuracy: 0.001)
+        }
+    }
+
     func testConfirmedRewindRearmsWaitsAndRestoresEarlierInstructionAndSection() throws {
         let track = try XCTUnwrap(RouteTrack([a, b, c]))
         let corner = track.cumulative[1]

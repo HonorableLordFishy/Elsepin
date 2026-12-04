@@ -65,6 +65,8 @@ struct MapHomeView: View {
     @State private var lastCameraUpdate = Date.distantPast
     @State private var lastJoystickRecenter = -Double.infinity
     @State private var routeOverview: (detail: MapCameraPosition, followedLocation: Bool)?
+    @State private var jumpCameraIntent: (attemptID: UUID, positionedAtSubmission: Bool, movedByUser: Bool)?
+    @State private var jumpCameraSettlement: (attemptID: UUID, destination: RoutePoint)?
     @State private var selection: RouteSeek?
     @State private var didPlaceRouteJumpMarker = false
     // Only the marker subscribes to presentation updates. Sending the offset
@@ -90,21 +92,22 @@ struct MapHomeView: View {
     @State private var validationOrientationStarted: (id: UUID, uptime: TimeInterval)?
     @State private var validationOrientationHistory = ""
     @State private var validationRouteHoldPoints: [CGPoint] = []
+    @State private var validationSeekCamera: MapCamera?
     @State private var validationMapZoomSettled = ""
     @State private var validationMapZoomRequests = 0
 #endif
 
     private var visualUpdatesEnabled: Bool {
         isVisible && scenePhase == .active && !showSearch && !showMapOptions && browsedRoute == nil && !showPathEditor
-            && pinEditor == nil && readingInstruction == nil && !planner.isDrawing
+            && pinEditor == nil && readingInstruction == nil && routeJump == nil && !planner.isDrawing
     }
 
     private var showsOrientationFeedback: Bool {
-        visualUpdatesEnabled && followMovement && !planner.isPresented && routeJump == nil
+        showsMapControl(.follow) && visualUpdatesEnabled && followMovement && !planner.isPresented && routeJump == nil
     }
 
     private var orientationTitle: String { courseUp ? "Facing travel" : "North up" }
-    private var compactControls: Bool { interfaceScale == .smallest && !typeSize.isAccessibilitySize }
+    private var compactControls: Bool { interfaceScale.usesCompactLayout && !typeSize.isAccessibilitySize }
 
     private struct OrientationFeedback: Identifiable {
         let id = UUID()
@@ -296,6 +299,13 @@ struct MapHomeView: View {
                         .accessibilityLabel(session.journey?.state == .paused ? "Paused route location marker" : "Moving location marker")
                         .accessibilityIdentifier("map.movingLocationMarker")
                         .accessibilityValue(preferences.movingLocationSymbol.title)
+                        .accessibilityActions {
+                            if !showsMapControl(.jump), let route = selectableJumpRoute {
+                                Button("Choose route jump point") {
+                                    routeJump = ActiveRouteContext(route: route, generation: session.commandGeneration)
+                                }
+                            }
+                        }
                 case .lastKnown:
                     simulatedMarker(icon: "clock.arrow.circlepath", isLastKnown: true)
                         .allowsHitTesting(false)
@@ -371,6 +381,12 @@ struct MapHomeView: View {
         mapWithGestures(proxy)
             .onMapCameraChange(frequency: .onEnd) { context in
                 guard visualUpdatesEnabled else { return }
+                if let settlement = jumpCameraSettlement {
+                    jumpCameraSettlement = nil
+                    DeveloperLogStore.shared.record("route_seek_camera_settled", ["attempt": settlement.attemptID.uuidString,
+                        "offset_metres": DiagnosticNumber.rounded(RoutePoint(context.camera.centerCoordinate).distance(to: settlement.destination)),
+                        "zoom_metres": DiagnosticNumber.rounded(context.camera.distance)])
+                }
                 updateSavedPinViewport(context, proxy: proxy)
                 refreshSavedPins(session.savedPins)
                 if position.positionedByUser, session.joystickActive, let coordinate = session.simulated {
@@ -400,6 +416,7 @@ struct MapHomeView: View {
                     let offset = RoutePoint(context.camera.centerCoordinate).distance(to: RoutePoint(ValidationFixture.points[0]))
                     validationRouteCamera = "\(offset),\(context.camera.distance),\(context.camera.heading)"
                 }
+                if ValidationFixture.scenario == "route-directions-step" { validationSeekCamera = context.camera }
 #endif
                 DeveloperLogStore.shared.record("map_viewport_settled", [
                     "style": String(session.mapStyleIndex), "distance": String(context.camera.distance),
@@ -410,6 +427,11 @@ struct MapHomeView: View {
             .onMapCameraChange(frequency: .continuous) { context in
                 mapCameraChanged(context.camera, proxy: proxy)
                 guard visualUpdatesEnabled else { return }
+                if position.positionedByUser, jumpCameraIntent?.movedByUser == false {
+                    jumpCameraIntent?.movedByUser = true
+                }
+                recordRouteTurnViewport(proxy: proxy, center: context.camera.centerCoordinate,
+                                        distance: context.camera.distance, heading: context.camera.heading)
                 updateSavedPinViewport(context, proxy: proxy)
                 refreshSavedPins(session.savedPins, force: false)
             }
@@ -424,6 +446,11 @@ struct MapHomeView: View {
             .onChange(of: session.joystickActive) { _, active in
                 displayedJoystickPoint = active ? session.simulated.map { RoutePoint($0) } : nil
                 joystickMarkerOffsets.send(.zero)
+            }
+            .onChange(of: session.journey?.travelledMetres) { _, _ in
+                guard DeveloperLogObserver.shared.routeTurnCaptureActive, let camera = sketchViewport.camera else { return }
+                recordRouteTurnViewport(proxy: proxy, center: camera.centerCoordinate,
+                                        distance: camera.centerCoordinateDistance, heading: camera.heading)
             }
             .onChange(of: selection) { (_: RouteSeek?, value: RouteSeek?) in
                 routeSelectionChanged(value, proxy: proxy)
@@ -444,6 +471,13 @@ struct MapHomeView: View {
                         Text(verbatim: validationOrientationHistory.isEmpty ? "No orientation feedback" : validationOrientationHistory)
                             .accessibilityIdentifier("validation.routeCameraFeedback")
                     }.font(.caption).padding(.top, 210).allowsHitTesting(false)
+                } else if ValidationFixture.scenario == "route-directions-step",
+                          let camera = validationSeekCamera, let accepted = session.simulated {
+                    let cameraPoint = RoutePoint(camera.centerCoordinate)
+                    let startOffset = cameraPoint.distance(to: RoutePoint(ValidationFixture.points[0]))
+                    let acceptedOffset = cameraPoint.distance(to: RoutePoint(accepted))
+                    Text("\(startOffset),\(acceptedOffset),\(camera.distance)").accessibilityIdentifier("validation.seekViewport")
+                        .font(.caption).padding(.top, 210).allowsHitTesting(false)
                 } else if !validationRouteHoldPoints.isEmpty {
                     // Report geometry only. The test touches the actual MapKit line.
                     Text(verbatim: validationRouteHoldPoints.map { "\($0.x),\($0.y)" }.joined(separator: ";"))
@@ -497,6 +531,18 @@ struct MapHomeView: View {
         updateMarkerProjection(proxy)
         sketchViewport.record(camera)
         if session.joystickActive { DeveloperLogObserver.shared.observedJoystickCameraChange() }
+    }
+
+    private func recordRouteTurnViewport(proxy: MapProxy, center: CLLocationCoordinate2D,
+                                         distance: Double, heading: Double) {
+        let diagnostics = DeveloperLogObserver.shared
+        guard diagnostics.routeTurnCaptureActive, visualUpdatesEnabled, let route = session.activeRoute,
+              diagnostics.mayRecordRouteTurnViewport(routeID: route.id), let journey = session.journey,
+              let coordinate = session.simulated,
+              let marker = proxy.convert(coordinate, to: .named("routeMap")) else { return }
+        diagnostics.recordRouteTurnViewport(metres: journey.travelledMetres, marker: marker,
+            offset: RoutePoint(coordinate).distance(to: RoutePoint(center)),
+            zoom: distance, heading: heading, following: followMovement)
     }
 
     private func updateJoystickMarker(_ coordinate: CLLocationCoordinate2D, proxy: MapProxy) {
@@ -610,7 +656,6 @@ struct MapHomeView: View {
                 markerTrace?.record("hold_began")
                 routeTouchMap.map = touch.map
                 markerDragging = true
-                followMovement = false
                 DeveloperLogStore.shared.record("route_marker_hold_began")
                 placeMarker(touch, requireNearRoute: true)
                 DeveloperLogStore.shared.record("route_marker_hold_ready", ["selected": String(selection != nil)])
@@ -793,12 +838,23 @@ struct MapHomeView: View {
             selection = nil
             routeTouchMap.map = nil
             markerDragging = false
+            jumpCameraIntent = nil
+            jumpCameraSettlement = nil
             if snapIndex?.routeID != id { snapIndex = nil }
             orientationFeedback = nil
             courseUp = false
             if id != nil {
                 routeOverview = nil
                 followMovement = true
+#if ELSEPIN_UI_TESTING
+                if ValidationFixture.tightTurns, let route = session.activeRoute {
+                    followMovement = ValidationFixture.tightTurnFollow
+                    position = .camera(MapCamera(centerCoordinate: route.track.point(at: 20).coordinate,
+                                                distance: ValidationFixture.tightTurnZoom))
+                    lastCameraUpdate = Date()
+                    return
+                }
+#endif
                 centerOnLocation()
             }
         }
@@ -834,9 +890,14 @@ struct MapHomeView: View {
             }
         }
         .onChange(of: session.journey?.travelledMetres) { _, _ in
-            guard visualUpdatesEnabled, followMovement, session.routeActive,
+            guard visualUpdatesEnabled, followMovement, session.routeActive, selection == nil, !markerDragging,
+                  !session.routeJumping, session.routeSeekCompletion == nil,
                   Date().timeIntervalSince(lastCameraUpdate) >= DisplayEnergyPolicy.cameraInterval(lowPower: session.lowPower, thermallyLimited: thermallyLimited, reducedResources: reducedResources) else { return }
-            centerOnLocation()
+            centerOnLocation(preserveRouteZoom: true)
+        }
+        .onChange(of: session.routeSeekCompletion, initial: true) { _, _ in revealAcknowledgedJump() }
+        .onChange(of: session.routeJumping) { _, jumping in
+            if !jumping, visualUpdatesEnabled, session.routeSeekCompletion == nil { jumpCameraIntent = nil }
         }
         .onChange(of: visualUpdatesEnabled) { _, enabled in
             if enabled, session.joystickActive {
@@ -844,13 +905,21 @@ struct MapHomeView: View {
             }
             guard enabled else { return }
             refreshSavedPins(session.savedPins)
-            if followMovement, session.activeRoute != nil { centerOnLocation() }
+            if session.routeSeekCompletion != nil { revealAcknowledgedJump() }
+            else if !session.routeJumping, followMovement, session.activeRoute != nil, jumpCameraIntent == nil {
+                centerOnLocation(preserveRouteZoom: true)
+            }
+            if !session.routeJumping { jumpCameraIntent = nil }
         }
         .onChange(of: showsOrientationFeedback) { _, showsFeedback in
             if !showsFeedback { orientationFeedback = nil }
         }
         .onChange(of: position.positionedByUser) { _, isUser in
-            if isUser { followMovement = false; routeOverview = nil }
+            if isUser {
+                followMovement = false
+                routeOverview = nil
+                jumpCameraIntent?.movedByUser = true
+            }
         }
         .onChange(of: drawTool) { _, _ in drawing.endStroke() }
     }
@@ -906,6 +975,7 @@ struct MapHomeView: View {
         .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
         .sheet(item: $readingInstruction) { context in
             RouteDirectionsSheet(route: context.route, generation: context.generation) {
+                recordQueuedJump()
                 selection = nil
                 readingInstruction = nil
             }
@@ -917,6 +987,7 @@ struct MapHomeView: View {
                 guard canSelectRouteMarker, context.isCurrent(in: session) else { return }
                 let target = RouteSeek(routeID: context.id, metres: metres, expiresAt: Date().addingTimeInterval(30))
                 if session.seekRoute(target, pairing: pairing) {
+                    recordQueuedJump()
                     selection = nil
                     routeJump = nil
                 }
@@ -958,6 +1029,7 @@ struct MapHomeView: View {
             RoutePlaceSearchSheet(title: "Where to?", nearbySearchRegion: savedPinViewport.rect.map { MKCoordinateRegion($0) }, onPreviewTeleport: { place in
                 pendingPin = place
             }, onChooseTrip: { trip in pendingSavedTrip = trip }) { place in pendingDestination = place }
+                .dynamicTypeSize(typeSize)
         }
     }
 
@@ -1023,13 +1095,85 @@ struct MapHomeView: View {
                             matchedMetres: edit.matchedMetres)
     }
 
-    private var toolbarSpacing: CGFloat { typeSize.isAccessibilitySize || compactControls ? 6 : 8 }
+    private var toolbarSpacing: CGFloat {
+        interfaceScale.compactMetric(regular: typeSize.isAccessibilitySize ? 6 : 8, compact: 6, textSize: typeSize)
+    }
     private var toolbarCapsulePadding: CGFloat { typeSize.isAccessibilitySize || compactControls ? 2 : 4 }
 
+    private func showsMapControl(_ control: OptionalMapControl) -> Bool {
+        preferences.mapInterface.shows(control)
+    }
+
+    private var showsStatus: Bool { session.hasSession || session.status.isDropped }
+    private var showsRouteHeader: Bool {
+        session.activeRoute != nil && session.journey != nil
+            && (showsMapControl(.search) || showsMapControl(.directions))
+    }
+    private var showsSearchLauncher: Bool { session.journey == nil && showsMapControl(.search) }
+    private var showsRouteEditor: Bool {
+        showsMapControl(.edit) && (session.journey != nil || planner.preparedRoute != nil)
+    }
+    private var showsDrawTool: Bool { showsMapControl(.draw) && displayedRoute == nil }
+    private var showsVPNTool: Bool {
+#if ELSEPIN_TUNNEL_SIGNING_CHECK
+        preferences.showVPNShortcut && showsMapControl(.vpn)
+#else
+        false
+#endif
+    }
+    private var showsMapToolsGroup: Bool {
+        showsRouteEditor || showsMapControl(.layers) || showsDrawTool || showsMapControl(.favorite) || showsVPNTool
+    }
+    private var showsRouteOverview: Bool { showsMapControl(.overview) && displayedRoute != nil }
+    private var showsCameraControls: Bool { showsRouteOverview || showsMapControl(.follow) }
+    private var showsJumpHint: Bool {
+        showsMapControl(.jumpHint) && canSnapRouteMarker && selection == nil && !didPlaceRouteJumpMarker
+            && !typeSize.isAccessibilitySize && !voiceOverEnabled
+    }
+    private var selectableJumpRoute: PlannedRoute? {
+        guard canSelectRouteMarker, let route = session.activeRoute,
+              route.track.length.isFinite, route.track.length > 0 else { return nil }
+        return route
+    }
+    private var showsJumpChooser: Bool {
+        showsMapControl(.jump) && selectableJumpRoute != nil
+            && (voiceOverEnabled || typeSize.isAccessibilitySize || preferences.mapInterface.isMinimized)
+    }
+    private var showsUndoJump: Bool {
+        showsMapControl(.jump) && undoVisible
+            && session.jumpUndo?.isValid(routeID: session.activeRoute?.id, now: Date()) == true
+    }
+    private var showsTrailingTools: Bool { showsUndoJump || showsJumpChooser || showsCameraControls }
+    private var showsMapLegend: Bool {
+        showsMapControl(.scale) || (showsOrientationFeedback && orientationFeedback != nil)
+    }
+    private var hasMapOverlay: Bool {
+        showsStatus || (!planner.isDrawing &&
+            (showsRouteHeader || showsSearchLauncher || showsMapToolsGroup || showsTrailingTools || showsMapLegend || showsJumpHint))
+    }
+
     private var mapTools: some View {
-        VStack(spacing: compactControls ? 6 : 10) {
-            if session.hasSession || session.status.isDropped { StatusBarView(isVisible: visualUpdatesEnabled) }
-            if let route = session.activeRoute, let journey = session.journey, !planner.isDrawing {
+        Group {
+            if hasMapOverlay {
+                mapToolsContent
+                    .padding(.horizontal, 16).safeAreaPadding(.top, 8)
+            } else {
+                Color.clear.frame(height: 0).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            guard height.isFinite, height >= 0 else { return }
+            onToolsHeightChange(hasMapOverlay ? height : 0)
+        }
+        .onChange(of: hasMapOverlay, initial: true) { _, visible in
+            if !visible { onToolsHeightChange(0) }
+        }
+    }
+
+    private var mapToolsContent: some View {
+        VStack(spacing: interfaceScale.compactMetric(regular: 10, compact: 6, textSize: typeSize)) {
+            if showsStatus { StatusBarView(isVisible: visualUpdatesEnabled) }
+            if showsRouteHeader, let route = session.activeRoute, let journey = session.journey, !planner.isDrawing {
                 let step = session.currentRouteInstruction
                 let stepDistance = step?.usesStepDistance(routeSource: route.source) == true
                 let endDistance = stepDistance ? (step?.endDistance ?? route.track.length) : route.track.length
@@ -1038,6 +1182,8 @@ struct MapHomeView: View {
                                     remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining",
                                     compactStepDistance: stepDistance ? distance : nil,
                                     showsInstruction: step != nil,
+                                    showsDirectionsPage: showsMapControl(.directions),
+                                    showsSearchPage: showsMapControl(.search),
                                     openDirections: {
                                         readingInstruction = ActiveRouteContext(route: route, generation: session.commandGeneration)
                                     }) {
@@ -1046,7 +1192,7 @@ struct MapHomeView: View {
                                                       fromMetres: journey.travelledMetres)
                 }.id(route.id)
             }
-            if session.journey == nil && !planner.isDrawing {
+            if showsSearchLauncher && !planner.isDrawing {
                 Button { showSearch = true } label: {
                     HStack(spacing: 10) {
                         ElsepinAppMark().foregroundStyle(ElsepinTheme.accent)
@@ -1061,48 +1207,27 @@ struct MapHomeView: View {
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
-                    .padding(.horizontal, compactControls ? 10 : 14).padding(.vertical, compactControls ? 5 : 10)
+                    .padding(.horizontal, interfaceScale.compactMetric(regular: 14, compact: 10, textSize: typeSize))
+                    .padding(.vertical, interfaceScale.compactMetric(regular: 10, compact: 5, textSize: typeSize))
                     .frame(minHeight: compactControls ? 44 : 50)
                     .elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 17))
                 }.buttonStyle(.plain)
             }
             if !planner.isDrawing {
-                MapToolbarLayout(spacing: toolbarSpacing) {
-                    controls
-                    HStack(spacing: toolbarSpacing) {
-                        undoJumpButton
-                        routeJumpButton
-                        cameraControls
+                if showsMapToolsGroup || showsTrailingTools {
+                    MapToolbarLayout(spacing: toolbarSpacing, singleLeading: showsMapToolsGroup) {
+                        if showsMapToolsGroup { controls }
+                        if showsTrailingTools {
+                            HStack(spacing: toolbarSpacing) {
+                                undoJumpButton
+                                routeJumpButton
+                                cameraControls
+                            }
+                        }
                     }
                 }
-                HStack(spacing: 8) {
-                    MapGroundScale(model: legendModel)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if showsOrientationFeedback, let orientationFeedback {
-                        Text(orientationFeedback.title)
-                            .font(.footnote.weight(.semibold))
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .elsepinGlass(.regular, in: Capsule())
-                            .layoutPriority(1)
-                            .accessibilityIdentifier("map.orientationFeedback")
-#if ELSEPIN_UI_TESTING
-                            .onAppear {
-                                guard ValidationFixture.scenario == "route-camera" else { return }
-                                validationOrientationStarted = (orientationFeedback.id, ProcessInfo.processInfo.systemUptime)
-                            }
-                            .onDisappear {
-                                guard ValidationFixture.scenario == "route-camera", let start = validationOrientationStarted,
-                                      start.id == orientationFeedback.id else { return }
-                                let elapsed = ProcessInfo.processInfo.systemUptime - start.uptime
-                                validationOrientationHistory += "\(orientationFeedback.title)@\(elapsed);"
-                                validationOrientationStarted = nil
-                            }
-#endif
-                    }
-                }
-                .allowsHitTesting(false)
-                if canSnapRouteMarker, selection == nil, !didPlaceRouteJumpMarker,
-                   !typeSize.isAccessibilitySize, !voiceOverEnabled {
+                if showsMapLegend { mapLegend }
+                if showsJumpHint {
                     Text(compactControls ? "Hold route to jump" : "Hold the route to place a jump marker")
                         .font(.footnote).padding(.horizontal, 12).padding(.vertical, 6)
                         .elsepinGlass(.regular, in: Capsule()).allowsHitTesting(false)
@@ -1110,41 +1235,73 @@ struct MapHomeView: View {
                 }
             }
         }
-        .padding(.horizontal, 16).safeAreaPadding(.top, 8)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            guard height.isFinite, height >= 0 else { return }
-            onToolsHeightChange(height)
+    }
+
+    private var mapLegend: some View {
+        HStack(spacing: 8) {
+            if showsMapControl(.scale) {
+                MapGroundScale(model: legendModel)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Spacer(minLength: 0)
+            }
+            if showsOrientationFeedback, let orientationFeedback {
+                Text(orientationFeedback.title)
+                    .font(.footnote.weight(.semibold))
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .elsepinGlass(.regular, in: Capsule())
+                    .layoutPriority(1)
+                    .accessibilityIdentifier("map.orientationFeedback")
+#if ELSEPIN_UI_TESTING
+                    .onAppear {
+                        guard ValidationFixture.scenario == "route-camera" else { return }
+                        validationOrientationStarted = (orientationFeedback.id, ProcessInfo.processInfo.systemUptime)
+                    }
+                    .onDisappear {
+                        guard ValidationFixture.scenario == "route-camera", let start = validationOrientationStarted,
+                              start.id == orientationFeedback.id else { return }
+                        let elapsed = ProcessInfo.processInfo.systemUptime - start.uptime
+                        validationOrientationHistory += "\(orientationFeedback.title)@\(elapsed);"
+                        validationOrientationStarted = nil
+                    }
+#endif
+            }
         }
+        .allowsHitTesting(false)
     }
 
     private var controls: some View {
         HStack(spacing: 0) {
-            if session.journey != nil {
-                mapButton("point.topleft.down.to.point.bottomright.curvepath", label: "Route details") { planner.isPresented = true }
-            } else if planner.preparedRoute != nil {
-                mapButton("point.topleft.down.to.point.bottomright.curvepath", label: "Edit prepared route") { planner.editPreparedRoute() }
+            if showsRouteEditor {
+                if session.journey != nil {
+                    mapButton("point.topleft.down.to.point.bottomright.curvepath", label: "Route details") { planner.isPresented = true }
+                } else {
+                    mapButton("point.topleft.down.to.point.bottomright.curvepath", label: "Edit prepared route") { planner.editPreparedRoute() }
+                }
             }
-            MapOptionsMenu(isPresented: $showMapOptions,
-                           initialUsage: session.journey != nil || session.joystickActive ? .moving : .held,
-                           mode: session.travelMode, mapStyle: $session.mapStyleIndex)
-                .equatable()
-            if displayedRoute == nil {
+            if showsMapControl(.layers) {
+                MapOptionsMenu(isPresented: $showMapOptions,
+                               initialUsage: session.journey != nil || session.joystickActive ? .moving : .held,
+                               mode: session.travelMode, mapStyle: $session.mapStyleIndex)
+                    .equatable()
+            }
+            if showsDrawTool {
                 mapButton("pencil.tip", label: "Draw a route") { beginDrawing() }
             }
-            MapFavoriteButton()
+            if showsMapControl(.favorite) { MapFavoriteButton() }
             #if ELSEPIN_TUNNEL_SIGNING_CHECK
-            DevelopmentVPNMapButton()
+            if showsVPNTool { DevelopmentVPNMapButton() }
             #endif
         }.padding(toolbarCapsulePadding).elsepinGlass(.regular, in: Capsule())
     }
 
     @ViewBuilder private var cameraControls: some View {
-        if displayedRoute != nil {
+        if showsRouteOverview {
             HStack(spacing: 0) {
                 mapButton(routeOverview == nil ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                           label: routeOverview == nil ? "Route overview" : "Return to route detail") { toggleRouteOverview() }
                     .disabled(activePolyline == nil && routeOverview == nil)
-                followButton
+                if showsMapControl(.follow) { followButton }
             }
             .padding(toolbarCapsulePadding)
             .background {
@@ -1153,7 +1310,7 @@ struct MapHomeView: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
-        } else {
+        } else if showsMapControl(.follow) {
             followButton.elsepinGlass(.interactive, in: Circle())
         }
     }
@@ -1224,7 +1381,6 @@ struct MapHomeView: View {
         withTransaction(transaction) {
             selection = RouteSeek(routeID: route.id, metres: closest.metres, expiresAt: expiry)
         }
-        followMovement = false
     }
 
     private func refreshMarkerDeadline() {
@@ -1263,7 +1419,6 @@ struct MapHomeView: View {
                 markerTrace?.record("drag_began")
                 DeveloperLogStore.shared.record("route_marker_drag_began")
                 markerDragging = true
-                followMovement = false
                 refreshMarkerDeadline()
             }, onMoved: { touch in
                 placeMarker(touch, requireNearRoute: false)
@@ -1278,7 +1433,10 @@ struct MapHomeView: View {
             .frame(width: availableSize.width, height: availableSize.height)
             Button {
                 guard !markerDragging, let current = selection else { return }
-                if session.seekRoute(current, pairing: pairing, trace: markerTrace) { selection = nil }
+                if session.seekRoute(current, pairing: pairing, trace: markerTrace) {
+                    recordQueuedJump()
+                    selection = nil
+                }
             } label: {
                 Text("Teleport").font(.subheadline.weight(.semibold))
                     .frame(width: 112, height: 44).contentShape(Capsule())
@@ -1302,9 +1460,10 @@ struct MapHomeView: View {
     }
 
     @ViewBuilder private var undoJumpButton: some View {
-        if undoVisible, let undo = session.jumpUndo, undo.isValid(routeID: session.activeRoute?.id, now: Date()) {
+        if showsUndoJump {
             Button {
                 session.undoRouteJump(pairing: pairing)
+                recordQueuedJump()
                 selection = nil
             } label: {
                 Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44).contentShape(Circle())
@@ -1316,8 +1475,7 @@ struct MapHomeView: View {
     }
 
     @ViewBuilder private var routeJumpButton: some View {
-        if (voiceOverEnabled || typeSize.isAccessibilitySize), canSelectRouteMarker,
-           let route = session.activeRoute, route.track.length.isFinite, route.track.length > 0 {
+        if showsJumpChooser, let route = selectableJumpRoute {
             mapButton("scope", label: "Choose route jump point") {
                 routeJump = ActiveRouteContext(route: route, generation: session.commandGeneration)
             }
@@ -1451,7 +1609,52 @@ struct MapHomeView: View {
         let region = MKCoordinateRegion(center: place.coordinate, latitudinalMeters: 1600, longitudinalMeters: 1600)
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) { position = .region(region) }
     }
-    private func centerOnLocation(userInitiated: Bool = false) {
+    private func recordQueuedJump() {
+        guard let attemptID = session.pendingRouteSeekID else { return }
+        jumpCameraSettlement = nil
+        jumpCameraIntent = (attemptID, position.positionedByUser, false)
+    }
+
+    private func revealAcknowledgedJump() {
+        guard visualUpdatesEnabled, let completion = session.routeSeekCompletion else { return }
+        session.consumeRouteSeekCompletion(completion.attemptID)
+        let intent = jumpCameraIntent
+        let userMoved = intent?.attemptID == completion.attemptID
+            && (intent?.movedByUser == true || (intent?.positionedAtSubmission == false && position.positionedByUser))
+        if intent?.attemptID == completion.attemptID { jumpCameraIntent = nil }
+        guard let route = session.activeRoute,
+              completion.isCurrent(routeID: route.id, generation: session.commandGeneration) else { return }
+        lastCameraUpdate = Date()
+        let attempt = ["attempt": completion.attemptID.uuidString]
+        guard !userMoved else {
+            DeveloperLogStore.shared.record("route_seek_camera_preserved_pan", attempt)
+            return
+        }
+
+        let destination = route.track.point(at: completion.metres)
+        if let overview = routeOverview {
+            let heading = courseUp && overview.followedLocation
+                ? route.track.course(at: completion.metres) : (overview.detail.camera?.heading ?? 0)
+            routeOverview?.detail = .camera(MapCamera(centerCoordinate: destination.coordinate,
+                distance: overview.detail.camera?.distance ?? 1050, heading: heading, pitch: 0))
+            DeveloperLogStore.shared.record("route_seek_camera_overview", attempt)
+            return
+        }
+
+        let previous = sketchViewport.camera
+        let heading = followMovement ? (courseUp ? route.track.course(at: completion.metres) : 0)
+            : (previous?.heading ?? 0)
+        let next = MapCamera(centerCoordinate: destination.coordinate,
+                             distance: previous?.centerCoordinateDistance ?? 1050, heading: heading, pitch: 0)
+        jumpCameraSettlement = (completion.attemptID, destination)
+        DeveloperLogStore.shared.record("route_seek_camera_requested", attempt)
+        let offset = previous.map { RoutePoint($0.centerCoordinate).distance(to: destination) } ?? .infinity
+        withAnimation(reduceMotion || offset > next.distance ? nil : .easeOut(duration: 0.25)) {
+            position = .camera(next)
+        }
+    }
+
+    private func centerOnLocation(userInitiated: Bool = false, preserveRouteZoom: Bool = false) {
         guard visualUpdatesEnabled else { return }
         if session.joystickActive, let coordinate = session.simulated, let camera = sketchViewport.camera {
             centerJoystick(on: coordinate, camera: camera)
@@ -1466,7 +1669,14 @@ struct MapHomeView: View {
             coordinate = latest
         } else { return }
         lastCameraUpdate = Date()
-        let detail = routeDetailPosition(coordinate)
+        let detail: MapCameraPosition
+        if preserveRouteZoom, session.journey != nil,
+           let camera = routeDetailPosition(coordinate).camera, let previous = sketchViewport.camera {
+            detail = .camera(MapCamera(centerCoordinate: coordinate, distance: previous.centerCoordinateDistance,
+                                       heading: camera.heading, pitch: camera.pitch))
+        } else {
+            detail = routeDetailPosition(coordinate)
+        }
         if reduceMotion { position = detail }
         else {
             let motion: Animation = userInitiated ? .easeOut(duration: 0.25) : .linear(duration: 0.4)
@@ -1527,13 +1737,15 @@ private struct RouteDirectionsCard: View {
     let remaining: String
     let compactStepDistance: String?
     let showsInstruction: Bool
+    let showsDirectionsPage: Bool
+    let showsSearchPage: Bool
     let openDirections: () -> Void
     let openSearch: () -> Void
     private enum Page: Hashable { case search, directions }
     @State private var page: Page? = .directions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var compact: Bool { scale == .smallest && !typeSize.isAccessibilitySize }
+    private var compact: Bool { scale.usesCompactLayout && !typeSize.isAccessibilitySize }
 
     private var instructionPreview: some View {
         HStack(spacing: 6) {
@@ -1575,7 +1787,7 @@ private struct RouteDirectionsCard: View {
             searchPreview
         }
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.leading, 14)
+        .padding(.leading, scale.compactMetric(regular: 14, compact: 14, step: 2, textSize: typeSize))
         .padding(.trailing, 4)
         .padding(.vertical, 6)
         .hidden()
@@ -1657,12 +1869,37 @@ private struct RouteDirectionsCard: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            pages
-            Divider().frame(height: 20).accessibilityHidden(true)
-            pageButton
+        Group {
+            if showsDirectionsPage && showsSearchPage {
+                HStack(spacing: 4) {
+                    pages
+                    Divider().frame(height: 20).accessibilityHidden(true)
+                    pageButton
+                }.padding(.trailing, 4)
+            } else if showsDirectionsPage {
+                Button(action: openDirections) {
+                    instructionPreview
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text(instruction))
+                .accessibilityValue(showsInstruction ? remaining : "")
+                .accessibilityHint(showsInstruction ? "Shows all directions" : "Shows route details")
+                .accessibilityIdentifier("map.routeInstruction")
+            } else if showsSearchPage {
+                Button(action: openSearch) {
+                    searchPreview
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Search along route")
+                .accessibilityIdentifier("map.openRouteSearch")
+            }
         }
-        .padding(.trailing, 4)
         .buttonStyle(.plain)
         .background {
             Color.clear.elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
@@ -1675,8 +1912,14 @@ private struct RouteDirectionsCard: View {
 /// of HStacks would recreate menus/favorite dialogs during a width/state change.
 private struct MapToolbarLayout: Layout {
     let spacing: CGFloat
+    let singleLeading: Bool
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        if subviews.count == 1 {
+            let child = subviews[0].sizeThatFits(.unspecified)
+            return CGSize(width: max(child.width, proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? child.width),
+                          height: child.height)
+        }
         guard subviews.count == 2 else { return .zero }
         let first = subviews[0].sizeThatFits(.unspecified)
         let second = subviews[1].sizeThatFits(.unspecified)
@@ -1689,6 +1932,12 @@ private struct MapToolbarLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if subviews.count == 1 {
+            let child = subviews[0].sizeThatFits(.unspecified)
+            let x = singleLeading ? bounds.minX : bounds.maxX - child.width
+            subviews[0].place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(child))
+            return
+        }
         guard subviews.count == 2 else { return }
         let first = subviews[0].sizeThatFits(.unspecified)
         let second = subviews[1].sizeThatFits(.unspecified)

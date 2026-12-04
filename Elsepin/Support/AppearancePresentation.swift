@@ -12,7 +12,13 @@ extension InterfaceScale {
     }
 
     var extraTextSpacing: CGFloat {
-        CGFloat(max(0, Self.standard.rawValue - rawValue)) * 2
+        let legacySteps = Self.standard.rawValue - max(rawValue, Self.smallest.rawValue)
+        return CGFloat(max(0, legacySteps - compactSteps)) * 2
+    }
+
+    func compactMetric(regular: CGFloat, compact: CGFloat, step: CGFloat = 1, textSize: DynamicTypeSize) -> CGFloat {
+        guard usesCompactLayout, !textSize.isAccessibilitySize else { return regular }
+        return max(0, compact - CGFloat(compactSteps) * step)
     }
 }
 

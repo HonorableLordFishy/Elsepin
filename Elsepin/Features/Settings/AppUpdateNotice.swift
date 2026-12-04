@@ -44,19 +44,19 @@ struct AppUpdateStatusSection: View {
                     Spacer()
                     if updates.isChecking { ProgressView().accessibilityLabel("Checking GitHub") }
                 }.frame(minHeight: 44)
-            }.disabled(updates.isChecking)
+            }
+            .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+            .disabled(updates.isChecking)
+            .accessibilityIdentifier("updates.check")
             if let result = updates.manualResult {
                 Text(result).font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let release = updates.availableUpdate {
-                Link(destination: release.url) {
-                    Label("Elsepin \(release.displayVersion) release details", systemImage: "arrow.up.right")
-                        .fixedSize(horizontal: false, vertical: true).frame(minHeight: 44)
-                }
+                releaseLink("Elsepin \(release.displayVersion) release details", destination: release.url)
             } else {
-                Link("Official releases on GitHub", destination: URL(string: "https://github.com/N3moStudio/Elsepin-Releases/releases/latest")!)
-                    .frame(minHeight: 44)
+                releaseLink("Official releases on GitHub",
+                            destination: URL(string: "https://github.com/N3moStudio/Elsepin-Releases/releases/latest")!)
             }
             if updates.state.lastCheckFailed {
                 Text("Couldn’t check for updates. Elsepin will try again another day.")
@@ -66,10 +66,30 @@ struct AppUpdateStatusSection: View {
                 LabeledContent("Last checked") { Text(date, format: .dateTime.month(.abbreviated).day().hour().minute()) }
                     .font(.footnote).foregroundStyle(.secondary)
             }
-        } header: { Text("Software updates") } footer: {
+        } header: {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Software updates").accessibilityAddTraits(.isHeader)
+                Divider().overlay(Color.primary.opacity(0.18)).accessibilityHidden(true)
+            }
+        } footer: {
             Text("Checks official releases daily while Elsepin is open. You choose when to download.")
         }
         .elsepinSettingsRows()
+    }
+
+    private func releaseLink(_ title: String, destination: URL) -> some View {
+        Link(destination: destination) {
+            HStack(spacing: 10) {
+                Text(title).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Image(systemName: "arrow.up.right").accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(ElsepinTheme.accent)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .accessibilityIdentifier("updates.releaseLink")
     }
 }
 

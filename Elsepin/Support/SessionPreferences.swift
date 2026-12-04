@@ -22,6 +22,13 @@ final class SessionPreferences: ObservableObject {
     @Published var showLife360Status: Bool { didSet { save(showLife360Status, "showLife360Status") } }
     @Published var showSavedPinsOnMap: Bool { didSet { save(showSavedPinsOnMap, "showSavedPinsOnMap") } }
     @Published var showNamedAreasOnMap: Bool { didSet { save(showNamedAreasOnMap, "showNamedAreasOnMap") } }
+    @Published var showVPNShortcut: Bool { didSet { save(showVPNShortcut, "showVPNShortcut") } }
+    @Published var mapInterface: MapInterfacePreferences {
+        didSet {
+            guard mapInterface != oldValue, let data = try? JSONEncoder().encode(mapInterface) else { return }
+            defaults.set(data, forKey: MapInterfacePreferences.defaultsKey)
+        }
+    }
     @Published var heldLocationSymbol: MapLocationSymbol {
         didSet { defaults.set(heldLocationSymbol.rawValue, forKey: MapLocationSymbol.Usage.held.rawValue) }
     }
@@ -150,6 +157,9 @@ final class SessionPreferences: ObservableObject {
         showLife360Status = defaults.bool(forKey: "locus.showLife360Status")
         showSavedPinsOnMap = defaults.bool(forKey: "locus.showSavedPinsOnMap")
         showNamedAreasOnMap = defaults.bool(forKey: "locus.showNamedAreasOnMap")
+        showVPNShortcut = defaults.bool(forKey: "locus.showVPNShortcut")
+        mapInterface = defaults.data(forKey: MapInterfacePreferences.defaultsKey)
+            .flatMap { try? JSONDecoder().decode(MapInterfacePreferences.self, from: $0) } ?? MapInterfacePreferences()
         heldLocationSymbol = MapLocationSymbol.stored(.held, in: defaults)
         movingLocationSymbol = MapLocationSymbol.stored(.moving, in: defaults)
         mapPinSize = MapPinSize.bounded((defaults.object(forKey: "locus.mapPinSize") as? Double) ?? MapPinSize.defaultValue)
@@ -185,6 +195,8 @@ final class SessionPreferences: ObservableObject {
         mapPinVisibilityMiles = fresh.mapPinVisibilityMiles
         appearanceOverrides = fresh.appearanceOverrides; connectionAlerts = fresh.connectionAlerts
         interfaceScale = fresh.interfaceScale
+        mapInterface = fresh.mapInterface
+        showVPNShortcut = fresh.showVPNShortcut
         connectionCheckSeconds = fresh.connectionCheckSeconds; reminderMinutes = fresh.reminderMinutes
         appearance = fresh.appearance; appLockEnabled = fresh.appLockEnabled
         hideInAppSwitcher = fresh.hideInAppSwitcher; saveRecentLocations = fresh.saveRecentLocations

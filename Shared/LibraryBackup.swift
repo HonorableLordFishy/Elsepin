@@ -38,8 +38,20 @@ struct BackupPreferences: Codable, Equatable {
     var textSize: AppearanceTextSize? = nil
     var interfaceScale: InterfaceScale? = nil
     var turnJumpLeadSeconds: Int? = nil
+    // Older apps still decode the legacy interfaceScale value as Compact.
+    var compactInterfaceScale: InterfaceScale? = nil
+
+    var resolvedInterfaceScale: InterfaceScale? { compactInterfaceScale ?? interfaceScale }
+
+    mutating func setInterfaceScale(_ scale: InterfaceScale?) {
+        compactInterfaceScale = scale.flatMap { $0.compactSteps > 0 ? $0 : nil }
+        interfaceScale = compactInterfaceScale == nil ? scale : .smallest
+    }
+
     var isValid: Bool {
         (display?.isValid ?? true) && ["theme", "system", "light", "dark"].contains(appearance) &&
+        (interfaceScale.map { $0.compactSteps == 0 } ?? true) &&
+        (compactInterfaceScale.map { $0.compactSteps > 0 && interfaceScale == .smallest } ?? true) &&
         (turnJumpLeadSeconds.map(TurnJumpLead.range.contains) ?? true) &&
         (shortcuts == PanelShortcut.normalized(shortcuts) ||
             (shortcuts.contains(where: { $0 == .batterySaver || $0 == .settings }) &&
@@ -79,6 +91,8 @@ struct BackupDisplayPreferences: Codable, Equatable {
     var showNamedAreasOnMap: Bool? = nil
     var mapPinSize: Double? = nil
     var mapPinVisibilityMiles: Double? = nil
+    var mapInterface: MapInterfacePreferences? = nil
+    var showVPNShortcut: Bool? = nil
     var isValid: Bool {
         [0, 15, 30, 60, 120].contains(reminderMinutes) && (0...2).contains(mapStyle) &&
             (connectionCheckSeconds.map { (3...15).contains($0) } ?? true) &&

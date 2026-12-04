@@ -105,8 +105,9 @@ struct MovementSpeedControl: View {
                 Label("Reset speed · \(preferences.speedUnit.formatted(mph: session.usualSpeedMPH(for: mode)))", systemImage: "arrow.counterclockwise")
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
             .disabled(!session.canEditRouteMovement)
+            .accessibilityIdentifier("movement.resetSpeed")
             if session.journey != nil {
                 Toggle("Smooth route movement", isOn: Binding(get: { session.currentSmoothMovement },
                     set: { session.setCurrentRouteSmoothing($0) }))

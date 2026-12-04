@@ -29,6 +29,12 @@ struct DeveloperLogExportSection: View {
             DisclosureGroup("Log tools") {
                 NavigationLink { SessionTimelineView() } label: { Label("Session timeline", systemImage: "clock") }
                 ProblemMomentButton()
+                Button("Capture 30 seconds of route motion", systemImage: "point.topleft.down.to.point.bottomright.curvepath") {
+                    if DeveloperLogObserver.shared.startRouteTurnCapture() {
+                        message = "Route capture started. Return to the map to capture the marker and camera."
+                    }
+                }
+                .disabled(!recording)
                 Button("Phone feels warm") {
                     DeveloperLogObserver.shared.recordEnergy(reason: "user_reported_heat")
                     message = recording ? "Heat marker saved in the developer log." : "Turn on recording first."

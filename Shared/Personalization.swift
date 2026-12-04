@@ -22,11 +22,13 @@ enum SavedPlaceTint: String, CaseIterable, Identifiable {
 
 /// Search only local setting names and aliases. No user data or network requests.
 enum SettingsDestination: String, CaseIterable, Identifiable {
+    case minimizeMap
     case connection, appearance, activity, notifications, privacy, speeds, shortcuts
     case updates, widgets, recovery, experimental, remoteFindMy, report, diagnostics, about, backup
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .minimizeMap: return "Minimize UI"
         case .updates: return "Software updates"
         case .connection: return "Connection"; case .appearance: return "Appearance"
         case .activity: return "Live Activities"; case .notifications: return "Notifications"
@@ -39,6 +41,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
+        case .minimizeMap: return "rectangle.compress.vertical"
         case .updates: return "arrow.down.circle"
         case .connection: return "antenna.radiowaves.left.and.right"; case .appearance: return "circle.lefthalf.filled"
         case .activity: return "platter.filled.top.iphone"; case .notifications: return "bell"
@@ -51,6 +54,7 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     }
     private var aliases: String {
         switch self {
+        case .minimizeMap: return "minimal hide display map layout controls quiet presets"
         case .updates: return "check force manual software update updates latest release version download"
         case .connection: return "wifi wi-fi vpn localdevvpn pair pairing tunnel retry"
         case .appearance: return "text size interface layout scale spacing density smaller larger typography material solid opaque transparency liquid glass panel theme light dark system style glacier afterhours porcelain ion ember bloom blueprint titanium prism jumpgate switchpath icon icons logo tinted"

@@ -94,10 +94,16 @@ private struct MapOptionsSheet: View {
                     Picker("Map style", selection: $mapStyle) {
                         Text("Standard").tag(0)
                         Text("Satellite").tag(2)
-                        Text("Satellite + labels").tag(1)
+                        Text("Satellite + names").tag(1)
                     }
+                }.elsepinSettingsRows()
+                Section {
                     Toggle("Saved pins", isOn: $preferences.showSavedPinsOnMap)
                     Toggle("Named areas", isOn: $preferences.showNamedAreasOnMap)
+                } header: {
+                    Text("Smart")
+                } footer: {
+                    Text("Saved pins appear as you zoom in.")
                 }.elsepinSettingsRows()
             }
             .elsepinSettingsScreen()

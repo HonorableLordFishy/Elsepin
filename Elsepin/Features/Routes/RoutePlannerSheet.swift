@@ -57,7 +57,13 @@ struct RoutePlannerSheet: View {
     @State private var confirmStoredRecalculation = false
     @State private var swapBeforeRecalculation = false
     private struct SectionEdit: Identifiable, Hashable {
-        let id: UUID; let routeID: UUID?; let title: String; let choice: RouteLegChoice
+        let id: UUID
+        let routeID: UUID
+        let generation: UUID
+        let title: String
+        let choice: RouteLegChoice
+        let alternatePathID: UUID?
+        let alternatePathTitle: String?
         static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
         func hash(into hasher: inout Hasher) { hasher.combine(id) }
     }
@@ -172,11 +178,13 @@ struct RoutePlannerSheet: View {
                     RouteStopSearchSheet(route: route) { place, matchedMetres in
                         pendingSearchChoice = (endpoint, place, matchedMetres, route.id)
                     }
+                    .dynamicTypeSize(typeSize)
                 } else {
                     RoutePlaceSearchSheet(title: endpoint == .origin ? "Starting point" : endpoint == .stop ? "Add stop" : "Destination",
                                           allowsDeviceOrigin: endpoint == .origin) { place in
                         pendingSearchChoice = (endpoint, place, nil, planner.selectedID)
                     }
+                    .dynamicTypeSize(typeSize)
                 }
             }
             .onChange(of: searchEndpoint) { _, endpoint in
@@ -234,7 +242,8 @@ struct RoutePlannerSheet: View {
                 RouteSectionChoiceSheet(title: item.title, choice: item.choice,
                                         keepsExactPath: route?.source.isAutomatic == false,
                                         pathFamily: planner.selectedRoute?.pathFamily(to: item.id),
-                                        alternatePathTitle: alternatePathTitle(for: item)) { choice, path, switchPath in
+                                        exceedsDirectionsStopLimit: planner.exceedsDirectionsStopLimit,
+                                        alternatePathTitle: item.alternatePathTitle) { choice, path, switchPath in
                     pendingSectionChoice = (item, choice, path, switchPath)
                 }
             }
@@ -518,14 +527,14 @@ struct RoutePlannerSheet: View {
     }
 
     private func editTimelineLeg(to place: TimelinePlace) {
+        guard !planner.isLoading, let routeID = planner.selectedID else { return }
         let choice = planner.sectionChoice(for: place.id, defaultMode: planner.draftMode)
-        editingSection = SectionEdit(id: place.id, routeID: planner.selectedID, title: "To \(place.name)", choice: choice)
-    }
-
-    private func alternatePathTitle(for item: SectionEdit) -> String? {
-        guard item.routeID == planner.selectedID, let alternate = planner.pathAlternative,
-              alternate.legID == nil || alternate.legID == item.id else { return nil }
-        return alternate.actionTitle(for: item.id)
+        let alternate = planner.pathAlternative.flatMap { alternate in
+            alternate.legID == nil || alternate.legID == place.id ? alternate : nil
+        }
+        editingSection = SectionEdit(id: place.id, routeID: routeID, generation: planner.generation,
+                                     title: "To \(place.name)", choice: choice,
+                                     alternatePathID: alternate?.selectedID, alternatePathTitle: alternate?.actionTitle(for: place.id))
     }
 
     private func timelineLegChoices(to place: TimelinePlace, previousMetres: Double?) -> [RouteLegChoice] {
@@ -897,8 +906,11 @@ struct RoutePlannerSheet: View {
         editingSection = nil
         Task { @MainActor in
             await Task.yield()
-            guard planner.isPresented, !hasJourney, pending.leg.routeID == planner.selectedID else { return }
+            guard planner.isPresented, !hasJourney, !planner.isLoading,
+                  pending.leg.routeID == planner.selectedID, pending.leg.generation == planner.generation else { return }
             if pending.switchPath {
+                guard let alternateID = pending.leg.alternatePathID,
+                      alternateID == planner.pathAlternative?.selectedID else { return }
                 let edit = pending.choice == pending.leg.choice ? nil : pending.choice
                 planner.switchDraftPath(movement: edit, for: pending.leg.id)
             } else {

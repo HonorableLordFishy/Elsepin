@@ -19,6 +19,87 @@ final class DeveloperLogObserver {
     private var joystickInterpolations = 0
     private var joystickRecenters = 0
     private var joystickCameraChanges = 0
+    private var routeTurnCapture: RouteTurnCapture?
+    private var routeTurnCaptureTask: Task<Void, Never>?
+    var routeTurnCaptureActive: Bool { routeTurnCapture != nil }
+
+    private struct RouteTurnCapture {
+        let id = UUID()
+        let started = ProcessInfo.processInfo.systemUptime
+        var routeID: UUID?
+        var lastViewport: TimeInterval = -.infinity
+        var samples: [String] = []
+        var dropped = 0
+
+        mutating func append(_ kind: String, at time: TimeInterval, values: [Double]) {
+            guard samples.count < 192 else { dropped += 1; return }
+            let milliseconds = DiagnosticNumber.rounded((time - started) * 1000)
+            samples.append(([kind, milliseconds] + values.map(DiagnosticNumber.rounded)).joined(separator: ","))
+        }
+    }
+
+    @discardableResult
+    func startRouteTurnCapture() -> Bool {
+        guard DeveloperLogStore.shared.enabled else { return false }
+        finishRouteTurnCapture(reason: "restarted")
+        let capture = RouteTurnCapture()
+        routeTurnCapture = capture
+        DeveloperLogStore.shared.record("route_turn_capture_started", ["capture": capture.id.uuidString])
+        recordEnergy(reason: "route_turn_capture_start")
+        routeTurnCaptureTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            self?.finishRouteTurnCapture(reason: "time_limit")
+        }
+        return true
+    }
+
+    func finishRouteTurnCapture(reason: String) {
+        guard let capture = routeTurnCapture else { return }
+        routeTurnCaptureTask?.cancel()
+        routeTurnCaptureTask = nil
+        routeTurnCapture = nil
+        let log = DeveloperLogStore.shared
+        guard log.enabled else { return }
+        let id = capture.id.uuidString
+        for start in stride(from: 0, to: capture.samples.count, by: 8) {
+            let end = min(start + 8, capture.samples.count)
+            log.record("route_turn_capture_samples", ["capture": id, "index": String(start),
+                "samples": capture.samples[start..<end].joined(separator: "\n")])
+        }
+        log.record("route_turn_capture_finished", ["capture": id, "reason": reason,
+            "route": capture.routeID?.uuidString ?? "none", "samples": String(capture.samples.count),
+            "omitted": String(capture.dropped),
+            "columns_write": "kind,elapsed_ms,from_metres,to_metres,interval_ms,latency_ms,turns,vertices,truncated,chord_error_metres,cruise_mph_rounded,smooth",
+            "columns_map": "kind,elapsed_ms,metres,marker_x,marker_y,center_offset_metres,zoom_metres,heading,following"])
+        recordEnergy(reason: "route_turn_capture_end")
+    }
+
+    func recordRouteTurnWrite(route: PlannedRoute, from: Double, to: Double, dispatch: TimeInterval,
+                              accepted: TimeInterval, interval: TimeInterval, cruise: Double, smooth: Bool) {
+        guard routeTurnCapture != nil else { return }
+        if routeTurnCapture?.routeID == nil { routeTurnCapture?.routeID = route.id }
+        guard routeTurnCapture?.routeID == route.id else {
+            finishRouteTurnCapture(reason: "route_replaced")
+            return
+        }
+        let span = route.track.turnSpan(from: from, to: to)
+        routeTurnCapture?.append("write", at: accepted,
+            values: [from, to, interval * 1000, (accepted - dispatch) * 1000, Double(span.turns),
+                     Double(span.examined), span.truncated ? 1 : 0, span.chordError, cruise / 0.44704, smooth ? 1 : 0])
+    }
+
+    func mayRecordRouteTurnViewport(routeID: UUID) -> Bool {
+        guard let capture = routeTurnCapture, capture.routeID == routeID else { return false }
+        return ProcessInfo.processInfo.systemUptime - capture.lastViewport >= 0.25
+    }
+
+    func recordRouteTurnViewport(metres: Double, marker: CGPoint, offset: Double, zoom: Double,
+                                 heading: Double, following: Bool) {
+        let now = ProcessInfo.processInfo.systemUptime
+        routeTurnCapture?.lastViewport = now
+        routeTurnCapture?.append("map", at: now,
+            values: [metres, Double(marker.x), Double(marker.y), offset, zoom, heading, following ? 1 : 0])
+    }
 
     func start(session: SpoofSession) {
         guard !started else { return }; started = true
@@ -49,6 +130,7 @@ final class DeveloperLogObserver {
                 Task { @MainActor in
                     if name == UIApplication.willResignActiveNotification || name == UIApplication.didEnterBackgroundNotification {
                         Self.shared.stopEnergySampling()
+                        Self.shared.finishRouteTurnCapture(reason: "app_inactive")
                     } else {
                         Self.shared.updateEnergySampling()
                         Self.shared.updateNetworkMonitors()
@@ -62,6 +144,7 @@ final class DeveloperLogObserver {
             Task { @MainActor in
                 Self.shared.updateNetworkMonitors()
                 Self.shared.updateEnergySampling()
+                if !DeveloperLogStore.shared.enabled { Self.shared.finishRouteTurnCapture(reason: "logging_disabled") }
             }
         })
         session.$status.removeDuplicates().sink { status in

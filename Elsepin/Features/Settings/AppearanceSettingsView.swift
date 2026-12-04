@@ -119,7 +119,7 @@ struct AppearanceSettingsView: View {
                                 preferences.interfaceScale = scale
                             }
                         }
-                    ), in: Double(InterfaceScale.smallest.rawValue)...Double(InterfaceScale.largest.rawValue),
+                    ), in: Double(InterfaceScale.ultraCompact.rawValue)...Double(InterfaceScale.largest.rawValue),
                            step: 1, label: { Text("Interface size") })
                         .labelsHidden()
                         .frame(minHeight: 44)
@@ -134,11 +134,15 @@ struct AppearanceSettingsView: View {
                 Text("Walking route · 1.2 mi").elsepinSupportingText()
                     .accessibilityIdentifier("appearance.previewDetail")
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, preferences.interfaceScale.compactMetric(regular: 6, compact: 6, textSize: typeSize))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Layout preview")
             if preferences.interfaceScale != .standard {
-                Button("Reset to Standard") { preferences.interfaceScale = .standard }
+                Button { preferences.interfaceScale = .standard } label: {
+                    Label("Reset to Standard", systemImage: "arrow.counterclockwise")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                    .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
                     .accessibilityIdentifier("appearance.resetScale")
             }
         } header: { Text("Text & spacing") } footer: {

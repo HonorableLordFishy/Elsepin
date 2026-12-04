@@ -50,7 +50,8 @@ final class AppResetTests: XCTestCase {
         personal.set(Data(#"{"material":"solid","textSize":"large"}"#.utf8), forKey: AppearanceOverrides.defaultsKey)
         XCTAssertEqual(InterfaceScale.stored(in: personal), .standard)
 
-        XCTAssertEqual(InterfaceScale.allCases, [.smallest, .small, .standard, .large, .largest])
+        XCTAssertEqual(InterfaceScale.allCases, [.ultraCompact, .extraCompact, .smallest, .small, .standard, .large, .largest])
+        XCTAssertEqual(InterfaceScale.allCases.map(\.rawValue), Array(-2...4))
         for scale in InterfaceScale.allCases {
             personal.set(scale.rawValue, forKey: InterfaceScale.defaultsKey)
             XCTAssertEqual(InterfaceScale.stored(in: personal), scale)

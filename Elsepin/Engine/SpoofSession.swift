@@ -97,6 +97,8 @@ final class SpoofSession: ObservableObject {
     }
     @Published private(set) var stopProgress = RouteStopProgress()
     @Published private(set) var jumpUndo: RouteJumpUndo?
+    @Published private(set) var routeSeekCompletion: RouteSeekCompletion?
+    var pendingRouteSeekID: UUID? { pendingSeek?.trace.id }
     private var pendingSeek: (selection: AcceptedRouteSeek, wasPaused: Bool, restore: RouteJumpUndo?, trace: RouteDiagnosticAttempt)? {
         didSet { routeControls.signal() }
     }
@@ -365,7 +367,7 @@ final class SpoofSession: ObservableObject {
     }
 
     var backupPreferences: BackupPreferences {
-        BackupPreferences(usualSpeeds: usualSpeeds, glassPanel: preferences.glassPanel,
+        var backup = BackupPreferences(usualSpeeds: usualSpeeds, glassPanel: preferences.glassPanel,
             appearance: preferences.appearance, smoothMovement: smoothMovement,
             preferWalkingPaths: AppDataWorkspace.defaults.bool(forKey: "locus.preferWalkingPaths"), shortcuts: preferences.panelShortcuts,
             display: BackupDisplayPreferences(liveActivities: preferences.liveActivities, hideLocation: preferences.hideLocation,
@@ -376,10 +378,13 @@ final class SpoofSession: ObservableObject {
                 mapStyle: mapStyleIndex, connectionCheckSeconds: preferences.connectionCheckSeconds,
                 showFindMyStatus: preferences.showFindMyStatus, showLife360Status: preferences.showLife360Status,
                 showSavedPinsOnMap: preferences.showSavedPinsOnMap, showNamedAreasOnMap: preferences.showNamedAreasOnMap,
-                mapPinSize: preferences.mapPinSize, mapPinVisibilityMiles: preferences.mapPinVisibilityMiles), speedUnit: preferences.speedUnit,
+                mapPinSize: preferences.mapPinSize, mapPinVisibilityMiles: preferences.mapPinVisibilityMiles,
+                mapInterface: preferences.mapInterface, showVPNShortcut: preferences.showVPNShortcut), speedUnit: preferences.speedUnit,
             visualStyle: preferences.visualStyle, material: preferences.appearanceOverrides.material,
-            font: AppearanceFixed.font, textSize: AppearanceFixed.textSize, interfaceScale: preferences.interfaceScale,
+            font: AppearanceFixed.font, textSize: AppearanceFixed.textSize,
             turnJumpLeadSeconds: preferences.turnJumpLeadSeconds)
+        backup.setInterfaceScale(preferences.interfaceScale)
+        return backup
     }
     func importLibraryPlaces(_ places: [BackupPlace], settings: BackupPreferences?, updatePlaces: Bool = true) {
         if updatePlaces {
@@ -398,7 +403,7 @@ final class SpoofSession: ObservableObject {
             if let material = settings.material { preferences.appearanceOverrides.material = material }
             else { preferences.glassPanel = settings.glassPanel }
             if let style = settings.visualStyle { preferences.visualStyle = style }
-            if let scale = settings.interfaceScale { preferences.interfaceScale = scale }
+            if let scale = settings.resolvedInterfaceScale { preferences.interfaceScale = scale }
             if let lead = settings.turnJumpLeadSeconds { preferences.turnJumpLeadSeconds = lead }
             preferences.appearance = "theme"
             if let unit = settings.speedUnit { preferences.speedUnit = unit }
@@ -417,6 +422,8 @@ final class SpoofSession: ObservableObject {
                 if let show = display.showNamedAreasOnMap { preferences.showNamedAreasOnMap = show }
                 if let size = display.mapPinSize { preferences.mapPinSize = size }
                 if let miles = display.mapPinVisibilityMiles { preferences.mapPinVisibilityMiles = miles }
+                if let layout = display.mapInterface { preferences.mapInterface = layout }
+                if let show = display.showVPNShortcut { preferences.showVPNShortcut = show }
                 preferences.connectionAlerts = display.connectionAlerts
                 preferences.reminderMinutes = display.reminderMinutes
                 if let seconds = display.connectionCheckSeconds { preferences.connectionCheckSeconds = seconds }
@@ -615,6 +622,7 @@ final class SpoofSession: ObservableObject {
             trace.record("rejected", ["reason": "undo_unavailable_expired_or_connection_not_ready"]); return
         }
         nextRouteTask?.cancel(); nextRouteTask = nil; nextRouteDueAt = nil
+        routeSeekCompletion = nil
         pendingSeek = (accepted, undo.wasPaused, undo, trace)
         trace.record("queued", ["epoch": String(epoch)])
         routeJumping = true
@@ -969,7 +977,7 @@ final class SpoofSession: ObservableObject {
                         routeJumping = false
                         journey?.state = RouteRefreshPolicy.stateAfterPause(paused: routePaused, writeInFlight: false,
                                                                            waitingAtStop: stopProgress.currentID != nil)
-                        seek.trace.record("rejected", ["reason": "approach_already_passed"])
+                        seek.trace.record("rejected", ["reason": "reviewed_direction_changed"])
                         lastError = "Your route position changed. Review the jump again."
                         publishActivity(force: true)
                         continue
@@ -996,6 +1004,8 @@ final class SpoofSession: ObservableObject {
                     routePaused = seek.wasPaused
                     journey?.state = RouteRefreshPolicy.stateAfterPause(paused: routePaused, writeInFlight: false,
                                                                        waitingAtStop: stopProgress.currentID != nil)
+                    routeSeekCompletion = RouteSeekCompletion(attemptID: seek.trace.id, routeID: plan.id,
+                                                               generation: ticket, metres: target)
                     seek.trace.record("completed", ["result": "location_command_accepted", "metres": String(target),
                                                     "travel": routePaused ? "paused" : "moving"])
                     publishActivity(force: true)
@@ -1095,6 +1105,11 @@ final class SpoofSession: ObservableObject {
                 }
 #endif
                 clock.confirm(now: confirmedAt)
+                if DeveloperLogObserver.shared.routeTurnCaptureActive {
+                    DeveloperLogObserver.shared.recordRouteTurnWrite(route: plan, from: current.travelledMetres,
+                        to: target, dispatch: dispatchAt, accepted: confirmedAt,
+                        interval: confirmedAt - lastMovementConfirmation, cruise: cruise, smooth: currentSmoothMovement)
+                }
                 samples.append(metres: target - current.travelledMetres, seconds: confirmedAt - lastMovementConfirmation)
                 lastMovementConfirmation = confirmedAt
                 measuredRouteSpeed = routePaused || sampledRevision != speedRevision ? 0 : samples.metresPerSecond
@@ -1251,12 +1266,21 @@ final class SpoofSession: ObservableObject {
     }
 
     func jumpBeforeManeuver(routeID: UUID, generation: Int, stepIndex: Int, leadSeconds: Int,
-                            reviewedMetres: Double, direction: RouteSeekDirection, pairing: PairingStore) -> Bool {
+                            reviewedMetres: Double, direction: RouteSeekDirection, pairing: PairingStore,
+                            trace: RouteDiagnosticAttempt) -> Bool {
         guard let target = maneuverJumpTarget(routeID: routeID, generation: generation,
             stepIndex: stepIndex, leadSeconds: leadSeconds), abs(reviewedMetres - target) < 0.01,
-              canReviewManeuverJump(to: target, direction: direction) else { return false }
+              canReviewManeuverJump(to: target, direction: direction) else {
+            trace.record("rejected", ["reason": "review_changed"])
+            return false
+        }
         return seekRoute(RouteSeek(routeID: routeID, metres: target, expiresAt: Date().addingTimeInterval(30)),
-                         pairing: pairing, direction: direction)
+                         pairing: pairing, trace: trace, direction: direction)
+    }
+
+    func consumeRouteSeekCompletion(_ attemptID: UUID) {
+        guard routeSeekCompletion?.attemptID == attemptID else { return }
+        routeSeekCompletion = nil
     }
 
     @discardableResult
@@ -1268,7 +1292,8 @@ final class SpoofSession: ObservableObject {
         guard let plan = activeRoute,
               let accepted = AcceptedRouteSeek(selection, routeID: plan.id, now: Date(), direction: direction) else {
             trace.record("rejected", ["reason": "marker_expired_invalid_or_route_changed"])
-            lastError = "This route marker expired. Hold the route again to choose a point."
+            lastError = direction == nil ? "This route marker expired. Hold the route again to choose a point."
+                : "This jump is no longer available. Review the step again."
             return false
         }
         guard canEditRouteMovement, isSpoofing, pairing.hasPairingFile else {
@@ -1277,6 +1302,7 @@ final class SpoofSession: ObservableObject {
             return false
         }
         nextRouteTask?.cancel(); nextRouteTask = nil; nextRouteDueAt = nil
+        routeSeekCompletion = nil
         pendingSeek = (accepted, routePaused, nil, trace)
         trace.record("queued", ["epoch": String(epoch)])
         routeJumping = true
@@ -1400,6 +1426,7 @@ final class SpoofSession: ObservableObject {
         routeWorkerID = UUID()
         pendingSeek?.trace.record("cancelled_or_replaced")
         pendingSeek = nil
+        routeSeekCompletion = nil
         routeJumping = false
         jumpUndo = nil
         motionSpeed = 0

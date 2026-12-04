@@ -1,5 +1,9 @@
 # Current work
 
+Build 111 on `codex/build111-route-map` integrates the leg editor, acknowledged route jumps, map presets, compact sizes and experimental VPN visibility. New directions is the default across routing families. Restore is a separate choice while the movement mode is stable. In Settings, the circle on Appearance toggles Minimize UI, and Display & alerts contains its presets. Enable the optional shield under Development VPN (Experimental). Speed is available in Panel shortcuts.
+
+The build 111 workflow runs the focused route, camera, preset, typography, connection and tight-turn checks. Record the run and physical acceptance separately. Compare the synthetic close-turn observations with signed-phone playback before changing native write cadence. The build 108 Files-picker restore journey still needs its own verification.
+
 Build 110 development adds a **Development VPN** Settings row, compact map shortcut and explicit direct Wi-Fi test. A successful pairing handshake to the iPhone’s own Wi-Fi address enables selecting that path for the real Teleport and Stop commands. Physical verification remains open. The one-minute signing test is a separate option. [Device steps](DEVELOPMENT-TUNNEL.md).
 
 The opt-in VPN now has a one-minute connection test, native iOS status, cancellation, disconnect and removal in Settings. Signed-device acceptance and developer traffic remain open. Use the [prototype handoff](DEVELOPMENT-TUNNEL.md) for scope and device steps.

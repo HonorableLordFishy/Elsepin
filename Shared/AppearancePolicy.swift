@@ -34,9 +34,12 @@ enum AppearanceFixed {
 }
 
 enum InterfaceScale: Int, Codable, CaseIterable, Sendable {
+    case ultraCompact = -2, extraCompact = -1
     case smallest = 0, small, standard, large, largest
 
     static let defaultsKey = "shift.interfaceScale"
+    var compactSteps: Int { max(0, Self.smallest.rawValue - rawValue) }
+    var usesCompactLayout: Bool { rawValue <= Self.smallest.rawValue }
 
     static func stored(in defaults: UserDefaults) -> Self {
         (defaults.object(forKey: defaultsKey) as? Int).flatMap(Self.init(rawValue:)) ?? .standard
@@ -44,7 +47,9 @@ enum InterfaceScale: Int, Codable, CaseIterable, Sendable {
 
     var title: String {
         switch self {
-        case .smallest: return "Smallest"
+        case .ultraCompact: return "Ultra compact"
+        case .extraCompact: return "Extra compact"
+        case .smallest: return "Compact"
         case .small: return "Small"
         case .standard: return "Standard"
         case .large: return "Large"
