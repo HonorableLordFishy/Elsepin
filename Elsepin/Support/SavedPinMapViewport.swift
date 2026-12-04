@@ -7,9 +7,17 @@ import SwiftUI
     private(set) var rect: MKMapRect?
     private(set) var widthMeters: Double?
     private var cadence = SavedPinRefreshCadence()
+    private var projection: FlatMapViewportProjection?
 
-    func update(rect: MKMapRect, size: CGSize, heading: Double = 0, latitude: Double = 0, project: (CGPoint) -> CLLocationCoordinate2D?) {
+    func localPoint(for coordinate: CLLocationCoordinate2D, size: CGSize) -> CGPoint? {
+        guard let projection, projection.size == size else { return nil }
+        let point = MKMapPoint(coordinate)
+        return projection.screenPoint(for: CGPoint(x: point.x, y: point.y))
+    }
+
+    func update(rect: MKMapRect, size: CGSize, heading: Double = 0, latitude: Double = 0, pitch: Double = 0, project: (CGPoint) -> CLLocationCoordinate2D?) {
         self.rect = rect
+        projection = nil
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return }
         // A short sample avoids shortest-path wrapping at the date line and
         // world zoom levels. Pitch is disabled on both of these map surfaces.
@@ -31,6 +39,12 @@ import SwiftUI
             .distance(from: CLLocation(latitude: right.latitude, longitude: right.longitude))
         widthMeters = SavedPinVisibility.mapWidthMeters(sampleMeters: distance,
             samplePoints: halfSample * 2, viewportPoints: size.width)
+        if abs(pitch) < 0.001, abs(latitude) < 80, let widthMeters, widthMeters < 100_000 {
+            let a = MKMapPoint(left), b = MKMapPoint(right)
+            projection = FlatMapViewportProjection(left: CGPoint(x: a.x, y: a.y),
+                right: CGPoint(x: b.x, y: b.y), sampleWidth: 2 * halfSample,
+                size: size, worldWidth: MKMapRect.world.size.width)
+        }
     }
 
     func isVisible(maximumMiles: Double) -> Bool {
