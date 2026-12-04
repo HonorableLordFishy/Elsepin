@@ -381,7 +381,13 @@ struct MapHomeView: View {
                    (0...50_000_000).contains(context.camera.distance) {
                     validationMapZoomSettled = String(Int(context.camera.distance.rounded()))
                 }
-                if ValidationFixture.scenario == "map-pins" { pinVisibilityProbe.didSettle(camera: context.camera) }
+                if ValidationFixture.scenario == "map-pins" {
+                    pinVisibilityProbe.didSettle(camera: context.camera)
+                    if let correction = pinVisibilityProbe.nextEdgeDistance(widthMeters: savedPinViewport.widthMeters) {
+                        position = .camera(MapCamera(centerCoordinate: ValidationFixture.points[1],
+                                                     distance: correction, heading: 0, pitch: 0))
+                    }
+                }
                 if ValidationFixture.scenario == "paused", let route = session.activeRoute, let journey = session.journey {
                     // Sample the line ahead of the paused fixture. UI tests use the actual visible map area.
                     validationRouteHoldPoints = [80.0, 60.0, 100.0].compactMap { offset in
@@ -457,19 +463,6 @@ struct MapHomeView: View {
                         .allowsHitTesting(false)
                 }
             }
-            .overlay(alignment: .topLeading) {
-                if ValidationFixture.scenario == "map-pins" {
-                    ValidationPinVisibilityControls(probe: pinVisibilityProbe, move: setValidationPinCamera)
-                    .padding(.leading, 16).padding(.top, 205)
-                }
-            }
-            .overlay(alignment: .topLeading) {
-                if ValidationFixture.scenario == "map-pins" {
-                    ValidationPinchSurface()
-                        .frame(width: 300, height: 90)
-                        .padding(.leading, 16).padding(.top, 280)
-                }
-            }
 #endif
     }
 
@@ -477,6 +470,7 @@ struct MapHomeView: View {
     private func setValidationPinCamera(_ action: String) {
         followMovement = false
         preferences.mapPinVisibilityMiles = 1
+        pinVisibilityProbe.request(action)
         let center = ValidationFixture.points[1]
         switch action {
         case "near":
@@ -706,6 +700,17 @@ struct MapHomeView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+#if ELSEPIN_UI_TESTING
+        .overlay(alignment: .topLeading) {
+            if ValidationFixture.scenario == "map-pins" {
+                VStack(alignment: .leading, spacing: 5) {
+                    ValidationPinVisibilityControls(probe: pinVisibilityProbe, move: setValidationPinCamera)
+                    ValidationPinchSurface().frame(width: 300, height: 90)
+                }
+                .padding(.leading, 12).padding(.top, toolsHeight + 4)
+            }
+        }
+#endif
 #if ELSEPIN_UI_TESTING
         .overlay(alignment: .top) {
             if let workload = ValidationFixture.mapZoomWorkload {

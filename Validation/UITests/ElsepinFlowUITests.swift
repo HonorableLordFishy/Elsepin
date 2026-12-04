@@ -917,8 +917,15 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("map-pins", narrow: false)
         reachable("session.pause"); reachable("session.stop")
         app.buttons["Collapse route details"].tap()
-        XCTAssertTrue(app.buttons["validation.pin.near"].isHittable)
-        app.buttons["validation.pin.near"].tap()
+        func requestCamera(_ action: String) {
+            let button = app.buttons["validation.pin." + action]
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            let ack = app.staticTexts["validation.pinRequest"]
+            let received = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", action), object: ack)
+            XCTAssertEqual(XCTWaiter.wait(for: [received], timeout: 5), .completed)
+        }
+        requestCamera("near")
         let count = app.staticTexts["validation.pinCount"]
         func expectPins(_ shown: Bool) {
             let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -953,7 +960,7 @@ final class ElsepinFlowUITests: XCTestCase {
         expectPins(true)
         XCTAssertLessThan(Double(app.staticTexts["validation.pinWidth"].label) ?? 2, 1)
         XCTAssertGreaterThan(value("validation.pinLiveShows"), shows, "Pins must reappear in a continuous callback, before camera settles")
-        app.buttons["validation.pin.edge"].tap()
+        requestCamera("edge")
         expectPins(true)
         // Wait for this camera's settled sample before comparing its heading.
         let width = app.staticTexts["validation.pinWidth"]
@@ -961,13 +968,20 @@ final class ElsepinFlowUITests: XCTestCase {
             let miles = Double(width.label) ?? 0
             return miles > 0.85 && miles < 0.95
         }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [edge], timeout: 8), .completed)
+        let edgeResult = XCTWaiter.wait(for: [edge], timeout: 8)
+        let observed = Int(((Double(width.label) ?? -1) * 1_000).rounded())
+        let evidence = XCTAttachment(string: "Projected horizontal width in thousandths of a mile")
+        evidence.name = "pin-edge-millimiles-" + String(observed)
+        evidence.lifetime = .keepAlways
+        add(evidence)
+        XCTAssertEqual(edgeResult, .completed)
         let before = Double(width.label)!
         let beforeLegend = legend.value as? String
         let settled = value("validation.pinSettled")
-        app.buttons["validation.pin.rotate"].tap()
+        requestCamera("rotate")
         let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            value("validation.pinSettled") > settled
+            let heading = Double(self.app.staticTexts["validation.pinHeading"].label) ?? -1
+            return value("validation.pinSettled") > settled && abs(heading - 45) < 0.5
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 8), .completed)
         expectPins(true)
@@ -1546,8 +1560,19 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(preview.exists)
 
         for usage in [alternate, initial] {
+            // A presented sheet can expose an AX segment before its hit frame
+            // stops moving. Tap its actual center once the frame is stable.
+            var previousFrame: CGRect?
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard usage.button.exists && usage.button.isHittable else { return false }
+                let frame = usage.button.frame
+                defer { previousFrame = frame }
+                return !frame.isEmpty && previousFrame == frame
+            }, object: nil)
+            let readyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 5)
+            XCTAssertEqual(readyResult, .completed)
             diagnosticPhase("\(usage.phase)_tap_requested")
-            usage.button.tap()
+            usage.button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             diagnosticPhase("\(usage.phase)_tap_returned")
             let observation = MarkerPredicateObservation()
             let matchingState = XCTNSPredicateExpectation(

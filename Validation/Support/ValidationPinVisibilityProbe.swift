@@ -38,6 +38,25 @@ struct ValidationGestureTraceView: View {
         if self.width != miles { self.width = miles }
         if self.pins != pins { self.pins = pins }
     }
+    @Published private(set) var requested = ""
+    private var remainingAdjustments = 0
+
+    func request(_ action: String) {
+        requested = action
+        remainingAdjustments = action == "edge" ? 3 : 0
+    }
+
+    // MapKit may pad a requested map rect. Calibrate the *camera* against
+    // its settled ground span; every reported width still comes from the map.
+    func nextEdgeDistance(widthMeters: Double?) -> CLLocationDistance? {
+        guard remainingAdjustments > 0, let widthMeters, widthMeters.isFinite, widthMeters > 0,
+              let settledCamera else { return nil }
+        let ratio = 0.9 * SavedPinVisibility.metersPerMile / widthMeters
+        guard abs(ratio - 1) > 0.008 else { remainingAdjustments = 0; return nil }
+        remainingAdjustments -= 1
+        return settledCamera.distance * min(4, max(0.25, ratio))
+    }
+
     private(set) var settledCamera: MapCamera?
     func didSettle(camera: MapCamera) {
         settledCamera = camera
@@ -51,7 +70,10 @@ struct ValidationPinVisibilityControls: View {
     var body: some View {
         VStack(spacing: 2) {
             HStack {
-                Text("PIN TEST")
+                Text(probe.requested.isEmpty ? "Ready" : probe.requested)
+                    .accessibilityIdentifier("validation.pinRequest")
+                Text(String(format: "%.1f", probe.settledCamera?.heading ?? -1))
+                    .accessibilityIdentifier("validation.pinHeading")
                 Text(String(format: "%.3f", probe.width)).accessibilityIdentifier("validation.pinWidth")
                 Text(String(probe.pins)).accessibilityIdentifier("validation.pinCount")
                 Text(String(probe.liveShows)).accessibilityIdentifier("validation.pinLiveShows")
