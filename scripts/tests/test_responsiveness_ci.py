@@ -1,3 +1,4 @@
+import base64
 import importlib.util
 import io
 import json
@@ -756,6 +757,15 @@ class TightTurnEvidenceTests(unittest.TestCase):
         (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
         return manifest
 
+    def log_chunks(self, case):
+        encoded = base64.b64encode(json.dumps(case).encode()).decode()
+        chunks = [encoded[start:start + 720] for start in range(0, len(encoded), 720)]
+        condition = "{mph}-{zoom}-{camera}".format(**case)
+        return [
+            f"PRIVATE XCTest prefix ELSEPIN_TIGHT_TURN_CHUNK {condition} {index}/{len(chunks)} {chunk}"
+            for index, chunk in enumerate(chunks, 1)
+        ]
+
     def test_rejects_unlisted_fields_wrong_fixture_and_out_of_bounds_numbers(self):
         case = self.fixture()
         self.assertEqual(ci.tight_turn_payload(json.dumps(case)), case)
@@ -800,6 +810,46 @@ class TightTurnEvidenceTests(unittest.TestCase):
             self.assertEqual(set(records), {(185, "close", "fixed"), (200, "close", "fixed")})
             self.assertEqual(conflicts, set())
             self.assertEqual(rejected, {(25, "close", "fixed"), (85, "close", "fixed"), (185, "close", "fixed")})
+
+    def test_attachment_reader_accepts_export_renames_and_test_identifier_urls(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            manifest = self.write_attachments(directory, [self.fixture(25), self.fixture(85)])
+            first = manifest[0]
+            first["testIdentifierURL"] = "test://com.apple.xcode/Elsepin/" + first.pop("testIdentifier")
+            exact, renamed = first["attachments"]
+            exact["suggestedHumanReadableName"] += "_0_A9D5-7A35.json"
+            new_filename = "tight-turn-measurement-85-close-fixed_0_B7F1.json"
+            (directory / renamed["exportedFileName"]).rename(directory / new_filename)
+            renamed["exportedFileName"] = new_filename
+            renamed.pop("suggestedHumanReadableName")
+            (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            evidence, conflicts, rejected, status = ci.read_tight_turn_attachments(directory)
+            self.assertEqual(status, "exported")
+            self.assertEqual(evidence, {(mph, "close", "fixed"): self.fixture(mph) for mph in (25, 85)})
+            self.assertFalse(conflicts or rejected)
+
+    def test_chunk_recovery_requires_complete_bounded_fixture_and_rejects_conflicts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            logfile = Path(temp) / "xcode.log"
+            case = self.fixture()
+            chunks = self.log_chunks(case)
+            self.assertGreater(len(chunks), 1)
+            missing_piece = self.log_chunks(self.fixture(185))[:-1]
+            mismatched_payload = [line.replace("25-close-fixed", "85-close-fixed") for line in self.log_chunks(self.fixture(25))]
+            bogus = "ELSEPIN_TIGHT_TURN_CHUNK 85-close-fixed 1/99 " + "A" * 720
+            invalid_encoding = "ELSEPIN_TIGHT_TURN_CHUNK 25-close-fixed 1/1 A"
+            logfile.write_text("\n".join([*reversed(chunks), chunks[0], *missing_piece, *mismatched_payload, bogus,
+                                          invalid_encoding]), encoding="utf-8")
+            measurements, conflicts = ci.tight_turn_log_records(logfile)
+            self.assertEqual(measurements, {(200, "close", "fixed"): case})
+            self.assertFalse(conflicts)
+            changed = {**case, "map": [[*row[:4], 27, *row[5:]] for row in case["map"]]}
+            with logfile.open("a", encoding="utf-8") as output:
+                output.write("\n" + "\n".join(self.log_chunks(changed)))
+            measurements, conflicts = ci.tight_turn_log_records(logfile)
+            self.assertFalse(measurements)
+            self.assertEqual(conflicts, {(200, "close", "fixed")})
 
     def test_report_retains_partial_evidence_and_requires_every_matched_case(self):
         cases = [self.fixture(*condition) for condition in sorted(ci.TIGHT_TURN_CASES)]
@@ -853,6 +903,33 @@ class TightTurnEvidenceTests(unittest.TestCase):
             self.assertEqual(evidence["attachment_export"], "export_failed")
             self.assertFalse(evidence["cases"])
             self.assertEqual(len(evidence["missing_cases"]), 10)
+
+    def test_report_recovers_all_fixtures_from_chunks_and_rejects_disagreement_with_attachment(self):
+        cases = [self.fixture(*condition) for condition in sorted(ci.TIGHT_TURN_CASES)]
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "tests.xcresult").mkdir()
+            (directory / "exit.json").write_text('{"exit_code":0}')
+            (directory / "xcode.log").write_text(
+                "\n".join(line for case in cases for line in self.log_chunks(case)), encoding="utf-8")
+            summary = {"passedTests": 3, "failedTests": 0, "skippedTests": 0}
+            for mismatch in (False, True):
+                with self.subTest(mismatch=mismatch):
+                    case = cases[0]
+                    key = (case["mph"], case["zoom"], case["camera"])
+                    attachment_records = {key: {**case, "map": case["map"][:-1]}} if mismatch else {}
+                    with (patch.object(ci, "xcresult_json", return_value=summary),
+                          patch.object(ci, "tight_turn_attachments",
+                                       return_value=(attachment_records, set(), set(), "no_named_attachments")),
+                          redirect_stdout(io.StringIO()) as output):
+                        self.assertEqual(ci.report(directory, "build111-tight-turns"), int(mismatch))
+                    path = directory / "tight-turn-measurements.json"
+                    evidence = json.loads(path.read_text(encoding="utf-8"))
+                    self.assertEqual(evidence["logged_cases"], 10)
+                    self.assertEqual(evidence["attachment_cases"], int(mismatch))
+                    self.assertEqual(len(evidence["cases"]), 9 if mismatch else 10)
+                    self.assertNotIn("PRIVATE", output.getvalue())
+                    self.assertNotIn("PRIVATE", path.read_text(encoding="utf-8"))
 
 
 class SeekCameraEvidenceTests(unittest.TestCase):

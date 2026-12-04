@@ -261,6 +261,7 @@ final class ElsepinRouteSeekUITests: XCTestCase {
     }
 
     private func attachTightTurnMeasurement(_ capture: String, mph: Int, zoom: String, camera: String) throws {
+        let fixture = "\(mph)-\(zoom)-\(camera)"
         var writes: [[Int]] = [], viewports: [[Int]] = []
         for line in capture.split(separator: "\n") {
             guard let record = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
@@ -268,22 +269,58 @@ final class ElsepinRouteSeekUITests: XCTestCase {
                   let details = record["details"] as? [String: String], let samples = details["samples"] else { continue }
             for sample in samples.split(separator: "\n") {
                 let fields = sample.split(separator: ",")
+                guard let kind = fields.first else { return XCTFail("\(fixture): empty capture sample") }
                 let numbers = fields.dropFirst().compactMap { Int($0) }
-                if fields.first == "write", fields.count == 12, numbers.count == 11 { writes.append(numbers) }
-                if fields.first == "map", fields.count == 9, numbers.count == 8 { viewports.append(numbers) }
+                switch kind {
+                case "write" where fields.count == 12 && numbers.count == 11: writes.append(numbers)
+                case "map" where fields.count == 9 && numbers.count == 8: viewports.append(numbers)
+                default: return XCTFail("\(fixture): malformed capture sample")
+                }
             }
         }
-        XCTAssertGreaterThanOrEqual(writes.count, 5)
-        XCTAssertGreaterThanOrEqual(viewports.count, 2)
-        XCTAssertTrue(writes.allSatisfy { $0[9] == mph && $0[10] == 0 }, "Writes must match this fixed-speed fixture")
-        XCTAssertTrue(viewports.allSatisfy { $0[7] == (camera == "follow" ? 1 : 0) }, "Viewport samples must match this camera fixture")
+        let writeBounds = [0...35_000, 0...5_000, 0...5_000, 0...5_000, 0...5_000,
+                           0...64, 0...64, 0...1, 0...5_000, mph...mph, 0...0]
+        let follow = camera == "follow" ? 1 : 0
+        let mapBounds = [0...35_000, 0...5_000, -20_000...20_000, -20_000...20_000,
+                         0...10_000, 0...10_000, -360...360, follow...follow]
+        guard (5...120).contains(writes.count) else {
+            return XCTFail("\(fixture): missing or excess acknowledged-write samples")
+        }
+        guard (2...120).contains(viewports.count) else {
+            return XCTFail("\(fixture): missing or excess viewport samples")
+        }
+        XCTAssertTrue(writes.allSatisfy { row in zip(row, writeBounds).allSatisfy { $0.1.contains($0.0) } },
+                      "\(fixture): write values outside fixture bounds")
+        XCTAssertTrue(viewports.allSatisfy { row in zip(row, mapBounds).allSatisfy { $0.1.contains($0.0) } },
+                      "\(fixture): viewport values outside fixture bounds")
+        XCTAssertTrue(writes.allSatisfy { $0[1] <= $0[2] && $0[5] <= $0[6] },
+                      "\(fixture): invalid acknowledged movement or turn counts")
+        for rows in [writes, viewports] {
+            XCTAssertTrue(zip(rows, rows.dropFirst()).allSatisfy { $0.0[0] <= $0.1[0] },
+                          "\(fixture): samples out of time order")
+        }
+        let zooms = viewports.map { $0[5] }.sorted()
+        let middle = zooms.count / 2
+        let medianZoom = (Double(zooms[(zooms.count - 1) / 2]) + Double(zooms[middle])) / 2
+        let zoomBounds: ClosedRange<Double> = zoom == "wide" ? 2_000...10_000 : 100...1_000
+        XCTAssertTrue(zoomBounds.contains(medianZoom), "\(fixture): unexpected median camera zoom")
         // Omit locations, diagnostic and route IDs, labels, and screenshots.
         let evidence: [String: Any] = ["mph": mph, "zoom": zoom, "camera": camera,
                                       "write": writes, "map": viewports]
         let json = try JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys])
+        XCTAssertLessThanOrEqual(json.count, 16_384, "\(fixture): evidence exceeds the report limit")
         let attachment = XCTAttachment(data: json, uniformTypeIdentifier: "public.json")
-        attachment.name = "tight-turn-measurement-\(mph)-\(zoom)-\(camera)"
+        attachment.name = "tight-turn-measurement-\(fixture)"
         attachment.lifetime = .keepAlways
         add(attachment)
+
+        // Preserve the same sanitized record if the Xcode attachment manifest omits its title.
+        let encoded = Array(json.base64EncodedString().utf8)
+        let chunkSize = 720
+        let chunks = (encoded.count + chunkSize - 1) / chunkSize
+        for (index, offset) in stride(from: 0, to: encoded.count, by: chunkSize).enumerated() {
+            let chunk = String(decoding: encoded[offset..<min(offset + chunkSize, encoded.count)], as: UTF8.self)
+            FileHandle.standardError.write(Data("ELSEPIN_TIGHT_TURN_CHUNK \(fixture) \(index + 1)/\(chunks) \(chunk)\n".utf8))
+        }
     }
 }

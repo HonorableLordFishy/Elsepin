@@ -1,5 +1,6 @@
 """Run focused UI checks and print bounded synthetic diagnostics, never raw artifacts."""
 import argparse
+import base64
 from collections import deque
 import json
 import math
@@ -150,10 +151,14 @@ TIGHT_TURN_TEST_SPEEDS = {
     SEEK + "testTightTurnsAt185MPHWithFixedAndFollowingCamera": {185},
     SEEK + "testTightTurnsAt200MPHWithFixedAndFollowingCamera": {200},
 }
-TIGHT_TURN_ATTACHMENT = re.compile(
-    r"tight-turn-measurement-(25|85|185|200)-(close|wide)-(fixed|follow)(?:_[0-9]+)*(?:\.json)?"
+TIGHT_TURN_CONDITION = r"(25|85|185|200)-(close|wide)-(fixed|follow)"
+TIGHT_TURN_ATTACHMENT = re.compile(r"tight-turn-measurement-" + TIGHT_TURN_CONDITION + r"(?=$|[_. -])")
+TIGHT_TURN_CHUNK = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_TIGHT_TURN_CHUNK " + TIGHT_TURN_CONDITION
+    + r" ([1-9][0-9]?)/([1-9][0-9]?) ([A-Za-z0-9+/=]{1,720})\s*$"
 )
 MAX_TIGHT_TURN_BYTES = 16_384
+MAX_TIGHT_TURN_CHUNKS = (4 * ((MAX_TIGHT_TURN_BYTES + 2) // 3) + 719) // 720
 PHASES = set("""
 launch_requested launch_returned permissions_begin permissions_complete
 banner_wait_begin banner_ready map_ready settings_requested settings_ready
@@ -735,20 +740,32 @@ def read_tight_turn_attachments(directory):
     manifest = read_json(directory / "manifest.json")
     if not isinstance(manifest, list):
         return measurements, conflicts, rejected, "invalid_manifest"
+    selected_records = named_attachments = 0
     for record in manifest:
-        if not isinstance(record, dict) or not isinstance(record.get("testIdentifier"), str):
+        if not isinstance(record, dict):
             continue
-        test = record["testIdentifier"].removesuffix("()").removeprefix("ElsepinValidationUITests/")
+        identifier = record.get("testIdentifier")
+        test = known_test(identifier)
+        if test not in TIGHT_TURN_TEST_SPEEDS:
+            url = record.get("testIdentifierURL")
+            if isinstance(url, str) and url.startswith("test://com.apple.xcode/"):
+                suffix = url.removeprefix("test://com.apple.xcode/")
+                if "/ElsepinValidationUITests/" in suffix:
+                    test = known_test(suffix.split("/ElsepinValidationUITests/", 1)[1])
         speeds = TIGHT_TURN_TEST_SPEEDS.get(test)
         attachments = record.get("attachments")
         if not speeds or not isinstance(attachments, list):
             continue
+        selected_records += 1
         for attachment in attachments:
-            if not isinstance(attachment, dict) or not isinstance(attachment.get("suggestedHumanReadableName"), str):
+            if not isinstance(attachment, dict):
                 continue
-            match = TIGHT_TURN_ATTACHMENT.fullmatch(attachment["suggestedHumanReadableName"])
+            match = next((match for field in ("suggestedHumanReadableName", "exportedFileName")
+                          if isinstance(value := attachment.get(field), str)
+                          and (match := TIGHT_TURN_ATTACHMENT.match(value))), None)
             if not match:
                 continue
+            named_attachments += 1
             mph, zoom, camera = int(match[1]), match[2], match[3]
             key = mph, zoom, camera
             if key not in TIGHT_TURN_CASES:
@@ -774,7 +791,8 @@ def read_tight_turn_attachments(directory):
                 conflicts.add(key)
             else:
                 measurements[key] = payload
-    return measurements, conflicts, rejected, "exported"
+    status = "exported" if named_attachments else "no_named_attachments" if selected_records else "no_selected_tests"
+    return measurements, conflicts, rejected, status
 
 
 def tight_turn_attachments(bundle):
@@ -793,6 +811,39 @@ def tight_turn_attachments(bundle):
     except (OSError, ValueError, subprocess.TimeoutExpired):
         pass
     return {}, set(), set(), "export_failed"
+
+
+def tight_turn_log_records(path):
+    """Reassemble only the explicitly framed synthetic evidence from the local XCTest log."""
+    records, conflicts = {}, set()
+    if not path.is_file():
+        return {}, conflicts
+    with path.open(encoding="utf-8", errors="replace") as log:
+        for line in log:
+            match = TIGHT_TURN_CHUNK.search(line)
+            if not match:
+                continue
+            key = int(match[1]), match[2], match[3]
+            index, total, chunk = int(match[4]), int(match[5]), match[6]
+            if key not in TIGHT_TURN_CASES or not 1 <= index <= total <= MAX_TIGHT_TURN_CHUNKS:
+                continue
+            if index < total and (len(chunk) != 720 or "=" in chunk):
+                continue
+            announced_total, chunks = records.setdefault(key, (total, {}))
+            if announced_total != total or chunks.setdefault(index, chunk) != chunk:
+                conflicts.add(key)
+    measurements = {}
+    for key, (total, chunks) in records.items():
+        if key in conflicts or len(chunks) != total:
+            continue
+        try:
+            raw = base64.b64decode("".join(chunks[index] for index in range(1, total + 1)), validate=True)
+        except ValueError:
+            continue
+        payload = tight_turn_payload(raw)
+        if payload is not None and (payload["mph"], payload["zoom"], payload["camera"]) == key:
+            measurements[key] = payload
+    return measurements, conflicts
 
 
 def run_ui(directory, focus):
@@ -885,6 +936,12 @@ def report(directory, focus):
     turns_ok = True
     if focus == "build111-tight-turns":
         measurements, conflicts, rejected, export_status = tight_turn_attachments(bundle)
+        attachment_count = len(measurements)
+        logged, log_conflicts = tight_turn_log_records(log_path)
+        conflicts |= log_conflicts
+        for key, payload in logged.items():
+            if measurements.setdefault(key, payload) != payload:
+                conflicts.add(key)
         valid_cases = measurements.keys() - conflicts - rejected
         cases = []
         for key in sorted(valid_cases):
@@ -904,7 +961,8 @@ def report(directory, focus):
                 "map_columns": ["elapsed_ms", "confirmed_metres", "marker_x_points", "marker_y_points",
                                 "center_offset_metres", "zoom_metres", "heading_degrees", "following"],
                 "missing_cases": missing, "conflicting_cases": sorted(conflicts), "rejected_cases": sorted(rejected),
-                "attachment_export": export_status, "cases": cases,
+                "attachment_export": export_status, "attachment_cases": attachment_count,
+                "logged_cases": len(logged), "cases": cases,
             }
             source = os.environ.get("GITHUB_SHA", "")
             if re.fullmatch(r"[0-9a-f]{40}", source):
@@ -912,7 +970,8 @@ def report(directory, focus):
             (directory / "tight-turn-measurements.json").write_text(
                 json.dumps(evidence, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
         emit("UI_TIGHT_TURN_CASES", {"observed": len(cases), "expected": len(TIGHT_TURN_CASES), "missing": missing,
-                                    "attachment_export": export_status})
+                                    "attachment_export": export_status, "attachment_cases": attachment_count,
+                                    "logged_cases": len(logged)})
     outcome = read_json(directory / "exit.json")
     if isinstance(outcome, dict):
         emit("UI_PROCESS", {k: outcome[k] for k in ("exit_code", "timed_out", "launch_failed")
