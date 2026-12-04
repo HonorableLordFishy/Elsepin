@@ -134,12 +134,17 @@ final class ElsepinRouteSeekUITests: XCTestCase {
         XCTAssertTrue(earlier.waitForExistence(timeout: 5))
         earlier.tap()
         XCTAssertTrue(app.staticTexts["Earlier on the route"].waitForExistence(timeout: 5))
-        let increment = app.steppers["directions.leadTime"].buttons["Increment"]
-        XCTAssertTrue(increment.waitForExistence(timeout: 5))
-        increment.tap()
+        // SwiftUI exposes the Stepper as one adjustable accessibility element.
+        // Exercise its trailing plus control without requiring a child button.
+        let leadTime = app.steppers["directions.leadTime"]
+        XCTAssertTrue(leadTime.waitForExistence(timeout: 5))
+        XCTAssertTrue(leadTime.isHittable)
+        leadTime.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         let confirm = app.buttons["directions.confirmJump"]
-        XCTAssertEqual(confirm.label, "Jump 5 seconds before this step")
-        XCTAssertTrue(confirm.isEnabled)
+        let refreshed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@ AND enabled == true",
+            "Jump 5 seconds before this step"), object: confirm)
+        XCTAssertEqual(XCTWaiter.wait(for: [refreshed], timeout: 5), .completed,
+                       "The lead-time control should refresh the backward jump to five seconds.")
         confirm.tap()
         _ = try waitForCamera(.backward) { $0.revision > later.revision
             && later.acceptedStartOffset - $0.acceptedStartOffset > 400
