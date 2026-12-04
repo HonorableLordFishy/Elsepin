@@ -1,5 +1,11 @@
 # Current work
 
+## Open build 108 handoff, 4 December 2026
+
+Build 108 app source `f7868e7` passed compilation and 38/39 UI methods. Backup selection is the sole failed method. The exported data was valid. Native Files stayed open before Elsepin received the selection on both iPhone 17 models tested. The same app code passed the complete restore in the earlier run. The next discriminating check is a signed iPhone restore. Hold the IPA pending that verification or owner approval for a clearly marked phone-test package. [Full iOS 26.2 run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47309018758) · [Earlier restore run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47289271849) · [iPhone 17 Pro Max reproduction](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47328093856).
+
+For development tunnel work, continue on `codex/development-tunnel-settings`. Settings → Connection → Development tunnel contains the external transport choice and the optional signed provider launch check. The app and extension built, and both simulator Settings tests passed. The next check is actual provider launch on a signed phone. LocalDevVPN supplies location transport. [Development tunnel build and Settings tests](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47300075527).
+
 ## Build 108 pickup candidate
 
 Continue on `codex/build108-phone-feedback`. The loaded-map joystick check passed with all three target speeds on the implementation at `34a1333`. The candidate retains all native coordinate acknowledgements, updates app-wide joystick status at second resolution, and combines visually subpoint motion until the map marker moves a full screen point. Lock screen, network transitions and physical motion remain signed-phone checks. Require production and the full iOS 26.2 suite on the same source before activating the encrypted delivery binding. [Focused evidence](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677) · [Checklist](BUILD-108-CHECKLIST.md).

@@ -1,5 +1,11 @@
 # Elsepin Change Ledger
 
+## Build 108 regression results, 4 December 2026
+
+The 12:31 AM notification corresponded to 37/39 distinct UI methods. Subsequent runs passed large-text Map options and production map zoom across the empty, 180-pin and 80,000-point route workloads. Source `f7868e7` passed 38/39. The single outstanding method stopped in system Files after a verified backup export, before Elsepin received the file. An isolated iPhone 17 Pro Max run reproduced that stage. [Earlier restore run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47289271849) · [Full iOS 26.2 run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47309018758) · [iPhone 17 Pro Max reproduction](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47328093856).
+
+The separate tunnel prototype at `72c1d01` built the host, Live Activity and optional packet tunnel extension. Two simulator Settings tests passed. Physical signing, provider launch and a working in-app transport remain open. [Development tunnel build and Settings tests](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47300075527).
+
 ## Loaded map and fixture verification
 
 On `d4afdcb` all three marker methods and all three split zoom workloads passed. Of 39 UI methods, three failed: tapping Pause late on the finite steady-state route, observing Arrived after a timed stop and verifying an iOS accessibility switch. The longer steady-route fixture, timed observation window and fresh Settings read keep the original numerical, dwell and appearance requirements. [Full result](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274934273).

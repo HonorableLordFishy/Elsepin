@@ -1,5 +1,13 @@
 # Build 108 requirements and evidence
 
+## Latest acceptance evidence, 4 December 2026
+
+- [x] Production compilation and 38/39 distinct simulator UI methods on `f7868e7`. Both map fixes passed. [Full iOS 26.2 run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47309018758).
+- [x] Loaded-map joystick at 3, 85, and 200 mph. [Joystick check](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677).
+- [x] Native settings export with the expected bytes and categories. [Full iOS 26.2 run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47309018758).
+- [ ] Verify selective restore and persistence after relaunch on the current candidate. Files stayed open after selection on two simulator models. Earlier restore passed on identical app code. [iPhone 17 Pro Max reproduction](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47328093856) · [Earlier restore run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47289271849).
+- [ ] Private build 108 pickup and signed-phone checks. Build 107 remains the installation baseline.
+
 Use this checklist with [current work](CURRENT-WORK.md), [the change ledger](CHANGE-LEDGER.md), and [the build guide](BUILDING.md). Checked items describe the source or test scope stated on that line. Open items require additional evidence. Packaging requires a full native pass on the intended source SHA.
 
 The packaged baseline is Elsepin 2.6.1 build 107 from `b26d359959ce7f2adda74527772d6568a53241ad`. Native run 47190522031 passed production app and extension compilation, 747 Swift, 127 Python, seven Rust checks, real Rust adapter checks, and 16 UI methods. [Build 107 evidence](RUST-APP-VERIFICATION-107.md).

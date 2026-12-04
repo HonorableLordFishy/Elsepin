@@ -1,5 +1,13 @@
 # Elsepin continuation checkpoint
 
+## Build 108 delivery status, 4 December 2026
+
+Build 107 remains the verified install. Build 108 source `f7868e7` compiled and passed 38 of 39 distinct simulator UI tests, including large-text Map options and all three map zoom workloads. The separate loaded-map joystick check passed at 3, 85 and 200 mph. [Full iOS 26.2 run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47309018758) · [Joystick check](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677).
+
+The exported settings file matched the original settings. On the iPhone 17 and iPhone 17 Pro Max simulators, Files stayed open when the test selected that file. Restore and relaunch passed previously with the same app code. Build 108 pickup is held pending restore verification or an explicit decision to test it on a phone. [Earlier restore run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47289271849) · [iPhone 17 Pro Max reproduction](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47328093856).
+
+The separate development tunnel prototype compiled and passed both Settings tests. Signed iPhone consent and provider launch are outstanding. Build 108 uses external LocalDevVPN. [Development tunnel build and Settings tests](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47300075527).
+
 ## Active build 108 verification
 
 The candidate uses the native acknowledgement clock and a cached flat map projection for joystick presentation. On the iPhone 17 simulator running iOS 26.2, source `34a1333` passed the separate loaded-map joystick check at 3, 85 and 200 mph with the original acceptance counts and pace tolerances. Build 107 is the verified install while exact-source verification and pickup are pending. [Joystick check](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677) · [Requirements](docs/BUILD-108-CHECKLIST.md).
