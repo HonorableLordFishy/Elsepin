@@ -3,16 +3,23 @@ import { test } from 'node:test';
 import { deleteVerifiedPickup } from '../delete-verified-pickup.mjs';
 
 const source = '1'.repeat(40);
-const binding = { source, native_run: '108000100' };
+const build = process.env.ELSEPIN_DELIVERY_BUILD ?? '108';
+const targets = {
+  108: ['codex/build108-encrypted-delivery', 'build108-encrypted-delivery.yml'],
+  109: ['codex/build109-vpn-private', 'build109-vpn-private.yml'],
+  110: ['codex/build110-vpn-private', 'build110-vpn-private.yml'],
+};
+const [branch, workflow] = targets[build];
+const binding = { source, native_run: `${build}000100` };
 const receipt = {
-  verified_locally: true, source, version: '2.6.1', build: '108',
-  run: '108000000', head: 'a'.repeat(40), sha256: 'b'.repeat(64), bytes: 1234,
+  verified_locally: true, source, version: '2.6.1', build,
+  run: `${build}000000`, head: 'a'.repeat(40), sha256: 'b'.repeat(64), bytes: 1234,
   artifact_id: 12345, artifact_digest: 'sha256:' + 'c'.repeat(64),
 };
 const run = { id: Number(receipt.run), repository: { full_name: 'HonorableLordFishy/Elsepin' }, head_sha: receipt.head,
-  head_branch: 'codex/build108-encrypted-delivery', event: 'push', path: '.github/workflows/build108-encrypted-delivery.yml',
+  head_branch: branch, event: 'push', path: `.github/workflows/${workflow}`,
   status: 'completed', conclusion: 'success' };
-const artifact = { id: receipt.artifact_id, name: 'Elsepin-108-encrypted-pickup', digest: receipt.artifact_digest,
+const artifact = { id: receipt.artifact_id, name: `Elsepin-${build}-encrypted-pickup`, digest: receipt.artifact_digest,
   workflow_run: { id: run.id, head_sha: run.head_sha, head_branch: run.head_branch }, expired: false };
 
 function fixture(overrides = {}) {

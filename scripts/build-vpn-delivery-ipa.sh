@@ -3,6 +3,12 @@ set -euo pipefail
 
 cd "$1"
 work="$2"
+build="${3:-109}"
+case "$build" in
+  109|110) ;;
+  *) echo "Unsupported VPN package build: $build" >&2; exit 1 ;;
+esac
+ipa="$work/Elsepin-2.6.1-build-$build.ipa"
 python3 scripts/check_app_identity.py
 python3 scripts/package_helpers.py --check
 xcodegen generate --spec project.tunnel-check.yml
@@ -56,5 +62,5 @@ for bundle, (entitlements, tunnel) in zip(sys.argv[1:], requirements, strict=Tru
         raise SystemExit(f'Unexpected signed entitlements for {Path(bundle).name}')
 PY
 
-(cd "$work/stage" && /usr/bin/zip -qry "$work/Elsepin-2.6.1-build-109.ipa" Payload)
-python3 scripts/check_ipa_appearance.py "$work/Elsepin-2.6.1-build-109.ipa"
+(cd "$work/stage" && /usr/bin/zip -qry "$ipa" Payload)
+python3 scripts/check_ipa_appearance.py "$ipa"

@@ -36,7 +36,7 @@ def verify_tunnel_info(package, app, bundles):
     plugins = {name.split("/")[3] for name in names if name.startswith(app + "PlugIns/")
                and name.split("/")[3]}
     if apps != {app + "Info.plist"} or plugins != {"ElsepinActivity.appex", "ElsepinTunnelCheckProvider.appex"}:
-        raise ValueError("Build 109 must contain one host and its two expected extensions")
+        raise ValueError("VPN package must contain one host and its two expected extensions")
     activity = plistlib.loads(package.read(app + "PlugIns/ElsepinActivity.appex/Info.plist"))
     provider = plistlib.loads(package.read(app + "PlugIns/ElsepinTunnelCheckProvider.appex/Info.plist"))
     if activity.get("NSExtension", {}).get("NSExtensionPointIdentifier") != "com.apple.widgetkit-extension":
@@ -60,7 +60,8 @@ def verify(package_path, expected_version, expected_build, source_root=None):
         app + "Info.plist": "com.n3mostudio.shift",
         app + "PlugIns/ElsepinActivity.appex/Info.plist": "com.n3mostudio.shift.activity",
     }
-    if expected_build == "109":
+    vpn_package = expected_build in {"109", "110"}
+    if vpn_package:
         bundles[app + "PlugIns/ElsepinTunnelCheckProvider.appex/Info.plist"] = "com.n3mostudio.shift.tunnelcheck"
     with zipfile.ZipFile(package_path) as package:
         names = package.namelist()
@@ -80,7 +81,7 @@ def verify(package_path, expected_version, expected_build, source_root=None):
             )
             if actual != (expected_version, expected_build, bundle_id):
                 raise ValueError(f"Unexpected bundle identity: {path}")
-        if expected_build == "109":
+        if vpn_package:
             verify_tunnel_info(package, app, bundles)
         if source_root is not None:
             resources = Path(source_root) / "Elsepin" / "Resources"
