@@ -3,7 +3,7 @@ name: Build and encrypt Elsepin 109 VPN phone test
 on:
   push:
     branches: [codex/build109-vpn-private]
-    paths: [.github/delivery/build109-native.json]
+    paths: [.github/delivery/build109-native.json, scripts/build-vpn-delivery-ipa.sh]
 
 permissions:
   contents: read

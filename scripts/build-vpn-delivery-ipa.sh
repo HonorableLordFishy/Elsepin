@@ -48,7 +48,7 @@ requirements = [
     ('DevelopmentTunnelCheck/Provider.entitlements', ['packet-tunnel-provider']),
 ]
 for bundle, (entitlements, tunnel) in zip(sys.argv[1:], requirements, strict=True):
-    signed = plistlib.loads(subprocess.check_output(['/usr/bin/codesign', '-d', '--entitlements', '-', bundle]))
+    signed = plistlib.loads(subprocess.check_output(['/usr/bin/codesign', '-d', '--entitlements', '-', '--xml', bundle]))
     expected = plistlib.loads(Path(entitlements).read_bytes())
     allowed = {group, vpn} if tunnel else {group}
     if (signed != expected or set(signed) != allowed
