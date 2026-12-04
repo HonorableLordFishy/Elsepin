@@ -1,0 +1,74 @@
+name: Check single-file backup import using a native document copy
+on:
+  push:
+    branches: [codex/build108-backup-document-copy]
+permissions:
+  contents: read
+jobs:
+  selective_backup:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      VALIDATION_RUNTIME_VERSION: "26.2"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare validation project and iPhone 17 simulator
+        run: |
+          brew install xcodegen xcbeautify
+          python3 -m venv .build/validation-venv
+          .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
+          xcodegen generate
+          .build/validation-venv/bin/python scripts/make_validation_project.py
+          xcodegen generate --spec project.validation.json
+          python3 scripts/wait_validation_runtime.py
+          VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
+      - name: Compile Release simulator app and tests
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Release \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify
+      - name: Boot disposable simulator
+        timeout-minutes: 15
+        run: |
+          python3 scripts/wait_validation_runtime.py --runtime "$VALIDATION_SIMULATOR_RUNTIME"
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+      - name: Install validation app with bounded phases
+        id: install
+        continue-on-error: true
+        timeout-minutes: 4
+        run: python3 scripts/setup_validation_simulator.py install --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Recover disposable simulator after retryable setup failure
+        if: ${{ !cancelled() && steps.install.outcome == 'failure' && steps.install.outputs.retryable == 'true' }}
+        timeout-minutes: 12
+        run: python3 scripts/setup_validation_simulator.py recover --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Require completed simulator setup
+        if: ${{ always() && !cancelled() && steps.install.outcome != 'skipped' }}
+        run: python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Check selective settings backup through Files and relaunch
+        id: selective_backup
+        timeout-minutes: 23
+        run: |
+          python3 scripts/stage_validation_backup.py > "$RUNNER_TEMP/selective-backup-observer.log" 2>&1 &
+          observer_pid=$!
+          trap 'kill "$observer_pid" 2>/dev/null || true; wait "$observer_pid" 2>/dev/null || true' EXIT
+          python3 scripts/responsiveness_ci.py run --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
+      - name: Report bounded test and observer evidence
+        if: ${{ !cancelled() && steps.selective_backup.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          if test -s .build/simulator-evidence/native-settings-export.json; then
+            echo 'BACKUP_EXPORT_OBSERVED true'
+          else
+            echo 'BACKUP_EXPORT_OBSERVED false'
+          fi
+          python3 scripts/responsiveness_ci.py report --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"

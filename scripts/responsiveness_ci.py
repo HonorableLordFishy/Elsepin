@@ -103,9 +103,13 @@ destination_ready location_requested location_returned local_root_ready destinat
 app_return_requested app_ready
 selection_started file_ready file_unavailable thumbnail_tapped row_tapped row_offset_tapped
 open_tapped selection_retry selection_result selection_still_open selection_dismissed_without_result
+malformed_fixture settings_export export_receipt initial_review picker_cancel malformed_review retry_review
+selective_review selective_relaunch remaining_review restored_relaunch verification_review paste_review backup_complete
+review_control_present preview_available preview_disabled backup_analyzing workspace_stale import_screen_present
+import_choice_disabled rejection_present
 """.split())
 FILES_NAV = re.compile(
-    r"(?<![A-Za-z0-9_])ELSEPIN_FILES_NAV surface=(files|picker) phase=([a-z_]+) "
+    r"(?<![A-Za-z0-9_])ELSEPIN_FILES_NAV surface=(files|picker|backup) phase=([a-z_]+) "
     r"elapsed_seconds=(\d+(?:\.\d+)?)$"
 )
 ROUTE_PAGE = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_ROUTE_PAGE (\{.*\})$")

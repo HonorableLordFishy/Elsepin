@@ -74,7 +74,7 @@ final class ElsepinBackupUITests: XCTestCase {
         filesNavigationPhase(.appReady, surface: .files, started: started)
     }
 
-    private enum FilesNavigationSurface: String { case files, picker }
+    private enum FilesNavigationSurface: String { case files, picker, backup }
     private enum FilesNavigationPhase: String {
         case activateRequested = "activate_requested", activateReturned = "activate_returned"
         case surfaceReady = "surface_ready", browseRequested = "browse_requested", browseReturned = "browse_returned"
@@ -88,6 +88,15 @@ final class ElsepinBackupUITests: XCTestCase {
         case openTapped = "open_tapped", selectionRetry = "selection_retry"
         case selectionResult = "selection_result", selectionStillOpen = "selection_still_open"
         case selectionDismissedWithoutResult = "selection_dismissed_without_result"
+        case malformedFixture = "malformed_fixture", settingsExport = "settings_export", exportReceipt = "export_receipt"
+        case initialReview = "initial_review", pickerCancel = "picker_cancel", malformedReview = "malformed_review"
+        case retryReview = "retry_review", selectiveReview = "selective_review", selectiveRelaunch = "selective_relaunch"
+        case remainingReview = "remaining_review", restoredRelaunch = "restored_relaunch", verificationReview = "verification_review"
+        case pasteReview = "paste_review", backupComplete = "backup_complete"
+        case reviewControlPresent = "review_control_present", previewAvailable = "preview_available"
+        case previewDisabled = "preview_disabled", backupAnalyzing = "backup_analyzing"
+        case workspaceStale = "workspace_stale", importScreenPresent = "import_screen_present"
+        case importChoiceDisabled = "import_choice_disabled", rejectionPresent = "rejection_present"
     }
 
     private func filesNavigationPhase(_ phase: FilesNavigationPhase, surface: FilesNavigationSurface, started: TimeInterval) {
@@ -260,6 +269,22 @@ final class ElsepinBackupUITests: XCTestCase {
         opened = opened || result.exists
         if !opened {
             let pickerStillOpen = picker.exists
+            if !pickerStillOpen && app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] == "backup-settings" {
+                let preview = app.buttons["Review selected backup"]
+                let choice = app.buttons["Choose backup file"]
+                if app.buttons["backup.review.apply"].exists { phase(.reviewControlPresent) }
+                if preview.exists { phase(preview.isEnabled ? .previewAvailable : .previewDisabled) }
+                if choice.exists {
+                    phase(.importScreenPresent)
+                    if !choice.isEnabled { phase(.importChoiceDisabled) }
+                }
+                if app.staticTexts["Analyzing backup…"].firstMatch.exists { phase(.backupAnalyzing) }
+                if app.staticTexts["The data workspace changed. Reopen this screen."].firstMatch.exists {
+                    phase(.workspaceStale)
+                }
+                if app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
+                    "This isn't a complete Elsepin backup.")).firstMatch.exists { phase(.rejectionPresent) }
+            }
             phase(pickerStillOpen ? .selectionStillOpen : .selectionDismissedWithoutResult)
             let message = pickerStillOpen
                 ? "Files stayed open after selecting the expected item."
@@ -726,18 +751,22 @@ final class ElsepinBackupUITests: XCTestCase {
     }
 
     func testSettingsExportFileSelectiveImportAndRelaunch() throws {
+        let started = ProcessInfo.processInfo.systemUptime
+        func phase(_ phase: FilesNavigationPhase) { filesNavigationPhase(phase, surface: .backup, started: started) }
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "backup-settings"
         app.launch()
         XCTAssertTrue(app.buttons["Read settings and export"].waitForExistence(timeout: 20))
         prepareFilesProvider()
+        phase(.malformedFixture)
         let malformedFilename = "Malformed-Validation-Backup.json"
         exportValidationFixture(named: malformedFilename)
         let baseline = try snapshot()
         XCTAssertEqual(baseline["readableTripCount"] as? Int, 1)
         XCTAssertEqual(baseline["pinCount"] as? Int, 1)
         let original = try settings(baseline)
+        phase(.settingsExport)
         app.buttons["Import and export"].tap()
         visible(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Backup contents'")).firstMatch).tap()
         app.buttons["Settings"].tap()
@@ -748,6 +777,7 @@ final class ElsepinBackupUITests: XCTestCase {
         capture("33-local-export-destination")
         saveToLocalFiles()
         XCTAssertTrue(app.staticTexts["Backup exported."].waitForExistence(timeout: 10))
+        phase(.exportReceipt)
         app.buttons["Close backup test"].tap()
         var exported = try snapshot()
         for _ in 0..<20 where exported["export"] == nil {
@@ -766,6 +796,7 @@ final class ElsepinBackupUITests: XCTestCase {
         app.buttons["Change disposable settings"].tap()
         let changed = try settings(snapshot())
         XCTAssertFalse(NSDictionary(dictionary: original).isEqual(to: changed))
+        phase(.initialReview)
         openImport(named: filename)
         XCTAssertEqual(app.staticTexts["backup.review.summary"].label, "No changes selected")
         XCTAssertTrue(app.buttons["Settings · Keep current"].exists)
@@ -774,6 +805,7 @@ final class ElsepinBackupUITests: XCTestCase {
         // Back retains the valid preview. Canceling Files while choosing a
         // replacement must keep that preview available and release the picker.
         let review = app.navigationBars["Review import"]
+        phase(.pickerCancel)
         review.buttons["BackButton"].tap()
         let chooseFile = app.buttons["Choose backup file"]
         XCTAssertTrue(chooseFile.waitForExistence(timeout: 5))
@@ -789,6 +821,7 @@ final class ElsepinBackupUITests: XCTestCase {
 
         // Replace through the real picker with truncated JSON. The rejection
         // must leave the previous preview available and let Files open again.
+        phase(.malformedReview)
         review.buttons["BackButton"].tap()
         XCTAssertTrue(chooseFile.waitForExistence(timeout: 5))
         chooseFile.tap()
@@ -803,6 +836,7 @@ final class ElsepinBackupUITests: XCTestCase {
         XCTAssertFalse(visible(app.buttons["backup.review.apply"]).isEnabled)
         review.buttons["BackButton"].tap()
         XCTAssertTrue(chooseFile.waitForExistence(timeout: 5))
+        phase(.retryReview)
         chooseFile.tap()
         selectFile(named: filename, captureName: "34c-valid-json-retry-in-files", until: review)
         XCTAssertFalse(visible(app.buttons["backup.review.apply"]).isEnabled)
@@ -814,6 +848,7 @@ final class ElsepinBackupUITests: XCTestCase {
         XCTAssertEqual(afterCancel["tripCount"] as? Int, baseline["tripCount"] as? Int)
         XCTAssertEqual(afterCancel["pinCount"] as? Int, baseline["pinCount"] as? Int)
 
+        phase(.selectiveReview)
         openImport(named: filename)
         expandSettings()
         visible(app.buttons["Select all settings"]).tap()
@@ -831,6 +866,7 @@ final class ElsepinBackupUITests: XCTestCase {
         expectedPartial["usualSpeeds"] = speeds
         XCTAssertTrue(NSDictionary(dictionary: partial).isEqual(to: expectedPartial), "Selective import changed an unchecked value or missed a selected value")
 
+        phase(.selectiveRelaunch)
         app.terminate()
         app.launchArguments.append("--preserve-backup-test-data")
         app.launch()
@@ -843,6 +879,7 @@ final class ElsepinBackupUITests: XCTestCase {
         XCTAssertEqual(partialAfterRelaunch["pinCount"] as? Int, baseline["pinCount"] as? Int)
         capture("35a-selective-settings-after-relaunch")
 
+        phase(.remainingReview)
         openImport(named: filename)
         expandSettings()
         XCTAssertEqual(visible(drive).value as? String, "Not selected")
@@ -853,6 +890,7 @@ final class ElsepinBackupUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["backup.review.summary"].label, "1 setting")
         applyImport()
         XCTAssertTrue(NSDictionary(dictionary: try settings(snapshot())).isEqual(to: original))
+        phase(.restoredRelaunch)
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Read settings and export"].waitForExistence(timeout: 20))
@@ -860,6 +898,7 @@ final class ElsepinBackupUITests: XCTestCase {
         XCTAssertTrue(NSDictionary(dictionary: try settings(reopened)).isEqual(to: original), "Restored settings did not persist through relaunch")
         XCTAssertEqual(reopened["tripCount"] as? Int, baseline["tripCount"] as? Int)
         XCTAssertEqual(reopened["pinCount"] as? Int, baseline["pinCount"] as? Int)
+        phase(.verificationReview)
         openImport(named: filename)
         XCTAssertFalse(visible(app.buttons["backup.review.apply"]).isEnabled, "Reimport should have no settings left to change")
         expandSettings()
@@ -872,6 +911,7 @@ final class ElsepinBackupUITests: XCTestCase {
 
         // Keep the existing paste alternative working, using bytes from the
         // real export above rather than constructing an artificial backup.
+        phase(.pasteReview)
         app.buttons["Change disposable settings"].tap()
         app.buttons["Copy exported backup text"].tap()
         app.buttons["Import and export"].tap()
@@ -885,5 +925,6 @@ final class ElsepinBackupUITests: XCTestCase {
         capture("37-paste-import-retained")
         applyImport()
         XCTAssertTrue(NSDictionary(dictionary: try settings(snapshot())).isEqual(to: original))
+        phase(.backupComplete)
     }
 }
