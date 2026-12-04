@@ -2844,26 +2844,61 @@ final class ElsepinFlowUITests: XCTestCase {
             XCTAssertTrue(text.waitForExistence(timeout: 5), "Settings: \(label)")
             text.tap()
         }
-        func toggle(_ label: String) {
+        func setSwitch(_ label: String, on page: String) {
             let control = settings.switches.matching(identifier: label).firstMatch
-            for _ in 0..<4 {
-                if control.exists && control.isHittable { break }
-                settings.swipeUp()
+            func state() -> Bool? {
+                guard control.exists else { return nil }
+                switch control.value {
+                case let value as String where ["1", "On"].contains(value): return true
+                case let value as String where ["0", "Off"].contains(value): return false
+                case let value as NSNumber where value.doubleValue == 1 || value.doubleValue == 0:
+                    return value.boolValue
+                default: return nil
+                }
             }
-            XCTAssertTrue(control.waitForExistence(timeout: 5), "Settings: \(label)")
-            let expected = enabled ? "1" : "0"
-            if control.value as? String != expected {
-                // Settings exposes the entire row as a switch on some runtimes.
-                // Hit the visible trailing toggle, then wait for its async update.
-                control.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+
+            for attempt in 0..<2 {
+                for _ in 0..<4 {
+                    if control.exists && control.isHittable { break }
+                    settings.swipeUp()
+                }
+                let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    control.exists && control.isHittable && control.isEnabled && state() != nil
+                }, object: nil)
+                guard XCTWaiter.wait(for: [ready], timeout: 6) == .completed, let current = state() else {
+                    XCTFail("Settings: \(label) switch was unavailable or did not report a readable state")
+                    return
+                }
+                if current == enabled { return }
+
+                // Preferences can expose the native switch or its entire row.
+                let width = control.frame.width
+                if width > 100 && attempt == 0 {
+                    control.coordinate(withNormalizedOffset: CGVector(dx: (width - 26) / width, dy: 0.5)).tap()
+                } else {
+                    control.tap()
+                }
+                let applied = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    state() == enabled
+                }, object: nil)
+                if XCTWaiter.wait(for: [applied], timeout: 7) == .completed { return }
+                if attempt == 0 {
+                    // Re-read the setting on a freshly opened page before any
+                    // retry. A delayed first tap must not be toggled back off.
+                    backButton().tap()
+                    open(page)
+                }
             }
-            let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: control)
-            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 5), .completed, label)
+            XCTAssertEqual(state(), enabled, "Settings: \(label) did not reach the requested state")
         }
-        open("Accessibility"); open("Display & Text Size")
-        toggle("Reduce Transparency"); toggle("Increase Contrast")
+        open("Accessibility")
+        let display = "Display & Text Size"
+        open(display)
+        setSwitch("Reduce Transparency", on: display)
+        setSwitch("Increase Contrast", on: display)
         backButton().tap()
-        open("Motion"); toggle("Reduce Motion")
+        open("Motion")
+        setSwitch("Reduce Motion", on: "Motion")
         let shot = XCTAttachment(screenshot: settings.screenshot())
         shot.name = enabled ? "accessibility-settings-enabled" : "accessibility-settings-reset"
         shot.lifetime = .keepAlways; add(shot)
