@@ -436,15 +436,11 @@ struct MapHomeView: View {
                     if let started { capture?.observe(.markerHandler, seconds: ProcessInfo.processInfo.systemUptime - started) }
                 }
 #endif
-                func project(_ coordinate: CLLocationCoordinate2D) -> CGPoint? {
-                    savedPinViewport.localPoint(for: coordinate, size: mapSize)
-                        ?? proxy.convert(coordinate, to: .named("routeMap"))
-                }
-                guard let marker = project(point.coordinate) else {
+                guard let marker = joystickScreenPoint(point.coordinate, proxy: proxy) else {
                     joystickMarkerOffsets.send(.zero)
                     return
                 }
-                let previousPoint = previous.flatMap { project($0.coordinate) }
+                let previousPoint = previous.flatMap { joystickScreenPoint($0.coordinate, proxy: proxy) }
                 var offset = CGSize.zero
                 if let previousPoint, !reduceMotion, !session.lowPower, !thermallyLimited,
                    !reducedResources, session.isSpoofing {
@@ -537,6 +533,11 @@ struct MapHomeView: View {
                 following: followMovement && !position.positionedByUser)
         }
 #endif
+    }
+
+    @MainActor private func joystickScreenPoint(_ coordinate: CLLocationCoordinate2D, proxy: MapProxy) -> CGPoint? {
+        savedPinViewport.localPoint(for: coordinate, size: mapSize)
+            ?? proxy.convert(coordinate, to: .named("routeMap"))
     }
 
     private func followJoystick(_ coordinate: CLLocationCoordinate2D, marker: CGPoint,
@@ -648,7 +649,7 @@ struct MapHomeView: View {
                 savedPinViewport.update(rect: rect, size: size,
                     heading: sketchViewport.camera?.heading ?? 0,
                     latitude: sketchViewport.camera?.centerCoordinate.latitude ?? 0,
-                    pitch: sketchViewport.camera?.pitch ?? 0) { proxy.convert($0, from: .named("routeMap")) }
+                    pitch: Double(sketchViewport.camera?.pitch ?? 0)) { proxy.convert($0, from: .named("routeMap")) }
                 legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: size.width)
                 refreshSavedPins(session.savedPins)
             }
