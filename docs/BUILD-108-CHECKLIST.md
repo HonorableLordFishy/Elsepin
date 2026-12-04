@@ -20,21 +20,34 @@ All twelve original iPhone screenshots were reviewed. The collapsed joystick and
 
 ## Build 108 evidence checkpoint
 
-| Requirements | Source state at 7989811 | Evidence still needed |
+Candidate `4e0236d2e970df4b01b99012208afb9e4d72a68c` targets 2.6.1 build 108.
+The Windows checks passed 131 Python tests, both bundle identities, generated
+project appearance and helper archives. The exact candidate native gate remains
+outstanding.
+
+| Requirements | Established evidence | Remaining acceptance |
 | --- | --- | --- |
-| 1–2 | Canonical checkout and unchanged 107 receiver package verified. Seven focused local skill adaptations, upstream revisions and license notices reviewed. | None for recovery. |
-| 3–4 | Clear removed from termination. Native write token, Stop confirmation, retry status, bounded bootstrap backoff and single help destination implemented. Activity expiry and privacy read at presentation time. | Native UI, force-quit, cellular and other-app observations. |
-| 5–6 | Exact-coordinate pin lookup and address fallback, fixed pin editor and 1–200 mph Drive limits with persistence, ETA and movement tests. | Swift and UI execution. |
-| 7–11 | Map lifecycle reviewed, narrow camera-follow and acknowledged-marker animation changes, compact trays, effective surfaces and speed-slider navigation protection. | Matched visual timing, native layout/gesture checks and physical energy. |
-| 12–14 | Per-leg path provenance, favorite planner saves, reviewed bidirectional instruction jumps and a single fixed-coordinate favorite flow. | Native and persistence regression results. |
-| 15 | Targets/tooling switched to Elsepin and checked. App/extension identifiers, ActivityKit concrete type, data contracts and legal notices retained. | XcodeGen output recovered and production Rust linkage verified on 7989811. |
-| 16 | FlareStore distribution entitlement inventory reviewed. Local signing checker and bounded authentication-failure cleanup added. | No supported same-device tunnel or signed provider result. |
-| 17 | Local integration checks passed. Native run 47242770806 requested; encrypted delivery depends on exact-source pass. | Native results, measurements, receipt, cleanup and signed phone evidence. |
+| 1–2 | Canonical checkout, unchanged local Build 107 package and seven focused skill adaptations reviewed. | Preserve 107 through verified replacement. |
+| 3–4 | Initial simulator diagnostic passed reopen-unverified, cellular-stop, failed-clear and moving Pause/Resume/Stop with fixtures. Source keeps native progress/retry evidence and gates restart after uncertain exit. | Exact-candidate check, real writes and clear counts after force-quit, cellular recovery and system-owned Live Activity expiry. |
+| 5–6 | Initial simulator passed selected custom-pin address refresh, persisted joystick speeds, saved-leg speeds and playback pace. The focused Drive checks and 200 mph ETA assertions were in the passing 757-test Swift suite. | Exact candidate UI and sustained acknowledged phone movement, plus full backup and mode matrix. |
+| 7–11 | Initial simulator passed route-tray collapse, Solid/Glass preview, large-text Map options and slider versus leading-edge Back. New benchmark records first/repeat map captures and process CPU/RSS. | Latest joystick tray and cutoff/rotation recheck, paired visual results, actual gesture recognizer confirmation and signed-phone energy. |
+| 12–14 | Initial simulator passed path restoration with edited speed, saved legs, reviewed forward turn jump and largest-text Directions. The star test failed before saving. | Fixed-pin and keyboard recheck alongside the complete-trip favorite, backward jump and persistence matrix. |
+| 15 | Source and XcodeGen output use Elsepin. Local checks confirm bundle IDs, source entitlements, appearance and helper archives. Build 108 diagnostic linked all three real Rust exports. | Exact candidate regeneration/build and signed-device relationship checks. |
+| 16 | FlareStore's published entitlement inventory, bundled native ABI and bounded SRP retry reviewed. | Signed retry and transport evidence. Apple documents remote-network tunnel use, so there is no supported same-device packet reflection provider in this candidate. |
+| 17 | First native diagnostic passed production and Rust linkage, 757 Swift, 131 Python and seven Rust tests plus 30/32 simulator UI methods. The five-case focused recheck was in progress at this checkpoint. | Both native jobs on the exact candidate, measurements, signing, IPA receipt and encrypted artifact cleanup. |
+
+The first native run at `7989811` failed at the named 0.85–0.95 mi fixture-width
+assertion before rotation and at the missing star accessibility element before
+opening Save pin. Current source sets a direct ground span, rotates the settled
+camera, and preserves the toolbar identifier through the control view. The
+focused recheck is separate from candidate validation and packaging.
+[Native diagnostic 47242770806](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) · [Focused recheck 47251029370](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47251029370) · [Detailed ledger](CHANGE-LEDGER.md).
 
 ## 1. Baseline and build identity
 
-- [ ] Verify the canonical origin, continuation branch, commit ancestry, active worktrees, dirty files, and newer handoffs. Record where unfinished work was preserved.
-- [ ] Use the next unused build number, 108 or higher, aligned across the app and affected extensions. Preserve the working 107 IPA through verified replacement.
+- [x] Verify the canonical origin, continuation branch, commit ancestry, active worktrees, dirty files, and newer handoffs. The original continuation and older worktrees remain separate. See [current work](CURRENT-WORK.md).
+- [x] Set the next unused build number, 108, in both targets and verify the source metadata. The working 107 IPA was rehashed and remains available.
+- [ ] Preserve the working 107 IPA through verified replacement.
 
 ## 2. Skills and platform references
 
@@ -114,7 +127,8 @@ All twelve original iPhone screenshots were reviewed. The collapsed joystick and
 ## 15. Branding and maintainability
 
 - [ ] Inventory Locus, relevant Shift, misspellings and obsolete owners across source, resources, generated projects, build products, tests, workflows, scripts, metadata, docs and visible text. Classify current, developer-facing, compatibility, vendor/legal and historical matches.
-- [ ] Update appropriate names, including app, Live Activity, Swift package, test suites and theme. Update project.yml, generated Xcode project, workflows, generator, Rust integration and packaging verification. Correct Brand/product.json and check drift without publishing.
+- [x] Update appropriate source names, including app, Live Activity, Swift package, test suites and theme. Update project.yml, the checked-in generated project, workflows, generator and packaging verification. Align Brand/product.json and preserve the Rust build path. [Brand map](BRAND-MAP.md).
+- [ ] Verify regenerated project drift and native Rust linkage on the exact candidate before packaging.
 - [ ] Verify build/install IDs, groups, signing relationships, Keychain and preference keys, links, backup formats, widget identities, schemas and notices. Document deliberate exceptions and any tested migration.
 - [ ] Review concrete duplicate work, view complexity, ownership, observation, stale async work, allocations and disk writes. Check indirect callers, cancellation, errors and isolation. Measure performance and reserve phone battery claims for phone evidence.
 
@@ -123,15 +137,32 @@ All twelve original iPhone screenshots were reviewed. The collapsed joystick and
 - [ ] Verify real capability/provisioning/signing for both app and packet-tunnel extension on the intended phone. Confirm configuration ownership, first-use consent, status, cancellation, useful errors, reconnect and conflict handling.
 - [ ] Verify the intended traffic scope, ordinary internet and DNS, repeat operation and external LocalDevVPN fallback. Pin and credit any reused vendor code. Confirm pairing and an actual acknowledged developer command on the intended iOS version.
 - [ ] Run signed hardware scenarios for Wi-Fi, cellular, transitions, lock, background, force-quit, reboot, reconnect, canceled consent, failed configuration, repeated starts/stops, memory and energy. Keep process-level movement execution and VPN verification independent.
-- [ ] Investigate the observed one-time SRP failure and retry cleanup using redacted evidence. Record an exact platform or signing blocker and smallest next step if applicable.
+- [x] Investigate the SRP error classification, bundled ABI and retry cleanup without credentials. Document support limits, observed vendor evidence and local signing verification. [Transport report](BUILD108-TRANSPORT-SIGNING.md).
+- [ ] Reproduce rejected-code cleanup and a single fresh pairing attempt on the signed phone. The original failure cause remains unverified.
 
 ## 17. Final validation, handoff and IPA
 
 - [ ] Run focused regressions as sections change. Finish with portable, production app/extension and native UI validation on the exact candidate SHA. Record changed expectations, failure details and runner versus app attribution. Preserve the assertions and production paths needed to exercise the change.
 - [ ] Capture simulator evidence for Smallest, Standard and accessibility sizes, light/dark, Solid/Glass, accessibility overrides and keyboard visible. Compare against the described screenshots and against the originals when available.
 - [ ] Track signed-device pairing, 200 mph movement, map responsiveness, session retention, Live Activity behavior, cellular recovery, tunnel, energy and limits separately from simulator. Provide exact short user steps when hardware access is required.
-- [ ] Update [project status](../PROJECT_STATUS.md), [current work](CURRENT-WORK.md) and [change ledger](CHANGE-LEDGER.md) with objective, source, results, limitations, compatibility exceptions and next action. Use the authorized remote Mac workflow and existing cost limits.
+- [x] Record source, diagnostic results, compatibility exceptions and current gate in [project status](../PROJECT_STATUS.md), [current work](CURRENT-WORK.md) and the [change ledger](CHANGE-LEDGER.md).
+- [ ] Record final exact-source validation and the package/cleanup outcome after the authorized Mac workflow.
 - [ ] Verify the candidate IPA through the documented authorized delivery path, including source and build identity, archive and binary contents, and authenticated pickup where used. Delete temporary encrypted pickup artifact after receipt verification. Preserve the previous IPA until the replacement is verified. Record package identity, performance tradeoffs and exact remaining phone checks.
+
+### Signed iPhone acceptance
+
+1. Sign and install the verified candidate with its Live Activity extension.
+   Record the iPhone model, iOS version and signing method. With LocalDevVPN,
+   pair and issue one acknowledged location command. On a disposable pairing
+   attempt, try a rejected code, then complete the next fresh handshake.
+2. Hold a location, background and lock the phone, then force-quit and reopen.
+   Record when Elsepin and Google Maps report a change. Exercise Keep spoofing
+   and Stop spoofing, including one failed clear and manual retry. Check whether
+   the Live Activity ends on confirmed Stop and when iOS expires it after exit.
+3. Switch Wi-Fi to cellular while holding or moving. Record continuing versus
+   starting again, then restore transport and verify explicit recovery. Run the
+   85 and 200 mph, first/repeat map, gesture and power scenarios with the
+   [map validation plan](BUILD-108-MAP-VALIDATION.md).
 
 ## Verification records
 

@@ -2,18 +2,33 @@
 
 ## Build 108 development · 3 December 2026
 
-Candidate branch `codex/build108-phone-feedback` starts at `e58154e`. The separate 107 IPA was rehashed locally and matches the recorded 66f56f9c…d6560 digest. Older dirty worktrees remain in place. Build 108 is a development candidate.
+Candidate source `4e0236d2e970df4b01b99012208afb9e4d72a68c` is on
+`codex/build108-phone-feedback` from baseline `e58154e`. Local Windows verification
+passed 131 Python checks, app/extension identity (2.6.1 build 108), generated
+project icon membership and both embedded helper archives. The Mac-generated
+project is tracked. The exact candidate still requires both native jobs to pass
+before encrypted packaging. Build 107 remains the verified local package below.
 
-The first integrated source `7989811b35222eb8365e8de20a96237a37b47531` passed 131 Python checks, app/extension identity, icon and helper archive checks on Windows. [Native verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) is in progress. Do not package from this checkpoint.
+The first integrated native diagnostic at `7989811b35222eb8365e8de20a96237a37b47531`
+passed Xcode 27.2 production app/extension compilation and three live Rust
+exports. The Xcode 26.3 job passed 757 Swift, 131 Python and seven Rust tests,
+host and simulator adapter checks, and 30 of 32 UI methods on iPhone 17, iOS 26.2.
+The rotation fixture missed its target width and the fixed-pin test could not
+find the star accessibility element. These were named assertions. The candidate
+adjusts the two paths and preserves their acceptance checks.
+[First native run 47242770806](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) · [Focused five-case recheck 47251029370 on 1bb00b5](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47251029370).
 
-All twelve original build 107 screenshots were reviewed. Stage `cf6472d` removed the standalone collapsed chevron row and tied the scale bar to the projected horizontal width. Its production compile passed in [run 47244902446](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47244902446). Stage `14cffcb` renamed the remaining Swift appearance symbols and files. [Mac generation 47245773209](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47245773209) supplied the matching Xcode project. Stage `29f5252` added per-zoom CPU and memory readings to the paired simulator captures. The 131 Python checks, identity and appearance passed locally. Nine website checks passed locally and the symlink test requires a host that permits creating symlinks.
-
-Main stages include explicit Stop and relaunch evidence (`6a1b167`), Drive 200 mph (`0fdbb34`, `9719d9b`), map controls and gestures (`220eed9`), route provenance and jumps (`0c8abb9`), pin favorites, labels and joystick rendering (`56c3e95`), target identity (`405a7af`) and signing/pairing checks (`7989811`). See the [17-part checklist](docs/BUILD-108-CHECKLIST.md). The [transport report](docs/BUILD108-TRANSPORT-SIGNING.md) explains FlareStore Basic and the outstanding signed-device/transport decision.
+Signed iPhone checks still cover pairing and retry, held location and explicit
+Stop across force-quit, cellular continuation/restart, Live Activity expiry,
+85 and 200 mph real writes, map timing/gestures and energy. External LocalDevVPN
+remains the available transport. The FlareStore Basic inventory alone cannot
+establish signed provider operation. See the [acceptance checklist](docs/BUILD-108-CHECKLIST.md)
+and [transport evidence](docs/BUILD108-TRANSPORT-SIGNING.md).
 
 Updated 3 December 2026 (America/Los_Angeles). Read this, AGENTS.md and
 docs/CURRENT-WORK.md before changing the app.
 
-## Final verified package
+## Last verified package · Build 107
 
 **Elsepin 2.6.1 (107) is built, downloaded, decrypted and verified locally.**
 Exact app source: b26d359959ce7f2adda74527772d6568a53241ad.
@@ -151,8 +166,7 @@ batches were skipped. Its exact cause is unresolved; this is not the package sou
 Do not repeat unchanged diagnostics or the already passing ARM suite merely to
 obtain another green run.
 
-Next: sign/install the verified IPA with SideStore, retaining the extension, then
-record physical-phone acceptance. Real pairing, long sessions, real-location
+Full signed-device acceptance was outstanding at the Build 107 delivery checkpoint. Real pairing, long sessions, real-location
 restoration, provider behavior and battery/heat remain unmeasured. Built-in VPN
 is unimplemented; preserve working external LocalDevVPN and consult
 docs/BUILT-IN-TUNNEL.md for entitlement/provisioning/device-prototype prerequisites.

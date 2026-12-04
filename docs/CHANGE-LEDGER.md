@@ -2,13 +2,48 @@
 
 ## Build 108 phone-feedback stages · 3 December 2026
 
-Candidate branch `codex/build108-phone-feedback` starts at `e58154e`. The separate 107 IPA was rehashed locally and matches the recorded 66f56f9c…d6560 digest. Older dirty worktrees remain in place. Build 108 is a development candidate.
+Candidate source `4e0236d2e970df4b01b99012208afb9e4d72a68c` on
+`codex/build108-phone-feedback` includes explicit Stop and relaunch evidence,
+Drive 1–200 mph, per-leg path provenance and timed turn jumps, fixed-coordinate
+pin favorites, compact trays, measured map-width scale, and Elsepin targets and
+appearance symbols. The exact-source Windows run passed 131 Python checks, app
+and extension identity, generated-project appearance and both embedded helper
+archives. Compatibility IDs, storage keys, widget/Live Activity identity and
+notices have source-level coverage. Signed install remains separate.
+[Brand and compatibility map](BRAND-MAP.md).
 
-The first integrated source `7989811b35222eb8365e8de20a96237a37b47531` passed 131 Python checks, app/extension identity, icon and helper archive checks on Windows. [Native verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) is in progress. Do not package from this checkpoint.
+| Source | Evidence | Result and limits |
+| --- | --- | --- |
+| `7989811b35222eb8365e8de20a96237a37b47531` | [Native diagnostic 47242770806](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) | Xcode 27.2 production app and extension passed. Actual 32,140,208-byte executable exposed all three Rust symbols. Xcode 26.3 functional job passed 757 Swift, 131 Python, seven Rust and both Rust adapter checks, and 30/32 UI methods on iPhone 17/iOS 26.2. Two named assertions failed, with zero UI skips. |
+| `cf6472d` | [Native stage 47244902446](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47244902446) | Production passed after removing the collapsed chevron row and projecting the scale against the camera. Functional stage outstanding at this checkpoint. |
+| `14cffcb` / `5094d28` | [Project generation 47245773209](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47245773209) | Generated production project on Mac for the appearance filename rename and imported its output. Production and regeneration drift check passed at the import stage. The functional job was still in progress. [Import-stage native run 47246594128](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47246594128). |
+| `1bb00b56e19a8074c7254d20ed63a6c6cdb8e684` | [Focused map recheck 47251029370](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47251029370) | Five repaired map and tray cases, in progress at this checkpoint. This is a separate recheck branch. |
 
-All twelve original build 107 screenshots were reviewed. Stage `cf6472d` removed the standalone collapsed chevron row and tied the scale bar to the projected horizontal width. Its production compile passed in [run 47244902446](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47244902446). Stage `14cffcb` renamed the remaining Swift appearance symbols and files. [Mac generation 47245773209](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47245773209) supplied the matching Xcode project. Stage `29f5252` added per-zoom CPU and memory readings to the paired simulator captures. The 131 Python checks, identity and appearance passed locally. Nine website checks passed locally and the symlink test requires a host that permits creating symlinks.
+The cutoff/rotation test at `7989811` timed out at line 817 while waiting for the
+0.85–0.95 mi ground span, before the rotation assertion. The fixture now sets
+the intended ground span directly and rotates the settled camera. The fixed-pin
+test failed at line 979 because it could not find `map.favorite`; current coverage
+preserves the toolbar accessibility element and includes keyboard-visible save.
+These changes address what the failing checks observed. Their native pass
+remains outstanding on the exact candidate. The first diagnostic also emitted
+Swift actor-isolation warnings in the map's joystick marker animator. The
+current source still reads the offset inside its Sendable rendering callback.
 
-Main stages include explicit Stop and relaunch evidence (`6a1b167`), Drive 200 mph (`0fdbb34`, `9719d9b`), map controls and gestures (`220eed9`), route provenance and jumps (`0c8abb9`), pin favorites, labels and joystick rendering (`56c3e95`), target identity (`405a7af`) and signing/pairing checks (`7989811`). See the [17-part checklist](BUILD-108-CHECKLIST.md). The [transport report](BUILD108-TRANSPORT-SIGNING.md) explains FlareStore Basic and the outstanding signed-device/transport decision.
+All twelve original screenshots were reviewed. The diagnostic passed route-tray
+collapse, cellular-stop fixtures, reopen-unverified, moving Pause/Resume/Stop,
+reviewed turn jump, path restore, and Solid/Glass preview. It predates the paired
+first/repeat camera benchmark with process CPU/RSS and the newest joystick-tray
+and keyboard captures. The benchmark has no reported matched result for this
+candidate. Its screenshot proxy cannot attribute tile readiness or establish
+physical energy. [Map validation and capture method](BUILD-108-MAP-VALIDATION.md).
+
+The [transport audit](BUILD108-TRANSPORT-SIGNING.md) establishes the advertised
+entitlements and bundled ABI. It keeps external LocalDevVPN and adds one bounded
+fresh handshake after the previous worker cleans up. Real pairing, signing,
+cellular, force-quit and power acceptance remain device work. The verified
+Build 107 IPA remains in place. The Build 108 encrypted pickup controls were
+prepared separately with an empty binding. No Build 108 package or release is
+recorded here. [Acceptance checklist](BUILD-108-CHECKLIST.md).
 
 ## Build 87 and feature-focused README - 15 November 2026
 
