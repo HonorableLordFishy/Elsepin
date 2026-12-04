@@ -1513,8 +1513,10 @@ final class SpoofSession: ObservableObject {
         let commandStart = Date()
         diagnosticWriteCount += 1
         trace?.record("write_requested", ["write": writeID.uuidString, "epoch": String(ticket)])
-        DeveloperLogStore.shared.record("location_write_requested", ["id": writeID.uuidString,
-            "latitude": String(coordinate.latitude), "longitude": String(coordinate.longitude), "epoch": String(ticket)])
+        if DeveloperLogStore.shared.enabled {
+            DeveloperLogStore.shared.record("location_write_requested", ["id": writeID.uuidString,
+                "latitude": String(coordinate.latitude), "longitude": String(coordinate.longitude), "epoch": String(ticket)])
+        }
         let explicit = markRecent || status == .connecting || status == .reconnecting
         let token = writeToken
         let endpoint = TunnelConfig.targetIP
@@ -1537,22 +1539,24 @@ final class SpoofSession: ObservableObject {
                   SessionLifetime.shared.acceptsWrite(token) else { return .invalidated }
             result = await send()
         }
-        var details = ["id": writeID.uuidString, "duration_ms": String(Int(Date().timeIntervalSince(commandStart) * 1000)),
-                       "current_operation": String(ticket == epoch && sessionRequested)]
-        switch result {
-        case .success: details["result"] = "accepted"
-        case .failure(let error): details["result"] = "failed"; details["stage"] = String(describing: error)
+        if trace != nil || DeveloperLogStore.shared.enabled {
+            var details = ["id": writeID.uuidString, "duration_ms": String(Int(Date().timeIntervalSince(commandStart) * 1000)),
+                           "current_operation": String(ticket == epoch && sessionRequested)]
+            switch result {
+            case .success: details["result"] = "accepted"
+            case .failure(let error): details["result"] = "failed"; details["stage"] = String(describing: error)
+            }
+            DeveloperLogStore.shared.record("location_write_result", details)
+            trace?.record("write_result", ["write": writeID.uuidString, "result": details["result"] ?? "unknown",
+                                          "current_operation": details["current_operation"] ?? "unknown"])
         }
-        DeveloperLogStore.shared.record("location_write_result", details)
-        trace?.record("write_result", ["write": writeID.uuidString, "result": details["result"] ?? "unknown",
-                                      "current_operation": details["current_operation"] ?? "unknown"])
         guard ticket == epoch, sessionRequested else { return .invalidated }
-        recoveringRoute = false
+        if recoveringRoute { recoveringRoute = false }
         if isBusy { isBusy = false }
         switch result {
         case .success(let acceptedAt):
             locationMayRemainBeforeAttempt = true
-            reopenedWithoutConnection = false
+            if reopenedWithoutConnection { reopenedWithoutConnection = false }
             let changed = status != .active
             if let confirmedName { sessionSpotName = confirmedName }
             if simulated?.latitude != coordinate.latitude || simulated?.longitude != coordinate.longitude {
@@ -1564,7 +1568,7 @@ final class SpoofSession: ObservableObject {
                 if !pinIsPreview { pin = coordinate }
                 pushRecent(coordinate)
             }
-            reliability.confirmed(configuration: reliabilityConfiguration)
+            if reliability.running { reliability.confirmed(configuration: reliabilityConfiguration) }
             let confirmedAt = Date()
             lastConfirmedAt = confirmedAt
             verification.confirmed(coordinate, at: confirmedAt)

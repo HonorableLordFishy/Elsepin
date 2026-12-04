@@ -55,6 +55,10 @@ import SwiftUI
         let system = Locale.autoupdatingCurrent.measurementSystem
         let next = MapDistanceLegend.measure(widthMeters: widthMeters, viewportPoints: viewportPoints,
                                             metric: system == .metric)
+        // Panning at a fixed zoom produces tiny changes in projected ground
+        // distance. Keep the glass scale still until its bar visibly changes.
+        if let segment, let next, segment.unit == next.unit, segment.value == next.value,
+           abs(segment.points - next.points) < 0.25 { return }
         if segment != next { segment = next }
     }
 }
