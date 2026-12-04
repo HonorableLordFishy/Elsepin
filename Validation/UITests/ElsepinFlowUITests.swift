@@ -1572,20 +1572,13 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(preview.exists)
 
         for usage in [alternate, initial] {
-            // A presented sheet can expose an AX segment before its hit frame
-            // stops moving. Tap its actual center once the frame is stable.
-            var previousFrame: CGRect?
-            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                guard usagePicker.isHittable, usage.button.exists, usage.button.isHittable else { return false }
-                let frame = usagePicker.frame.integral
-                defer { previousFrame = frame }
-                return !frame.isEmpty && previousFrame == frame
-            }, object: nil)
-            let readyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 5)
-            XCTAssertEqual(readyResult, .completed)
+            // XCTest can hit the native segment directly. Its container is an
+            // accessibility group and need not expose its own separate hit point.
+            let segment = usage.button
+            XCTAssertTrue(segment.waitForExistence(timeout: 5))
+            XCTAssertTrue(segment.isHittable)
             diagnosticPhase("\(usage.phase)_tap_requested")
-            let leftHalf = usage.button.frame.midX < usagePicker.frame.midX
-            usagePicker.coordinate(withNormalizedOffset: CGVector(dx: leftHalf ? 0.25 : 0.75, dy: 0.5)).tap()
+            segment.tap()
             diagnosticPhase("\(usage.phase)_tap_returned")
             let observation = MarkerPredicateObservation()
             let matchingState = XCTNSPredicateExpectation(
