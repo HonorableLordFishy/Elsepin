@@ -23,6 +23,11 @@ MAP_ZOOM = PERF + "testFirstAndRepeatProductionMapZoom"
 MAP_OPTIONS = FLOW + "testMapOptionsLargeTextPreservesStyleAndPresentation"
 SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
 FOCUSES = {
+    "map-recheck": [MAP_ZOOM,
+                    FLOW + "testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated",
+                    FLOW + "testStarSavesFixedPinAndTogglesWithoutRenaming",
+                    FLOW + "testJoystickTrayCollapsesWithoutSeparatingShortcuts",
+                    FLOW + "testPreparedRouteTrayCollapsesWithoutSeparatingShortcuts"],
     "startup": [STARTUP],
     "navigation": [NATIVE, LOADING],
     "performance": [TABS, LAUNCH, MAP_ZOOM],

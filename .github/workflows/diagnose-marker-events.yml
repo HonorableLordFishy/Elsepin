@@ -1,46 +1,22 @@
-name: Diagnose Elsepin marker events on iOS 26.2
+name: Recheck Build 108 map fixtures on iOS 26.2
 on:
   push:
-    branches: [codex/marker-events-107]
+    branches: [codex/build108-map-recheck]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  production_compile:
-    runs-on: xcode-27
-    timeout-minutes: 35
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Prepare production project
-        run: |
-          xcodebuild -version
-          brew install xcodegen xcbeautify
-          xcodegen generate
-      - name: Compile production app and Live Activity extension
-        run: |
-          set -o pipefail
-          xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
-            -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
-          test -d .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/PlugIns/ElsepinActivity.appex
-  marker_events_diagnostic:
+  map_regressions:
     runs-on: macos-15
     # Preserve the existing overall cap and every command/test deadline.
-    timeout-minutes: 90
+    timeout-minutes: 55
     env:
       # macOS 15 defaults to Xcode 16.4; select the installed SDK26 toolchain.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       VALIDATION_RUNTIME_VERSION: "26.2"
       # Passive event observation is diagnostic only; final acceptance disables it.
-      ELSEPIN_MARKER_PICKER_PROBE: "1"
+      ELSEPIN_MARKER_PICKER_PROBE: "0"
     defaults:
       run:
         shell: bash
@@ -139,39 +115,24 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
-      - name: Qualify marker-only diagnosis after an unidentified startup runner failure
-        id: startup_diagnostic
-        if: >-
-          ${{ !cancelled() && steps.compile_validation.outcome == 'success' &&
-              steps.simulator_ready.outcome == 'success' &&
-              steps.startup.outcome == 'failure' && steps.startup_report.outcome == 'failure' &&
-              env.ELSEPIN_MARKER_PICKER_PROBE == '1' }}
-        timeout-minutes: 1
+      - name: Run five focused map regressions
+        id: targeted
+        timeout-minutes: 20
+        run: python3 scripts/responsiveness_ci.py run --focus map-recheck --directory "$RUNNER_TEMP/map-recheck"
+      - name: Report assertion locations and retain synthetic comparison images
+        if: ${{ !cancelled() && steps.targeted.outcome != 'skipped' }}
         run: |
-          python3 scripts/allow_marker_diagnostic.py --directory "$RUNNER_TEMP/startup"
-      # The independent marker fixtures run once on the same verified device.
-      # A qualified startup runner failure stays failed while evidence is collected.
-      - name: Check moving and idle marker journeys
-        id: marker_regressions
-        # The exception collects evidence only. Failed startup/report steps
-        # remain fatal; this cannot satisfy startup or final acceptance.
-        if: >-
-          ${{ !cancelled() && steps.compile_validation.outcome == 'success' &&
-              steps.simulator_ready.outcome == 'success' &&
-              ((steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success') ||
-               (env.ELSEPIN_MARKER_PICKER_PROBE == '1' && steps.startup.outcome == 'failure' &&
-                steps.startup_diagnostic.outcome == 'success' &&
-                steps.startup_diagnostic.outputs.eligible == 'true')) }}
-        timeout-minutes: 23
-        run: |
-          python3 scripts/responsiveness_ci.py run --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
-      - name: Read passive native picker trace even after failure
-        if: ${{ !cancelled() && steps.marker_regressions.outcome != 'skipped' && env.ELSEPIN_MARKER_PICKER_PROBE == '1' }}
-        timeout-minutes: 2
-        run: |
-          python3 scripts/project_probe_trace.py --device "$VALIDATION_SIMULATOR"
-      - name: Report bounded marker evidence even after failure
-        if: ${{ !cancelled() && steps.marker_regressions.outcome != 'skipped' }}
-        timeout-minutes: 4
-        run: |
-          python3 scripts/responsiveness_ci.py report --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
+          bundle="$RUNNER_TEMP/map-recheck/tests.xcresult"
+          if test -f "$bundle/Info.plist"; then
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$RUNNER_TEMP/attachments"
+            python3 scripts/export_map_zoom_evidence.py "$RUNNER_TEMP/attachments" "$RUNNER_TEMP/visual" --layout
+          fi
+          python3 scripts/responsiveness_ci.py report --focus map-recheck --directory "$RUNNER_TEMP/map-recheck"
+      - name: Share selected synthetic results
+        if: ${{ !cancelled() && steps.targeted.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: build108-map-recheck
+          path: ${{ runner.temp }}/visual
+          retention-days: 3
+          if-no-files-found: ignore
