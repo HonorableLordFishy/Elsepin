@@ -432,21 +432,12 @@ struct MapHomeView: View {
 #if ELSEPIN_UI_TESTING
             .overlay(alignment: .topTrailing) {
                 if let workload = ValidationFixture.mapZoomWorkload {
-                    VStack(spacing: 0) {
-                        Button("Near") { setValidationMapZoom(distance: 850) }
-                            .accessibilityIdentifier("validation.mapZoom.near")
-                        Button("Wide") { setValidationMapZoom(distance: 18_000) }
-                            .accessibilityIdentifier("validation.mapZoom.wide")
-                        Text(validationMapZoomSettled.isEmpty ? "pending" : validationMapZoomSettled)
-                            .accessibilityIdentifier("validation.mapZoom.settled")
-                        Text(workload == "route" ? String(activePolyline?.pointCount ?? 0) : String(session.savedPins.count))
-                            .accessibilityIdentifier("validation.mapZoom.workload")
-                        Text(String(visibleSavedPins.count))
-                            .accessibilityIdentifier("validation.mapZoom.visiblePins")
-                    }
-                    .font(.caption)
-                    .padding(4)
-                    .background(.background)
+                    ValidationMapZoomControls(
+                        settled: validationMapZoomSettled,
+                        workloadCount: workload == "route" ? activePolyline?.pointCount ?? 0 : session.savedPins.count,
+                        visiblePins: visibleSavedPins.count,
+                        move: setValidationMapZoom(distance:)
+                    )
                     .padding(.top, 160)
                 }
             }

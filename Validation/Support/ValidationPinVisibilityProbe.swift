@@ -3,6 +3,7 @@
 #endif
 import SwiftUI
 import UIKit
+import Darwin
 
 enum ValidationGestureTrace {
     static func record(_ value: String) {
@@ -60,6 +61,79 @@ struct ValidationPinVisibilityControls: View {
                 }
             }
         }.font(.system(size: 10)).padding(4).background(.yellow).foregroundStyle(.black)
+    }
+}
+
+struct ValidationMapZoomControls: View {
+    let settled: String
+    let workloadCount: Int
+    let visiblePins: Int
+    let move: (Double) -> Void
+    @State private var trialStart: ProcessUsage?
+    @State private var usageReport = "Not sampled"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button("Near") {
+                trialStart = nil
+                usageReport = "Not sampled"
+                move(850)
+            }.accessibilityIdentifier("validation.mapZoom.near")
+            Button("Wide") {
+                usageReport = "Not sampled"
+                trialStart = ProcessUsage.read()
+                move(18_000)
+            }.accessibilityIdentifier("validation.mapZoom.wide")
+            Button("End sample") { finishSample() }
+                .accessibilityIdentifier("validation.mapZoom.finishSample")
+                .accessibilityValue(usageReport)
+            Text(settled.isEmpty ? "pending" : settled)
+                .accessibilityIdentifier("validation.mapZoom.settled")
+            Text(String(workloadCount)).accessibilityIdentifier("validation.mapZoom.workload")
+            Text(String(visiblePins)).accessibilityIdentifier("validation.mapZoom.visiblePins")
+        }
+        .font(.caption)
+        .padding(4)
+        .background(.background)
+    }
+
+    private func finishSample() {
+        defer { trialStart = nil }
+        guard let start = trialStart, let end = ProcessUsage.read(),
+              end.uptimeNanoseconds > start.uptimeNanoseconds,
+              end.cpuMicroseconds >= start.cpuMicroseconds,
+              end.peakRSSBytes >= start.peakRSSBytes else {
+            usageReport = "Invalid app process snapshot"
+            return
+        }
+        let elapsedMicroseconds = (end.uptimeNanoseconds - start.uptimeNanoseconds) / 1_000
+        usageReport = "\(start.cpuMicroseconds),\(end.cpuMicroseconds),\(start.peakRSSBytes),\(end.peakRSSBytes),\(elapsedMicroseconds)"
+    }
+
+    private struct ProcessUsage {
+        let cpuMicroseconds: Int64
+        let peakRSSBytes: Int64
+        let uptimeNanoseconds: UInt64
+
+        static func read() -> Self? {
+            var usage = rusage()
+            guard getrusage(RUSAGE_SELF, &usage) == 0,
+                  let user = microseconds(usage.ru_utime),
+                  let system = microseconds(usage.ru_stime),
+                  usage.ru_maxrss > 0 else { return nil }
+            let (cpu, overflow) = user.addingReportingOverflow(system)
+            guard !overflow else { return nil }
+            return Self(cpuMicroseconds: cpu, peakRSSBytes: Int64(usage.ru_maxrss),
+                        uptimeNanoseconds: DispatchTime.now().uptimeNanoseconds)
+        }
+
+        private static func microseconds(_ time: timeval) -> Int64? {
+            let seconds = Int64(time.tv_sec), micros = Int64(time.tv_usec)
+            guard seconds >= 0, (0..<1_000_000).contains(micros) else { return nil }
+            let (whole, secondsOverflow) = seconds.multipliedReportingOverflow(by: 1_000_000)
+            let (total, sumOverflow) = whole.addingReportingOverflow(micros)
+            return secondsOverflow || sumOverflow ? nil : total
+        }
     }
 }
 

@@ -80,6 +80,7 @@ final class ElsepinPerformanceUITests: XCTestCase {
             app.launch()
             let near = app.buttons["validation.mapZoom.near"]
             let wide = app.buttons["validation.mapZoom.wide"]
+            let finish = app.buttons["validation.mapZoom.finishSample"]
             let settled = app.staticTexts["validation.mapZoom.settled"]
             let load = app.staticTexts["validation.mapZoom.workload"]
             XCTAssertTrue(near.waitForExistence(timeout: 20))
@@ -121,6 +122,15 @@ final class ElsepinPerformanceUITests: XCTestCase {
                 waitFor(settled) { (Double($0) ?? 0) > 14_000 && (Double($0) ?? 0) < 22_000 }
                 let pins = app.staticTexts["validation.mapZoom.visiblePins"]
                 if workload == "pins" { waitFor(pins) { (Int($0) ?? 0) >= 100 } }
+                finish.tap()
+                let sampleReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    guard let value = finish.value as? String else { return false }
+                    return value != "Not sampled"
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [sampleReady], timeout: 5), .completed)
+                let usageValue = try XCTUnwrap(finish.value as? String, "Missing app process measurement")
+                let usage = try XCTUnwrap(ZoomProcessUsage(usageValue),
+                    "Invalid app process measurement for \(workload) / \(phase): \(usageValue)")
                 let name = "map-zoom-\(workload)-\(phase)"
                 try retainPNG(firstImage, name: name + "-initial")
                 if let firstDetailedImage { try retainPNG(firstDetailedImage, name: name + "-useful-proxy") }
@@ -128,7 +138,8 @@ final class ElsepinPerformanceUITests: XCTestCase {
                 reports.append(.init(phase: phase, tapReturnedMilliseconds: tapReturnedMilliseconds,
                     firstUsefulSampleByMilliseconds: samples.first(where: \.usefulContentProxy)?.capturedToMilliseconds,
                     longestConsecutiveBlankSampleSpanMilliseconds: longestBlankSpan(samples),
-                    settledCameraDistance: settled.label, visiblePins: Int(pins.label), samples: samples))
+                    settledCameraDistance: settled.label, visiblePins: Int(pins.label),
+                    appProcessUsage: usage, samples: samples))
             }
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -155,7 +166,33 @@ final class ElsepinPerformanceUITests: XCTestCase {
         let longestConsecutiveBlankSampleSpanMilliseconds: Int?
         let settledCameraDistance: String
         let visiblePins: Int?
+        let appProcessUsage: ZoomProcessUsage
         let samples: [ZoomSample]
+    }
+
+    private struct ZoomProcessUsage: Codable {
+        let cpuStartMicroseconds: Int64
+        let cpuEndMicroseconds: Int64
+        let cpuUsedMicroseconds: Int64
+        let peakRSSStartBytes: Int64
+        let peakRSSEndBytes: Int64
+        let intervalMicroseconds: Int64
+
+        init?(_ value: String) {
+            let fields = value.split(separator: ",", omittingEmptySubsequences: false)
+            guard fields.count == 5,
+                  let startCPU = Int64(fields[0]), let endCPU = Int64(fields[1]),
+                  let startRSS = Int64(fields[2]), let endRSS = Int64(fields[3]),
+                  let duration = Int64(fields[4]),
+                  startCPU >= 0, endCPU >= startCPU, startRSS > 0, endRSS >= startRSS,
+                  duration > 0 else { return nil }
+            cpuStartMicroseconds = startCPU
+            cpuEndMicroseconds = endCPU
+            cpuUsedMicroseconds = endCPU - startCPU
+            peakRSSStartBytes = startRSS
+            peakRSSEndBytes = endRSS
+            intervalMicroseconds = duration
+        }
     }
 
     private func milliseconds(since start: TimeInterval) -> Int {
