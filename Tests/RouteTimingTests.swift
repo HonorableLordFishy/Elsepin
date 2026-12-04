@@ -21,8 +21,10 @@ final class RouteTimingTests: XCTestCase {
         let route = try track([.init(latitude: 0, longitude: 0), .init(latitude: 0, longitude: 0.01)])
         let boundary = route.length / 2
         let sections = [RouteTravelSection(id: UUID(), startMetres: 0, endMetres: boundary, mode: .walk, speedMPH: 3),
-                        RouteTravelSection(id: UUID(), startMetres: boundary, endMetres: route.length, mode: .drive, speedMPH: 30)]
+                        RouteTravelSection(id: UUID(), startMetres: boundary, endMetres: route.length, mode: .drive, speedMPH: 200)]
         let estimate = profile(route, sections: sections)
+        XCTAssertEqual(estimate.remaining(from: boundary), boundary / 89.408, accuracy: 0.001)
+        XCTAssertEqual(RouteTravelSection.remainingSeconds(sections, from: boundary), boundary / 89.408, accuracy: 0.001)
         let turn = boundary + sections[1].metresPerSecond * 2
         let target = try XCTUnwrap(estimate.metres(before: turn, leadSeconds: 6))
         XCTAssertEqual(target, boundary - sections[0].metresPerSecond * 4, accuracy: 0.001)
