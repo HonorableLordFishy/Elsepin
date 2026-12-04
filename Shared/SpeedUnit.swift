@@ -16,6 +16,10 @@ enum SpeedUnit: String, Codable, CaseIterable, Identifiable {
     /// Snap user edits to the selected unit's scale, not to a converted MPH grid.
     func selectedMPH(_ value: Double, mode: TravelMode) -> Double {
         guard value.isFinite else { return mode.defaultSpeedMPH }
+        // The physical endpoints may lie between steps on the metric grid.
+        let bounds = range(for: mode)
+        if value <= bounds.lowerBound { return mode.speedRangeMPH.lowerBound }
+        if value >= bounds.upperBound { return mode.speedRangeMPH.upperBound }
         let step = mode == .walk || mode == .run ? 0.1 : 1.0
         return mode.clampedSpeedMPH(mph(from: (value / step).rounded() * step))
     }

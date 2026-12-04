@@ -45,7 +45,7 @@ enum TravelMode: String, CaseIterable, Identifiable, Codable {
         case .walk: return 1...6
         case .run: return 1...15
         case .cycle, .eBike: return 1...35
-        case .drive: return 1...85
+        case .drive: return 1...200
         }
     }
     var defaultSpeedMPH: Double { self == .eBike ? EBikeSpeed.defaultMPH : (SpeedConversion.mph(metresPerSecond: baseSpeed) * 10).rounded() / 10 }

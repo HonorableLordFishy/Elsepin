@@ -240,6 +240,9 @@ private final class ValidationRouteDriver: ObservableObject {
         check(session.speedMPH(for: .walk) == 1.5, "Changing defaults changed the current speed", failures: &failures)
         session.changeTravelMode(.drive, keepCurrentPath: true)
         check(session.speedMPH(for: .drive) == 85, "Drive used a cached speed", failures: &failures)
+        session.setSpeedMPH(200, for: .drive)
+        check(session.speedMPH(for: .drive) == 200 && abs(session.cruiseSpeed(for: .drive) - 89.408) < 0.0001,
+              "Drive engine did not use 200 mph", failures: &failures)
         session.changeTravelMode(.eBike, keepCurrentPath: true)
         check(session.speedMPH(for: .eBike) == 31, "E-bike used a cached speed", failures: &failures)
         session.changeTravelMode(.walk, keepCurrentPath: true)
@@ -262,9 +265,9 @@ private final class ValidationRouteDriver: ObservableObject {
         planner.setSectionChoice(.init(mode: .drive, speedMPH: 85), for: stops[0].id, defaultMode: .walk, pathChoice: .keepCurrent)
         check(requests.isEmpty && planner.selectedID == originalID, "Keeping a saved path requested directions", failures: &failures)
         planner.useSaved(trip)
-        planner.setSectionChoice(.init(mode: .drive, speedMPH: 85), for: stops[0].id, defaultMode: .walk, pathChoice: .recalculate)
+        planner.setSectionChoice(.init(mode: .drive, speedMPH: 200), for: stops[0].id, defaultMode: .walk, pathChoice: .recalculate)
         await waitForDirections()
-        check(requests.count == 1 && requests.last?.choices[stops[0].id]?.speedMPH == 85,
+        check(requests.count == 1 && requests.last?.choices[stops[0].id]?.speedMPH == 200,
               "Saved leg did not request the chosen directions", failures: &failures)
         if let recalculated = planner.selectedRoute {
             let cafeID = stops[0].id

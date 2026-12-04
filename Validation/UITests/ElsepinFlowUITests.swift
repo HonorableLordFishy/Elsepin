@@ -339,6 +339,17 @@ final class ElsepinFlowUITests: XCTestCase {
         return try XCTUnwrap(Double(text.components(separatedBy: " ")[0]))
     }
 
+    private func setDriveSpeedToMaximum() {
+        let slider = routeControl(app.sliders["Drive speed in miles per hour"])
+        slider.adjust(toNormalizedSliderPosition: 0.5)
+        // Normalized adjustments can stop short of the last value. Drag
+        // the thumb to the edge of the control.
+        let center = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let edge = slider.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
+        center.press(forDuration: 0.05, thenDragTo: edge)
+        XCTAssertEqual(slider.value as? String, "200.0 mph")
+    }
+
     func testUsualSpeedsApplyToNewRoutesAndPersist() throws {
         launchRoutes()
         app.buttons["Usual speeds"].tap()
@@ -388,8 +399,8 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["New directions"].isHittable)
         capture("leg-walk-to-drive-inline")
         keepPath.tap()
-        let drive = try setVisibleSpeed("Drive", position: 0.5)
-        XCTAssertGreaterThan(drive, 1); XCTAssertLessThan(drive, 85)
+        setDriveSpeedToMaximum()
+        let drive = 200.0
         capture("27-custom-drive-leg")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Plan a route"].waitForExistence(timeout: 5))
@@ -1486,26 +1497,26 @@ final class ElsepinFlowUITests: XCTestCase {
         app.buttons["Show route"].tap()
         let start = app.buttons["Start route"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
-        capture("60mph-saved-route-before-start")
+        capture("200mph-saved-route-before-start")
         start.tap()
 
         let following = app.staticTexts["Following route"]
         XCTAssertTrue(following.waitForExistence(timeout: 10))
         observePlayback(for: 23)
-        let moving = try readPlaybackTrace(attachmentName: "60mph-steady-adapter-confirmations")
+        let moving = try readPlaybackTrace(attachmentName: "200mph-steady-adapter-confirmations")
         app.buttons["session.pause"].tap()
         let resume = app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label == 'Resume'")).firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         let paused = try readPlaybackTrace()
         let pauseObservedAt = ProcessInfo.processInfo.systemUptime
         observePlayback(for: 4)
-        let held = try readPlaybackTrace(attachmentName: "60mph-paused-adapter-confirmations")
+        let held = try readPlaybackTrace(attachmentName: "200mph-paused-adapter-confirmations")
         let observedPause = ProcessInfo.processInfo.systemUptime - pauseObservedAt
-        capture("60mph-route-paused")
+        capture("200mph-route-paused")
         resume.tap()
         XCTAssertTrue(following.waitForExistence(timeout: 10))
         observePlayback(for: 3)
-        let resumed = try readPlaybackTrace(attachmentName: "60mph-resumed-adapter-confirmations")
+        let resumed = try readPlaybackTrace(attachmentName: "200mph-resumed-adapter-confirmations")
         confirmStop()
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
 
@@ -1531,15 +1542,15 @@ final class ElsepinFlowUITests: XCTestCase {
             Largest movement over \(observedPause) seconds of settled pause: \(pauseMovement) m.
             First movement after resume: \(resumeStep) m.
             """)
-        report.name = "60mph-independent-playback-measurement"
+        report.name = "200mph-independent-playback-measurement"
         report.lifetime = .keepAlways
         add(report)
         XCTAssertGreaterThanOrEqual(elapsed, 18)
         XCTAssertGreaterThan(latencyLow.count, 10)
         XCTAssertGreaterThan(latencyHigh.count, 10)
-        XCTAssertEqual(measuredMPH, 60, accuracy: 1.8)
+        XCTAssertEqual(measuredMPH, 200, accuracy: 6)
         XCTAssertEqual(pauseMovement, 0, accuracy: 0.01)
-        XCTAssertLessThanOrEqual(resumeStep, 60 * 0.44704 * 0.85)
+        XCTAssertLessThanOrEqual(resumeStep, 200 * 0.44704 * 0.85)
     }
 
     func testRouteRestartsMovementClockAfterTimedStop() throws {
@@ -1555,14 +1566,22 @@ final class ElsepinFlowUITests: XCTestCase {
         start.tap()
 
         XCTAssertTrue(app.staticTexts["Waiting at stop"].waitForExistence(timeout: 10))
-        observePlayback(for: 6)
-        let writes = try readPlaybackTrace(attachmentName: "60mph-timed-stop-adapter-confirmations")
-        let origin = try XCTUnwrap(writes.first)
-        let arrivalIndex = try XCTUnwrap(writes.firstIndex { abs(origin.distance(to: $0) - 60) < 1 })
+        XCTAssertTrue(app.staticTexts["Arrived"].waitForExistence(timeout: 12))
+        let writes = try readPlaybackTrace(attachmentName: "200mph-timed-stop-and-turn-adapter-confirmations")
+        let arrivalIndex = try XCTUnwrap(writes.firstIndex {
+            abs($0.latitude - 40.7705) < 0.000001 && abs($0.longitude + 73.981) < 0.000001
+        })
         let arrival = writes[arrivalIndex]
         let departure = try XCTUnwrap(writes.dropFirst(arrivalIndex + 1).first { arrival.distance(to: $0) > 0.01 })
         XCTAssertGreaterThanOrEqual(departure.startedAt - arrival.confirmedAt, 4.45)
-        XCTAssertEqual(arrival.distance(to: departure), 60 * 0.44704 * 0.5, accuracy: 4)
+        XCTAssertEqual(arrival.distance(to: departure), 200 * 0.44704 * 0.5, accuracy: 5)
+        for write in writes.dropFirst(arrivalIndex + 1) {
+            XCTAssertEqual(write.latitude, 40.7705, accuracy: 0.000001)
+            XCTAssertLessThanOrEqual(write.longitude, -73.9802 + 0.000001)
+        }
+        let completed = try XCTUnwrap(writes.last)
+        XCTAssertEqual(completed.longitude, -73.9802, accuracy: 0.000001)
+        XCTAssertLessThan(departure.distance(to: completed), 200 * 0.44704 * 0.5)
         confirmStop()
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
     }
@@ -1728,9 +1747,7 @@ final class ElsepinFlowUITests: XCTestCase {
         routeControl(movement).tap()
         app.buttons["Drive"].tap()
         XCTAssertTrue(routeControl(app.buttons["Keep path"]).isSelected)
-        let speed = try setVisibleSpeed("Drive", position: 0.5)
-        XCTAssertGreaterThan(speed, 1)
-        XCTAssertLessThan(speed, 85)
+        setDriveSpeedToMaximum()
         app.buttons["Done"].tap()
 
         routeControl(app.buttons["Save route"]).tap()
@@ -1756,7 +1773,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let driveSpeed = routeControl(app.sliders["Drive speed in miles per hour"])
         let value = try XCTUnwrap(driveSpeed.value as? String)
         let persistedSpeed = try XCTUnwrap(Double(value.components(separatedBy: " ")[0]))
-        XCTAssertEqual(persistedSpeed, speed, accuracy: 0.11)
+        XCTAssertEqual(persistedSpeed, 200)
         XCTAssertFalse(app.buttons["session.stop"].exists)
         capture("new-route-custom-leg-after-relaunch")
     }

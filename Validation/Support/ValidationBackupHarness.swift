@@ -130,7 +130,7 @@ struct ValidationBackupHarness: View {
             guard !started else { return }; started = true
             if !ProcessInfo.processInfo.arguments.contains("--preserve-backup-test-data") {
                 session.setUsualSpeedMPH(4.5, for: .walk)
-                session.setUsualSpeedMPH(85, for: .drive)
+                session.setUsualSpeedMPH(200, for: .drive)
                 session.smoothMovement = true
                 preferences.mapPinSize = 52
                 preferences.mapPinVisibilityMiles = 7

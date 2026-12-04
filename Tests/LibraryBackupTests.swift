@@ -14,6 +14,29 @@ final class LibraryBackupTests: XCTestCase {
         XCTAssertEqual(restored.trips, backup.trips)
         XCTAssertEqual(restored.preferences, backup.preferences)
     }
+    func testDriveMaximumRoundTripsInSettingsTripAndLeg() throws {
+        var backup = fixture()
+        backup.preferences?.usualSpeeds["drive"] = 200
+        backup.preferences?.speedUnit = .kilometersPerHour
+        backup.trips[0].mode = .drive
+        backup.trips[0].speedMPH = 200
+        let track = try XCTUnwrap(RouteTrack(backup.trips[0].points))
+        backup.trips[0].travelSections = [.init(id: RouteLegChoice.destinationID, startMetres: 0,
+            endMetres: track.length, mode: .drive, speedMPH: 200)]
+        let restored = try LibraryBackup.decode(backup.encoded())
+        XCTAssertEqual(restored.preferences, backup.preferences)
+        XCTAssertEqual(restored.trips, backup.trips)
+
+        var invalid = backup
+        invalid.preferences?.usualSpeeds["drive"] = 200.01
+        XCTAssertThrowsError(try LibraryBackup.decode(JSONEncoder().encode(invalid)))
+        invalid = backup
+        invalid.trips[0].speedMPH = 200.01
+        XCTAssertThrowsError(try LibraryBackup.decode(JSONEncoder().encode(invalid)))
+        invalid = backup
+        invalid.trips[0].travelSections?[0].speedMPH = 200.01
+        XCTAssertThrowsError(try LibraryBackup.decode(JSONEncoder().encode(invalid)))
+    }
     func testLegacySettingsShortcutImportsWithoutRestoringRetiredButton() throws {
         var backup = fixture()
         backup.preferences?.shortcuts = [.saved, .settings, .joystick]

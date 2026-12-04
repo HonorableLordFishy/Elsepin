@@ -152,15 +152,20 @@ enum ValidationFixture {
                 preconditionFailure("Could not seed the disposable reconnect route")
             }
         } else if routePace {
-            let straightPoints = [40.770, 40.785, 40.800].map {
+            let pacePoints = routePaceDwell ? [
+                CLLocationCoordinate2D(latitude: 40.7700, longitude: -73.981),
+                CLLocationCoordinate2D(latitude: 40.7705, longitude: -73.981),
+                CLLocationCoordinate2D(latitude: 40.7705, longitude: -73.9802)
+            ] : [40.770, 40.785, 40.800].map {
                 CLLocationCoordinate2D(latitude: $0, longitude: -73.981)
             }
-            var straight = makeRoute(straightPoints, start: "Test drive start", end: "Test drive destination")
+            var paceRoute = makeRoute(pacePoints, start: "Test drive start", end: "Test drive destination")
             if routePaceDwell {
-                straight.stops = [RouteStop(name: "Test four-second stop", metres: 60, waitSeconds: 4)]
+                paceRoute.stops = [RouteStop(name: "Test four-second stop",
+                    metres: paceRoute.track.cumulative[1], waitSeconds: 4)]
             }
-            guard TripLibrary().save(route: straight, name: paceTripName, mode: .drive,
-                                     speed: 60, smooth: false, favorite: true) else {
+            guard TripLibrary().save(route: paceRoute, name: paceTripName, mode: .drive,
+                                     speed: 200, smooth: false, favorite: true) else {
                 preconditionFailure("Could not seed the disposable pace route")
             }
         } else if scenario == "home-professional-demo" || scenario == "home-library-loading" {

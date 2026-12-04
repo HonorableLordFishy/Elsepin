@@ -4,6 +4,8 @@ import XCTest
 final class TripRecoveryTests: XCTestCase {
     func testCheckpointRoundTripRetainsRemainingWaitAndSettings() throws {
         var trip = fixtureTrip()
+        trip.mode = .drive
+        trip.speedMPH = 200
         let stop = RouteStop(name: "Wait", metres: 10, waitSeconds: 60)
         trip.stops = [stop]
         var progress = RouteStopProgress()
@@ -15,7 +17,10 @@ final class TripRecoveryTests: XCTestCase {
         let decoded = try JSONDecoder().decode(TripCheckpoint.self, from: JSONEncoder().encode(checkpoint))
         XCTAssertEqual(decoded, checkpoint)
         XCTAssertEqual(decoded.stops.remainingSeconds, 59.5)
-        XCTAssertEqual(decoded.trip.speedMPH, 15)
+        XCTAssertEqual(decoded.trip.speedMPH, 200)
+        let history = [RecentRoute(trip: trip, visitedAt: date)]
+        let restoredHistory = try JSONDecoder().decode([RecentRoute].self, from: JSONEncoder().encode(history))
+        XCTAssertEqual(RecentRoute.kept(restoredHistory, retention: .forever, enabled: true, now: date), history)
     }
     func testRejectsProgressOffRouteAndUnknownStop() {
         let date = Date(timeIntervalSince1970: 1000)

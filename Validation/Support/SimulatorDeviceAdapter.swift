@@ -12,7 +12,7 @@ enum LocationEngine {
     private static var acceptedWrites = 0
     private static var reconnectFailureSent = false
     @MainActor private static let routeCameraWrite = RouteWakeSignal()
-    private struct PlaybackWrite: Encodable {
+    struct PlaybackWrite: Encodable {
         let latitude: Double
         let longitude: Double
         let startedAt: TimeInterval
@@ -21,11 +21,14 @@ enum LocationEngine {
     }
     private static var playbackWrites: [PlaybackWrite] = []
 
-    static func playbackTrace() -> String {
+    static func confirmedPlaybackWrites() -> [PlaybackWrite] {
         lock.lock()
-        let snapshot = playbackWrites
-        lock.unlock()
-        guard let data = try? JSONEncoder().encode(snapshot) else { return "Trace encoding failed" }
+        defer { lock.unlock() }
+        return playbackWrites
+    }
+
+    static func playbackTrace() -> String {
+        guard let data = try? JSONEncoder().encode(confirmedPlaybackWrites()) else { return "Trace encoding failed" }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -69,7 +72,7 @@ enum LocationEngine {
             await routeCameraWrite.wait(after: 0)
             guard !Task.isCancelled else { return .failure(.notActive) }
         }
-        let observePlayback = ValidationFixture.routePace
+        let observePlayback = ValidationFixture.routePace || ValidationFixture.scenario == "joystick-presets"
         let latency = observePlayback ? playbackLatencyMillis() : 60
         let startedAt = ProcessInfo.processInfo.systemUptime
         try? await Task.sleep(for: .milliseconds(latency))

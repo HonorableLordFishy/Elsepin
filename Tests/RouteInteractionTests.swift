@@ -94,8 +94,24 @@ final class RouteInteractionTests: XCTestCase {
             XCTAssertEqual(mode.clampedSpeedMPH(-1), mode.speedRangeMPH.lowerBound)
             XCTAssertEqual(mode.clampedSpeedMPH(1000), mode.speedRangeMPH.upperBound)
         }
+        XCTAssertEqual(TravelMode.walk.speedRangeMPH, 1...6)
+        XCTAssertEqual(TravelMode.run.speedRangeMPH, 1...15)
+        XCTAssertEqual(TravelMode.cycle.speedRangeMPH, 1...35)
         XCTAssertEqual(TravelMode.eBike.speedRangeMPH, 1...35)
+        XCTAssertEqual(TravelMode.drive.speedRangeMPH, 1...200)
         XCTAssertEqual(TravelMode.cycle.routeNetwork, TravelMode.eBike.routeNetwork)
+    }
+
+    func testDriveSelectionsClampButSerializedLegsRequireValidSpeeds() {
+        for speed in [85.0, 86, 199, 200] {
+            XCTAssertEqual(TravelMode.drive.clampedSpeedMPH(speed), speed)
+            XCTAssertTrue(RouteLegChoice(mode: .drive, speedMPH: speed).isValid)
+        }
+        for speed in [0.0, Double(200).nextUp, .nan, .infinity, -.infinity] {
+            XCTAssertFalse(RouteLegChoice(mode: .drive, speedMPH: speed).isValid)
+        }
+        XCTAssertEqual(TravelMode.drive.clampedSpeedMPH(200.01), 200)
+        XCTAssertEqual(TravelMode.drive.clampedSpeedMPH(.infinity), TravelMode.drive.defaultSpeedMPH)
     }
 
     func testFreehandUndoRedoTreatsEachStrokeAsOneEdit() {

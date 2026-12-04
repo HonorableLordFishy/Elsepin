@@ -97,7 +97,9 @@ final class PrecisionControlsTests: XCTestCase {
     }
 
     func testRouteAndJoystickKeepConfiguredSpeedUnderOrdinaryWriteLatency() {
-        let examples: [(TravelMode, Double)] = [(.walk, 3), (.run, 6), (.cycle, 12), (.eBike, 15), (.drive, 60)]
+        let examples: [(TravelMode, Double)] = [
+            (.walk, 3), (.run, 6), (.cycle, 12), (.eBike, 15), (.drive, 85), (.drive, 199), (.drive, 200)
+        ]
         for latencies in [[0.05, 0.2], [0.35]] {
             for (mode, mph) in examples {
                 let speed = SpeedConversion.metresPerSecond(mph: mph)
@@ -106,10 +108,6 @@ final class PrecisionControlsTests: XCTestCase {
                 XCTAssertEqual(route.metres, speed * 60, accuracy: 0.00001)
                 let joystick = cruiseTrace(mode: mode, mph: mph, interval: MovementPlaybackClock.joystickInterval, latencies: latencies)
                 XCTAssertEqual(joystick.metres, speed * joystick.seconds, accuracy: 0.00001)
-                if mode == .drive {
-                    XCTAssertEqual(route.metres, 1609.344, accuracy: 0.00001)
-                    XCTAssertEqual(joystick.metres * 60 / joystick.seconds, 1609.344, accuracy: 0.00001)
-                }
             }
         }
     }
@@ -158,7 +156,7 @@ final class PrecisionControlsTests: XCTestCase {
     }
 
     func testRouteMotionClampsExactlyAtTheNextBoundary() {
-        let speed = SpeedConversion.metresPerSecond(mph: 60)
+        let speed = SpeedConversion.metresPerSecond(mph: 200)
         for smoothing in [false, true] {
             let step = RouteMotion.step(speed: speed, target: speed, remaining: 2.345,
                                         mode: .drive, smooth: smoothing, seconds: 0.85)
