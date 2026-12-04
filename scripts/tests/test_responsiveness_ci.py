@@ -27,6 +27,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("data-regressions", "180", "240", 1200),
             ("regressions", "180", "240", 1200),
             ("selective-backup", "180", "900", 1200),
+            ("drive-speed", "180", "240", 1200),
         ):
             with self.subTest(focus=focus), tempfile.TemporaryDirectory() as temp:
                 with (patch.dict(os.environ, {"VALIDATION_SIMULATOR": "disposable-device"}),
@@ -52,6 +53,13 @@ class ResponsivenessRunTests(unittest.TestCase):
 
         self.assertEqual(selected_by_focus["selective-backup"], [
             "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch",
+        ])
+        self.assertEqual(selected_by_focus["drive-speed"], [
+            ci.FLOW + "testConfirmedRoutePlaybackTracksSelectedPaceAndResume",
+            ci.FLOW + "testRouteRestartsMovementClockAfterTimedStop",
+            ci.FLOW + "testJoystickUsesUsualSpeedsBetweenEditsAndRestarts",
+            ci.FLOW + "testSavedLegModeAndCustomSpeedsSurviveReopening",
+            ci.FLOW + "testDrawnRouteAndCustomLegSurviveRelaunch",
         ])
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])

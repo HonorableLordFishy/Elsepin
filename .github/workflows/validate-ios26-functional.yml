@@ -270,3 +270,14 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
+      - name: Check 200 mph Drive playback, joystick and saved speed
+        id: drive_speed
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus drive-speed --directory "$RUNNER_TEMP/drive-speed"
+      - name: Report bounded Drive speed evidence
+        if: ${{ !cancelled() && steps.drive_speed.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus drive-speed --directory "$RUNNER_TEMP/drive-speed"

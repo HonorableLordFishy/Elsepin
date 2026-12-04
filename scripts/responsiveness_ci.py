@@ -39,6 +39,13 @@ FOCUSES = {
         "ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings",
     ],
     "selective-backup": [SELECTIVE_BACKUP],
+    "drive-speed": [
+        FLOW + "testConfirmedRoutePlaybackTracksSelectedPaceAndResume",
+        FLOW + "testRouteRestartsMovementClockAfterTimedStop",
+        FLOW + "testJoystickUsesUsualSpeedsBetweenEditsAndRestarts",
+        FLOW + "testSavedLegModeAndCustomSpeedsSurviveReopening",
+        FLOW + "testDrawnRouteAndCustomLegSurviveRelaunch",
+    ],
     "regressions": [
         FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
         FLOW + "testMovingPauseResumeAndStop",
