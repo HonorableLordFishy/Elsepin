@@ -1,5 +1,7 @@
 # Current work
 
+The separate tunnel branch has an opt-in, unsigned Release build and passing Settings and recovery UI checks at `72c1d01`. The probe changes no traffic routes. The next check requires iOS VPN consent and a provider execution receipt from the owner’s signing method. [Handoff](DEVELOPMENT-TUNNEL.md) · [Native run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47300075527).
+
 ## Development tunnel experiment · 4 December 2026
 
 On `codex/development-tunnel-settings`, Settings → Connection → Development tunnel

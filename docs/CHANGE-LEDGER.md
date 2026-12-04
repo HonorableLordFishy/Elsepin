@@ -1,5 +1,9 @@
 # Elsepin Change Ledger
 
+## 4 December 2026 · Separate VPN signing experiment
+
+Prepared the Development tunnel settings and opt-in provider proof on `codex/development-tunnel-settings`. Source `72c1d01` passed Apple Release compilation and both focused Settings/recovery UI methods. The signed-device receipt and paired developer command remain open. [Prototype and evidence](DEVELOPMENT-TUNNEL.md).
+
 ## Loaded map and fixture verification
 
 On `d4afdcb` all three marker methods and all three split zoom workloads passed. Of 39 UI methods, three failed: tapping Pause late on the finite steady-state route, observing Arrived after a timed stop and verifying an iOS accessibility switch. The longer steady-route fixture, timed observation window and fresh Settings read keep the original numerical, dwell and appearance requirements. [Full result](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274934273).

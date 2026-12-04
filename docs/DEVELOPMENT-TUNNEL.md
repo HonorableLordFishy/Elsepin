@@ -1,5 +1,7 @@
 # Development tunnel handoff
 
+Source `72c1d0186f6ec644b52a90b146ce5a14057b3b24` compiled the opt-in iPhone app, Live Activity and packet-tunnel extension in Release with Xcode 27.2. On iPhone 17 / iOS 26.2, both the Settings navigation and held-session recovery UI methods passed. The device build was unsigned. Installation, consent and an execution receipt from a physically signed extension remain open. [Native results](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47300075527).
+
 The Settings page names the configured provider, LocalDevVPN. It samples the VPN
 interface addresses on entry, after returning to Elsepin, and after an endpoint
 edit. A matching address can come from another VPN. OS app discovery selects Open
