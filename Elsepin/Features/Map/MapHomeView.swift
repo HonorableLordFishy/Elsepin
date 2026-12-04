@@ -411,6 +411,13 @@ struct MapHomeView: View {
                 DeveloperLogObserver.shared.recordMapEnergy(reason: "map_settled")
             }
             .onMapCameraChange(frequency: .continuous) { context in
+#if ELSEPIN_UI_TESTING
+                let capture = ValidationFixture.scenario == "joystick-map-capture" ? ValidationJoystickMapCapture.shared : nil
+                let started = capture?.start()
+                defer {
+                    if let started { capture?.observe(.cameraHandler, seconds: ProcessInfo.processInfo.systemUptime - started) }
+                }
+#endif
                 mapCameraChanged(context.camera, proxy: proxy)
                 guard visualUpdatesEnabled else { return }
                 updateSavedPinViewport(context, proxy: proxy)
@@ -423,6 +430,14 @@ struct MapHomeView: View {
             .onChange(of: session.joystickActive ? session.simulated.map { RoutePoint($0) } : nil) { previous, point in
                 joystickMarkerOffset = .zero
                 guard let point, visualUpdatesEnabled else { return }
+#if ELSEPIN_UI_TESTING
+                let capture = ValidationFixture.scenario == "joystick-map-capture" ? ValidationJoystickMapCapture.shared : nil
+                let started = capture?.start()
+                if let started { capture?.markerStarted(at: started) }
+                defer {
+                    if let started { capture?.observe(.markerHandler, seconds: ProcessInfo.processInfo.systemUptime - started) }
+                }
+#endif
                 let previousPoint = previous.flatMap { proxy.convert($0.coordinate, to: .named("routeMap")) }
                 guard let marker = proxy.convert(point.coordinate, to: .named("routeMap")) else { return }
                 var interpolated = false

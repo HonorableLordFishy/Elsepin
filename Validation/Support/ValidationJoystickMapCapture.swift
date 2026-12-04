@@ -10,6 +10,7 @@ import SwiftUI
     private var distance = 0.0
     private var following = false
     private var window: SampleWindow?
+    private var pendingAcknowledgement: Double?
     private(set) var report = "pending"
 
     private struct SampleWindow {
@@ -20,11 +21,29 @@ import SwiftUI
         let distance: Double
         let following: Bool
         var markers = 0, interpolations = 0, cameras = 0, recenters = 0
+        var lanes: [Lane: [Double]] = [:]
+        var calls: [Call] = []
+    }
+
+    enum Lane: String, CaseIterable {
+        case timerOverrun = "timer_overrun"
+        case preAdapter = "pre_adapter"
+        case acknowledgementToActor = "ack_to_actor"
+        case actorHandling = "actor_handling"
+        case acknowledgementToMarker = "ack_to_marker"
+        case markerHandler = "marker_handler"
+        case cameraHandler = "camera_handler"
+    }
+
+    private struct Call {
+        let sent: Double
+        let acknowledged: Double
     }
 
     func arm(_ speed: Int) {
         self.speed = speed
         window = nil
+        pendingAcknowledgement = nil
         report = "pending"
     }
 
@@ -47,9 +66,35 @@ import SwiftUI
     func cameraCallback() { window?.cameras += 1 }
     func recenter() { window?.recenters += 1 }
 
+    func start() -> Double? { window == nil ? nil : ProcessInfo.processInfo.systemUptime }
+
+    func observe(_ lane: Lane, seconds: Double) {
+        guard seconds.isFinite, (0...30).contains(seconds), window != nil,
+              (window?.lanes[lane]?.count ?? 0) < 128 else { return }
+        window?.lanes[lane, default: []].append(seconds * 1000)
+    }
+
+    func receivedAcknowledgement(_ acceptedAt: Double, onActorAt: Double) {
+        guard window != nil else { return }
+        pendingAcknowledgement = acceptedAt
+        observe(.acknowledgementToActor, seconds: onActorAt - acceptedAt)
+    }
+
+    func markerStarted(at now: Double) {
+        guard let accepted = pendingAcknowledgement else { return }
+        pendingAcknowledgement = nil
+        observe(.acknowledgementToMarker, seconds: now - accepted)
+    }
+
+    func returnedToWorker(sentAt: Double, acknowledgedAt: Double) {
+        guard let count = window?.calls.count, count < 128 else { return }
+        window?.calls.append(Call(sent: sentAt, acknowledged: acknowledgedAt))
+    }
+
     func end() {
-        guard let sample = window else { return }
+        guard var sample = window else { return }
         window = nil
+        pendingAcknowledgement = nil
         let end = ProcessInfo.processInfo.systemUptime
         guard let usage = processUsage(), usage.cpu >= sample.cpu else {
             report = "Missing process observation"
@@ -72,7 +117,13 @@ import SwiftUI
             let finish = RoutePoint(latitude: pair.1.latitude, longitude: pair.1.longitude)
             return total + start.distance(to: finish)
         }
-        let values: [String: Double] = [
+        for write in writes {
+            if let call = sample.calls.first(where: { $0.acknowledged == write.confirmedAt }),
+               write.startedAt >= call.sent {
+                sample.lanes[.preAdapter, default: []].append((write.startedAt - call.sent) * 1000)
+            }
+        }
+        var values: [String: Double] = [
             "target_mph": Double(speed), "accepted_mph": a.distance(to: b) / (last.startedAt - first.startedAt) / 0.44704,
             "accepted_path_mph": pathDistance / (last.startedAt - first.startedAt) / 0.44704,
             "accepted": Double(writes.count), "accepted_per_s": Double(writes.count - 1) / (last.confirmedAt - first.confirmedAt),
@@ -86,6 +137,13 @@ import SwiftUI
             "cpu_us": Double(usage.cpu - sample.cpu),
             "peak_rss_start_bytes": Double(sample.peakRSS), "peak_rss_end_bytes": Double(usage.rss),
         ]
+        for lane in Lane.allCases {
+            let samples = sample.lanes[lane] ?? []
+            values[lane.rawValue + "_n"] = Double(samples.count)
+            values[lane.rawValue + "_median_ms"] = samples.isEmpty ? 0 : median(samples)
+            values[lane.rawValue + "_max_ms"] = samples.max() ?? 0
+            values[lane.rawValue + "_total_ms"] = samples.reduce(0, +)
+        }
         if let bytes = try? JSONSerialization.data(withJSONObject: values, options: [.sortedKeys]) {
             report = String(decoding: bytes, as: UTF8.self)
         }

@@ -13,22 +13,29 @@ FIELDS = {
     "camera_start_m", "camera_end_m", "follow_start", "follow_end", "cpu_us",
     "peak_rss_start_bytes", "peak_rss_end_bytes",
 }
+LANES = {
+    "timer_overrun", "pre_adapter", "ack_to_actor", "actor_handling",
+    "ack_to_marker", "marker_handler", "camera_handler",
+}
+PROFILE_FIELDS = {f"{lane}_{field}" for lane in LANES for field in ("n", "median_ms", "max_ms", "total_ms")}
 
 
 def read_trials(lines):
     trials = []
     for line in lines:
-        match = re.search(r"(?:^|\s)ELSEPIN_JOYSTICK_CAPTURE (\{[^\r\n]{1,2500}\})\s*$", line)
+        match = re.search(r"(?:^|\s)ELSEPIN_JOYSTICK_CAPTURE (\{[^\r\n]{1,6500}\})\s*$", line)
         if not match:
             continue
         try:
             row = json.loads(match[1])
         except ValueError:
             continue
-        if (isinstance(row, dict) and set(row) == FIELDS
+        if (isinstance(row, dict) and set(row) == FIELDS | PROFILE_FIELDS
                 and all(type(v) in (float, int) and 0 <= v <= 1e11 and math.isfinite(v) for v in row.values())
                 and row["target_mph"] in (3, 85, 200)
-                and all(row[field] in (0, 1) for field in ("follow_start", "follow_end"))):
+                and all(row[field] in (0, 1) for field in ("follow_start", "follow_end"))
+                and all(0 <= row[lane + "_n"] <= 128 for lane in LANES)
+                and all(row[lane + "_n"] > 0 for lane in ("timer_overrun", "pre_adapter", "ack_to_actor"))):
             trials.append(row)
         if len(trials) == 4:
             break

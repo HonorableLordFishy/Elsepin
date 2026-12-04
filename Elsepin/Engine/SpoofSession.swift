@@ -1527,6 +1527,17 @@ final class SpoofSession: ObservableObject {
                                      explicit: explicit, checkInterval: connectionCheckInterval)
         }
         var result = await send()
+#if ELSEPIN_UI_TESTING
+        let capture = ValidationFixture.scenario == "joystick-map-capture" && joystickActive
+            ? ValidationJoystickMapCapture.shared : nil
+        let handledFrom = capture?.start()
+        if let handledFrom, case .success(let acceptedAt) = result {
+            capture?.receivedAcknowledgement(acceptedAt, onActorAt: handledFrom)
+        }
+        defer {
+            if let handledFrom { capture?.observe(.actorHandling, seconds: ProcessInfo.processInfo.systemUptime - handledFrom) }
+        }
+#endif
         // Retry only a requested bootstrap that failed before sending anything.
         // A failed native location write is ambiguous and must never be replayed.
         for delay in [1, 3] {
@@ -1636,6 +1647,9 @@ final class SpoofSession: ObservableObject {
         var clock = MovementPlaybackClock(now: startedAt, interval: MovementPlaybackClock.joystickInterval)
         var mode = travelMode
         var cruise = cruiseSpeed(for: mode)
+#if ELSEPIN_UI_TESTING
+        let capture = ValidationFixture.scenario == "joystick-map-capture" ? ValidationJoystickMapCapture.shared : nil
+#endif
         defer { if !Task.isCancelled { joystickTask = nil } }
         while !Task.isCancelled, joystickActive, ticket == epoch {
             if !isSpoofing || sendInFlight {
@@ -1644,7 +1658,8 @@ final class SpoofSession: ObservableObject {
                 continue
             }
             let connectionRevision = routeConnection.revision
-            let delay = clock.delay(now: ProcessInfo.processInfo.systemUptime)
+            let scheduledAt = ProcessInfo.processInfo.systemUptime
+            let delay = clock.delay(now: scheduledAt)
             if delay > 0 {
                 do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             }
@@ -1662,19 +1677,26 @@ final class SpoofSession: ObservableObject {
             }
             let magnitude = hypot(joystickVector.dx, joystickVector.dy)
             guard magnitude > 0.08, let current = simulated else { return }
-            let elapsed = clock.advance(now: ProcessInfo.processInfo.systemUptime)
+            let sentAt = ProcessInfo.processInfo.systemUptime
+            let elapsed = clock.advance(now: sentAt)
             let metres = cruise * min(1.0, magnitude) * elapsed
             // Re-read the heading so a held stick follows the camera as it turns.
             let direction = MapJoystickProjection.vector(right: Double(joystickVector.dx),
                 down: Double(joystickVector.dy), heading: joystickMapHeading)
             let coordinate = offset(coordinate: current, eastMeters: direction.east / magnitude * metres,
                                     northMeters: direction.north / magnitude * metres)
+#if ELSEPIN_UI_TESTING
+            capture?.observe(.timerOverrun, seconds: max(0, sentAt - scheduledAt - delay))
+#endif
             let result = await apply(coordinate, pairing: pairing, markRecent: false, ticket: ticket)
             if result == .busy {
                 clock.reset(now: ProcessInfo.processInfo.systemUptime)
                 continue
             }
             guard case .sent(let acceptedAt) = result else { return }
+#if ELSEPIN_UI_TESTING
+            capture?.returnedToWorker(sentAt: sentAt, acknowledgedAt: acceptedAt)
+#endif
             // A busy map can resume this task long after the device acknowledged.
             // Count real elapsed travel while keeping the clock's stall guard.
             clock.confirm(now: acceptedAt)
