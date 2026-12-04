@@ -59,3 +59,39 @@ class LayoutEvidenceExportTests(unittest.TestCase):
             self.assertEqual({file.name for file in output.iterdir()}, expected)
             for path in output.iterdir():
                 self.assertEqual(path.read_bytes(), PNG)
+
+    def test_zoom_evidence_is_scoped_per_workload_and_recovers_legacy_runs(self):
+        prefix = "ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom"
+        phases = [{"phase": "first"}, {"phase": "repeat"}]
+        for split in (False, True):
+            with self.subTest(split=split), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                manifest = {}
+                for workload in ("empty", "pins", "route"):
+                    test = prefix + (workload.title() if split else "") + "()"
+                    attachments = manifest.setdefault(test, [])
+                    if split:
+                        wrong = {"empty": "pins", "pins": "route", "route": "empty"}[workload]
+                        unexpected = root / f"wrong-{workload}.png"
+                        unexpected.write_bytes(PNG)
+                        attachments.append({
+                            "exportedFileName": unexpected.name,
+                            "suggestedHumanReadableName": f"map-zoom-{wrong}-repeat-final_0.png",
+                        })
+                    for suffix, data in (("first-initial.png", PNG),
+                                         ("measurements.json", json.dumps(phases).encode())):
+                        name = f"map-zoom-{workload}-{suffix}"
+                        (root / name).write_bytes(data)
+                        attachments.append({"exportedFileName": name, "suggestedHumanReadableName": name})
+                (root / "manifest.json").write_text(json.dumps([
+                    {"testIdentifier": test, "attachments": attachments}
+                    for test, attachments in manifest.items()
+                ]), encoding="utf-8")
+                destination = root / "export"
+                export(root, destination)
+                exported = {p.name for p in destination.iterdir()}
+                self.assertEqual(len(exported), 6)
+                for index, workload in enumerate(("empty", "pins", "route")):
+                    stem = f"{index if split else 0}-{workload}"
+                    self.assertIn(f"{stem}-first-initial.png", exported)
+                    self.assertEqual(json.loads((destination / f"{stem}-measurements.json").read_bytes()), phases)

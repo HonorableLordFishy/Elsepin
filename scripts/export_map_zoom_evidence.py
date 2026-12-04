@@ -6,7 +6,11 @@ import math
 from pathlib import Path
 import re
 
-TEST = "ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom"
+LEGACY_ZOOM_TEST = "ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom"
+ZOOM_WORKLOADS = {
+    LEGACY_ZOOM_TEST: {"empty", "pins", "route"},
+    **{LEGACY_ZOOM_TEST + name.title(): {name} for name in ("empty", "pins", "route")},
+}
 JOYSTICK_TEST = "ElsepinFlowUITests/testJoystickUsesUsualSpeedsBetweenEditsAndRestarts"
 JOYSTICK_NAME = re.compile(r"joystick-adapter-measurements(?:_|\.|$)")
 JOYSTICK_FIELDS = {
@@ -82,7 +86,8 @@ def export(source, destination, layout=False):
         identifier = test.get("testIdentifier", "").removesuffix("()")
         layout_names = LAYOUT.get(identifier, set()) if layout else set()
         joystick = layout and identifier == JOYSTICK_TEST
-        if identifier != TEST and not (layout_names or joystick):
+        zoom_workloads = ZOOM_WORKLOADS.get(identifier, set())
+        if not (zoom_workloads or layout_names or joystick):
             continue
         attachments = test.get("attachments", [])
         for attachment in attachments:
@@ -112,13 +117,13 @@ def export(source, destination, layout=False):
                 continue
             image = IMAGE.match(title)
             measurement = MEASUREMENTS.match(title)
-            if image and path.stat().st_size <= 4_000_000:
+            if image and image[1] in zoom_workloads and path.stat().st_size <= 4_000_000:
                 content = path.read_bytes()
                 if content.startswith(PNG_HEADER):
                     workload, phase, label = image.groups()
                     destination.mkdir(parents=True, exist_ok=True)
                     (destination / f"{index}-{workload}-{phase}-{label}.png").write_bytes(content)
-            if measurement and path.stat().st_size <= 24_000:
+            if measurement and measurement[1] in zoom_workloads and path.stat().st_size <= 24_000:
                 content = json.loads(path.read_text(encoding="utf-8"))
                 if isinstance(content, list) and [entry.get("phase") for entry in content] == ["first", "repeat"]:
                     destination.mkdir(parents=True, exist_ok=True)

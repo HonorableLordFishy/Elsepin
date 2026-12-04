@@ -112,106 +112,117 @@ final class ElsepinPerformanceUITests: XCTestCase {
         print("PERFORMANCE_BASELINE warm_tab_journey iterations=3 clock_includes_automation_and_waits=true physical_device=false")
     }
 
-    func testFirstAndRepeatProductionMapZoom() throws {
-        for workload in ["empty", "pins", "route"] {
-            app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "home-map-zoom-" + workload
-            app.launch()
-            let near = app.buttons["validation.mapZoom.near"]
-            let wide = app.buttons["validation.mapZoom.wide"]
-            let finish = app.buttons["validation.mapZoom.finishSample"]
-            let settled = app.staticTexts["validation.mapZoom.settled"]
-            let load = app.staticTexts["validation.mapZoom.workload"]
-            let cameraRequests = app.staticTexts["validation.mapZoom.cameraRequests"]
-            let sampleRequests = app.staticTexts["validation.mapZoom.sampleRequests"]
-            func waitFor(_ label: XCUIElement, phase: String, check: String,
-                         expected: ClosedRange<Int>, timeout: TimeInterval = 30) {
-                func read() -> Int? { label.exists ? Int(label.label) : nil }
-                let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    read().map { expected.contains($0) } == true
-                }, object: nil)
-                let passed = XCTWaiter.wait(for: [ready], timeout: timeout) == .completed
-                reportZoomCheck(workload: workload, phase: phase, check: check,
-                                expected: expected, observed: read(), passed: passed)
-                XCTAssertTrue(passed, "Map zoom \(workload) / \(phase) / \(check)")
-            }
-            func requireHittable(_ button: XCUIElement, phase: String, check: String) {
-                let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                    button.exists && button.isHittable
-                }, object: nil)
-                let passed = XCTWaiter.wait(for: [ready], timeout: 20) == .completed
-                reportZoomCheck(workload: workload, phase: phase, check: check,
-                                expected: 1...1, observed: passed ? 1 : 0, passed: passed)
-                XCTAssertTrue(passed, "Map zoom \(workload) / \(phase) / \(check) is not hittable")
-            }
-            let expectedLoad = workload == "route" ? 80_000 : workload == "pins" ? 180 : 0
-            waitFor(load, phase: "setup", check: "workload", expected: expectedLoad...expectedLoad)
-            var reports: [ZoomReport] = []
-            for (trial, phase) in ["first", "repeat"].enumerated() {
-                let nearRequest = trial * 2 + 1
-                let wideRequest = nearRequest + 1
-                requireHittable(near, phase: phase, check: "near_target")
-                near.tap()
-                waitFor(cameraRequests, phase: phase, check: "near_request", expected: nearRequest...nearRequest, timeout: 5)
-                waitFor(settled, phase: phase, check: "near_camera", expected: 401...1_599)
-                requireHittable(wide, phase: phase, check: "wide_target")
-                let started = ProcessInfo.processInfo.systemUptime
-                wide.tap()
-                let tapReturnedMilliseconds = milliseconds(since: started)
-                var samples: [ZoomSample] = []
-                var firstImage: CGImage?
-                var finalImage: CGImage?
-                var firstDetailedImage: CGImage?
-                for _ in 0..<8 {
-                    let cameraAtTarget = (14_000.0...22_000.0).contains(Double(settled.label) ?? 0)
-                    let capturedFrom = milliseconds(since: started)
-                    let crop = try croppedMapScreenshot()
-                    let capturedTo = milliseconds(since: started)
-                    let score = try textureScore(crop)
-                    let detailed = cameraAtTarget && score >= 3
-                    samples.append(.init(capturedFromMilliseconds: capturedFrom,
-                                         capturedToMilliseconds: capturedTo,
-                                         cameraAtTarget: cameraAtTarget, texturedQuadrants: score,
-                                         usefulContentProxy: detailed))
-                    if firstImage == nil { firstImage = crop }
-                    if detailed && firstDetailedImage == nil { firstDetailedImage = crop }
-                    finalImage = crop
-                    if capturedTo >= 6_000 { break }
-                    Thread.sleep(forTimeInterval: 0.4)
-                }
-                // Verify the request after image sampling so acknowledgement
-                // polling does not hide blank frames at the start of a trial.
-                waitFor(cameraRequests, phase: phase, check: "wide_request", expected: wideRequest...wideRequest, timeout: 5)
-                waitFor(settled, phase: phase, check: "wide_camera", expected: 14_001...21_999)
-                let pins = app.staticTexts["validation.mapZoom.visiblePins"]
-                if workload == "pins" {
-                    waitFor(pins, phase: phase, check: "visible_pins", expected: 100...180)
-                }
-                requireHittable(finish, phase: phase, check: "finish_target")
-                finish.tap()
-                let sampleRequest = trial + 1
-                waitFor(sampleRequests, phase: phase, check: "finish_request", expected: sampleRequest...sampleRequest, timeout: 5)
-                let measuredUsage = (finish.value as? String).flatMap(ZoomProcessUsage.init)
-                reportZoomCheck(workload: workload, phase: phase, check: "process_sample",
-                                expected: 1...1, observed: measuredUsage == nil ? 0 : 1, passed: measuredUsage != nil)
-                let usage = try XCTUnwrap(measuredUsage, "Invalid app process measurement for \(workload) / \(phase)")
-                let name = "map-zoom-\(workload)-\(phase)"
-                try retainPNG(firstImage, name: name + "-initial")
-                if let firstDetailedImage { try retainPNG(firstDetailedImage, name: name + "-useful-proxy") }
-                try retainPNG(finalImage, name: name + "-final")
-                reports.append(.init(phase: phase, tapReturnedMilliseconds: tapReturnedMilliseconds,
-                    firstUsefulSampleByMilliseconds: samples.first(where: \.usefulContentProxy)?.capturedToMilliseconds,
-                    longestConsecutiveBlankSampleSpanMilliseconds: longestBlankSpan(samples),
-                    settledCameraDistance: settled.label, visiblePins: Int(pins.label),
-                    appProcessUsage: usage, samples: samples))
-            }
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let evidence = XCTAttachment(data: try encoder.encode(reports), uniformTypeIdentifier: "public.json")
-            evidence.name = "map-zoom-\(workload)-measurements"
-            evidence.lifetime = .keepAlways
-            add(evidence)
-            app.terminate()
+    func testFirstAndRepeatProductionMapZoomEmpty() throws {
+        try measureFirstAndRepeatMapZoom(workload: "empty")
+    }
+
+    func testFirstAndRepeatProductionMapZoomPins() throws {
+        try measureFirstAndRepeatMapZoom(workload: "pins")
+    }
+
+    func testFirstAndRepeatProductionMapZoomRoute() throws {
+        try measureFirstAndRepeatMapZoom(workload: "route")
+    }
+
+    // Keep each first/repeat pair in the same app process. XCTest tears the
+    // process down once after this workload, outside the measurement body.
+    private func measureFirstAndRepeatMapZoom(workload: String) throws {
+        app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "home-map-zoom-" + workload
+        app.launch()
+        let near = app.buttons["validation.mapZoom.near"]
+        let wide = app.buttons["validation.mapZoom.wide"]
+        let finish = app.buttons["validation.mapZoom.finishSample"]
+        let settled = app.staticTexts["validation.mapZoom.settled"]
+        let load = app.staticTexts["validation.mapZoom.workload"]
+        let cameraRequests = app.staticTexts["validation.mapZoom.cameraRequests"]
+        let sampleRequests = app.staticTexts["validation.mapZoom.sampleRequests"]
+        func waitFor(_ label: XCUIElement, phase: String, check: String,
+                     expected: ClosedRange<Int>, timeout: TimeInterval = 30) {
+            func read() -> Int? { label.exists ? Int(label.label) : nil }
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                read().map { expected.contains($0) } == true
+            }, object: nil)
+            let passed = XCTWaiter.wait(for: [ready], timeout: timeout) == .completed
+            reportZoomCheck(workload: workload, phase: phase, check: check,
+                            expected: expected, observed: read(), passed: passed)
+            XCTAssertTrue(passed, "Map zoom \(workload) / \(phase) / \(check)")
         }
+        func requireHittable(_ button: XCUIElement, phase: String, check: String) {
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                button.exists && button.isHittable
+            }, object: nil)
+            let passed = XCTWaiter.wait(for: [ready], timeout: 20) == .completed
+            reportZoomCheck(workload: workload, phase: phase, check: check,
+                            expected: 1...1, observed: passed ? 1 : 0, passed: passed)
+            XCTAssertTrue(passed, "Map zoom \(workload) / \(phase) / \(check) is not hittable")
+        }
+        let expectedLoad = workload == "route" ? 80_000 : workload == "pins" ? 180 : 0
+        waitFor(load, phase: "setup", check: "workload", expected: expectedLoad...expectedLoad)
+        var reports: [ZoomReport] = []
+        for (trial, phase) in ["first", "repeat"].enumerated() {
+            let nearRequest = trial * 2 + 1
+            let wideRequest = nearRequest + 1
+            requireHittable(near, phase: phase, check: "near_target")
+            near.tap()
+            waitFor(cameraRequests, phase: phase, check: "near_request", expected: nearRequest...nearRequest, timeout: 5)
+            waitFor(settled, phase: phase, check: "near_camera", expected: 401...1_599)
+            requireHittable(wide, phase: phase, check: "wide_target")
+            let started = ProcessInfo.processInfo.systemUptime
+            wide.tap()
+            let tapReturnedMilliseconds = milliseconds(since: started)
+            var samples: [ZoomSample] = []
+            var firstImage: CGImage?
+            var finalImage: CGImage?
+            var firstDetailedImage: CGImage?
+            for _ in 0..<8 {
+                let cameraAtTarget = (14_000.0...22_000.0).contains(Double(settled.label) ?? 0)
+                let capturedFrom = milliseconds(since: started)
+                let crop = try croppedMapScreenshot()
+                let capturedTo = milliseconds(since: started)
+                let score = try textureScore(crop)
+                let detailed = cameraAtTarget && score >= 3
+                samples.append(.init(capturedFromMilliseconds: capturedFrom,
+                                     capturedToMilliseconds: capturedTo,
+                                     cameraAtTarget: cameraAtTarget, texturedQuadrants: score,
+                                     usefulContentProxy: detailed))
+                if firstImage == nil { firstImage = crop }
+                if detailed && firstDetailedImage == nil { firstDetailedImage = crop }
+                finalImage = crop
+                if capturedTo >= 6_000 { break }
+                Thread.sleep(forTimeInterval: 0.4)
+            }
+            // Verify the request after image sampling so acknowledgement
+            // polling does not hide blank frames at the start of a trial.
+            waitFor(cameraRequests, phase: phase, check: "wide_request", expected: wideRequest...wideRequest, timeout: 5)
+            waitFor(settled, phase: phase, check: "wide_camera", expected: 14_001...21_999)
+            let pins = app.staticTexts["validation.mapZoom.visiblePins"]
+            if workload == "pins" {
+                waitFor(pins, phase: phase, check: "visible_pins", expected: 100...180)
+            }
+            requireHittable(finish, phase: phase, check: "finish_target")
+            finish.tap()
+            let sampleRequest = trial + 1
+            waitFor(sampleRequests, phase: phase, check: "finish_request", expected: sampleRequest...sampleRequest, timeout: 5)
+            let measuredUsage = (finish.value as? String).flatMap(ZoomProcessUsage.init)
+            reportZoomCheck(workload: workload, phase: phase, check: "process_sample",
+                            expected: 1...1, observed: measuredUsage == nil ? 0 : 1, passed: measuredUsage != nil)
+            let usage = try XCTUnwrap(measuredUsage, "Invalid app process measurement for \(workload) / \(phase)")
+            let name = "map-zoom-\(workload)-\(phase)"
+            try retainPNG(firstImage, name: name + "-initial")
+            if let firstDetailedImage { try retainPNG(firstDetailedImage, name: name + "-useful-proxy") }
+            try retainPNG(finalImage, name: name + "-final")
+            reports.append(.init(phase: phase, tapReturnedMilliseconds: tapReturnedMilliseconds,
+                firstUsefulSampleByMilliseconds: samples.first(where: \.usefulContentProxy)?.capturedToMilliseconds,
+                longestConsecutiveBlankSampleSpanMilliseconds: longestBlankSpan(samples),
+                settledCameraDistance: settled.label, visiblePins: Int(pins.label),
+                appProcessUsage: usage, samples: samples))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let evidence = XCTAttachment(data: try encoder.encode(reports), uniformTypeIdentifier: "public.json")
+        evidence.name = "map-zoom-\(workload)-measurements"
+        evidence.lifetime = .keepAlways
+        add(evidence)
     }
 
     private func reportZoomCheck(workload: String, phase: String, check: String,

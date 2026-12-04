@@ -71,7 +71,11 @@ class ResponsivenessRunTests(unittest.TestCase):
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
         self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
-        self.assertEqual(selected_by_focus["map-zoom"], [ci.MAP_ZOOM])
+        self.assertEqual(selected_by_focus["map-zoom"], [
+            ci.PERF + "testFirstAndRepeatProductionMapZoomEmpty",
+            ci.PERF + "testFirstAndRepeatProductionMapZoomPins",
+            ci.PERF + "testFirstAndRepeatProductionMapZoomRoute",
+        ])
         self.assertEqual(selected_by_focus["map-options-preservation"], [ci.MAP_OPTIONS])
         self.assertEqual(selected_by_focus["final-recheck"], [ci.FLOW + "testMovingPauseResumeAndStop", ci.LAUNCH])
         self.assertEqual(selected_by_focus["marker-recheck"], [
@@ -564,24 +568,38 @@ class ResponsivenessReportTests(unittest.TestCase):
             line.replace("min=401", "min=1600"),
         ]), [])
 
-    def report_fixture(self, passed=2, failed=0, skipped=0, exit_code=0, metrics=None, focus="navigation"):
+    def report_fixture(self, passed=2, failed=0, skipped=0, exit_code=0, metrics=None, focus="navigation", methods=None):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             (directory / "tests.xcresult").mkdir()
             (directory / "exit.json").write_text(json.dumps({"exit_code": exit_code, "timed_out": False}))
+            if focus == "map-zoom":
+                methods = ci.MAP_ZOOM if methods is None else methods
+                events = []
+                for method in methods:
+                    component, name = method.split("/")
+                    events.append(f"Test Case '-[ElsepinValidationUITests.{component} {name}]' passed (80.0 seconds).")
+                (directory / "xcode.log").write_text("\n".join(events), encoding="utf-8")
             summary = {"passedTests": passed, "failedTests": failed, "skippedTests": skipped}
             with patch.object(ci, "xcresult_json", side_effect=[summary, metrics, []]), redirect_stdout(io.StringIO()):
                 return ci.report(directory, focus)
 
     def test_split_reports_keep_case_counts_failure_and_metric_requirements(self):
         # Functional batches need all selected cases, but no performance samples.
-        for focus, count in (("marker-recheck", 3), ("data-regressions", 6), ("map-zoom", 1)):
+        for focus, count in (("marker-recheck", 3), ("data-regressions", 6), ("map-zoom", 3)):
             with self.subTest(focus=focus):
                 self.assertEqual(self.report_fixture(passed=count, focus=focus), 0)
                 self.assertEqual(self.report_fixture(passed=count - 1, focus=focus), 1)
                 self.assertEqual(self.report_fixture(passed=count - 1, skipped=1, focus=focus), 1)
                 self.assertEqual(self.report_fixture(passed=count - 1, failed=1, focus=focus), 1)
                 self.assertEqual(self.report_fixture(passed=count, exit_code=124, focus=focus), 1)
+
+        # A matching count must resolve to each named workload. Legacy or
+        # repeated tests cannot satisfy a missing route workload.
+        for methods in (ci.MAP_ZOOM[:2] + [ci.LEGACY_MAP_ZOOM],
+                        ci.MAP_ZOOM[:2] + [ci.MAP_ZOOM[0]], []):
+            with self.subTest(methods=methods):
+                self.assertEqual(self.report_fixture(passed=3, focus="map-zoom", methods=methods), 1)
 
         # A passing performance case count cannot replace either measured clock.
         tabs = self.metric(ci.TABS)

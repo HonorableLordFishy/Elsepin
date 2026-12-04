@@ -174,7 +174,9 @@ jobs:
             for method in testDroppedPinAddressSpacingAtStandardTextSize testDroppedPinAddressSpacingAtLargestTextSize testRouteSearchCoversStartMiddleAndDestination; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
-            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom")
+            for workload in Empty Pins Route; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom${workload}")
+            done
           elif [[ "$UI_FOCUS" == cellular-stop ]]; then
             for method in testCellularStopFromMovingRouteKeepsThenClearsSession testCellularStopFromHeldPinKeepsThenClearsSession testCellularStopConfirmationDoesNotFollowReplacementRoute testMovingPauseResumeAndStop testFailedStateOffersRecovery; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")

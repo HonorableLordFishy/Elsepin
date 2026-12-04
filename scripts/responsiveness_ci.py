@@ -19,14 +19,15 @@ LOADING = FLOW + "testDeferredLibraryLoadPreservesRoutesAndKeepsTabsUsable"
 NATIVE = FLOW + "testNativeTabsPreserveDrillDownInLightAppearance"
 LAUNCH = PERF + "testWarmValidationLaunchToResponsiveBaseline"
 TABS = PERF + "testRepeatedTabJourneyBaseline"
-MAP_ZOOM = PERF + "testFirstAndRepeatProductionMapZoom"
+LEGACY_MAP_ZOOM = PERF + "testFirstAndRepeatProductionMapZoom"
+MAP_ZOOM = [LEGACY_MAP_ZOOM + name for name in ("Empty", "Pins", "Route")]
 MAP_OPTIONS = FLOW + "testMapOptionsLargeTextPreservesStyleAndPresentation"
 SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
 FOCUSES = {
     "startup": [STARTUP],
     "navigation": [NATIVE, LOADING],
     "performance": [TABS, LAUNCH],
-    "map-zoom": [MAP_ZOOM],
+    "map-zoom": MAP_ZOOM,
     "map-options-preservation": [MAP_OPTIONS],
     "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
     "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",
@@ -80,7 +81,7 @@ FOCUSES = {
         TABS, LAUNCH,
     ],
 }
-KNOWN_TESTS = set().union(*map(set, FOCUSES.values()))
+KNOWN_TESTS = set().union(*map(set, FOCUSES.values()), {LEGACY_MAP_ZOOM})
 PHASES = set("""
 launch_requested launch_returned permissions_begin permissions_complete
 banner_wait_begin banner_ready map_ready settings_requested settings_ready
@@ -654,10 +655,16 @@ def run_ui(directory, focus):
 def report(directory, focus):
     selected = FOCUSES[focus]
     log_path = directory / "xcode.log"
+    zoom_results = {test: set() for test in MAP_ZOOM} if focus == "map-zoom" else {}
     if log_path.is_file():
         with log_path.open(encoding="utf-8", errors="replace") as log:
             for kind, payload in safe_log_records(log):
                 emit(kind, payload)
+                if kind == "UI_TEST" and payload["test"] in zoom_results:
+                    zoom_results[payload["test"]].add(payload["result"])
+    all_zoom_cases_passed = all(statuses == {"passed"} for statuses in zoom_results.values())
+    if zoom_results:
+        emit("UI_MAP_ZOOM_CASES", {test: sorted(results) for test, results in zoom_results.items()})
     outcome = read_json(directory / "exit.json")
     if isinstance(outcome, dict):
         emit("UI_PROCESS", {k: outcome[k] for k in ("exit_code", "timed_out", "launch_failed")
@@ -697,7 +704,7 @@ def report(directory, focus):
         })
     emit("UI_METRICS_COMPLETE", {"required_numeric_metrics_present": metrics_ok})
     passed = counts == (len(selected), 0, 0) and isinstance(outcome, dict) and outcome.get("exit_code") == 0
-    return 0 if passed and metrics_ok else 1
+    return 0 if passed and metrics_ok and all_zoom_cases_passed else 1
 
 
 def main():
