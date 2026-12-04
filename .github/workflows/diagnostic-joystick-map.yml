@@ -7,7 +7,7 @@ permissions:
 jobs:
   joystick_capture:
     runs-on: macos-15
-    timeout-minutes: 50
+    timeout-minutes: 58
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       VALIDATION_RUNTIME_VERSION: "26.2"
@@ -32,6 +32,13 @@ jobs:
           xcodegen generate --spec project.validation.json
           python3 scripts/wait_validation_runtime.py
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
+      - name: Verify the portable map viewport projection
+        timeout-minutes: 8
+        run: |
+          status=0
+          swift test -c release --filter MapViewportSafetyTests > "$RUNNER_TEMP/viewport-tests.log" 2>&1 || status=$?
+          python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/viewport-tests.log"
+          exit "$status"
       - name: Compile release validation app and UI test
         timeout-minutes: 12
         run: |
