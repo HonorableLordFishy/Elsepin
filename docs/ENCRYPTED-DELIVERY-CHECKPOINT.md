@@ -1,24 +1,23 @@
-# Encrypted delivery checkpoint
+# Encrypted delivery completed
 
-3 December 2026. Receiver workspace is reconnected. Existing private/public recipient
-keys match, and all 18 delivery tests passed again locally. Private key remains local
-and ignored. Do not upload, print or rotate it.
+Elsepin 2.6.1 (107) was built from verified source b26d359959ce7f2adda74527772d6568a53241ad
+in successful package run 47231181809, controls 895f9f0174e13f3ff2739da09fdc703c0f6dd7ca.
 
-Activation packages exact Rust source b26d359959ce7f2adda74527772d6568a53241ad,
-verified by successful native run 47190522031 (production app/extension, 747 Swift,
-127 Python, 7 Rust and all 16 UI tests, plus host/simulator adapter verification).
-The workflow independently requires that exact successful source and both jobs.
+The encrypted artifact archive digest matched. Local authenticated decryption, IPA
+size/hash, both app/extension identities/builds and embedded helper checks passed.
+Verified IPA: Elsepin-2.6.1-build-107.ipa, 20,331,691 bytes.
+SHA-256: 66f56f9c6b3f72e9b69e6549d7ca7cc06eab9b0e7a0d598bffaefa92c01d6560.
 
-Only authenticated encrypted bytes may be uploaded temporarily. After the packaging
-run passes, retain its run/head, artifact ID/digest and trusted IPA size/SHA-256.
-Download and verify the ciphertext artifact, decrypt with the existing receiver key,
-verify IPA hash/size, both bundle identities/builds and embedded helper bytes, then
-commit the exact verified receipt to delete the one ciphertext artifact and verify
-absence. Do not create a receipt before these checks pass.
+Cleanup receipt commit 1fad0658c0f71b035b02b72b876a8bc463dc38e0 triggered successful
+run 47232341199. Exact ciphertext artifact 15786542303 was deleted, its absence was
+checked, and the package run's artifact list is empty. Raw IPA was never uploaded
+publicly. The original receiver key remains private and ignored.
 
-Build 2.6.1 (107) has no package as of activation. Preserve earlier packages until
-the replacement is complete. No raw IPA public upload, paid runner or public release
-is authorized. The owner already approved encrypted pickup with deletion afterward.
+A verified local IPA copy is in the task's deliverables folder. Private chat upload
+failed without a success receipt; do not claim a saved attachment or blindly retry.
+The local checkpoint records exact paths. Earlier packages remain intact.
 
-The authoritative app handoff is PROJECT_STATUS.md on codex/closeout-107 or
-codex/rust-app-107. Older app notes inherited by this delivery branch are historical.
+107 is now a packaged build; a new code revision needs 108 or higher in both targets.
+Physical iPhone signing/installation, pairing, long sessions and battery acceptance
+remain outstanding. No official release, paid runner or built-in VPN was delivered.
+Read PROJECT_STATUS.md on codex/closeout-107 for the authoritative app handoff.
