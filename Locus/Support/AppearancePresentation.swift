@@ -43,9 +43,13 @@ struct AppearancePresentation: ViewModifier {
 
 struct AppearanceNavigationSurface: ViewModifier {
     @EnvironmentObject private var preferences: SessionPreferences
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     func body(content: Content) -> some View {
-        content
+        let usesGlass = SurfaceMaterialPolicy.usesGlass(selected: preferences.glassPanel,
+            reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased)
+        return content
             .toolbarBackground(ShiftPalette.color(.surface, style: preferences.visualStyle), for: .navigationBar)
-            .toolbarBackground(preferences.glassPanel ? .automatic : .visible, for: .navigationBar)
+            .toolbarBackground(usesGlass ? .automatic : .visible, for: .navigationBar)
     }
 }

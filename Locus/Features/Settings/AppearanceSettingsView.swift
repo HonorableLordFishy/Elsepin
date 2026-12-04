@@ -3,6 +3,8 @@ import SwiftUI
 struct AppearanceSettingsView: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
         List {
             layoutSection
@@ -33,6 +35,10 @@ struct AppearanceSettingsView: View {
                 .accessibilityIdentifier("appearance.surfacePicker")
                 .pickerStyle(.menu)
                 SurfacePreview(style: preferences.visualStyle)
+                if preferences.glassPanel && (reduceTransparency || contrast == .increased) {
+                    Text("Using solid surfaces with your current accessibility settings.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 NavigationLink {
                     AppIconSettingsView()
                 } label: {
@@ -45,7 +51,7 @@ struct AppearanceSettingsView: View {
                     }.padding(.vertical, 5)
                 }
             } header: { Text("Surfaces & icon") } footer: {
-                Text("Surfaces change floating map controls and place actions.")
+                Text("Surfaces change floating map controls, trays and place actions. The map scale uses Solid in Low Power Mode.")
             }.shiftSettingsRows()
             Section {
                 HStack {
@@ -62,7 +68,7 @@ struct AppearanceSettingsView: View {
                     maximumValueLabel: { Text("Large").font(.caption) })
                     .accessibilityValue("\(Int(preferences.mapPinSize)) points")
                 VStack(alignment: .leading, spacing: 8) {
-                    LabeledContent("Visible up to", value: SavedPinVisibility.label(miles: preferences.mapPinVisibilityMiles))
+                    LabeledContent("Maximum map width", value: SavedPinVisibility.label(miles: preferences.mapPinVisibilityMiles))
                     Slider(value: $preferences.mapPinVisibilityMiles, in: SavedPinVisibility.rangeMiles, step: 0.5,
                         label: { Text("Pin visibility range") },
                         minimumValueLabel: { Text("Closer").font(.caption) },
@@ -70,7 +76,7 @@ struct AppearanceSettingsView: View {
                         .accessibilityValue(SavedPinVisibility.label(miles: preferences.mapPinVisibilityMiles))
                 }
             } header: { Text("Map pins") } footer: {
-                Text("Saved pins hide when the map is wider than this range.")
+                Text("Saved pins hide when the full map is wider than this range. The scale bar shows the distance of the short line it draws.")
             }.shiftSettingsRows()
 
         }

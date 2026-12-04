@@ -1,0 +1,33 @@
+# Build 108 map validation
+
+## First and repeat zoom
+
+Record the build and source, device/OS, style, map region, starting camera, target camera, network, and pin/route counts. Capture a fixed-frame-rate recording with the gesture visible or a synchronized tap marker. Use a fresh region for the first pass, with the same starting and target camera for its repeat. Do three paired runs where practical. Cover no pins/route, a large pin set, and a large active route. Retain the user's Library. Use disposable validation data or choose an unvisited region.
+
+Before reviewing the recording, choose a consistent threshold for useful map content, such as identifiable road detail across the prescribed central half of the target viewport. In the recording, mark the frame where the zoom begins and the first frame meeting that threshold. Count all frames between those marks for which the prescribed target area is blank. Keep the original annotations and recording alongside any reported medians. Use actual presentation timestamps for variable-rate recordings.
+
+For a fixed-rate recording, enter one CSV row per observation. Use the same `case` for a pair and phase `first` or `repeat`. Required header:
+
+```csv
+case,phase,gesture_frame,useful_frame,blank_frames
+```
+
+```sh
+python scripts/map_visual_timing.py map-marks.csv --fps 60
+```
+
+During each run record whether pan, pinch, rotation, Fit route, selection and long press respond. Where available, capture matched CPU and memory traces. The existing `map_viewport_settled` event gives camera settlement timing. The primary map uses SwiftUI Map and visual evidence is required to infer whether visible tiles were ready. The drawing map's UIKit render callback applies to that separate renderer. Rust route indexing only affects Elsepin-owned computation. [Apple MapKit render completion](https://developer.apple.com/documentation/mapkit/mkmapviewdelegate/mapviewdidfinishrenderingmap(_:fullyrendered:)).
+
+## Joystick and follow
+
+On a disposable signed-phone session, record the screen and redacted movement/transport diagnostics with synchronized clocks. Exercise 85 and 200 mph, close and wide zoom, sharp direction changes and both portrait and landscape. Include a manual pan then explicitly resume Follow. Record confirmed position samples, engine ticks and native write acknowledgments separately from visual positions and camera adjustments. For each run record the longest apparent marker standstill, visible clipping behind controls, and time from entering a close-to-edge region until the camera responds. The existing 0.25 s joystick engine scheduler sets nominal tick cadence. Actual acknowledgment cadence depends on the device connection.
+
+Compare CPU, memory and energy on matched phone runs at rest, moving, with the map hidden and when the joystick stops. Use the [energy review](ENERGY-REVIEW.md) for capture guidance. Simulator fixtures validate UI and geometry, while signed-device evidence is needed for real writes and power. None of these measurements have been collected for this candidate on Windows.
+
+## Controls, surface and gestures
+
+- Run the active tray collapse and movement editor gesture cases in `ElsepinFlowUITests` on the remote Mac. Record whether the runner reached the named assertions. Include Smallest, Standard and the largest accessibility setting, with light and dark appearances. Compare first/expanded and collapsed screenshots with the same camera.
+- Change Surfaces to Solid then Liquid Glass. Inspect the real map toolbar, active and preview trays, map scale and place actions. Verify persistence after relaunch and check Reduce Transparency and Increase Contrast. Check the scale separately in Low Power Mode, and compare native tab/navigation surfaces on the applicable OS.
+- Drag the speed slider from its center toward the trailing side, then repeat starting just above or below the track. Verify native leading-edge Back and Back button, vertical scrolling, sheet handle dismissal and route-card paging individually. A full-content Back recognizer is documented on iOS 26. Observe the actual entry point on device to confirm that this was the recognizer behind the user's report. [Apple's content-area Back gesture](https://developer.apple.com/documentation/uikit/uinavigationcontroller/interactivecontentpopgesturerecognizer).
+
+See [the requirements checklist](BUILD-108-CHECKLIST.md) for the remaining pin cutoff and scale matrix.

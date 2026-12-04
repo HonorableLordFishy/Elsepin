@@ -17,6 +17,13 @@ enum LocusGlassStyle {
     case interactive
 }
 
+enum SurfaceMaterialPolicy {
+    static func usesGlass(selected: Bool, reduceTransparency: Bool, increasedContrast: Bool,
+                          lowPower: Bool = false, allowInLowPower: Bool = true) -> Bool {
+        selected && !reduceTransparency && !increasedContrast && (!lowPower || allowInLowPower)
+    }
+}
+
 /// Liquid Glass on iOS 26+; material fallback earlier.
 struct LocusGlassModifier<S: Shape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -29,7 +36,8 @@ struct LocusGlassModifier<S: Shape>: ViewModifier {
     var allowInLowPower = true
 
     func body(content: Content) -> some View {
-        if !preferences.glassPanel || reduceTransparency || contrast == .increased || (session.lowPower && !allowInLowPower) {
+        if !SurfaceMaterialPolicy.usesGlass(selected: preferences.glassPanel, reduceTransparency: reduceTransparency,
+                increasedContrast: contrast == .increased, lowPower: session.lowPower, allowInLowPower: allowInLowPower) {
             let outline = ShiftPalette.color(.muted, style: preferences.visualStyle)
             content
                 .background(shape.fill(ShiftPalette.color(.surface, style: preferences.visualStyle)))
