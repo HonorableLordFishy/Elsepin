@@ -8,6 +8,7 @@ const targets = {
   108: ['codex/build108-encrypted-delivery', 'build108-encrypted-delivery.yml'],
   109: ['codex/build109-vpn-private', 'build109-vpn-private.yml'],
   110: ['codex/build110-vpn-private', 'build110-vpn-private.yml'],
+  111: ['codex/build111-vpn-private', 'build111-vpn-private.yml'],
 };
 const [branch, workflow] = targets[build];
 const binding = { source, native_run: `${build}000100` };

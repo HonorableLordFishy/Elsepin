@@ -1,0 +1,105 @@
+name: Build and encrypt Elsepin 111 VPN phone test
+
+on:
+  push:
+    branches: [codex/build111-vpn-private]
+    paths: [.github/delivery/build111-native.json]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    if: github.repository == 'HonorableLordFishy/Elsepin'
+    runs-on: xcode-27
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - name: Check out the reviewed delivery controls
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          path: delivery
+          persist-credentials: false
+      - name: Prepare Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Read the reviewed VPN test binding
+        id: binding
+        env:
+          ELSEPIN_DELIVERY_BUILD: '111'
+        run: node delivery/scripts/delivery-target.mjs >> "$GITHUB_OUTPUT"
+      - name: Require successful native jobs for the exact VPN app source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ steps.binding.outputs.source }}
+          NATIVE_RUN: ${{ steps.binding.outputs.native_run }}
+        run: |
+          set -euo pipefail
+          api="repos/HonorableLordFishy/Elsepin/actions/runs/$NATIVE_RUN"
+          read -r id sha branch head_repo path status result attempt <<< "$(gh api "$api" \
+            --jq '[.id, .head_sha, .head_branch, .head_repository.full_name, .path, .status, .conclusion, .run_attempt] | join(" ")')"
+          test "$id $sha $branch $head_repo $path $status $result" = \
+            "$NATIVE_RUN $SOURCE codex/build111-route-map HonorableLordFishy/Elsepin .github/workflows/check-development-tunnel.yml completed success"
+          [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+          verified_jobs=$(gh api "$api/attempts/$attempt/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name == "compile_signing_check" or .name == "settings_ui") | [.name, .status, .conclusion] | join(" ")] | sort | join(",")')
+          test "$verified_jobs" = 'compile_signing_check completed success,settings_ui completed success'
+          echo "Verified both required native jobs in run attempt $attempt."
+      - name: Check out the verified VPN app source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ steps.binding.outputs.source }}
+          path: source
+          persist-credentials: false
+      - name: Verify source and install XcodeGen
+        env:
+          SOURCE: ${{ steps.binding.outputs.source }}
+        run: |
+          set -euo pipefail
+          test "$(git -C source rev-parse HEAD)" = "$SOURCE"
+          command -v xcodegen >/dev/null || brew install xcodegen
+      - name: Test encryption and pickup validation with dummy IPA data
+        env:
+          ELSEPIN_PYTHON: python3
+          ELSEPIN_DELIVERY_BUILD: '111'
+        run: node --test delivery/scripts/delivery-tests/*.test.mjs
+      - name: Build, verify and encrypt the VPN phone-test package
+        env:
+          ELSEPIN_DELIVERY_BUILD: '111'
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d "$RUNNER_TEMP/elsepin-vpn111.XXXXXXXX")
+          trap 'rm -rf -- "$work"' EXIT
+          bash delivery/scripts/build-vpn-delivery-ipa.sh "$PWD/source" "$work" 111
+          ipa="$work/Elsepin-2.6.1-build-111.ipa"
+          python3 delivery/scripts/verify-delivery-ipa.py "$ipa" 2.6.1 111 source
+          node delivery/scripts/encrypted-ipa-delivery.mjs seal \
+            "$ipa" \
+            delivery/.github/delivery/build108-recipient.pub.pem \
+            "$RUNNER_TEMP/Elsepin-2.6.1-build-111.encrypted" "$GITHUB_RUN_ID" "$GITHUB_SHA"
+      - name: Upload the encrypted package only
+        id: encrypted
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Elsepin-111-encrypted-pickup
+          path: ${{ runner.temp }}/Elsepin-2.6.1-build-111.encrypted
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - name: Record the immutable ciphertext artifact identifier
+        env:
+          ARTIFACT_ID: ${{ steps.encrypted.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.encrypted.outputs.artifact-digest }}
+        run: |
+          node -e '
+            const assert = require("node:assert/strict");
+            const id = process.env.ARTIFACT_ID;
+            const digest = process.env.ARTIFACT_DIGEST.replace(/^sha256:/, "");
+            assert.match(id, /^[1-9][0-9]*$/);
+            assert.match(digest, /^[0-9a-f]{64}$/);
+            console.log(JSON.stringify({artifact_id:id,artifact_digest:"sha256:"+digest}));
+          '

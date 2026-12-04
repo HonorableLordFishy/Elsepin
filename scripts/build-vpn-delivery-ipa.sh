@@ -5,7 +5,7 @@ cd "$1"
 work="$2"
 build="${3:-109}"
 case "$build" in
-  109|110) ;;
+  109|110|111) ;;
   *) echo "Unsupported VPN package build: $build" >&2; exit 1 ;;
 esac
 ipa="$work/Elsepin-2.6.1-build-$build.ipa"

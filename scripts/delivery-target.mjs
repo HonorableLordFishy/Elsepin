@@ -22,6 +22,12 @@ const targets = {
     deliveryWorkflow: 'build110-vpn-private.yml',
     nativeWorkflow: 'check-development-tunnel.yml',
   },
+  111: {
+    sourceBranch: 'codex/build111-route-map',
+    deliveryBranch: 'codex/build111-vpn-private',
+    deliveryWorkflow: 'build111-vpn-private.yml',
+    nativeWorkflow: 'check-development-tunnel.yml',
+  },
 };
 export const build = process.env.ELSEPIN_DELIVERY_BUILD ?? '108';
 assert(Object.hasOwn(targets, build), 'Unknown encrypted delivery build');

@@ -18,7 +18,7 @@ function run(command, args, expectedStatus = 0, env = process.env) {
   return result;
 }
 
-for (const build of ['108', '109', '110']) test(`build ${build} encrypted IPA acceptance and rejection boundaries`, async (t) => {
+for (const build of ['108', '109', '110', '111']) test(`build ${build} encrypted IPA acceptance and rejection boundaries`, async (t) => {
   const env = { ...process.env, ELSEPIN_DELIVERY_BUILD: build };
   const node = (args, status) => run(process.execPath, args, status, env);
   const directory = await mkdtemp(join(process.cwd(), 'delivery-test-'));
@@ -65,7 +65,7 @@ for (const build of ['108', '109', '110']) test(`build ${build} encrypted IPA ac
     run(python, ['-c', `
 import plistlib, struct, sys, zipfile
 build = sys.argv[1]
-vpn_package = build in {'109', '110'}
+vpn_package = build in {'109', '110', '111'}
 for index, path in enumerate(sys.argv[2:]):
     with zipfile.ZipFile(path, 'w') as archive:
         app = 'Payload/Elsepin.app'
@@ -117,7 +117,7 @@ for index, path in enumerate(sys.argv[2:]):
         await assert.rejects(readFile(envelope), { code: 'ENOENT' });
       }
     });
-    if (build === '109' || build === '110') await t.test('rejects missing packet tunnel provider and simulator-only provider', async () => {
+    if (build !== '108') await t.test('rejects missing packet tunnel provider and simulator-only provider', async () => {
       for (const invalid of [withoutProvider, simulatorIPA]) {
         seal(invalid, envelope, 1);
         await assert.rejects(readFile(envelope), { code: 'ENOENT' });

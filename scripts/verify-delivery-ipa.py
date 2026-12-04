@@ -60,7 +60,7 @@ def verify(package_path, expected_version, expected_build, source_root=None):
         app + "Info.plist": "com.n3mostudio.shift",
         app + "PlugIns/ElsepinActivity.appex/Info.plist": "com.n3mostudio.shift.activity",
     }
-    vpn_package = expected_build in {"109", "110"}
+    vpn_package = expected_build in {"109", "110", "111"}
     if vpn_package:
         bundles[app + "PlugIns/ElsepinTunnelCheckProvider.appex/Info.plist"] = "com.n3mostudio.shift.tunnelcheck"
     with zipfile.ZipFile(package_path) as package:

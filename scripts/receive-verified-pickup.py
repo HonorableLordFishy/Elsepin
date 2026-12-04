@@ -102,7 +102,7 @@ def receive(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--build', choices=('108', '109', '110'), default='108')
+    parser.add_argument('--build', choices=('108', '109', '110', '111'), default='108')
     parser.add_argument('--node', default='node')
     for argument in ('ciphertext-zip', 'private-key', 'source-checkout', 'sealing-log', 'artifact-log', 'output', 'receipt'):
         parser.add_argument('--' + argument, type=Path, required=True)
