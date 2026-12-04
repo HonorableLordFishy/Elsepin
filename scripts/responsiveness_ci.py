@@ -27,6 +27,7 @@ FOCUSES = {
     "navigation": [NATIVE, LOADING],
     "performance": [TABS, LAUNCH],
     "map-zoom": [MAP_ZOOM],
+    "joystick-map-capture": [FLOW + "testCompactJoystickMapMeasurements"],
     "map-options-preservation": [MAP_OPTIONS],
     "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
     "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",

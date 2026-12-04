@@ -7,7 +7,7 @@ permissions:
 jobs:
   joystick_capture:
     runs-on: macos-15
-    timeout-minutes: 35
+    timeout-minutes: 50
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       VALIDATION_RUNTIME_VERSION: "26.2"
@@ -42,15 +42,31 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build-for-testing > "$RUNNER_TEMP/build.log" 2>&1 || status=$?
           python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/build.log"
           exit "$status"
-      - name: Boot and install disposable simulator
+      - name: Boot disposable simulator
         timeout-minutes: 12
         run: |
           python3 scripts/wait_validation_runtime.py --runtime "$VALIDATION_SIMULATOR_RUNTIME"
           xcrun simctl boot "$VALIDATION_SIMULATOR"
           xcrun simctl bootstatus "$VALIDATION_SIMULATOR" -b
+      - name: Install validation app with bounded phases
+        id: install
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
           python3 scripts/setup_validation_simulator.py install --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Recover one disposable simulator after an eligible setup failure
+        if: ${{ !cancelled() && steps.install.outcome == 'failure' && steps.install.outputs.retryable == 'true' }}
+        timeout-minutes: 12
+        run: |
+          python3 scripts/setup_validation_simulator.py recover --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Require completed simulator setup
+        id: simulator_ready
+        if: ${{ always() && !cancelled() && steps.install.outcome != 'skipped' }}
+        timeout-minutes: 2
+        run: |
           python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
       - name: Capture the production compact joystick and MapKit once
+        if: ${{ !cancelled() && steps.simulator_ready.outcome == 'success' }}
         timeout-minutes: 7
         run: |
           status=0
