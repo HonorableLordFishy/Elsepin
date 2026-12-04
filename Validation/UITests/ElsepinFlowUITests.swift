@@ -1172,24 +1172,34 @@ final class ElsepinFlowUITests: XCTestCase {
         star.tap()
         let editor = app.navigationBars["Save pin"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let pinName = app.textFields["Pin name"]
+        XCTAssertEqual(pinName.value as? String, "Oak entrance")
         verifyFixedPinEditorWithKeyboard(editor, evidence: "star-fixed-pin-keyboard")
-        app.textFields["Pin name"].typeText(" edited")
+        pinName.typeText(" edited")
+        XCTAssertTrue((pinName.value as? String)?.contains("edited") == true)
         editor.buttons["Cancel"].tap()
-        XCTAssertEqual(star.value as? String, "Not favorited")
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        expectFavoriteValue("Not favorited", on: star)
         star.tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertEqual(pinName.value as? String, "Oak entrance", "Cancelling must preserve the original name")
         let favorite = app.switches["Add to Favorites"]
-        XCTAssertEqual(favorite.value as? String, "1")
-        favorite.tap()
+        expectFavoriteValue("1", on: favorite)
+        // XCTest exposes the entire Form row as a switch on this simulator.
+        // Tap the visible native toggle at the trailing edge of that row.
+        favorite.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        expectFavoriteValue("0", on: favorite)
         editor.buttons["Save"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(star.value as? String, "Not favorited")
+        expectFavoriteValue("Not favorited", on: star)
         star.tap()
-        XCTAssertEqual(star.value as? String, "Favorited")
+        expectFavoriteValue("Favorited", on: star)
         XCTAssertFalse(editor.exists)
         star.tap()
-        XCTAssertEqual(star.value as? String, "Not favorited")
+        expectFavoriteValue("Not favorited", on: star)
+        XCTAssertFalse(editor.exists)
         XCTAssertFalse(app.buttons["session.stop"].exists)
+        verifySingleLibraryPin(named: "Oak entrance", favorite: false)
     }
 
     func testRecentPinSavesFixedLocationWithKeyboardVisible() {
@@ -1222,21 +1232,48 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         let pinName = app.textFields["Pin name"]
         XCTAssertEqual(pinName.value as? String, name)
+        expectFavoriteValue("0", on: app.switches["Add to Favorites"])
         verifyFixedPinEditorWithKeyboard(editor, evidence: "recent-fixed-pin-keyboard")
         editor.buttons["Save"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
-        app.navigationBars["Where to?"].buttons["Cancel"].tap()
+        let searchBar = app.navigationBars["Where to?"]
+        XCTAssertTrue(searchBar.waitForExistence(timeout: 5))
+        searchBar.buttons["Cancel"].tap()
+        XCTAssertTrue(searchBar.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["session.stop"].exists)
 
         // The map still previews the selected coordinate. Its star must now
         // find the saved identity immediately, without reopening the editor.
         let star = app.buttons["map.favorite"]
-        XCTAssertTrue(star.waitForExistence(timeout: 5))
-        XCTAssertEqual(star.value as? String, "Not favorited")
+        expectFavoriteValue("Not favorited", on: star)
         star.tap()
-        XCTAssertEqual(star.value as? String, "Favorited")
+        expectFavoriteValue("Favorited", on: star)
         XCTAssertFalse(editor.exists)
         XCTAssertFalse(app.buttons["session.stop"].exists)
+        verifySingleLibraryPin(named: name, favorite: true)
+    }
+
+    private func expectFavoriteValue(_ expected: String, on element: XCUIElement,
+                                     file: StaticString = #filePath, line: UInt = #line) {
+        let reached = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            element.exists && element.isHittable && (element.value as? String) == expected
+        }, object: nil)
+        let result = XCTWaiter.wait(for: [reached], timeout: 5)
+        let actual = element.exists ? element.value : nil
+        XCTAssertEqual(result, .completed,
+                       "Expected reachable favorite control to report \(expected); value: \(String(describing: actual))",
+                       file: file, line: line)
+    }
+
+    private func verifySingleLibraryPin(named name: String, favorite: Bool) {
+        openLibrary()
+        let pins = app.segmentedControls.buttons["Pins"]
+        XCTAssertTrue(pins.waitForExistence(timeout: 5))
+        if !pins.isSelected { pins.tap() }
+        let toggle = app.buttons[favorite ? "Unfavorite \(name)" : "Favorite \(name)"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "The pin's saved favorite state must match the map")
+        XCTAssertEqual(app.buttons.matching(identifier: "Options for \(name)").count, 1,
+                       "Repeated star toggles must retain a single saved identity")
     }
 
     private func verifyFixedPinEditorWithKeyboard(_ editor: XCUIElement, evidence: String) {
