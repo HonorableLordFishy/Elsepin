@@ -758,6 +758,102 @@ final class ElsepinFlowUITests: XCTestCase {
         captureLayout("route-tray-collapsed", app.screenshot())
     }
 
+    func testPreparedRouteTrayCollapsesWithoutSeparatingShortcuts() {
+        launch("route-reconnect", narrow: false)
+        openInterfaceScale()
+        let scale = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: true)
+        scale.adjust(toNormalizedSliderPosition: 0)
+        expectInterfaceScale("Smallest", towardTop: true)
+        openLibrary()
+        let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Test park loop")).firstMatch
+        XCTAssertTrue(trip.waitForExistence(timeout: 10))
+        trip.tap()
+        let show = app.buttons["Show route"]
+        XCTAssertTrue(show.waitForExistence(timeout: 10))
+        XCTAssertTrue(show.isHittable)
+        show.tap()
+
+        let start = app.buttons["Start route"]
+        let discard = app.buttons["Discard route preview"]
+        verifyCompactMapTray(primary: start, alternate: discard, evidence: "prepared-route-tray")
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        discard.tap()
+        XCTAssertTrue(start.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Saved"].isHittable)
+    }
+
+    func testJoystickTrayCollapsesWithoutSeparatingShortcuts() {
+        launch("held-location", narrow: false, cellular: false)
+        let teleport = app.buttons["Teleport"]
+        XCTAssertTrue(teleport.waitForExistence(timeout: 10))
+        teleport.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(app.staticTexts["Holding location"].waitForExistence(timeout: 10))
+        let joystick = app.buttons["Joystick"]
+        XCTAssertTrue(joystick.isHittable)
+        joystick.tap()
+
+        let stop = app.buttons["session.stop"]
+        verifyCompactMapTray(primary: stop, evidence: "joystick-tray")
+        let handle = app.buttons["map.trayHandle"]
+        handle.tap()
+        let moveUp = app.buttons["Move up on map"]
+        XCTAssertTrue(moveUp.waitForExistence(timeout: 5))
+        XCTAssertTrue(moveUp.isEnabled)
+        XCTAssertEqual(handle.label, "Expand controls")
+        confirmStop()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
+    }
+
+    private func verifyCompactMapTray(primary: XCUIElement, alternate: XCUIElement? = nil, evidence: String) {
+        let tray = app.descendants(matching: .any)["map.actionTray"].firstMatch
+        let handle = app.buttons["map.trayHandle"]
+        let saved = app.buttons["Saved"]
+        let joystick = app.buttons["Joystick"]
+        XCTAssertTrue(primary.waitForExistence(timeout: 10))
+        XCTAssertTrue(tray.waitForExistence(timeout: 5))
+        XCTAssertEqual(handle.label, "Collapse controls")
+
+        func verifyControls() {
+            let controls = [primary, saved, joystick, handle] + (alternate.map { [$0] } ?? [])
+            for control in controls {
+                XCTAssertTrue(control.isHittable && control.isEnabled, control.label)
+                XCTAssertGreaterThanOrEqual(control.frame.width, 43, control.label)
+                XCTAssertGreaterThanOrEqual(control.frame.height, 43, control.label)
+                XCTAssertTrue(tray.frame.insetBy(dx: -1, dy: -1).contains(control.frame), control.label)
+            }
+            XCTAssertEqual(saved.frame.midY, handle.frame.midY, accuracy: 3)
+            XCTAssertEqual(joystick.frame.midY, handle.frame.midY, accuracy: 3)
+            XCTAssertFalse(saved.frame.insetBy(dx: 1, dy: 1).intersects(handle.frame))
+            XCTAssertFalse(joystick.frame.insetBy(dx: 1, dy: 1).intersects(handle.frame))
+            if let alternate {
+                XCTAssertEqual(primary.frame.midY, alternate.frame.midY, accuracy: 3)
+                XCTAssertFalse(primary.frame.insetBy(dx: 1, dy: 1).intersects(alternate.frame))
+            }
+        }
+
+        verifyControls()
+        let expanded = tray.frame.height
+        captureLayout(evidence + "-expanded", app.screenshot())
+        handle.tap()
+        let shrank = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            handle.label == "Expand controls" && tray.frame.height < expanded - 20
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [shrank], timeout: 5), .completed)
+        verifyControls()
+        let gap = primary.frame.minY - tray.frame.minY
+        XCTAssertGreaterThanOrEqual(gap, -1)
+        XCTAssertLessThanOrEqual(gap, 17, "Collapsing must remove space above the primary action")
+        captureLayout(evidence + "-collapsed", app.screenshot())
+        handle.tap()
+        let expandedAgain = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            handle.label == "Collapse controls" && tray.frame.height >= expanded - 3
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [expandedAgain], timeout: 5), .completed)
+        verifyControls()
+    }
+
     func testSpeedEditorContentDragKeepsScreenAndLeadingEdgeGoesBack() {
         launchRoutes()
         app.buttons["Open saved route"].tap()

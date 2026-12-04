@@ -10,6 +10,12 @@ LAYOUT = {
     "ElsepinFlowUITests/testCollapsedRouteTrayReclaimsVisibleMapSpace": {
         "route-tray-expanded", "route-tray-collapsed",
     },
+    "ElsepinFlowUITests/testPreparedRouteTrayCollapsesWithoutSeparatingShortcuts": {
+        "prepared-route-tray-expanded", "prepared-route-tray-collapsed",
+    },
+    "ElsepinFlowUITests/testJoystickTrayCollapsesWithoutSeparatingShortcuts": {
+        "joystick-tray-expanded", "joystick-tray-collapsed",
+    },
     "ElsepinFlowUITests/testSolidAndGlassChangeRenderedMapControlPreview": {
         "preview-solid", "preview-glass", "home-map-solid", "home-map-glass",
     },

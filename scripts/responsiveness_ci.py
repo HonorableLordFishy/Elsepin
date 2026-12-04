@@ -46,6 +46,8 @@ FOCUSES = {
         FLOW + "testCellularStopFromHeldPinKeepsThenClearsSession",
         FLOW + "testStarSavesFixedPinAndTogglesWithoutRenaming",
         FLOW + "testCollapsedRouteTrayReclaimsVisibleMapSpace",
+        FLOW + "testPreparedRouteTrayCollapsesWithoutSeparatingShortcuts",
+        FLOW + "testJoystickTrayCollapsesWithoutSeparatingShortcuts",
         FLOW + "testSpeedEditorContentDragKeepsScreenAndLeadingEdgeGoesBack",
         FLOW + "testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated",
         FLOW + "testSolidAndGlassChangeRenderedMapControlPreview",
