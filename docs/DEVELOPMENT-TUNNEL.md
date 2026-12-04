@@ -12,9 +12,26 @@ check and acknowledged commands supply the developer-connection evidence.
 | Provider status | `LocalDevVPN` supplies app discovery and a best-effort matching-address observation. | Use the owned configuration’s system status for connecting, connected, reasserting, disconnecting and disconnected. Show unknown or unavailable when the system state cannot be read. |
 | Device endpoint and verification | `TunnelConfig` retains the address under `locus.targetDeviceIP`. `SetupConnectionModel`, `LocationEngine` and `SpoofSession` own verification and recovery. | Keep the provider’s system status distinct from the developer service check. Invalidate old verification when changing the provider or configuration. Preserve existing Stop and uncertain-clear behavior. |
 
-An Elsepin-managed provider is gated on a supported transport design and a legitimate
-remote tunnel endpoint. Local packet reflection is outside Apple’s documented use.
-The experiment adds no provider target or signing claims. FlareStore's published
+The opt-in project `project.tunnel-check.yml` adds an iOS Packet Tunnel extension and
+a signing check under Settings → Connection → Development tunnel. The standard
+project continues to use LocalDevVPN. The check seeks system consent and requests a
+fresh execution receipt from the extension. The provider ends startup before
+configuring routes or DNS. Its nonce must match the current attempt. A matching
+receipt verifies that iOS actually launched the signed provider and its shared app
+group works. The system VPN switch is expected to return to Off.
+The app removes its test configuration after the check. A separate removal action
+recovers an interrupted attempt and matches only Elsepin’s marked test configuration.
+
+For signed-device verification, generate the opt-in project with
+`xcodegen generate --spec project.tunnel-check.yml`. Sign Elsepin and its embedded
+extensions using the intended signing method. Disconnect other VPNs, end the current
+Elsepin session, open the Development tunnel settings and tap **Check provider
+signing**. Approve the VPN prompt and record the displayed outcome. Repeat with
+consent denied and after cancelling. Confirm ordinary connectivity and check that
+the temporary configuration disappears from iOS Settings. The current probe has
+no data transport. A successful paired command with LocalDevVPN disconnected is
+still required for the requested replacement. Apple documents tunneling to a remote
+network and does not document a compatibility guarantee for local reflection. FlareStore's published
 capability table is preliminary evidence only. The [transport and signing record](BUILD108-TRANSPORT-SIGNING.md)
 links Apple’s guidance and documents the local checks for real signatures and profiles.
 

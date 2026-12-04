@@ -1,0 +1,122 @@
+name: Check Elsepin development tunnel settings and signing prototype
+on:
+  push:
+    branches: [codex/development-tunnel-settings]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile_signing_check:
+    runs-on: xcode-27
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Generate the opt-in project
+        run: |
+          brew install xcodegen xcbeautify
+          xcodegen generate --spec project.tunnel-check.yml
+      - name: Compile host and both embedded extensions
+        run: |
+          set -o pipefail
+          xcodebuild -project ElsepinTunnelCheck.xcodeproj -scheme Elsepin -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .build/tunnel-probe \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | xcbeautify
+          app=.build/tunnel-probe/Build/Products/Release-iphoneos/Elsepin.app
+          provider="$app/PlugIns/ElsepinTunnelCheckProvider.appex"
+          test -x "$app/Elsepin" && test -x "$provider/ElsepinTunnelCheckProvider"
+          test -d "$app/PlugIns/ElsepinActivity.appex"
+          test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$provider/Info.plist")" = "com.apple.networkextension.packet-tunnel"
+  settings_ui:
+    runs-on: macos-15
+    # Preserve the existing overall cap and every command/test deadline.
+    timeout-minutes: 60
+    env:
+      # macOS 15 defaults to Xcode 16.4; select the installed SDK26 toolchain.
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      VALIDATION_RUNTIME_VERSION: "26.2"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare projects and disposable simulator
+        run: |
+          xcodebuild -version
+          swift --version
+          brew install xcodegen xcbeautify
+          python3 -m venv .build/validation-venv
+          .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
+          .build/validation-venv/bin/python scripts/make_validation_project.py
+          xcodegen generate --spec project.validation.json
+          python3 scripts/wait_validation_runtime.py
+          VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
+      - name: Compile Release simulator app and tests
+        id: compile_validation
+        run: |
+          set -o pipefail
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Release \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify
+      - name: Verify selected simulator runtime image
+        timeout-minutes: 3
+        run: |
+          # Compilation takes several minutes; recheck the selected image.
+          python3 scripts/wait_validation_runtime.py --runtime "$VALIDATION_SIMULATOR_RUNTIME"
+          python3 scripts/report_validation_host.py --phase pre_boot
+      - name: Boot disposable simulator
+        timeout-minutes: 15
+        run: |
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "boot", os.environ["VALIDATION_SIMULATOR"]], check=True, timeout=180)'
+          python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "bootstatus", os.environ["VALIDATION_SIMULATOR"], "-b"], check=True, timeout=660)'
+          python3 scripts/report_validation_host.py --phase post_boot
+      - name: Install validation app with bounded phases
+        id: install
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          python3 scripts/setup_validation_simulator.py install --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Recover one disposable simulator after timeout or confirmed shutdown
+        if: ${{ !cancelled() && steps.install.outcome == 'failure' && steps.install.outputs.retryable == 'true' }}
+        timeout-minutes: 12
+        run: |
+          python3 scripts/setup_validation_simulator.py recover --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Require completed simulator setup
+        id: simulator_ready
+        if: ${{ always() && !cancelled() && steps.install.outcome != 'skipped' }}
+        run: |
+          python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Report bounded host health after setup failure
+        if: ${{ !cancelled() && steps.install.outcome == 'failure' }}
+        timeout-minutes: 2
+        run: python3 scripts/report_validation_host.py --phase setup_failure
+      - name: Check first XCTest launch
+        id: startup
+        timeout-minutes: 10
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus startup --directory "$RUNNER_TEMP/startup"
+      - name: Report bounded startup evidence even after failure
+        id: startup_report
+        if: always() && steps.startup.outcome != 'skipped'
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
+      - name: Check Development tunnel settings and existing connection recovery
+        id: settings_test
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus development-tunnel-settings --directory "$RUNNER_TEMP/tunnel-settings"
+      - name: Report settings and recovery results
+        if: ${{ !cancelled() && steps.settings_test.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus development-tunnel-settings --directory "$RUNNER_TEMP/tunnel-settings"

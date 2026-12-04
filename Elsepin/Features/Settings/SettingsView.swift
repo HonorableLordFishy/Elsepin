@@ -296,6 +296,9 @@ private struct DevelopmentTunnelSettingsView: View {
             } footer: {
                 Text("LocalDevVPN runs outside Elsepin. The interface check only looks for a matching address. Use the setup checklist to verify the developer connection.")
             }.elsepinSettingsRows()
+            #if ELSEPIN_TUNNEL_SIGNING_CHECK
+            DevelopmentTunnelSigningSection(canStart: session.canChangeTunnelAddress && !matchingInterface)
+            #endif
             Section {
                 DisclosureGroup("Advanced connection settings") {
                     Group {

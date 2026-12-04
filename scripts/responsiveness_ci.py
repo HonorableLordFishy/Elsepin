@@ -25,6 +25,10 @@ MAP_OPTIONS = FLOW + "testMapOptionsLargeTextPreservesStyleAndPresentation"
 SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
 FOCUSES = {
     "startup": [STARTUP],
+    "development-tunnel-settings": [
+        FLOW + "testDevelopmentTunnelSettingsHasOneProviderActionAndAdvancedAddress",
+        FLOW + "testHeldLocationReopensUnverifiedUntilExplicitStop",
+    ],
     "navigation": [NATIVE, LOADING],
     "performance": [TABS, LAUNCH],
     "map-zoom": MAP_ZOOM,
