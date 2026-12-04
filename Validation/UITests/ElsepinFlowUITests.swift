@@ -1197,6 +1197,26 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     #if ELSEPIN_TUNNEL_SIGNING_CHECK
+    func testBuiltInVPNMapAndSettingsOpenTheSameServiceStatus() {
+        launch("home-solid-pin-layout", narrow: false)
+        let icon = app.buttons["map.developmentVPN"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 10))
+        XCTAssertTrue(icon.isHittable)
+        icon.tap()
+        let nav = app.navigationBars["Development tunnel"]
+        XCTAssertTrue(nav.waitForExistence(timeout: 5))
+        let service = app.descendants(matching: .any)["developmentTunnel.service"].firstMatch
+        XCTAssertTrue(service.exists)
+        XCTAssertTrue(app.buttons["developmentTunnel.checkService"].exists)
+        nav.buttons["Done"].tap()
+        XCTAssertTrue(nav.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(icon.isHittable)
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.vpn"]).tap()
+        XCTAssertTrue(nav.waitForExistence(timeout: 5))
+        XCTAssertTrue(service.exists)
+    }
+
     func testBuiltInTunnelConnectRequiresConfirmation() {
         launch("home-solid-pin-layout", narrow: false)
         app.tabBars.buttons["Settings"].tap()

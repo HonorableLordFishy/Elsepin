@@ -27,6 +27,7 @@ FOCUSES = {
     "startup": [STARTUP],
     "development-tunnel-settings": [
         FLOW + "testBuiltInTunnelConnectRequiresConfirmation",
+        FLOW + "testBuiltInVPNMapAndSettingsOpenTheSameServiceStatus",
         FLOW + "testDevelopmentTunnelSettingsHasOneProviderActionAndAdvancedAddress",
         FLOW + "testHeldLocationReopensUnverifiedUntilExplicitStop",
     ],

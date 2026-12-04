@@ -1132,6 +1132,9 @@ struct MapHomeView: View {
                 mapButton("pencil.tip", label: "Draw a route") { beginDrawing() }
             }
             MapFavoriteButton()
+            #if ELSEPIN_TUNNEL_SIGNING_CHECK
+            DevelopmentVPNMapButton()
+            #endif
         }.padding(toolbarCapsulePadding).elsepinGlass(.regular, in: Capsule())
     }
 

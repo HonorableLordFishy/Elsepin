@@ -1,5 +1,11 @@
 # Development tunnel prototype
 
+The build 110 source adds **Development VPN** directly under Settings → Connectivity and a small shield button in the existing map toolbar. Both open the same page. The shield follows Elsepin’s own iOS VPN configuration. An unreadable configuration gets an unknown state. The external LocalDevVPN link remains available.
+
+**Check paired connection** uses the same authenticated, cancellable developer-service check as the setup screen on the current network. It does not change location or prove which transport was used. A successful developer command with LocalDevVPN off is still required to verify a stand-alone replacement.
+
+## One-minute connection test
+
 The opt-in build puts the built-in VPN test in **Settings → Connection → Development tunnel**. Tap **Connect for one minute** to review the existing-VPN warning. Confirming asks iOS to enable Elsepin’s own configuration and start the embedded packet tunnel provider. The screen reads its status from Network Extension. **Disconnect** requests a stop. Returning to Settings reloads the same configuration, including after Elsepin closes. After disconnecting, **Remove test configuration** deletes that specific entry.
 
 The provider requests network settings with no IP routes, DNS or proxy and handles no packets. It schedules its own one-minute stop after iOS accepts those settings. iOS may reject a route-free test configuration on the device. The provider writes a short, per-attempt receipt before requesting those settings, so a receipt can show that iOS launched the extension even when startup subsequently fails. The app reports system connection status and a matching receipt separately. A receipt from an earlier launch cannot verify a new one.

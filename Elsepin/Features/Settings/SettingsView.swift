@@ -31,6 +31,9 @@ struct SettingsView: View {
                     Section("Connectivity") {
                         NavigationLink { ConnectionSettingsView() } label: { SettingsConnectionSummary() }
                             .accessibilityIdentifier("settings.connection")
+                        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+                        developmentVPNLink
+                        #endif
                         setting(.remoteFindMy)
                     }.elsepinSettingsRows()
                     Section("Display & alerts") {
@@ -58,8 +61,21 @@ struct SettingsView: View {
                     }.elsepinSettingsRows()
                 } else {
                     let matches = SettingsDestination.results(for: search)
-                    if matches.isEmpty { ContentUnavailableView.search(text: search).listRowBackground(Color.clear) }
-                    else { Section("Results") { ForEach(matches) { setting($0) } }.elsepinSettingsRows() }
+                    #if ELSEPIN_TUNNEL_SIGNING_CHECK
+                    let vpnMatches = "Development VPN LocalDevVPN tunnel".localizedCaseInsensitiveContains(
+                        search.trimmingCharacters(in: .whitespacesAndNewlines))
+                    #else
+                    let vpnMatches = false
+                    #endif
+                    if matches.isEmpty && !vpnMatches { ContentUnavailableView.search(text: search).listRowBackground(Color.clear) }
+                    else {
+                        Section("Results") {
+                            #if ELSEPIN_TUNNEL_SIGNING_CHECK
+                            if vpnMatches { developmentVPNLink }
+                            #endif
+                            ForEach(matches) { setting($0) }
+                        }.elsepinSettingsRows()
+                    }
                 }
             }
             .elsepinSettingsScreen().loggedNavigationTitle("Settings")
@@ -77,6 +93,17 @@ struct SettingsView: View {
             }
         }
     }
+
+    #if ELSEPIN_TUNNEL_SIGNING_CHECK
+    private var developmentVPNLink: some View {
+        NavigationLink { DevelopmentTunnelSettingsView() } label: {
+            HStack(spacing: 12) {
+                ElsepinSettingsIcon(symbol: "lock.shield")
+                Text("Development VPN").foregroundStyle(.primary)
+            }.frame(minHeight: 44)
+        }.accessibilityIdentifier("settings.vpn")
+    }
+    #endif
 
     private var settingsIdentity: some View {
         Section {
@@ -279,7 +306,7 @@ struct ConnectionSettingsView: View {
     }
 }
 
-private struct DevelopmentTunnelSettingsView: View {
+struct DevelopmentTunnelSettingsView: View {
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.scenePhase) private var scenePhase
     @State private var tunnelIP = TunnelConfig.targetIP
@@ -294,6 +321,7 @@ private struct DevelopmentTunnelSettingsView: View {
             DevelopmentTunnelSigningSection(canStart: {
                 !session.hasSession && session.canChangeTunnelAddress && !matchingInterface
             }, controller: builtIn)
+            PairedDeveloperConnectionSection()
             #endif
             Section {
                 LabeledContent("Provider", value: "LocalDevVPN")

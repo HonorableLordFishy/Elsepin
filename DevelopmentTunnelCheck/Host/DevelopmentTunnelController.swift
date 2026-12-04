@@ -10,6 +10,7 @@ final class DevelopmentTunnelController: ObservableObject {
     @Published private(set) var activity = Activity.idle
     @Published private(set) var status: NEVPNStatus?
     @Published private(set) var hasConfiguration = false
+    @Published private(set) var configurationKnown = false
     @Published private(set) var detail: String?
 
     private var manager: NETunnelProviderManager?
@@ -22,7 +23,7 @@ final class DevelopmentTunnelController: ObservableObject {
 
     var statusText: String {
         if activity == .loading && status == nil { return "Checking…" }
-        guard let status else { return hasConfiguration ? "Unavailable" : "No configuration loaded" }
+        guard let status else { return configurationKnown && !hasConfiguration ? "Off" : "Unavailable" }
         switch status {
         case .invalid: return "Configuration unavailable"
         case .disconnected: return "Disconnected"
@@ -49,6 +50,7 @@ final class DevelopmentTunnelController: ObservableObject {
     private func use(_ manager: NETunnelProviderManager?) {
         self.manager = manager
         hasConfiguration = manager != nil
+        configurationKnown = true
         updateStatus()
     }
 
@@ -71,6 +73,7 @@ final class DevelopmentTunnelController: ObservableObject {
             do { use(try await loadOwnedConfiguration()) }
             catch {
                 use(nil)
+                configurationKnown = false
                 detail = errorMessage(error)
             }
         }

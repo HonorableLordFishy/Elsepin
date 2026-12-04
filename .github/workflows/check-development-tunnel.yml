@@ -1,7 +1,7 @@
 name: Check Elsepin development tunnel settings and signing prototype
 on:
   push:
-    branches: [codex/development-tunnel-settings]
+    branches: [codex/development-tunnel-settings, codex/development-tunnel-map]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:

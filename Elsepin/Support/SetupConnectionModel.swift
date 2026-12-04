@@ -99,6 +99,8 @@ final class SetupConnectionModel: ObservableObject {
                              configuration: SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: TunnelConfig.targetIP))
     }
 
+    func transportDidChange() { invalidateIfNeeded(.configurationChanged) }
+
     func pairingDidChange() {
         if issue == .pairingRejected || issue == .pairingRequired {
             lifecycle.invalidate(.configurationChanged)
