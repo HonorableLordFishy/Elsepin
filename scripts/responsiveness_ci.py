@@ -45,6 +45,8 @@ FOCUSES = {
         FLOW + "testFailedClearShowsLastKnownLocationMarker",
         FLOW + "testCellularStopFromHeldPinKeepsThenClearsSession",
         FLOW + "testStarSavesFixedPinAndTogglesWithoutRenaming",
+        FLOW + "testRecentPinSavesFixedLocationWithKeyboardVisible",
+        FLOW + "testDarkAccessibilityFallbackPaused",
         FLOW + "testCollapsedRouteTrayReclaimsVisibleMapSpace",
         FLOW + "testPreparedRouteTrayCollapsesWithoutSeparatingShortcuts",
         FLOW + "testJoystickTrayCollapsesWithoutSeparatingShortcuts",

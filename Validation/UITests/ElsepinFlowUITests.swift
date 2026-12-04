@@ -1070,6 +1070,12 @@ final class ElsepinFlowUITests: XCTestCase {
         let lastKnown = app.descendants(matching: .any)["map.lastKnownLocationMarker"].firstMatch
         XCTAssertTrue(lastKnown.waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Holding location"].exists)
+        let status = app.buttons["map.connectionStatus"]
+        XCTAssertEqual(status.label, "Last location unverified")
+        XCTAssertFalse(app.buttons["Try clearing location"].exists)
+        checkRetainedLocationConnectionHelp(from: status)
+        XCTAssertTrue(lastKnown.exists)
+        XCTAssertEqual(status.label, "Last location unverified")
         let stop = app.buttons["session.stop"]
         XCTAssertEqual(stop.label, "Stop spoofing")
         stop.tap()
@@ -1083,6 +1089,43 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(lastKnown.exists)
     }
 
+    private func checkRetainedLocationConnectionHelp(from status: XCUIElement) {
+        XCTAssertTrue(status.isHittable)
+        status.tap()
+        let details = app.navigationBars["Connection details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
+            format: "label CONTAINS %@", "Last location unverified")).firstMatch.exists)
+        let actions = app.buttons.matching(identifier: "Connection help")
+        let help = revealLayoutElement(actions.firstMatch)
+        XCTAssertEqual(actions.count, 1)
+        XCTAssertLessThanOrEqual(app.staticTexts.matching(identifier: "Connection help").count, 1)
+        XCTAssertGreaterThanOrEqual(help.frame.height, 43)
+        captureLayout("connection-details-single-help", app.screenshot())
+        help.tap()
+
+        let heading = app.navigationBars["Connection help"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5))
+        let explanation = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "the location may still be set."))
+        XCTAssertEqual(explanation.count, 1)
+        XCTAssertTrue(explanation.firstMatch.isHittable)
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "Return to Elsepin to retry or stop.")).count, 1)
+        let vpnLink = app.links["Open LocalDevVPN"]
+        let recoveryAction = vpnLink.exists ? vpnLink : app.buttons["Open LocalDevVPN"]
+        XCTAssertTrue(recoveryAction.isHittable)
+        XCTAssertFalse(actions.firstMatch.isHittable, "Help should open directly without another help action")
+        XCTAssertLessThan(recoveryAction.frame.minY - heading.frame.maxY, 300,
+                          "Recovery should be close to the help heading")
+        captureLayout("connection-help-retained-location", app.screenshot())
+
+        heading.buttons.firstMatch.tap()
+        XCTAssertTrue(details.waitForExistence(timeout: 5))
+        details.buttons["Done"].tap()
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+    }
+
     func testStarSavesFixedPinAndTogglesWithoutRenaming() {
         launch("home-solid-pin-layout", narrow: false)
         app.buttons["Select short address"].tap()
@@ -1091,7 +1134,8 @@ final class ElsepinFlowUITests: XCTestCase {
         star.tap()
         let editor = app.navigationBars["Save pin"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Search for a location"].exists)
+        verifyFixedPinEditorWithKeyboard(editor, evidence: "star-fixed-pin-keyboard")
+        app.textFields["Pin name"].typeText(" edited")
         editor.buttons["Cancel"].tap()
         XCTAssertEqual(star.value as? String, "Not favorited")
         star.tap()
@@ -1108,6 +1152,69 @@ final class ElsepinFlowUITests: XCTestCase {
         star.tap()
         XCTAssertEqual(star.value as? String, "Not favorited")
         XCTAssertFalse(app.buttons["session.stop"].exists)
+    }
+
+    func testRecentPinSavesFixedLocationWithKeyboardVisible() {
+        launch("home-solid", narrow: false)
+        let search = app.staticTexts["Where do you want to go?"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        let query = app.textFields["route.searchField"]
+        XCTAssertTrue(query.waitForExistence(timeout: 5))
+        query.tap()
+        query.typeText("cafe\n")
+        let name = "Test cafe result for cafe"
+        let result = app.staticTexts[name]
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        result.tap()
+        let show = app.buttons["Show pin"].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 5))
+        show.tap()
+        XCTAssertTrue(app.buttons["Teleport"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        search.tap()
+        XCTAssertTrue(app.staticTexts["Recent pins"].waitForExistence(timeout: 5))
+        XCTAssertTrue(result.isHittable)
+        result.tap()
+        let savePin = app.buttons["Save pin"].firstMatch
+        XCTAssertTrue(savePin.waitForExistence(timeout: 5))
+        savePin.tap()
+
+        let editor = app.navigationBars["Save pin"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let pinName = app.textFields["Pin name"]
+        XCTAssertEqual(pinName.value as? String, name)
+        verifyFixedPinEditorWithKeyboard(editor, evidence: "recent-fixed-pin-keyboard")
+        editor.buttons["Save"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        app.navigationBars["Where to?"].buttons["Cancel"].tap()
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+
+        // The map still previews the selected coordinate. Its star must now
+        // find the saved identity immediately, without reopening the editor.
+        let star = app.buttons["map.favorite"]
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        XCTAssertEqual(star.value as? String, "Not favorited")
+        star.tap()
+        XCTAssertEqual(star.value as? String, "Favorited")
+        XCTAssertFalse(editor.exists)
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+    }
+
+    private func verifyFixedPinEditorWithKeyboard(_ editor: XCUIElement, evidence: String) {
+        XCTAssertFalse(app.buttons["Search for a location"].exists)
+        XCTAssertFalse(app.buttons["Expand map"].exists)
+        XCTAssertFalse(app.buttons["Remove name"].exists)
+        XCTAssertTrue(app.staticTexts["Location"].exists)
+        XCTAssertTrue(app.switches["Add to Favorites"].isHittable)
+        let pinName = app.textFields["Pin name"]
+        XCTAssertTrue(pinName.isHittable)
+        pinName.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(pinName.isHittable)
+        XCTAssertTrue(editor.buttons["Save"].isHittable && editor.buttons["Save"].isEnabled)
+        XCTAssertTrue(editor.buttons["Cancel"].isHittable)
+        captureLayout(evidence, app.screenshot())
     }
 
     func testFailedClearShowsLastKnownLocationMarker() {
@@ -2510,7 +2617,7 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("map.follow")
         XCTAssertTrue(app.tabBars.buttons["Library"].isHittable, "Native navigation should remain reachable")
         XCTAssertLessThan(app.buttons["session.pause"].frame.height, 85, "Resume should fit on one line")
-        capture("06-dark-reduced-motion-transparency-contrast")
+        captureLayout("route-dark-accessibility-overrides", app.screenshot())
     }
     private func configureAccessibility(_ enabled: Bool) {
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")

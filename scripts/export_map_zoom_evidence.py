@@ -7,6 +7,18 @@ import re
 
 TEST = "ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom"
 LAYOUT = {
+    "ElsepinFlowUITests/testHeldLocationReopensUnverifiedUntilExplicitStop": {
+        "connection-details-single-help", "connection-help-retained-location",
+    },
+    "ElsepinFlowUITests/testStarSavesFixedPinAndTogglesWithoutRenaming": {
+        "star-fixed-pin-keyboard",
+    },
+    "ElsepinFlowUITests/testRecentPinSavesFixedLocationWithKeyboardVisible": {
+        "recent-fixed-pin-keyboard",
+    },
+    "ElsepinFlowUITests/testDarkAccessibilityFallbackPaused": {
+        "route-dark-accessibility-overrides",
+    },
     "ElsepinFlowUITests/testCollapsedRouteTrayReclaimsVisibleMapSpace": {
         "route-tray-expanded", "route-tray-collapsed",
     },
