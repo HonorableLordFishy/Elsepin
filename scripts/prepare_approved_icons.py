@@ -28,7 +28,7 @@ def main():
     added_assets = {'AppIcon' + stem for _, stem, _ in ADDITIONS}
     entries = [entry for entry in entries if entry['asset'] not in added_assets]
     # Reuse the project's existing Xcode catalog's universal iOS image well.
-    catalog = ROOT / 'Locus/Resources/Assets.xcassets'
+    catalog = ROOT / 'Elsepin/Resources/Assets.xcassets'
     template = json.loads((catalog / 'AppIconAfterhours.appiconset/Contents.json').read_text())
     source_records = []
     for version, stem, filename in ADDITIONS:
@@ -42,7 +42,7 @@ def main():
         source.resize((1024, 1024), Image.Resampling.LANCZOS).save(
             folder / 'AppIcon.png', icc_profile=profile)
         source.resize((256, 256), Image.Resampling.LANCZOS).save(
-            ROOT / 'Locus/Resources/IconPreviews' / (preview + '.png'), icc_profile=profile)
+            ROOT / 'Elsepin/Resources/IconPreviews' / (preview + '.png'), icc_profile=profile)
         contents = {'images': [dict(template['images'][0])], 'info': template['info']}
         contents['images'][0]['filename'] = 'AppIcon.png'
         (folder / 'Contents.json').write_text(json.dumps(contents, indent=2) + '\n')

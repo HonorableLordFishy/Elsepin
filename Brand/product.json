@@ -1,12 +1,13 @@
 {
   "name": "Elsepin",
-  "sourceRepository": "N3moStudio/Elsepin",
+  "sourceRepository": "HonorableLordFishy/Elsepin",
   "releaseRepository": "N3moStudio/Elsepin-Releases",
   "primaryIcon": "AppIconPrismJumpgate",
   "defaultTheme": "bloom",
   "version": "2.6.1",
-  "build": 89,
-  "releaseState": "stable",
+  "build": 108,
+  "releaseState": "development",
+  "releaseChannel": "stable",
   "compatibility": {
     "bundleIdentifier": "com.n3mostudio.shift",
     "extensionIdentifier": "com.n3mostudio.shift.activity",

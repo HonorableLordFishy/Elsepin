@@ -1,7 +1,7 @@
 name: Validate Elsepin full flows on iOS 26.2
 on:
   push:
-    branches: [codex/ios26-functional-107, codex/closeout-107, codex/rust-app-107]
+    branches: [codex/ios26-functional-107, codex/closeout-107, codex/rust-app-107, codex/build108-phone-feedback]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
@@ -23,15 +23,34 @@ jobs:
         run: |
           xcodebuild -version
           brew install xcodegen xcbeautify
+          xcodegen --version
           xcodegen generate
+          python3 scripts/check_appearance.py --project Elsepin.xcodeproj/project.pbxproj
+      - name: Export generated project for Build 108
+        if: github.ref == 'refs/heads/codex/build108-phone-feedback'
+        uses: actions/upload-artifact@v7
+        with:
+          name: elsepin-xcodegen-project
+          path: |
+            Elsepin.xcodeproj/project.pbxproj
+            Elsepin.xcodeproj/xcshareddata/xcschemes/Elsepin.xcscheme
+            Elsepin.xcodeproj/project.xcworkspace/contents.xcworkspacedata
+          if-no-files-found: error
+          retention-days: 3
+      - name: Verify generated project matches source
+        run: |
+          project=Elsepin.xcodeproj/project.pbxproj
+          if git ls-files --error-unmatch "$project" >/dev/null 2>&1; then
+            git diff --exit-code -- Elsepin.xcodeproj
+          fi
       - name: Compile production app and Live Activity extension
         run: |
           set -o pipefail
-          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+          xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
-          test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
-          python3 scripts/check-route-index-link.py .build/device-validation/Build/Products/Release-iphoneos/Locus.app/Locus
+          test -d .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/PlugIns/ElsepinActivity.appex
+          python3 scripts/check-route-index-link.py .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/Elsepin
 
   functional_ios26:
     runs-on: macos-15
@@ -84,7 +103,7 @@ jobs:
           xcodegen generate --spec project.validation.json
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-          path = "ElsepinValidation.xcodeproj/xcshareddata/xcschemes/Locus.xcscheme"
+          path = "ElsepinValidation.xcodeproj/xcshareddata/xcschemes/Elsepin.xcscheme"
           action = ET.parse(path).getroot().find("TestAction")
           assert action is not None
           assert action.get("buildConfiguration") == "Release"
@@ -109,7 +128,7 @@ jobs:
         id: compile_validation
         run: |
           set -o pipefail
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Release \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Release \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify

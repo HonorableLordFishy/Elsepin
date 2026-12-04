@@ -38,7 +38,7 @@ jobs:
       - name: Check whether the targeted rerun changed production sources
         if: env.RECHECK_ROUTE_UI == 'true' || env.RECHECK_MARKER_UI == 'true'
         run: |
-          if git diff --quiet HEAD^ HEAD -- Locus LocusActivity Shared Tests Vendor project.yml Package.swift; then
+          if git diff --quiet HEAD^ HEAD -- Elsepin ElsepinActivity Shared Tests Vendor project.yml Package.swift; then
             echo "VALIDATION_ONLY=true" >> "$GITHUB_ENV"
           fi
       - name: Check focused Swift rules
@@ -117,14 +117,14 @@ jobs:
         run: |
           set -o pipefail
           xcodegen generate
-          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+          xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
-          test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
+          test -d .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/PlugIns/ElsepinActivity.appex
       - name: Compile isolated simulator app and UI tests
         run: |
           set -o pipefail
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration "$SIMULATOR_CONFIGURATION" \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration "$SIMULATOR_CONFIGURATION" \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation \
             -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO build-for-testing \
@@ -228,13 +228,13 @@ jobs:
           fi
           test_selection=()
           for method in "${methods[@]}"; do
-            test_selection+=("-only-testing:LocusValidationUITests/$method")
+            test_selection+=("-only-testing:ElsepinValidationUITests/$method")
           done
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/" + os.environ["SIMULATOR_CONFIGURATION"] + "-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
           xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
           result="$RUNNER_TEMP/closeout.xcresult"
           log="$RUNNER_TEMP/closeout-tests.log"
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration "$SIMULATOR_CONFIGURATION" \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration "$SIMULATOR_CONFIGURATION" \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -resultBundlePath "$result" \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \

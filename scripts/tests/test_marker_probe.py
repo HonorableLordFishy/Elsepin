@@ -34,10 +34,10 @@ class MarkerProbeTests(unittest.TestCase):
 
     def test_default_keeps_production_source_and_ignores_stale_generated_copy(self):
         repo = Path(__file__).resolve().parents[2]
-        production = (repo / "Locus/Features/Map/MapOptionsMenu.swift").read_bytes()
+        production = (repo / "Elsepin/Features/Map/MapOptionsMenu.swift").read_bytes()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            target = root / "Locus/Features/Map/MapOptionsMenu.swift"
+            target = root / "Elsepin/Features/Map/MapOptionsMenu.swift"
             target.parent.mkdir(parents=True)
             target.write_bytes(production)
             self.assertEqual(marker_probe_sources(root), ([], []))
@@ -129,10 +129,10 @@ class MarkerProbeTests(unittest.TestCase):
 
     def test_generated_copy_preserves_current_production_source_and_rejects_drift(self):
         repo = Path(__file__).resolve().parents[2]
-        production = (repo / "Locus/Features/Map/MapOptionsMenu.swift").read_bytes()
+        production = (repo / "Elsepin/Features/Map/MapOptionsMenu.swift").read_bytes()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            target = root / "Locus/Features/Map/MapOptionsMenu.swift"
+            target = root / "Elsepin/Features/Map/MapOptionsMenu.swift"
             target.parent.mkdir(parents=True)
             target.write_bytes(production)
             excluded, sources = marker_probe_sources(root, enabled=True)

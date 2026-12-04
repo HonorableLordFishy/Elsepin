@@ -7,7 +7,7 @@ sample data. Turning it off returns to the personal workspace. Re-enabling start
 a fresh sample; relaunch while enabled retains the current demo edits.
 
 `AppDataWorkspace` routes library/preferences to a separate UserDefaults suite and
-`Application Support/Locus/DevMode/<UUID>/`. Production keys/files keep their exact
+`Application Support/Elsepin/DevMode/<UUID>/`. Production keys/files keep their exact
 names and schema. No snapshot-and-overwrite restore is used. Seed failure leaves
 the personal store active. Publish the routing marker only after seeding completes.
 

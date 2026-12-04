@@ -1,4 +1,4 @@
-name: Locus
+name: Elsepin
 options:
   bundleIdPrefix: com.n3mostudio
   deploymentTarget:
@@ -21,11 +21,11 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     IPHONEOS_DEPLOYMENT_TARGET: "18.0"
 targets:
-  Locus:
+  Elsepin:
     type: application
     platform: iOS
     sources:
-      - path: Locus
+      - path: Elsepin
         excludes:
           - "**/Info.plist"
       - path: Shared
@@ -51,11 +51,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.n3mostudio.shift
         SHIFT_RELEASE_CHANNEL: stable
-        PRODUCT_NAME: Locus
+        PRODUCT_NAME: Elsepin
         MARKETING_VERSION: "2.6.1"
-        CURRENT_PROJECT_VERSION: "107"
-        INFOPLIST_FILE: Locus/Resources/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Locus/Resources/Locus.entitlements
+        CURRENT_PROJECT_VERSION: "108"
+        INFOPLIST_FILE: Elsepin/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Elsepin/Resources/Elsepin.entitlements
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIconPrismJumpgate
@@ -96,26 +96,26 @@ targets:
     dependencies:
       - package: ThinkingOrbs
         product: ThinkingOrbsKit
-      - target: LocusActivity
+      - target: ElsepinActivity
         embed: true
     scheme:
       gatherCoverageData: false
-  LocusActivity:
+  ElsepinActivity:
     type: app-extension
     platform: iOS
     sources:
-      - path: LocusActivity
+      - path: ElsepinActivity
         excludes:
           - Info.plist
       - path: Shared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.n3mostudio.shift.activity
-        PRODUCT_NAME: LocusActivity
+        PRODUCT_NAME: ElsepinActivity
         MARKETING_VERSION: "2.6.1"
-        CURRENT_PROJECT_VERSION: "107"
-        CODE_SIGN_ENTITLEMENTS: LocusActivity/LocusActivity.entitlements
-        INFOPLIST_FILE: LocusActivity/Info.plist
+        CURRENT_PROJECT_VERSION: "108"
+        CODE_SIGN_ENTITLEMENTS: ElsepinActivity/ElsepinActivity.entitlements
+        INFOPLIST_FILE: ElsepinActivity/Info.plist
         GENERATE_INFOPLIST_FILE: false
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES

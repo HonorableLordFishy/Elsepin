@@ -96,9 +96,9 @@ def build():
         shutil.copyfile(PUBLIC / 'fonts' / name, OUT / 'fonts' / name)
     (OUT / 'catalog.js').write_text('window.ELSEPIN_CATALOG = ' + json.dumps(data, ensure_ascii=True) + ';\n', encoding='utf-8')
     for icon in data['icons']:
-        shutil.copyfile(ROOT / 'Locus/Resources/IconPreviews' / (icon['id'].replace('ElsepinIcon-', 'ShiftIcon-') + '.png'), OUT / 'assets' / (icon['id'] + '.png'))
-    shutil.copyfile(ROOT / 'Locus/Resources/IconPreviews/ShiftIcon-PrismJumpgate-Default.png', OUT / 'assets/prism.png')
-    shutil.copyfile(ROOT / 'Locus/Resources/OpenSourceNotices.txt', OUT / 'licenses.txt')
+        shutil.copyfile(ROOT / 'Elsepin/Resources/IconPreviews' / (icon['id'].replace('ElsepinIcon-', 'ShiftIcon-') + '.png'), OUT / 'assets' / (icon['id'] + '.png'))
+    shutil.copyfile(ROOT / 'Elsepin/Resources/IconPreviews/ShiftIcon-PrismJumpgate-Default.png', OUT / 'assets/prism.png')
+    shutil.copyfile(ROOT / 'Elsepin/Resources/OpenSourceNotices.txt', OUT / 'licenses.txt')
     print(f'Static site ready: {OUT} ({len(data["themes"])} themes, {len(data["icons"])} icons).')
 
 

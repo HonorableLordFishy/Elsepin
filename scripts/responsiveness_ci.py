@@ -123,7 +123,7 @@ PREDICATE_KEYS = {"journey", "target", "result", "wait_start_ms", "wait_end_ms",
 PREDICATE_SAMPLE_KEYS = {"sequence", "start_ms", "selection_ms", "preview_ms", "end_ms",
                          "selected", "preview_evaluated", "preview_matches"}
 TEST_RESULT = re.compile(
-    r"^Test Case '-\[LocusValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\]' "
+    r"^Test Case '-\[(?:Elsepin|Locus)ValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\]' "
     r"(passed|failed) \((\d+(?:\.\d+)?) seconds\)\.$"
 )
 METRIC_ALIASES = {
@@ -160,7 +160,7 @@ def emit(kind, payload):
 def known_test(value):
     if not isinstance(value, str):
         return None
-    value = value.removesuffix("()").removeprefix("LocusValidationUITests/")
+    value = value.removesuffix("()").removeprefix("ElsepinValidationUITests/").removeprefix("LocusValidationUITests/")
     if value in KNOWN_TESTS:
         return value
     matches = [test for test in KNOWN_TESTS if test.split("/")[-1] == value]
@@ -333,7 +333,7 @@ def safe_log_records(lines):
             continue
         assertion = re.search(
             r"(Elsepin(?:Flow|Backup|Performance)UITests\.swift):(\d{1,6}): error: "
-            r"-\[LocusValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\] : (.*)$", line
+            r"-\[(?:Elsepin|Locus)ValidationUITests\.([A-Za-z0-9_]+) (test[A-Za-z0-9_]+)\] : (.*)$", line
         )
         if assertion:
             test = known_test(assertion[3] + "/" + assertion[4])
@@ -354,7 +354,7 @@ def safe_log_records(lines):
                 root = Path(__file__).resolve().parents[1]
                 source = Path(diagnostic[1]).resolve()
                 relative = source.relative_to(root).as_posix()
-                if source.is_file() and relative.split("/")[0] in {"Locus", "Shared", "Tests", "Validation"}:
+                if source.is_file() and relative.split("/")[0] in {"Elsepin", "Shared", "Tests", "Validation"}:
                     payload["source"] = relative
             except (OSError, ValueError):
                 pass
@@ -553,7 +553,7 @@ def run_ui(directory, focus):
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "selection.json").write_text(json.dumps(selected), encoding="utf-8")
     command = [
-        "xcodebuild", "-project", "ElsepinValidation.xcodeproj", "-scheme", "Locus",
+        "xcodebuild", "-project", "ElsepinValidation.xcodeproj", "-scheme", "Elsepin",
         "-configuration", "Release", "-destination",
         "platform=iOS Simulator,id=" + os.environ["VALIDATION_SIMULATOR"],
         "-derivedDataPath", ".build/simulator-validation", "-resultBundlePath",
@@ -562,7 +562,7 @@ def run_ui(directory, focus):
         "-default-test-execution-time-allowance", "240" if focus == "startup" else "180",
         "-maximum-test-execution-time-allowance", "900" if focus == "selective-backup" else "240",
     ]
-    command += ["-only-testing:LocusValidationUITests/" + test for test in selected]
+    command += ["-only-testing:ElsepinValidationUITests/" + test for test in selected]
     command += ["CODE_SIGNING_ALLOWED=NO", "test-without-building"]
     outcome = {"exit_code": 1, "timed_out": False}
     with (directory / "xcode.log").open("wb") as log:

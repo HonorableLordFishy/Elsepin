@@ -87,7 +87,7 @@ private actor ValidationLibraryReadGate {
 }
 
 struct ValidationDeferredLibraryRoot: View {
-    @Binding var incomingShortcut: LocusShortcut?
+    @Binding var incomingShortcut: ElsepinShortcut?
     @Binding var incomingSessionDetails: Bool
     @StateObject private var fixture = ValidationDeferredLibraryState()
 

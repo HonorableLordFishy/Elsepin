@@ -64,7 +64,7 @@ def verify(path, expected):
 def package(root=ROOT, check=False):
     for name, manifest in manifests().items():
         expected = expected_files(root, name, manifest)
-        path = root / "Locus/Resources" / (name + ".zip")
+        path = root / "Elsepin/Resources" / (name + ".zip")
         if not check:
             # Fixed metadata excludes local file timestamps and owner attributes.
             with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:

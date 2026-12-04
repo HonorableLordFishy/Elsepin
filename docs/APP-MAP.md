@@ -17,7 +17,7 @@ add required environment-object lookups inside MapKit-hosted pin content. See th
 build-77 crash evidence in CURRENT-WORK.
 
 Build 76 work: `Shared/AppDataWorkspace.swift` owns demo namespace selection;
-`Locus/Support/DevModeController.swift` owns seeding and the stopped-session/drained-
+`Elsepin/Support/DevModeController.swift` owns seeding and the stopped-session/drained-
 writes transition. Read [Dev Mode](DEV-MODE.md) before editing any library or
 preference persistence: never route pairing, security or uncertain-clear evidence
 through this namespace. `Shared/DevModeDataset.swift` owns synthetic examples.
@@ -26,8 +26,8 @@ through this namespace. `Shared/DevModeDataset.swift` owns synthetic examples.
 memory samples; they do not identify the crash cause by themselves.
 
 Build 75 feedback changes: search ownership is in
-`Locus/Features/Routes/RouteSearchField.swift` and the two search sheets. Prepared
-write confirmation and per-route smoothing live in `Locus/Engine/SpoofSession.swift`;
+`Elsepin/Features/Routes/RouteSearchField.swift` and the two search sheets. Prepared
+write confirmation and per-route smoothing live in `Elsepin/Engine/SpoofSession.swift`;
 `RootView.PreparedRouteControls` only removes the matching preview on confirmation.
 `MapPinAdjustment.swift`/`MapHomeView.swift` require native gesture coordinates;
 `Shared/MapViewportSafety.swift` guards camera samples. Import groups/comparisons
@@ -38,7 +38,7 @@ Earlier presentation pass: [UI polish notes](UI-POLISH.md) maps the three-step
 pairing guide (`PairOnDeviceView.swift`) and visible draft mode grid
 (`RoutePlannerSheet.swift`). Build 62 passed native validation; device UI checks remain pending.
 
-Build-72 diagnostics: `Locus/Support/SystemDiagnosticCollector.swift` owns iOS
+Build-72 diagnostics: `Elsepin/Support/SystemDiagnosticCollector.swift` owns iOS
 MetricKit reports; `Shared/DiagnosticReportChunks.swift` preserves complete bounded
 payloads in the existing JSONL export. Read `docs/ENERGY-REVIEW.md` before changing
 sampling. `LocationEngine` owns the durable write marker and fresh explicit-command
@@ -48,7 +48,7 @@ Maintained alongside the [Change Ledger](CHANGE-LEDGER.md). Source paths
 are relative to the repository. See [current work](CURRENT-WORK.md) for local changes, build evidence and publication boundaries. Historical entries below retain their original validation context.
 Build 66 incident export and helper audit are mapped below; current evidence is in CURRENT-WORK.md.
 This continues the original source/branding catalog without treating historical
-Locus identifiers as safe search-and-replace targets.
+legacy compatibility identifiers as safe search-and-replace targets.
 
 | Area | Main owners | Responsibilities |
 | --- | --- | --- |
@@ -72,28 +72,28 @@ Locus identifiers as safe search-and-replace targets.
 | Search / route crash follow-up (63) | `RoutePlaceSearchSheet.swift`, `MapHomeView.swift` | General search results stay in the picker; cancellation generations reject stale results. Native route-hold coordinates, matching route/index guards, interrupted-touch cleanup. Device crash cause/retest pending. |
 | Simulated route estimates (63) | `Shared/RouteTiming.swift`, `RouteBuilder.swift`, `SpoofSession.swift`, `RoutePlannerSheet.swift` | Shared motion rules, cached profiles, section speeds, independent remaining stop waits; keep simulated and Apple travel estimates distinct. Tests: `Tests/RouteTimingTests.swift`. |
 | Route update cadence (63) | `Shared/TripFeatures.swift` → `RoutePlaybackClock`, `SpoofSession.startRoutePlayback`; `Tests/PrecisionControlsTests.swift` | Successful-confirmation spacing and conservative native-write latency estimate; no burst catch-up after a slow response, reset after seek/resume. Preserve monotonic clock and maximum suspension gap; no direct control of third-party MPH. |
-| Pairing Live Activity (build 61, native build passed; device acceptance pending) | `Locus/Engine/PairOnDeviceService.swift`, `SessionActivityController.swift`; `Shared/PairingActivity.swift`, `SessionPresentation.swift`; `LocusActivity/LocusLiveActivity.swift` | Foreground activity creation, native PIN callback, one setup/session writer, stale/code privacy, lifecycle cleanup. Preserve per-attempt callback ownership and serial update ordering; do not log/export codes or create a second Island. Tests: `Tests/PairingActivityTests.swift`. |
-| Reset / local wipe (unreleased) | `Shared/AppResetRules.swift`, `Locus/Support/AppResetController.swift`, `Locus/Features/Settings/AppResetSection.swift` | Settings-only defaults; full local wipe or preserve pairing/setup; destructive review, app-lock authentication, idle/native-worker guards, failure reporting; [scope and tests](RESET-AND-RECENTLY-DELETED.md) |
-| Recently Deleted selection (unreleased) | `Shared/DeletedLibraryItem.swift`, `Locus/Support/RecentlyDeletedStore.swift`, `Locus/Features/Settings/RecentlyDeletedView.swift` | Select/all/none, mixed type confirmation, stale selection guard and atomic permanent deletion |
-| App entry / privacy | `Locus/App/LocusApp.swift`, `Locus/Support/AppPrivacyController.swift`, `Shared/PrivacyRules.swift` | Setup, unlock, file/deep-link entry, protected content |
-| Motion pilot (unreleased) | `Locus/Support/ShiftDesign.swift`, `Locus/Features/Map/RootView.swift`, `MapHomeView.swift` | Opt-in immediate press feedback and scoped spring release on six map actions; native button semantics, Reduce Motion and disabled-state gates. [Audit, priorities and device acceptance](MOTION-AUDIT.md); not yet natively compiled or device-tested. |
-| Tray and joystick touch safety (unreleased) | `Locus/Features/Map/RootView.swift`, `Locus/Features/Joystick/JoystickPad.swift`, `Shared/ControlInteraction.swift`, `Tests/ControlInteractionTests.swift` | Cancel restores the tray's committed anchor and immediately zeros held movement. Block stale touch/nudge callbacks; only the visible pad accepts input. Native handle button, projected release, finite vectors and Reduce Motion. 16 new logic tests pass in WSL; iOS event delivery/feel still needs native validation. |
-| Tabs / session tray | `Locus/Features/Map/RootView.swift` | Map/Library/Settings navigation, compact route controls, selected-tab restoration |
-| Map / route planning | `Locus/Features/Map/MapHomeView.swift`, `Locus/Features/Routes/RoutePlannerSheet.swift`, `Locus/Engine/RoutePlanner.swift`, `RouteBuilder.swift` | Place selection, route alternatives, numbered timeline, editable plans |
-| Stop durations | `Locus/Features/Routes/StopDurationControl.swift`, `RoutePlacesEditor.swift`, `TripViews.swift`; `Shared/SpeedUnit.swift`, `TripFeatures.swift`, `RouteLifecycle.swift` | One h/m/s editor across screens; shared bounds, countdown and live insertion |
-| Rehearsal / editing | `Locus/Features/Routes/RouteEditorViews.swift`, `PathEditorSheet.swift`; `Shared/RouteEditing.swift` | Preview-only playback, seeking, stop restoration, path/section edits |
-| Actual simulation | `Locus/Engine/SpoofSession.swift`, `Locus/Features/Routes/TravelControls.swift`, `Locus/Features/Joystick/JoystickPad.swift` | Commands, movement, pause/resume, confirmation evidence and stop progress |
-| Backup input (2.5.5 test) | `Shared/BackupImportReader.swift`, `Locus/Support/LibraryBackupInput.swift`, `Locus/Features/Settings/LibraryBackupView.swift` | File-data picker and native Paste; shared validation; bounded coordinated reads; persistent presentation; review navigation |
-| Units / library | `Shared/SpeedUnit.swift`, `Locus/Features/Settings/UsualSpeedsSettingsView.swift`, `SettingsView.swift`, `Shared/LibraryBackup.swift` | MPH/KPH at display boundary; saved speeds remain MPH; places/trips/backups |
-| Interface / icons | `Shared/ShiftAppearance.swift`, `Shared/ShiftBrandViews.swift`, `Locus/Support/ShiftAppearanceController.swift`, `Locus/Features/Settings/AppearanceSettingsView.swift` | Eight light/dark themes, thirteen independent icon choices, saved preferences, shared widget marks, native appearance transition |
+| Pairing Live Activity (build 61, native build passed; device acceptance pending) | `Elsepin/Engine/PairOnDeviceService.swift`, `SessionActivityController.swift`; `Shared/PairingActivity.swift`, `SessionPresentation.swift`; `ElsepinActivity/ElsepinLiveActivity.swift` | Foreground activity creation, native PIN callback, one setup/session writer, stale/code privacy, lifecycle cleanup. Preserve per-attempt callback ownership and serial update ordering; do not log/export codes or create a second Island. Tests: `Tests/PairingActivityTests.swift`. |
+| Reset / local wipe (unreleased) | `Shared/AppResetRules.swift`, `Elsepin/Support/AppResetController.swift`, `Elsepin/Features/Settings/AppResetSection.swift` | Settings-only defaults; full local wipe or preserve pairing/setup; destructive review, app-lock authentication, idle/native-worker guards, failure reporting; [scope and tests](RESET-AND-RECENTLY-DELETED.md) |
+| Recently Deleted selection (unreleased) | `Shared/DeletedLibraryItem.swift`, `Elsepin/Support/RecentlyDeletedStore.swift`, `Elsepin/Features/Settings/RecentlyDeletedView.swift` | Select/all/none, mixed type confirmation, stale selection guard and atomic permanent deletion |
+| App entry / privacy | `Elsepin/App/ElsepinApp.swift`, `Elsepin/Support/AppPrivacyController.swift`, `Shared/PrivacyRules.swift` | Setup, unlock, file/deep-link entry, protected content |
+| Motion pilot (unreleased) | `Elsepin/Support/ShiftDesign.swift`, `Elsepin/Features/Map/RootView.swift`, `MapHomeView.swift` | Opt-in immediate press feedback and scoped spring release on six map actions; native button semantics, Reduce Motion and disabled-state gates. [Audit, priorities and device acceptance](MOTION-AUDIT.md); not yet natively compiled or device-tested. |
+| Tray and joystick touch safety (unreleased) | `Elsepin/Features/Map/RootView.swift`, `Elsepin/Features/Joystick/JoystickPad.swift`, `Shared/ControlInteraction.swift`, `Tests/ControlInteractionTests.swift` | Cancel restores the tray's committed anchor and immediately zeros held movement. Block stale touch/nudge callbacks; only the visible pad accepts input. Native handle button, projected release, finite vectors and Reduce Motion. 16 new logic tests pass in WSL; iOS event delivery/feel still needs native validation. |
+| Tabs / session tray | `Elsepin/Features/Map/RootView.swift` | Map/Library/Settings navigation, compact route controls, selected-tab restoration |
+| Map / route planning | `Elsepin/Features/Map/MapHomeView.swift`, `Elsepin/Features/Routes/RoutePlannerSheet.swift`, `Elsepin/Engine/RoutePlanner.swift`, `RouteBuilder.swift` | Place selection, route alternatives, numbered timeline, editable plans |
+| Stop durations | `Elsepin/Features/Routes/StopDurationControl.swift`, `RoutePlacesEditor.swift`, `TripViews.swift`; `Shared/SpeedUnit.swift`, `TripFeatures.swift`, `RouteLifecycle.swift` | One h/m/s editor across screens; shared bounds, countdown and live insertion |
+| Rehearsal / editing | `Elsepin/Features/Routes/RouteEditorViews.swift`, `PathEditorSheet.swift`; `Shared/RouteEditing.swift` | Preview-only playback, seeking, stop restoration, path/section edits |
+| Actual simulation | `Elsepin/Engine/SpoofSession.swift`, `Elsepin/Features/Routes/TravelControls.swift`, `Elsepin/Features/Joystick/JoystickPad.swift` | Commands, movement, pause/resume, confirmation evidence and stop progress |
+| Backup input (2.5.5 test) | `Shared/BackupImportReader.swift`, `Elsepin/Support/LibraryBackupInput.swift`, `Elsepin/Features/Settings/LibraryBackupView.swift` | File-data picker and native Paste; shared validation; bounded coordinated reads; persistent presentation; review navigation |
+| Units / library | `Shared/SpeedUnit.swift`, `Elsepin/Features/Settings/UsualSpeedsSettingsView.swift`, `SettingsView.swift`, `Shared/LibraryBackup.swift` | MPH/KPH at display boundary; saved speeds remain MPH; places/trips/backups |
+| Interface / icons | `Shared/ShiftAppearance.swift`, `Shared/ShiftBrandViews.swift`, `Elsepin/Support/ShiftAppearanceController.swift`, `Elsepin/Features/Settings/AppearanceSettingsView.swift` | Eight light/dark themes, thirteen independent icon choices, saved preferences, shared widget marks, native appearance transition |
 | Approved icon sources / exports | `Brand/AppearanceIcons/design-approval.yaml`, `Brand/AppearanceIcons/approved-sources.json`, `scripts/prepare_approved_icons.py`, `scripts/check_appearance.py` | Approved complete artwork, source digests, reproducible sizing, automatic system appearances for four additions; preserves historical icons |
-| iPhone verification | `Locus/Support/LocationVerificationController.swift`, `Shared/LocationVerification.swift` | Fresh iOS location report compared to timestamped sent points; not proof of another app |
-| External reports | `Locus/Support/CompanionClient.swift`, `RemoteFindMyController.swift`, `Companion/`, `CloudFindMy/` | Windows Apple/Life360 adapters and Render Apple/Life360 adapters; independent auth/error/freshness states |
-| Cloud settings / help | `Locus/Features/Settings/RemoteFindMyView.swift`, `FindMyChecksView.swift`, `Locus/Support/RemoteFindMyController.swift`, `docs/CLOUD-GUIDE.md` | Compact existing settings, Advanced tutorial link, optional Nearby capability discovery; no new native polling or automatic movement |
+| iPhone verification | `Elsepin/Support/LocationVerificationController.swift`, `Shared/LocationVerification.swift` | Fresh iOS location report compared to timestamped sent points; not proof of another app |
+| External reports | `Elsepin/Support/CompanionClient.swift`, `RemoteFindMyController.swift`, `Companion/`, `CloudFindMy/` | Windows Apple/Life360 adapters and Render Apple/Life360 adapters; independent auth/error/freshness states |
+| Cloud settings / help | `Elsepin/Features/Settings/RemoteFindMyView.swift`, `FindMyChecksView.swift`, `Elsepin/Support/RemoteFindMyController.swift`, `docs/CLOUD-GUIDE.md` | Compact existing settings, Advanced tutorial link, optional Nearby capability discovery; no new native polling or automatic movement |
 | Nearby place alerts (experimental) | `CloudFindMy/nearby.py`, `nearby_web.py`, `web_push.py`, `web_ui.py`, `static/`, `test_nearby.py` | Independent opt-in fixed-circle monitoring; existing Apple device or authorized Life360 Circle members; freshness/uncertainty/confirmation, explicit acknowledgement, repeat policy, encrypted private state and Web Push. No Find My People, moving real-me anchor, or native IPA push |
-| Live Activities / Island | `Locus/Engine/SessionActivityController.swift`, `Shared/SessionPresentation.swift`, `Shared/RemoteFindMy.swift`, `Shared/CloudServiceChecks.swift`, `LocusActivity/LocusLiveActivity.swift` | One activity with separate Find My and Life360 evidence, visibility preferences, stale handling and app links |
-| Official update notices | `Shared/StableReleaseUpdates.swift`, `Locus/Support/AppUpdateController.swift`, `Locus/Features/Settings/AppUpdateNotice.swift`, `SettingsView.swift` | Daily foreground-only GitHub check, ETag/cache/dismissal persistence, stable version and URL validation, native Settings notice; build channel in app Info.plist/project settings |
-| Packaging / validation | `project.yml`, `Locus.xcodeproj/project.pbxproj`, `.github/workflows/build-ipa.yml`, `scripts/`, `Tests/` | Versions, identities, sources, model/helper tests, app/extension build, IPA validation |
+| Live Activities / Island | `Elsepin/Engine/SessionActivityController.swift`, `Shared/SessionPresentation.swift`, `Shared/RemoteFindMy.swift`, `Shared/CloudServiceChecks.swift`, `ElsepinActivity/ElsepinLiveActivity.swift` | One activity with separate Find My and Life360 evidence, visibility preferences, stale handling and app links |
+| Official update notices | `Shared/StableReleaseUpdates.swift`, `Elsepin/Support/AppUpdateController.swift`, `Elsepin/Features/Settings/AppUpdateNotice.swift`, `SettingsView.swift` | Daily foreground-only GitHub check, ETag/cache/dismissal persistence, stable version and URL validation, native Settings notice; build channel in app Info.plist/project settings |
+| Packaging / validation | `project.yml`, `Elsepin.xcodeproj/project.pbxproj`, `.github/workflows/build-ipa.yml`, `scripts/`, `Tests/` | Versions, identities, sources, model/helper tests, app/extension build, IPA validation |
 
 ## Branding boundaries
 
@@ -111,11 +111,11 @@ Locus identifiers as safe search-and-replace targets.
 No new brand has been selected. The 2.5.0 identity separation is already a storage
 migration from 2.4.x; see [migration instructions](TESTING-2.5.md).
 
-Selective import (official from 2.5.7): `Shared/BackupImportReview.swift` owns per-setting differences and selection plans; `Locus/Features/Settings/BackupImportReviewView.swift` owns the checkboxes and confirmation. `LibraryBackupView.swift` owns file/Paste input and export scope. See `IMPORT-TEST-CHECKLIST.md` for separate samples.
+Selective import (official from 2.5.7): `Shared/BackupImportReview.swift` owns per-setting differences and selection plans; `Elsepin/Features/Settings/BackupImportReviewView.swift` owns the checkboxes and confirmation. `LibraryBackupView.swift` owns file/Paste input and export scope. See `IMPORT-TEST-CHECKLIST.md` for separate samples.
 
 Named areas: `Shared/NamedArea.swift` owns interior-overlap geometry; `NamedAreasView.swift` and `PathEditorSheet.swift` show validation; `SketchMapView.swift` caches saved outlines and labels. Persistence/import guards are in `SpoofSession.swift` and `LibraryBackup.swift`.
 
-Location widgets: `Shared/WidgetLibrary.swift` owns the bounded name/ID catalog and preview links; `HomeWidgetPublisher.swift` publishes on changes; `LocusHomeWidgets.swift` owns App Intents configuration; `RootView.swift` resolves saved IDs into preview pins only. Only manual controls call Teleport/Start.
+Location widgets: `Shared/WidgetLibrary.swift` owns the bounded name/ID catalog and preview links; `HomeWidgetPublisher.swift` publishes on changes; `ElsepinHomeWidgets.swift` owns App Intents configuration; `RootView.swift` resolves saved IDs into preview pins only. Only manual controls call Teleport/Start.
 
 ## Elsepin 2.6 maintenance
 
@@ -124,14 +124,14 @@ Start with the [Product Atlas](BRAND-MAP.md) for appearance, identity, distribut
 ## 2.6.1 appearance and compatibility navigation
 - `Shared/ShiftAppearance.swift`: theme catalog, Bloom default, retired Abyss decoder. Keep unknown JSON values as errors; do not silently map every invalid theme.
 - `Shared/AppearancePolicy.swift`: Solid/Glass choices, fixed typography and legacy `theme`-to-Solid decoding. Preserve serialized backup compatibility.
-- `Locus/Support/AppearancePresentation.swift`: rounded/compact presentation; never shrink accessibility categories.
-- `Locus/Support/SessionPreferences.swift`: persisted surface/theme and theme-owned color mode. Preserve storage keys.
-- `Locus/Features/Settings/AppearanceSettingsView.swift`: theme/surface/icon UI. All Elsepin icons remain available.
-- `Locus/Engine/SpoofSession.swift`: backup export/import integration; fixed exported typography and ignored retired controls.
+- `Elsepin/Support/AppearancePresentation.swift`: rounded/compact presentation; never shrink accessibility categories.
+- `Elsepin/Support/SessionPreferences.swift`: persisted surface/theme and theme-owned color mode. Preserve storage keys.
+- `Elsepin/Features/Settings/AppearanceSettingsView.swift`: theme/surface/icon UI. All Elsepin icons remain available.
+- `Elsepin/Engine/SpoofSession.swift`: backup export/import integration; fixed exported typography and ignored retired controls.
 - `Shared/BackupImportReview.swift`: selectable import fields; retired presentation controls must not reappear.
 - `Tests/AppearancePolicyTests.swift`, `Tests/LibraryBackupTests.swift`, `Tests/BackupImportReviewTests.swift`: migration, library preservation and selective-import regression coverage.
 
-Settings search layout: `Locus/Features/Settings/SettingsView.swift` owns the inline title, automatic navigation search drawer and scroll-content top margin. Preserve swipe-to-reveal; do not force `.always` or overlay search over the list. Confirm scroll behavior on-device.
+Settings search layout: `Elsepin/Features/Settings/SettingsView.swift` owns the inline title, automatic navigation search drawer and scroll-content top margin. Preserve swipe-to-reveal; do not force `.always` or overlay search over the list. Confirm scroll behavior on-device.
 
 ## Settings polish and JSON helper (build 61)
 `SettingsView.settingsIdentity` is the single Appearance entry: retain its larger identity card and slogan while other settings stay compact, per the user's comparison choice. `destination(for:)` retains search navigation. `AppearanceSettingsView` places surfaces before themes. `LibraryBackupView` owns the JSON link's sheet state and blocks it while a picker, export or analysis is active. `BackupJSONBrowser` wraps Safari and dismisses through its coordinator; never add script/clipboard bridges or auto-upload backup data. Preserve the file picker's existing access-lease lifecycle in `LibraryBackupInput`.
@@ -165,7 +165,7 @@ Settings search layout: `Locus/Features/Settings/SettingsView.swift` owns the in
 
 ## Native request progress (build 67)
 
-`Locus/Support/ElsepinProgressLabel.swift` owns the small native progress label.
+`Elsepin/Support/ElsepinProgressLabel.swift` owns the small native progress label.
 `Shared/ProgressMotion.swift` / `Tests/ProgressMotionTests.swift` cover motion gates.
 Callers: `RoutePlaceSearchSheet`, `RouteStopSearchSheet`, `RemoteFindMyView`.
 Read [NATIVE-PROGRESS.md](NATIVE-PROGRESS.md) before changing the dependency or
@@ -174,7 +174,7 @@ the existing callers; the visual must never trigger work or delay completion.
 
 ## Session closure and relaunch
 
-`LocusApp.swift` / `SessionLifecycleDelegate` receives UIKit's optional termination
+`ElsepinApp.swift` / `SessionLifecycleDelegate` receives UIKit's optional termination
 callback. `SpoofSession.prepareForTermination` preserves recovery, stops process
 workers and asks `LocationEngine` to clear existing handles. `SessionLifetime` owns
 its process command gate and legacy unfinished-location evidence. Never run this
@@ -203,7 +203,7 @@ downtime as movement. See [lifecycle details](SESSION-CLOSURE.md).
 
 ## Map visibility (build 70)
 
-- `Locus/Features/Map/MapOptionsMenu.swift`: existing layers-button menu, map styles,
+- `Elsepin/Features/Map/MapOptionsMenu.swift`: existing layers-button menu, map styles,
   cached `MKPolygon` geometry. No new timer or location subscription.
 - `MapHomeView.swift`: area overlays and cached visible pins; selected destinations
   must remain visible with saved pins hidden. Never change route movement here.

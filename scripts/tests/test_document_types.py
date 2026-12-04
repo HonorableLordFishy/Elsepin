@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-INFO_PLIST = ROOT / "Locus" / "Resources" / "Info.plist"
+INFO_PLIST = ROOT / "Elsepin" / "Resources" / "Info.plist"
 
 
 class DocumentTypeTests(unittest.TestCase):

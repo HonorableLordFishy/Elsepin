@@ -13,7 +13,7 @@ python scripts/prepare_approved_icons.py (Pillow required). The exporter resizes
 the original pixels and tags sRGB, without cropping or changing the artwork.
 PNG masters are opaque 1024x1024 squares; iOS applies the outer icon mask.
 
-Locus/Resources/Assets.xcassets contains thirteen named icon sets. The original
+Elsepin/Resources/Assets.xcassets contains thirteen named icon sets. The original
 nine include any, dark and grayscale tinted variants. The four new choices
 (Ion Jumpgate, Titanium Jumpgate, Prism Jumpgate, Ember Switchpath) each use one
 approved master and iOS automatic dark/tinted treatment. Home Screen tint is

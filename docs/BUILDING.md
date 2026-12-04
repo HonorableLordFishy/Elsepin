@@ -11,9 +11,8 @@ Source b26d359959ce7f2adda74527772d6568a53241ad passed
 [native run 47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031):
 production app/Live Activity extension, portable checks, Rust host/simulator checks,
 and all 16 UI cases. See [verification and measurements](RUST-APP-VERIFICATION-107.md).
-App and extension are 2.6.1 (107). Package run 47231181809 passed, local receipt was
-verified, and temporary ciphertext was deleted. A new packaged code revision needs
-108 or higher in both targets.
+The previous packaged app and extension are 2.6.1 (107). Package run 47231181809 passed, local receipt was
+verified, and temporary ciphertext was deleted. The current source candidate sets 2.6.1 (108) in both targets.
 
 For this delivery, use the reviewed controls on codex/delivery-closeout-107.
 Only encrypted temporary pickup with deletion afterward was authorized. That pickup
@@ -29,8 +28,8 @@ IPA metadata before any separately authorized release; see AGENTS.md.
 ## Local Mac build
 
 Use Xcode 27.2 and XcodeGen for the current production candidate. project.yml is
-authoritative; regenerate Locus.xcodeproj after configuration/source changes.
-The checked-in generated project may be older.
+authoritative; regenerate Elsepin.xcodeproj after configuration/source changes.
+The native workflow compares generation with the tracked project. Run `xcodegen generate` and include the regenerated project when changing the spec or source membership.
 
 ```sh
 brew install xcodegen
@@ -40,7 +39,7 @@ python3 scripts/check_app_identity.py
 python3 scripts/check_appearance.py
 python3 scripts/package_helpers.py --check
 bash scripts/build-ipa.sh
-python3 scripts/check-route-index-link.py build/DerivedData/Build/Products/Release-iphoneos/Locus.app/Locus
+python3 scripts/check-route-index-link.py build/DerivedData/Build/Products/Release-iphoneos/Elsepin.app/Locus
 ```
 
 Install rustup before the native build. The Xcode prebuild phase uses pinned Rust
@@ -83,7 +82,7 @@ then check their integrity again. Preserve existing real credentials and data.
 
 ## Compatibility and release boundaries
 
-App sources remain under Locus/, widgets/Live Activities under LocusActivity/,
+App sources remain under Elsepin/, widgets/Live Activities under ElsepinActivity/,
 portable models/tests under Shared/ and Tests/, and optional helpers under Companion/
 and CloudFindMy/. The app bundle ID is com.n3mostudio.shift, its extension is
 com.n3mostudio.shift.activity, and both share group.com.n3mostudio.shift. Existing

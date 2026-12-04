@@ -16,11 +16,11 @@ final class WidgetLocationTests: XCTestCase {
     func testRouteStartLinkOnlyPreparesPinAndRejectsAutomaticActions() throws {
         let item = WidgetLibraryItem(id: UUID(), title: "Route", kind: "trip")
         let pin = try XCTUnwrap(WidgetPinDestination(item))
-        let link = try XCTUnwrap(LocusShortcut(url: pin.url))
+        let link = try XCTUnwrap(ElsepinShortcut(url: pin.url))
         XCTAssertEqual(link.kind, .tripStart)
         XCTAssertEqual(link.id, item.id)
         for action in ["start=true", "teleport=true", "action=start", "confirm=false"] {
-            XCTAssertNil(LocusShortcut(url: URL(string: pin.url.absoluteString + "?" + action)!))
+            XCTAssertNil(ElsepinShortcut(url: URL(string: pin.url.absoluteString + "?" + action)!))
         }
         XCTAssertNil(WidgetPinDestination(WidgetLibraryItem(id: UUID(), title: "Unsafe", kind: "teleport")))
     }
@@ -42,13 +42,13 @@ final class WidgetLocationTests: XCTestCase {
     }
     func testWidgetHandlerHasNoLocationCommandOrAutomaticSessionMutation() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Locus/Features/Map/RootView.swift"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Elsepin/Features/Map/RootView.swift"), encoding: .utf8)
         let handler = try XCTUnwrap(source.components(separatedBy: "private func openShortcutIfAllowed()").dropFirst().first)
             .components(separatedBy: "private func publishWidgets()")[0]
         for call in ["session.teleport(", "session.startPreparedRoute(", "session.startJoystick(", "session.stop(", "session.cancelRoute(", "session.beginSession(", "session.apply("] {
             XCTAssertFalse(handler.contains(call), "Widget handling must require the separate manual control: \(call)")
         }
-        let widget = try String(contentsOf: root.appendingPathComponent("LocusActivity/LocusHomeWidgets.swift"), encoding: .utf8)
+        let widget = try String(contentsOf: root.appendingPathComponent("ElsepinActivity/ElsepinHomeWidgets.swift"), encoding: .utf8)
         XCTAssertFalse(widget.contains("Button(intent:"), "Location widgets only open preview URLs")
     }
 }

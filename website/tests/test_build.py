@@ -68,7 +68,10 @@ class WebsiteExportTests(unittest.TestCase):
         self.assertRegex(project, r'CURRENT_PROJECT_VERSION:\s*"?' + str(product['build']) + r'"?\s')
         self.assertEqual(product['releaseState'], 'development')
         tokens = builder.page_tokens()
-        self.assertNotEqual(tokens['public_version'], tokens['development_version'])
+        release = json.loads((builder.SITE / 'release.json').read_text())
+        self.assertEqual(tokens['development_version'], product['version'])
+        self.assertEqual(tokens['public_version'], release['version'])
+        self.assertEqual(tokens['public_release_url'], release['url'])
         self.assertTrue(tokens['public_release_url'].endswith('/v' + tokens['public_version']))
 
     def test_every_palette_is_complete(self):
@@ -135,11 +138,11 @@ class WebsiteExportTests(unittest.TestCase):
 
     def test_required_licenses_and_approved_icon_pixels_are_preserved(self):
         self.build()
-        self.assertEqual((self.out / 'licenses.txt').read_bytes(), (builder.ROOT / 'Locus/Resources/OpenSourceNotices.txt').read_bytes())
+        self.assertEqual((self.out / 'licenses.txt').read_bytes(), (builder.ROOT / 'Elsepin/Resources/OpenSourceNotices.txt').read_bytes())
         for name in ('manrope-OFL.txt', 'sora-OFL.txt'):
             self.assertIn('SIL OPEN FONT LICENSE', (self.out / 'fonts' / name).read_text())
         for icon in builder.catalog()['icons']:
-            original = builder.ROOT / 'Locus/Resources/IconPreviews' / (icon['id'].replace('ElsepinIcon-', 'ShiftIcon-') + '.png')
+            original = builder.ROOT / 'Elsepin/Resources/IconPreviews' / (icon['id'].replace('ElsepinIcon-', 'ShiftIcon-') + '.png')
             self.assertEqual(original.read_bytes(), (self.out / 'assets' / (icon['id'] + '.png')).read_bytes())
 
     def test_repeat_build_is_deterministic(self):

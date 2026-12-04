@@ -4,10 +4,10 @@ import PackageDescription
 // Foundation-only reliability rules can be tested without an iPhone, iOS SDK,
 // pairing secrets, or the device-only idevice static library.
 let package = Package(
-    name: "LocusReliability",
+    name: "ElsepinReliability",
     platforms: [.macOS(.v13)],
     targets: [
-        .target(name: "SessionPresentation", path: "Shared", exclude: ["LocusActivityAttributes.swift", "ShiftBrandViews.swift"]),
+        .target(name: "SessionPresentation", path: "Shared", exclude: ["ElsepinActivityAttributes.swift", "ShiftBrandViews.swift"]),
         .testTarget(name: "SessionPresentationTests", dependencies: ["SessionPresentation"], path: "Tests")
     ]
 )

@@ -265,7 +265,7 @@ private struct ValidationHost: View {
     @StateObject private var library = TripLibrary()
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
     @AppStorage(SetupGate.deferredKey) private var setupDeferred = false
-    @State private var shortcut: LocusShortcut?
+    @State private var shortcut: ElsepinShortcut?
     @State private var details = false
     @State private var showSearch = false
     @State private var searchProviderCount = 0
@@ -367,7 +367,7 @@ private struct ValidationHost: View {
                     Button("Open validation GPX") {
                         let url = FileManager.default.temporaryDirectory.appendingPathComponent("root-flow.gpx")
                         try? Data(ValidationImportHarness.valid.utf8).write(to:url)
-                        NotificationCenter.default.post(name:.locusImportGPX,object:url)
+                        NotificationCenter.default.post(name:.elsepinImportGPX,object:url)
                     }.accessibilityIdentifier("validation.openGPX")
                 }
                 if let files = ValidationFixture.nativeGPXFiles {

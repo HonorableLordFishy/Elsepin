@@ -1,6 +1,6 @@
 import Foundation
 
-struct LocusShortcut: Equatable {
+struct ElsepinShortcut: Equatable {
     enum Kind: String { case place, trip, tripStart = "trip-start" }
     let kind: Kind
     let id: UUID
@@ -19,7 +19,7 @@ struct WidgetLibraryItem: Codable, Identifiable, Equatable {
     let id: UUID
     let title: String
     let kind: String
-    var url: URL? { LocusShortcut.Kind(rawValue: kind).map { LocusShortcut(kind: $0, id: id).url } }
+    var url: URL? { ElsepinShortcut.Kind(rawValue: kind).map { ElsepinShortcut(kind: $0, id: id).url } }
 }
 
 struct WidgetLibrary: Codable, Equatable {
@@ -82,7 +82,7 @@ struct WidgetPinDestination: Identifiable, Equatable {
     var title: String { item.title }
     var isRoute: Bool { item.kind == "trip" }
     var subtitle: String { isRoute ? "Route start" : "Saved place" }
-    var url: URL { LocusShortcut(kind: isRoute ? .tripStart : .place, id: item.id).url }
+    var url: URL { ElsepinShortcut(kind: isRoute ? .tripStart : .place, id: item.id).url }
     init?(_ item: WidgetLibraryItem) {
         guard ["place", "trip"].contains(item.kind) else { return nil }
         self.item = item

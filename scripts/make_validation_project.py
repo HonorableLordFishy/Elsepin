@@ -10,12 +10,12 @@ from validation_marker_probe import marker_probe_enabled, marker_probe_sources
 ROOT = Path(__file__).resolve().parents[1]
 spec = yaml.safe_load((ROOT / "project.yml").read_text(encoding="utf-8"))
 spec["name"] = "ElsepinValidation"
-app = spec["targets"]["Locus"]
+app = spec["targets"]["Elsepin"]
 sdk_major = int(subprocess.check_output(['xcrun', '--sdk', 'iphonesimulator', '--show-sdk-version'], text=True).split('.')[0])
 compatibility_excludes, compatibility_files = compatibility_sources(ROOT, sdk_major)
 probe_enabled = marker_probe_enabled(os.environ)
 probe_excludes, probe_files = marker_probe_sources(ROOT, enabled=probe_enabled)
-excluded = ["App/LocusApp.swift", "Engine/LocationEngine.swift", "Engine/PairingStore.swift",
+excluded = ["App/ElsepinApp.swift", "Engine/LocationEngine.swift", "Engine/PairingStore.swift",
             "Engine/PairOnDeviceService.swift", "Support/PlaceSearchRequest.swift",
             "Support/PlaceSearchCompleter.swift"]
 app["sources"][0]["excludes"] += excluded + compatibility_excludes + probe_excludes
@@ -38,13 +38,13 @@ base.update(SWIFT_INCLUDE_PATHS="$(PROJECT_DIR)/Vendor/RouteIndex/include",
             HEADER_SEARCH_PATHS="$(PROJECT_DIR)/Vendor/RouteIndex/include",
             LIBRARY_SEARCH_PATHS="$(BUILT_PRODUCTS_DIR)",
             OTHER_LDFLAGS=["$(inherited)", "-lelsepin_route_index"])
-extension = spec["targets"]["LocusActivity"]["settings"]["base"]
+extension = spec["targets"]["ElsepinActivity"]["settings"]["base"]
 extension.update(PRODUCT_BUNDLE_IDENTIFIER="com.n3mostudio.elsepin.validation.activity", CODE_SIGN_ENTITLEMENTS="")
-spec["targets"]["LocusValidationUITests"] = {
+spec["targets"]["ElsepinValidationUITests"] = {
     "type": "bundle.ui-testing", "platform": "iOS", "sources": ["Validation/UITests"],
-    "dependencies": [{"target": "Locus"}],
+    "dependencies": [{"target": "Elsepin"}],
     "settings": {"base": {"PRODUCT_BUNDLE_IDENTIFIER": "com.n3mostudio.elsepin.validation.tests",
-                            "GENERATE_INFOPLIST_FILE": True, "TEST_TARGET_NAME": "Locus"}}
+                            "GENERATE_INFOPLIST_FILE": True, "TEST_TARGET_NAME": "Elsepin"}}
 }
 # Use Release without a debugger for performance measurements. This changes only
 # the disposable validation project, not project.yml or the production scheme.
@@ -52,16 +52,16 @@ spec["targets"]["LocusValidationUITests"] = {
 # automatic failure screenshots and failure diagnostics retain their defaults.
 # Compare performance only with runs using the same capture configuration.
 app.pop("scheme", None)
-spec.setdefault("schemes", {})["Locus"] = {
-    "build": {"targets": {"Locus": "all", "LocusValidationUITests": "test"}},
+spec.setdefault("schemes", {})["Elsepin"] = {
+    "build": {"targets": {"Elsepin": "all", "ElsepinValidationUITests": "test"}},
     "run": {"config": "Release", "debugEnabled": False},
     "test": {"config": "Release", "debugEnabled": False, "gatherCoverageData": False,
              "preferredScreenCaptureFormat": "screenshots",
-             "targets": ["LocusValidationUITests"]},
+             "targets": ["ElsepinValidationUITests"]},
 }
 # Reuse the unmodified engine's public error/cancellation declarations. None of
 # its FFI implementation or imports are linked into the simulator executable.
-engine = (ROOT / "Locus/Engine/LocationEngine.swift").read_text(encoding="utf-8")
+engine = (ROOT / "Elsepin/Engine/LocationEngine.swift").read_text(encoding="utf-8")
 types = engine[:engine.index("/// Thin Swift wrapper")].replace("import idevice\n", "")
 generated = ROOT / ".build/validation"
 generated.mkdir(parents=True, exist_ok=True)

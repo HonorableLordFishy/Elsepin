@@ -13,7 +13,7 @@ artwork; it is not the current default icon.
 
 `AppearanceIcons/` contains the current three icon families, each in Default,
 Dark and Tinted finishes, their SVG/PNG sources and a manifest. The app’s icon
-catalogs and previews are under `Locus/Resources/`. Interface style and app icon
+catalogs and previews are under `Elsepin/Resources/`. Interface style and app icon
 are independent preferences; do not silently link them.
 
 The README cover/style images are layouts made from these existing assets,

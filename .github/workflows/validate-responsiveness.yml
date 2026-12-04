@@ -50,7 +50,7 @@ jobs:
           xcodegen generate --spec project.validation.json
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
-          path = "ElsepinValidation.xcodeproj/xcshareddata/xcschemes/Locus.xcscheme"
+          path = "ElsepinValidation.xcodeproj/xcshareddata/xcschemes/Elsepin.xcscheme"
           action = ET.parse(path).getroot().find("TestAction")
           assert action is not None
           assert action.get("buildConfiguration") == "Release"
@@ -66,14 +66,14 @@ jobs:
         run: |
           # A toolchain change requires fresh production compilation and all UI cases.
           set -o pipefail
-          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+          xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
-          test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
+          test -d .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/PlugIns/ElsepinActivity.appex
       - name: Compile Release simulator app and tests
         run: |
           set -o pipefail
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Release \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Release \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO build-for-testing 2>&1 | xcbeautify

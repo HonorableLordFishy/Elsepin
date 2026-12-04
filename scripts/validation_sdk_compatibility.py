@@ -23,13 +23,13 @@ def compatibility_sources(root: Path, sdk_major: int):
     output = root / '.build/validation/SDK26'
     output.mkdir(parents=True, exist_ok=True)
 
-    resource = (root / 'Locus' / paths[0]).read_text(encoding='utf-8')
+    resource = (root / 'Elsepin' / paths[0]).read_text(encoding='utf-8')
     resource = replace_once(resource,
         '        if #available(iOS 27, *) { content.modifier(SystemResourceUsage()) }\n        else { content }',
         '        content')
     resource = resource[:resource.index('@available(iOS 27, *)')]
 
-    diagnostics = (root / 'Locus' / paths[1]).read_text(encoding='utf-8')
+    diagnostics = (root / 'Elsepin' / paths[1]).read_text(encoding='utf-8')
     diagnostics = replace_once(diagnostics,
         '        if #available(iOS 27.0, *) { owner = ModernSystemDiagnostics() }\n        else { owner = LegacySystemDiagnostics() }',
         '        owner = LegacySystemDiagnostics()')

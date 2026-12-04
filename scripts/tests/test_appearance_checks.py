@@ -16,8 +16,8 @@ import check_ipa_appearance
 
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = json.loads((ROOT / 'Brand/AppearanceIcons/manifest.json').read_text())
-APP = 'Payload/Locus.app/'
-EXTENSION = APP + 'PlugIns/LocusActivity.appex/'
+APP = 'Payload/Elsepin.app/'
+EXTENSION = APP + 'PlugIns/ElsepinActivity.appex/'
 
 
 def executable(sdk=27):
@@ -38,8 +38,8 @@ def png(size):
 
 def fixture(catalog=True):
     entries = {}
-    files = {APP + 'Locus': executable(), EXTENSION + 'LocusActivity': executable(),
-             EXTENSION + 'Info.plist': plistlib.dumps({'CFBundleExecutable': 'LocusActivity', 'CFBundleIdentifier': 'com.n3mostudio.shift.activity'})}
+    files = {APP + 'Elsepin': executable(), EXTENSION + 'ElsepinActivity': executable(),
+             EXTENSION + 'Info.plist': plistlib.dumps({'CFBundleExecutable': 'ElsepinActivity', 'CFBundleIdentifier': 'com.n3mostudio.shift.activity'})}
     for entry in MANIFEST:
         asset = entry['asset']
         if catalog:
@@ -55,7 +55,7 @@ def fixture(catalog=True):
                     files[APP + stem + suffix + '.png'] = png(points * scale)
             entries[asset] = {'CFBundleIconFiles': stems}
     icons = {'CFBundlePrimaryIcon': entries.pop(MANIFEST[0]['asset']), 'CFBundleAlternateIcons': entries}
-    info = {'CFBundleExecutable': 'Locus', 'CFBundleIcons': icons, 'CFBundleIcons~ipad': deepcopy(icons),
+    info = {'CFBundleExecutable': 'Elsepin', 'CFBundleIcons': icons, 'CFBundleIcons~ipad': deepcopy(icons),
             'CFBundleIdentifier': 'com.n3mostudio.shift', 'CFBundleURLTypes': [{'CFBundleURLSchemes': ['shift']}]}
     if catalog:
         # This is a metadata fixture, not a real compiled CoreUI catalog.
@@ -67,7 +67,7 @@ class IPAIconTests(unittest.TestCase):
     def test_source_encoding_rejects_corrupted_punctuation_but_keeps_unicode(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            folder = root / 'Locus'
+            folder = root / 'Elsepin'
             folder.mkdir()
             source = folder / 'Example.swift'
             source.write_text('let title = "Stopping\u2026 Caf\u00e9"', encoding='utf-8')
@@ -84,7 +84,7 @@ class IPAIconTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'bundle identity'):
                 self.validate(info, files)
         info, files = fixture()
-        files[EXTENSION + 'Info.plist'] = plistlib.dumps({'CFBundleExecutable': 'LocusActivity', 'CFBundleIdentifier': 'com.chrismack.locus.activity'})
+        files[EXTENSION + 'Info.plist'] = plistlib.dumps({'CFBundleExecutable': 'ElsepinActivity', 'CFBundleIdentifier': 'com.chrismack.locus.activity'})
         with self.assertRaisesRegex(ValueError, 'bundle identity'):
             self.validate(info, files)
 
@@ -162,7 +162,7 @@ class IPAIconTests(unittest.TestCase):
 
     def test_old_sdk_is_still_rejected(self):
         info, files = fixture()
-        files[APP + 'Locus'] = executable(sdk=25)
+        files[APP + 'Elsepin'] = executable(sdk=25)
         with self.assertRaisesRegex(ValueError, 'predates Liquid Glass'):
             self.validate(info, files)
 

@@ -32,7 +32,7 @@ contains unexpected files, move that export aside for inspection and rebuild.
   Prism Jumpgate. PNG files are copied byte-for-byte.
 - `Brand/product.json`: current development inventory, aligned with `project.yml`.
 - `website/release.json`: separately verified **public** release metadata. The
-  public release is 2.6.0 as checked on 14 November; 2.6.1 build 84 is development.
+  snapshot records public 2.6.1 build 89. The 2.6.1 build 108 source belongs to the development inventory.
   Recheck the official public release before publishing. A successful CI artifact
   is not approval to call a build a public release.
 

@@ -29,7 +29,7 @@ struct ValidationLiveActivityHarness: View {
         SessionActivityController.shared.endPairing(owner: owner)
         SessionActivityController.shared.sync(id: owner, snapshot: nil)
         for _ in 0..<50 {
-            let live = Activity<LocusActivityAttributes>.activities.contains { $0.activityState == .active || $0.activityState == .stale }
+            let live = Activity<ElsepinActivityAttributes>.activities.contains { $0.activityState == .active || $0.activityState == .stale }
             if !live {
                 owner = UUID()
                 status = "Activity fixture ready"
@@ -59,7 +59,7 @@ struct ValidationLiveActivityHarness: View {
                 status = issue
                 return
             }
-            if Activity<LocusActivityAttributes>.activities.contains(where: {
+            if Activity<ElsepinActivityAttributes>.activities.contains(where: {
                 $0.attributes.sessionID == owner && (pairing ? $0.content.state.pairing?.stage == .code : $0.content.state.journey?.state == .moving)
             }) {
                 status = "ActivityKit accepted"

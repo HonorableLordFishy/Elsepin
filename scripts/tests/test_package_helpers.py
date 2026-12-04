@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class HelperArchiveTests(unittest.TestCase):
     def test_cloud_export_has_runtime_pin_and_documented_hosting_layout(self):
         name = "Elsepin-FindMy-Cloud"
-        archive_path = ROOT / "Locus/Resources" / (name + ".zip")
+        archive_path = ROOT / "Elsepin/Resources" / (name + ".zip")
         expected = package_helpers.expected_files(ROOT, name, package_helpers.manifests()[name])
         package_helpers.verify(archive_path, expected)
         with tempfile.TemporaryDirectory() as temporary:
@@ -34,7 +34,7 @@ class HelperArchiveTests(unittest.TestCase):
         expected = package_helpers.expected_files(ROOT, name, package_helpers.manifests()[name])
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "helper.zip"
-            shutil.copyfile(ROOT / "Locus/Resources" / (name + ".zip"), path)
+            shutil.copyfile(ROOT / "Elsepin/Resources" / (name + ".zip"), path)
             with zipfile.ZipFile(path, "a") as archive:
                 archive.writestr(name + "/ElsepinCompanionPairing.json", '{"synthetic":true}')
             with self.assertRaisesRegex(ValueError, "extra, missing, or duplicate"):

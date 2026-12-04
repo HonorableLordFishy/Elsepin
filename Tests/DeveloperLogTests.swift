@@ -93,7 +93,7 @@ final class DeveloperLogTests: XCTestCase {
     }
 
     private func temporaryFolder() throws -> URL {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Locus-log-test-" + UUID().uuidString)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Elsepin-log-test-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         return folder

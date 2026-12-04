@@ -51,13 +51,13 @@ final class LibraryEditingTests: XCTestCase {
         XCTAssertTrue(changed.instructions.isEmpty); XCTAssertTrue(changed.isValid)
     }
     func testWidgetLinksRejectExtraActionsAndRoundTripIdentity() throws {
-        let value = LocusShortcut(kind: .trip, id: UUID())
+        let value = ElsepinShortcut(kind: .trip, id: UUID())
         XCTAssertEqual(value.url.scheme, "shift")
-        XCTAssertEqual(LocusShortcut(url: value.url), value)
-        XCTAssertEqual(LocusShortcut(url: URL(string: "locus://trip/\(value.id)")!), value)
-        XCTAssertNil(LocusShortcut(url: URL(string: value.url.absoluteString + "?start=true")!))
-        XCTAssertNil(LocusShortcut(url: URL(string: "locus://teleport/\(value.id)")!))
-        XCTAssertNil(LocusShortcut(url: URL(string: "https://trip/\(value.id)")!))
+        XCTAssertEqual(ElsepinShortcut(url: value.url), value)
+        XCTAssertEqual(ElsepinShortcut(url: URL(string: "locus://trip/\(value.id)")!), value)
+        XCTAssertNil(ElsepinShortcut(url: URL(string: value.url.absoluteString + "?start=true")!))
+        XCTAssertNil(ElsepinShortcut(url: URL(string: "locus://teleport/\(value.id)")!))
+        XCTAssertNil(ElsepinShortcut(url: URL(string: "https://trip/\(value.id)")!))
     }
     func testWidgetReadsOnlyItsOwnProvisionedGroupNames() throws {
         let groups = ["group.other.app", WidgetLibrary.group + ".TEAM123", WidgetLibrary.group + "-unrelated"]

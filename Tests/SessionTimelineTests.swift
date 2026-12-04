@@ -7,7 +7,7 @@ final class SessionTimelineTests: XCTestCase {
         DeveloperLogEvent(time: start.addingTimeInterval(after), process: "test", event: kind, details: details)
     }
     private func folder() throws -> URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Locus-timeline-" + UUID().uuidString)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Elsepin-timeline-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: url) }
         return url

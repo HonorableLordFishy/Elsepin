@@ -27,8 +27,8 @@ on:
   push:
     branches: [codex/pins-search-69]
     paths:
-      - 'Locus/**'
-      - 'LocusActivity/**'
+      - 'Elsepin/**'
+      - 'ElsepinActivity/**'
       - 'Companion/**'
       - 'CloudFindMy/**'
       - 'Shared/**'
@@ -80,12 +80,12 @@ jobs:
         run: |
           set -o pipefail
           xcodegen generate
-          xcodebuild -project Locus.xcodeproj -scheme Locus -configuration Release \
+          xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build \
             2>&1 | tee .build/validation-evidence/device-build.log | xcbeautify
-          test -d .build/device-validation/Build/Products/Release-iphoneos/Locus.app/PlugIns/LocusActivity.appex
-          if strings .build/device-validation/Build/Products/Release-iphoneos/Locus.app/Locus | grep -F 'SIMULATOR TEST DATA'; then
+          test -d .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/PlugIns/ElsepinActivity.appex
+          if strings .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/Elsepin | grep -F 'SIMULATOR TEST DATA'; then
             echo 'Test-only fixture leaked into production binary'; exit 1
           fi
           test -z "$(find . -name '*.ipa' -print -quit)"
@@ -122,7 +122,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p .build/simulator-evidence
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Debug \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation \
             -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO build-for-testing \
@@ -149,38 +149,38 @@ jobs:
           set -o pipefail
           test_selection=()
           if [[ "$SIMULATOR_SUITE" == flows ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests")
           elif [[ "$SIMULATOR_SUITE" == other ]]; then
-            test_selection+=("-skip-testing:LocusValidationUITests/ElsepinFlowUITests")
+            test_selection+=("-skip-testing:ElsepinValidationUITests/ElsepinFlowUITests")
           elif [[ "$UI_FOCUS" == pace-and-signals ]]; then
             for method in testConfirmedRoutePlaybackTracksSelectedPaceAndResume testRouteRestartsMovementClockAfterTimedStop testTrafficSignalStopCancelsAndPersistsAfterReopening testJoystickUsesUsualSpeedsBetweenEditsAndRestarts testMovingPauseResumeAndStop testSavedRouteStartsFromPreviewAndReconnectsPaused testSavedLegModeAndCustomSpeedsSurviveReopening; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == route-history-backup ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinBackupUITests/testNativeGPXImportSizesSaveAndReopen")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/testNativeGPXImportSizesSaveAndReopen")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch")
           elif [[ "$UI_FOCUS" == design-review ]]; then
             for method in testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testDarkAccessibilityFallbackPaused testResetReviewShowsLossAndRetentionBeforeConfirming testDroppedPinAddressSpacingAtStandardTextSize testDroppedPinAddressSpacingAtLargestTextSize; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
             for method in testSolidTabsLeaveSettingsAndPastedBackupReviewReachable testSettingsExportFileSelectiveImportAndRelaunch; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinBackupUITests/$method")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/$method")
             done
           elif [[ "$UI_FOCUS" == route-card ]]; then
             for method in testMovingPauseResumeAndStop testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == map-feedback ]]; then
             for method in testDroppedPinAddressSpacingAtStandardTextSize testDroppedPinAddressSpacingAtLargestTextSize testRouteSearchCoversStartMiddleAndDestination; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == cellular-stop ]]; then
             for method in testCellularStopFromMovingRouteKeepsThenClearsSession testCellularStopFromHeldPinKeepsThenClearsSession testCellularStopConfirmationDoesNotFollowReplacementRoute testMovingPauseResumeAndStop testFailedStateOffersRecovery; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == everyday ]]; then
             for method in testDrawnRouteAndCustomLegSurviveRelaunch testFirstLaunchCanDeferSetupAndSaveASearchedPin testFirstLaunchCanDeferSetupAndSaveASearchedPinAtLargestText testSavedRouteStartsFromPreviewAndReconnectsPaused; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$method")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == single ]]; then
             if [[ ! "$UI_TEST" =~ ^(Elsepin(Flow|Backup|Import)UITests)/(test[A-Za-z0-9_]+)$ ]]; then
@@ -189,49 +189,49 @@ jobs:
             test_file="Validation/UITests/${BASH_REMATCH[1]}.swift"
             method="${BASH_REMATCH[3]}"
             grep -Eq "func[[:space:]]+${method}[(]" "$test_file" || { echo "Unknown test method"; exit 1; }
-            test_selection+=("-only-testing:LocusValidationUITests/$UI_TEST")
+            test_selection+=("-only-testing:ElsepinValidationUITests/$UI_TEST")
           elif [[ "$UI_FOCUS" == route-text ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testInlineLegPathChoiceResetsAndBackDiscardsAtLargestText")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testInlineLegPathChoiceResetsAndBackDiscardsAtLargestText")
           elif [[ "$UI_FOCUS" == phone-recheck ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testSelectedCustomPinRefreshesItsSavedAndRecentAddresses")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testSelectedCustomPinRefreshesItsSavedAndRecentAddresses")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch")
           elif [[ "$UI_FOCUS" == search ]]; then
             for test_name in testSearchSubmitFailureAndRetry testSearchCancellationRejectsLateResults testSearchDismissalAndForegroundInterruption testSearchInterruptedWhilePendingThenReplaced; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$test_name")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$test_name")
             done
           elif [[ "$UI_FOCUS" == home ]]; then
             for test_name in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$test_name")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$test_name")
             done
           elif [[ "$UI_FOCUS" == pins ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testDeletedSelectionAfterLongListScroll")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testSavedPinLowerEdgeHoldOnlyMovesPreview")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testDeletedSelectionAfterLongListScroll")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testSavedPinLowerEdgeHoldOnlyMovesPreview")
           elif [[ "$UI_FOCUS" == routes ]]; then
             for test_name in testUsualSpeedsApplyToNewRoutesAndPersist testSavedLegModeAndCustomSpeedsSurviveReopening testInlineLegPathChoiceResetsAndBackDiscardsAtLargestText testInlineNewLegDirectionsRecalculatesOnceAndPreservesSavedStops testMixedLegUsesIncomingSettingsAndUnchangedDonePreservesSections testRecalculateSavedRouteRetainsStopsAndSavesNewSpeed; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$test_name")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$test_name")
             done
           elif [[ "$UI_FOCUS" == route-search ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testRouteSearchSeparatesAddStopFromSavePin")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/testRouteSearchDismissesAddStopAfterRouteReplacement")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testRouteSearchSeparatesAddStopFromSavePin")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testRouteSearchDismissesAddStopAfterRouteReplacement")
           elif [[ "$UI_FOCUS" == route-identity ]]; then
             for test_name in testRouteSearchUpdatesSavedIdentityAndMetadata testRouteSearchUpdatesSavedIdentityAtLibraryLimit testRouteSearchSavesUnsavedRouteAsOneNewTrip testRouteSearchSeparatesAddStopFromSavePin; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$test_name")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$test_name")
             done
           elif [[ "$UI_FOCUS" == review-fixes ]]; then
             for test_name in testRouteSearchSeparatesAddStopFromSavePin testRouteSearchDismissesAddStopAfterRouteReplacement testRouteSearchUpdatesSavedIdentityAndMetadata testRouteSearchUpdatesSavedIdentityAtLibraryLimit testRouteSearchSavesUnsavedRouteAsOneNewTrip; do
-              test_selection+=("-only-testing:LocusValidationUITests/ElsepinFlowUITests/$test_name")
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$test_name")
             done
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinBackupUITests")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinImportUITests/testSavedPlaceRecoveryPreviewsAndRestoresValidatedCopy")
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinImportUITests/testRecoveryLimitsRetainExportableOriginals")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinImportUITests/testSavedPlaceRecoveryPreviewsAndRestoresValidatedCopy")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinImportUITests/testRecoveryLimitsRetainExportableOriginals")
           elif [[ "$UI_FOCUS" == backups ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinBackupUITests")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests")
           elif [[ "$UI_FOCUS" == imports ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinImportUITests")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinImportUITests")
           elif [[ "$UI_FOCUS" == import-text ]]; then
-            test_selection+=("-only-testing:LocusValidationUITests/ElsepinImportUITests/testNarrowLargeTextDarkImportControlsRemainReachable")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinImportUITests/testNarrowLargeTextDarkImportControlsRemainReachable")
           fi
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
           xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
@@ -252,7 +252,7 @@ jobs:
             observer_pid=$!
             trap 'kill "$observer_pid" 2>/dev/null || true' EXIT
           fi
-          xcodebuild -project ElsepinValidation.xcodeproj -scheme Locus -configuration Debug \
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Debug \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -resultBundlePath .build/simulator-evidence/UI.xcresult \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
@@ -281,7 +281,7 @@ jobs:
                   log.write('Simulator log collection timed out.\n')
           reports = pathlib.Path.home() / 'Library/Logs/DiagnosticReports'
           for report in reports.glob('*'):
-              if report.is_file() and any(name in report.name for name in ['Elsepin', 'LocusValidation', 'Simulator']):
+              if report.is_file() and any(name in report.name for name in ['Elsepin', 'ElsepinValidation', 'Simulator']):
                   shutil.copy2(report, evidence / report.name)
           try:
               container = subprocess.check_output(['xcrun', 'simctl', 'get_app_container', os.environ['VALIDATION_SIMULATOR'], 'com.n3mostudio.elsepin.validation', 'data'], text=True, timeout=15).strip()

@@ -29,7 +29,7 @@ or an exhaustive audit of every implementation in the product.
 | Library / favorites / folders | `TripLibrary`, `PlacesView`, `SavedTripsSection`, `MapFavoriteButton` | Save vs favorite on the same record, named pins/routes, filtered and empty lists, history and guarded deletion. |
 | Areas / Recently Deleted | `NamedAreasView`, `AreaCornerHistory`, `RecentlyDeletedView`, `DeletedItemsSelectionSweep` | Draft corner undo/redo, search/expansion, overlap validation, restoration and confirmed deletion; selection coordinates unchanged. |
 | Backups / themes / privacy / demo | `LibraryBackupView`, `BackupImportReviewView`, `ShiftAppearance`, `AppPrivacyController`, `DevModeController` | Selective import, compatibility and current-value comparison, approved themes, lock/unlock, workspace isolation and stale-write guards; persistence untouched. |
-| Widgets / Live Activity / helpers | `HomeWidgetPublisher`, `LocusHomeWidgets`, `SessionActivityController`, `LocusLiveActivity`, `CompanionClient`, `RemoteFindMyController`, `CloudFindMy` | Widget actions prepare only, signed App Group limits, stale activity evidence, optional provider/helper authentication; no new permissions, polling or movement authority. |
+| Widgets / Live Activity / helpers | `HomeWidgetPublisher`, `ElsepinHomeWidgets`, `SessionActivityController`, `ElsepinLiveActivity`, `CompanionClient`, `RemoteFindMyController`, `CloudFindMy` | Widget actions prepare only, signed App Group limits, stale activity evidence, optional provider/helper authentication; no new permissions, polling or movement authority. |
 
 ### Findings addressed in this slice
 
@@ -262,8 +262,8 @@ where a task actually has a sequence. Use the existing theme and component syste
 | Separate plain capsule pairing actions | Existing `ShiftActionStyle` | Reuses theme shape, press feedback and Reduce Motion behavior |
 | Route mode chips scroll horizontally without an indicator | Adaptive grid; a flexible single column at accessibility sizes | Keeps all five choices visible inside the existing Mode & speed disclosure |
 
-Owners: `Locus/Features/Settings/PairOnDeviceView.swift` and
-`Locus/Features/Routes/RoutePlannerSheet.swift`. No pairing/session engine,
+Owners: `Elsepin/Features/Settings/PairOnDeviceView.swift` and
+`Elsepin/Features/Routes/RoutePlannerSheet.swift`. No pairing/session engine,
 Live Activity code, stored values, permission requests or imports changed.
 The step numbers are instructions, not a fabricated progress/completion meter.
 

@@ -47,7 +47,7 @@ class ResponsivenessRunTests(unittest.TestCase):
                     ("-maximum-test-execution-time-allowance", maximum),
                 ):
                     self.assertEqual(command[command.index(flag) + 1], value)
-                prefix = "-only-testing:LocusValidationUITests/"
+                prefix = "-only-testing:ElsepinValidationUITests/"
                 selected_by_focus[focus] = [
                     argument.removeprefix(prefix) for argument in command if argument.startswith(prefix)
                 ]
@@ -456,7 +456,7 @@ class ResponsivenessReportTests(unittest.TestCase):
             "ELSEPIN_UI_PHASE native_tabs banner_ready elapsed_seconds=1.250",
             "ELSEPIN_UI_PHASE native_tabs private_location elapsed_seconds=2.0",
             "ELSEPIN_UI_PHASE native_tabs map_ready elapsed_seconds=3.0 PRIVATE TOKEN",
-            "Test Case '-[LocusValidationUITests.ElsepinFlowUITests testNativeTabsStartupControl]' passed (2.5 seconds).",
+            "Test Case '-[ElsepinValidationUITests.ElsepinFlowUITests testNativeTabsStartupControl]' passed (2.5 seconds).",
             "RESPONSIVENESS_BENCHMARK checkpoint points=80000 samples=31 legacy_p50_us=8.0 current_p50_us=4.0 secret=123",
             "SAVED_SEARCH_BENCH query pins=1000 batches_per_trial=3 trials=3 original_ms=[1.2, 1.3, 1.1] prepared_ms=[0.1, 0.2, 0.1] private=12",
         ]
@@ -509,7 +509,7 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertNotIn("PRIVATE", json.dumps(records))
 
     def test_assertion_locations_keep_known_source_and_drop_private_payloads(self):
-        prefix = "/PRIVATE/ElsepinFlowUITests.swift:42: error: -[LocusValidationUITests."
+        prefix = "/PRIVATE/ElsepinFlowUITests.swift:42: error: -[ElsepinValidationUITests."
         suffix = " testNativeTabsStartupControl] : XCTAssertTrue failed - PRIVATE PAYLOAD"
         records = ci.safe_log_records([prefix + "ElsepinFlowUITests" + suffix])
         self.assertEqual(records, [("UI_ASSERTION", {
@@ -570,7 +570,7 @@ class ResponsivenessReportTests(unittest.TestCase):
             (directory / "tests.xcresult").mkdir()
             (directory / "exit.json").write_text(json.dumps({"exit_code": 0}))
             (directory / "xcode.log").write_text(
-                "Test Case '-[LocusValidationUITests.ElsepinPerformanceUITests "
+                "Test Case '-[ElsepinValidationUITests.ElsepinPerformanceUITests "
                 "testWarmValidationLaunchToResponsiveBaseline]' passed (43.828 seconds).\n"
             )
             summary = {"passedTests": 2, "failedTests": 0, "skippedTests": 0}

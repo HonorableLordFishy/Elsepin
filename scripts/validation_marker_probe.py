@@ -25,7 +25,7 @@ def marker_probe_sources(root: Path, *, enabled: bool = False):
     if not enabled:
         return [], []
     relative = "Features/Map/MapOptionsMenu.swift"
-    source = (root / "Locus" / relative).read_text(encoding="utf-8")
+    source = (root / "Elsepin" / relative).read_text(encoding="utf-8")
     if source.count(ANCHOR) != 1:
         raise ValueError("Map-options picker changed; review the passive validation probe")
     output = root / ".build/validation/MapOptionsMenu.swift"

@@ -57,14 +57,14 @@ final class WidgetPlaceIDMapTests: XCTestCase {
 
     func testRelocationKeepsConfiguredShortcutAndOverwritesDestinationMapping() {
         let stored = firstID.uuidString.lowercased()
-        let shortcut = LocusShortcut(kind: .place, id: firstID)
+        let shortcut = ElsepinShortcut(kind: .place, id: firstID)
         var ids = WidgetPlaceIDMap(["old-coordinate": stored, "new-coordinate": secondID.uuidString,
                                    "unrelated": thirdID.uuidString])
         ids.relocate(from: "old-coordinate", to: "new-coordinate")
         XCTAssertNil(ids.values["old-coordinate"])
         XCTAssertEqual(ids.values["new-coordinate"], stored)
         XCTAssertEqual(ids.values["unrelated"], thirdID.uuidString)
-        XCTAssertEqual(LocusShortcut(kind: .place, id: ids.id(for: "new-coordinate")).url, shortcut.url)
+        XCTAssertEqual(ElsepinShortcut(kind: .place, id: ids.id(for: "new-coordinate")).url, shortcut.url)
         XCTAssertTrue(ids.hasChanges)
     }
 
