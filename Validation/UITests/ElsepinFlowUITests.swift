@@ -1888,6 +1888,13 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertLessThanOrEqual(resumeStep, 200 * 0.44704 * 0.85)
     }
 
+    private struct DwellDeparture: Decodable {
+        let clockResetAt: TimeInterval
+        let dispatchAt: TimeInterval
+        let fromMetres: Double
+        let targetMetres: Double
+    }
+
     func testRouteRestartsMovementClockAfterTimedStop() throws {
         launch("route-pace-dwell", narrow: false, cellular: false)
         openLibrary()
@@ -1907,16 +1914,35 @@ final class ElsepinFlowUITests: XCTestCase {
             abs($0.latitude - 40.7705) < 0.000001 && abs($0.longitude + 73.981) < 0.000001
         })
         let arrival = writes[arrivalIndex]
-        let departure = try XCTUnwrap(writes.dropFirst(arrivalIndex + 1).first { arrival.distance(to: $0) > 0.01 })
+        let departureIndex = try XCTUnwrap(writes.indices.dropFirst(arrivalIndex + 1).first { arrival.distance(to: writes[$0]) > 0.01 })
+        let departure = writes[departureIndex]
+        let clockTrace = app.staticTexts["validation.dwellClockTrace"].label
+        let evidence = XCTAttachment(string: clockTrace)
+        evidence.name = "200mph-dwell-clock-reset-and-dispatch"
+        evidence.lifetime = .keepAlways
+        add(evidence)
+        let clock = try JSONDecoder().decode(DwellDeparture.self, from: Data(clockTrace.utf8))
+
+        let completed = try XCTUnwrap(writes.last)
+        let elapsedSinceReset = clock.dispatchAt - clock.clockResetAt
+        let speed = 200 * 0.44704
+        // The real clock integrates normal scheduler latency. A long stall
+        // allows one nominal tick, and the final step is bounded by the route.
+        let budget = speed * (elapsedSinceReset > 1.5 ? 0.5 : elapsedSinceReset)
+        let expectedDistance = min(arrival.distance(to: completed), budget)
+        XCTAssertGreaterThanOrEqual(clock.clockResetAt - arrival.confirmedAt, 3.95)
+        XCTAssertGreaterThanOrEqual(elapsedSinceReset, 0.49)
+        XCTAssertLessThanOrEqual(clock.dispatchAt, departure.startedAt)
         XCTAssertGreaterThanOrEqual(departure.startedAt - arrival.confirmedAt, 4.45)
-        XCTAssertEqual(arrival.distance(to: departure), 200 * 0.44704 * 0.5, accuracy: 5)
+        XCTAssertTrue(writes[(arrivalIndex + 1)..<departureIndex].allSatisfy { arrival.distance(to: $0) <= 0.01 })
+        XCTAssertEqual(clock.targetMetres - clock.fromMetres, expectedDistance, accuracy: 1)
+        XCTAssertEqual(arrival.distance(to: departure), expectedDistance, accuracy: 1)
         for write in writes.dropFirst(arrivalIndex + 1) {
             XCTAssertEqual(write.latitude, 40.7705, accuracy: 0.000001)
             XCTAssertLessThanOrEqual(write.longitude, -73.9802 + 0.000001)
         }
-        let completed = try XCTUnwrap(writes.last)
         XCTAssertEqual(completed.longitude, -73.9802, accuracy: 0.000001)
-        XCTAssertLessThan(departure.distance(to: completed), 200 * 0.44704 * 0.5)
+        XCTAssertLessThan(departure.distance(to: completed), speed * 0.5)
         confirmStop()
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
     }

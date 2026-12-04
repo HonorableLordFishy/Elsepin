@@ -314,6 +314,7 @@ private struct ValidationHost: View {
     @State private var permissionsReady = false
     @State private var routeLibrarySnapshot = ""
     @State private var routePlaybackTrace = "[]"
+    @State private var routeDwellTrace = "null"
     @State private var nativeGPXDiskReport = ""
     @State private var pinAddressReport = ""
     @State private var stalePinDraft: PinDraft?
@@ -395,12 +396,18 @@ private struct ValidationHost: View {
                 if ValidationFixture.routePace {
                     Button {
                         routePlaybackTrace = LocationEngine.playbackTrace()
+                        if ValidationFixture.routePaceDwell { routeDwellTrace = LocationEngine.dwellDepartureTrace() }
                     } label: {
                         Text("Read playback trace").frame(minHeight: 44).contentShape(Rectangle())
                     }.accessibilityIdentifier("validation.readPlaybackTrace")
                     Text("Adapter confirmations")
                         .accessibilityLabel(routePlaybackTrace)
                         .accessibilityIdentifier("validation.playbackTrace")
+                    if ValidationFixture.routePaceDwell {
+                        Text("Dwell clock")
+                            .accessibilityLabel(routeDwellTrace)
+                            .accessibilityIdentifier("validation.dwellClockTrace")
+                    }
                 }
                 if ValidationFixture.scenario == "import-root" {
                     Button("Open validation GPX") {

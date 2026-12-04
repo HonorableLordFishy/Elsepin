@@ -862,9 +862,17 @@ final class SpoofSession: ObservableObject {
             var lastMovementConfirmation = ProcessInfo.processInfo.systemUptime
             var samples = RouteSpeedSamples()
             var sampledRevision = speedRevision
-            @MainActor func resetMovementClock() {
+#if ELSEPIN_UI_TESTING
+            var postDwellClockResetAt: TimeInterval?
+#endif
+            @MainActor func resetMovementClock(postDwell: Bool = false) {
                 let now = ProcessInfo.processInfo.systemUptime
                 clock.reset(now: now)
+#if ELSEPIN_UI_TESTING
+                if ValidationFixture.routePaceDwell, postDwell || postDwellClockResetAt != nil {
+                    postDwellClockResetAt = now
+                }
+#endif
                 lastMovementConfirmation = now
                 samples.reset()
                 sampledRevision = self.speedRevision
@@ -1001,7 +1009,7 @@ final class SpoofSession: ObservableObject {
                             if stopProgress.currentID == nil, next.signal != nil { saveTripCheckpoint(force: true) }
                         }
                         // A timeout and Continue now both start a fresh movement interval.
-                        if stopProgress.currentID == nil { resetMovementClock() }
+                        if stopProgress.currentID == nil { resetMovementClock(postDwell: true) }
                     }
                     continue
                 }
@@ -1040,7 +1048,8 @@ final class SpoofSession: ObservableObject {
                 let sections = routeSectionSettingsEnabled ? (activeRoute?.travelSections ?? plan.travelSections) : []
                 let sectionEnd = RouteTravelSection.movementEnd(in: sections, at: current.travelledMetres, length: plan.track.length)
                 let stopAt = min(nextBoundary?.metres ?? plan.track.length, sectionEnd)
-                let elapsed = clock.advance(now: ProcessInfo.processInfo.systemUptime)
+                let dispatchAt = ProcessInfo.processInfo.systemUptime
+                let elapsed = clock.advance(now: dispatchAt)
                 let cruise = cruiseSpeed(for: travelMode)
                 let desired = currentSmoothMovement ? motion.target(cruise: cruise, position: current.travelledMetres, stopAt: stopAt, mode: travelMode) : cruise
                 let movement = RouteMotion.step(speed: motionSpeed, target: desired,
@@ -1050,6 +1059,13 @@ final class SpoofSession: ObservableObject {
                 if result == .busy { resetMovementClock(); continue }
                 guard result == .sent, !Task.isCancelled, ticket == epoch, workerID == routeWorkerID else { return }
                 let confirmedAt = ProcessInfo.processInfo.systemUptime
+#if ELSEPIN_UI_TESTING
+                if let clockResetAt = postDwellClockResetAt {
+                    LocationEngine.recordDwellDeparture(clockResetAt: clockResetAt, dispatchAt: dispatchAt,
+                                                        fromMetres: current.travelledMetres, targetMetres: target)
+                    postDwellClockResetAt = nil
+                }
+#endif
                 clock.confirm(now: confirmedAt)
                 samples.append(metres: target - current.travelledMetres, seconds: confirmedAt - lastMovementConfirmation)
                 lastMovementConfirmation = confirmedAt

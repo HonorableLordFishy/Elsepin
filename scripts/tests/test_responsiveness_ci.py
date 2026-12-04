@@ -534,6 +534,18 @@ class ResponsivenessReportTests(unittest.TestCase):
         self.assertEqual(ci.failure_category("PRIVATE: Failed matching snapshots, Timed out"),
                          "accessibility_snapshot_timeout")
 
+    def test_launch_issue_preserves_only_bounded_measurement_classification(self):
+        line = "PRIVATE PREFIX ELSEPIN_LAUNCH_ISSUE phase=measureStop iteration=2 type=3 category=metric_collection"
+        self.assertEqual(ci.safe_log_records([line]), [("UI_LAUNCH_ISSUE", {
+            "phase": "measureStop", "iteration": 2, "issue_type": 3, "category": "metric_collection",
+        })])
+        self.assertEqual(ci.safe_log_records([
+            line + " PRIVATE MESSAGE",
+            line.replace("iteration=2", "iteration=120"),
+            line.replace("type=3", "type=1000"),
+            line.replace("phase=measureStop", "phase=private"),
+        ]), [])
+
     def report_fixture(self, passed=2, failed=0, skipped=0, exit_code=0, metrics=None, focus="navigation"):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)

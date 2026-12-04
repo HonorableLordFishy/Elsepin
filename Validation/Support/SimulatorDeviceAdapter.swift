@@ -20,6 +20,29 @@ enum LocationEngine {
         let requestedLatencyMillis: Int
     }
     private static var playbackWrites: [PlaybackWrite] = []
+    private struct DwellDeparture: Encodable {
+        let clockResetAt: TimeInterval
+        let dispatchAt: TimeInterval
+        let fromMetres: Double
+        let targetMetres: Double
+    }
+    private static var dwellDeparture: DwellDeparture?
+
+    static func recordDwellDeparture(clockResetAt: TimeInterval, dispatchAt: TimeInterval,
+                                     fromMetres: Double, targetMetres: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        dwellDeparture = DwellDeparture(clockResetAt: clockResetAt, dispatchAt: dispatchAt,
+                                        fromMetres: fromMetres, targetMetres: targetMetres)
+    }
+
+    static func dwellDepartureTrace() -> String {
+        lock.lock()
+        let observation = dwellDeparture
+        lock.unlock()
+        guard let data = try? JSONEncoder().encode(observation) else { return "Trace encoding failed" }
+        return String(decoding: data, as: UTF8.self)
+    }
 
     static func confirmedPlaybackWrites() -> [PlaybackWrite] {
         lock.lock()

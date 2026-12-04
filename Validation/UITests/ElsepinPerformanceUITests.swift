@@ -6,6 +6,11 @@ import UIKit
 /// fresh processes with warm simulator caches, not a reboot-cold launch or resume.
 final class ElsepinPerformanceUITests: XCTestCase {
     private var app: XCUIApplication!
+    private enum LaunchPhase: String {
+        case fixture, framework, terminate, measureStart, launch, measureStop, verify
+    }
+    private var launchPhase: LaunchPhase?
+    private var launchIteration = 0
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -19,6 +24,28 @@ final class ElsepinPerformanceUITests: XCTestCase {
         app = nil
     }
 
+    override func record(_ issue: XCTIssue) {
+        if let launchPhase {
+            let message = issue.compactDescription.lowercased()
+            let category: String
+            if message.contains("failed to launch") || message.contains("terminated") {
+                category = "app_process"
+            } else if message.contains("launch event") || message.contains("launch metric") {
+                category = "native_launch_event"
+            } else if message.contains("metric") || message.contains("measurement") {
+                category = "metric_collection"
+            } else if message.contains("timed out") || message.contains("timeout") {
+                category = "timeout"
+            } else {
+                category = "other"
+            }
+            // Only allowlisted classifications, phase and iteration are
+            // published. XCTest still records the original issue and failure.
+            print("ELSEPIN_LAUNCH_ISSUE phase=\(launchPhase.rawValue) iteration=\(min(launchIteration, 9)) type=\(issue.type.rawValue) category=\(category)")
+        }
+        super.record(issue)
+    }
+
     private func seedFixture() {
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Map"].waitForExistence(timeout: 20))
@@ -26,6 +53,9 @@ final class ElsepinPerformanceUITests: XCTestCase {
     }
 
     func testWarmValidationLaunchToResponsiveBaseline() {
+        launchPhase = .fixture
+        launchIteration = 0
+        defer { launchPhase = nil }
         seedFixture()
         app.terminate()
         app.launchArguments.append("--preserve-performance-fixture")
@@ -35,14 +65,22 @@ final class ElsepinPerformanceUITests: XCTestCase {
         // Native launch events are absent on some simulator runs. Always collect
         // a separately labelled clock around the synchronous launch call; never
         // present this automation-inclusive duration as native first-frame time.
+        launchPhase = .framework
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true), XCTClockMetric()],
                 options: options) {
+            launchIteration += 1
+            launchPhase = .terminate
             app.terminate() // Exclude termination and fixture seeding from both metrics.
+            launchPhase = .measureStart
             startMeasuring()
+            launchPhase = .launch
             app.launch()
+            launchPhase = .measureStop
             stopMeasuring()
+            launchPhase = .verify
             XCTAssertTrue(app.tabBars.buttons["Map"].isSelected)
             XCTAssertTrue(app.staticTexts["validation.banner"].exists)
+            launchPhase = .framework
         }
         print("PERFORMANCE_BASELINE warm_validation_launch iterations=3 fixture_seed_excluded=true production_entrypoint=false clock_includes_automation=true")
     }

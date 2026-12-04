@@ -123,6 +123,12 @@ MARKER_AX_BOOLEANS = {"target_exists", "target_selected", "other_exists", "other
 MARKER_AX_COUNTS = {"picker_count", "preview_count"}
 MARKER_AX_KEYS = {"journey", "target"} | MARKER_AX_BOOLEANS | MARKER_AX_COUNTS
 MARKER_PREDICATE = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_MARKER_PREDICATE (\{.*\})$")
+LAUNCH_ISSUE = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_LAUNCH_ISSUE "
+    r"phase=(fixture|framework|terminate|measureStart|launch|measureStop|verify) "
+    r"iteration=([0-9]) type=([0-9]{1,2}) "
+    r"category=(app_process|native_launch_event|metric_collection|timeout|other)$"
+)
 PREDICATE_KEYS = {"journey", "target", "result", "wait_start_ms", "wait_end_ms", "wait_ms",
                   "started_count", "completed_count", "in_flight", "count_capped", "samples_capped", "samples"}
 PREDICATE_SAMPLE_KEYS = {"sequence", "start_ms", "selection_ms", "preview_ms", "end_ms",
@@ -282,6 +288,13 @@ def safe_log_records(lines):
     result = deque(maxlen=200)
     for line in lines:
         line = line.strip()
+        launch_issue = LAUNCH_ISSUE.search(line)
+        if launch_issue:
+            phase, iteration, issue_type, category = launch_issue.groups()
+            result.append(("UI_LAUNCH_ISSUE", {
+                "phase": phase, "iteration": int(iteration), "issue_type": int(issue_type), "category": category,
+            }))
+            continue
         marker_predicate = MARKER_PREDICATE.search(line)
         if marker_predicate:
             payload = marker_predicate_payload(marker_predicate[1])
