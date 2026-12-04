@@ -1,7 +1,7 @@
 name: Check encrypted Elsepin delivery controls
 on:
   push:
-    branches: [codex/delivery-closeout-107]
+    branches: [codex/build108-encrypted-controls]
     paths:
       - 'scripts/*delivery*'
       - 'scripts/*pickup*'

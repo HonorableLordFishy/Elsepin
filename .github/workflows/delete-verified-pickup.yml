@@ -2,7 +2,7 @@ name: Delete the verified encrypted Elsepin pickup
 
 on:
   push:
-    branches: [codex/build107-encrypted-delivery]
+    branches: [codex/build108-encrypted-delivery]
     paths: [.github/delivery/verified-pickup.json]
 
 permissions:

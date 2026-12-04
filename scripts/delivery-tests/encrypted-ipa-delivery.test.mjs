@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { constants, createCipheriv, createHash, publicEncrypt, randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../encrypted-ipa-delivery.mjs', import.meta.url));
-const runID = '107000000';
+const scripts = fileURLToPath(new URL('..', import.meta.url));
+const runID = '108000000';
 const head = 'a'.repeat(40);
-const source = 'b26d359959ce7f2adda74527772d6568a53241ad';
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 function run(command, args, expectedStatus = 0) {
@@ -22,6 +21,30 @@ function run(command, args, expectedStatus = 0) {
 test('encrypted IPA acceptance and rejection boundaries', async (t) => {
   const directory = await mkdtemp(join(process.cwd(), 'delivery-test-'));
   try {
+    const fixtureScripts = join(directory, 'scripts');
+    const fixtureControls = join(directory, '.github', 'delivery');
+    await mkdir(fixtureScripts);
+    await mkdir(fixtureControls, { recursive: true });
+    for (const filename of [
+      'delivery-target.mjs', 'encrypted-ipa-delivery.mjs', 'verify-delivery-ipa.py', 'receive-verified-pickup.py',
+    ]) {
+      await copyFile(join(scripts, filename), join(fixtureScripts, filename));
+    }
+    const sourceCheckout = join(directory, 'source');
+    const helperFolder = join(sourceCheckout, 'Elsepin', 'Resources');
+    await mkdir(helperFolder, { recursive: true });
+    for (const filename of ['Elsepin-Windows-Helper.zip', 'Elsepin-FindMy-Cloud.zip']) {
+      await writeFile(join(helperFolder, filename), filename);
+    }
+    const git = (...args) => run('git', ['-C', sourceCheckout, ...args]);
+    git('init', '--quiet');
+    git('add', 'Elsepin');
+    git('-c', 'user.name=Elsepin Fixture', '-c', 'user.email=fixture@example.invalid',
+      '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Fixture');
+    const source = git('rev-parse', 'HEAD').stdout.trim();
+    const bindingPath = join(fixtureControls, 'build108-native.json');
+    await writeFile(bindingPath, JSON.stringify({ source, native_run: runID }));
+    const script = join(fixtureScripts, 'encrypted-ipa-delivery.mjs');
     const ipa = join(directory, 'original.ipa');
     const invalidIPA = join(directory, 'wrong-build.ipa');
     const duplicateIPA = join(directory, 'duplicates.ipa');
@@ -40,13 +63,17 @@ import plistlib, sys, zipfile
 for index, path in enumerate(sys.argv[1:]):
     with zipfile.ZipFile(path, 'w') as archive:
         for bundle, identifier, build in [
-            ('Payload/Locus.app', 'com.n3mostudio.shift' if index != 3 else 'com.invalid.app', '107'),
-            ('Payload/Locus.app/PlugIns/LocusActivity.appex', 'com.n3mostudio.shift.activity', '106' if index == 1 else '107'),
+            ('Payload/Elsepin.app', 'com.n3mostudio.shift' if index != 3 else 'com.invalid.app', '108'),
+            ('Payload/Elsepin.app/PlugIns/ElsepinActivity.appex', 'com.n3mostudio.shift.activity', '107' if index == 1 else '108'),
         ]:
-            plist = {'CFBundleShortVersionString': '2.6.1', 'CFBundleVersion': build, 'CFBundleIdentifier': identifier}
+            binary = bundle.rsplit('/', 1)[1].split('.')[0]
+            archive.writestr(bundle + '/' + binary, b'dummy executable')
+            plist = {'CFBundleExecutable': binary, 'CFBundleShortVersionString': '2.6.1', 'CFBundleVersion': build, 'CFBundleIdentifier': identifier}
             archive.writestr(bundle + '/Info.plist', plistlib.dumps(plist, fmt=plistlib.FMT_BINARY))
+        for helper in ['Elsepin-Windows-Helper.zip', 'Elsepin-FindMy-Cloud.zip']:
+            archive.writestr('Payload/Elsepin.app/' + helper, helper.encode())
         if index == 2:
-            archive.writestr('Payload/Locus.app/Info.plist', b'duplicate')
+            archive.writestr('Payload/Elsepin.app/Info.plist', b'duplicate')
 `, ipa, invalidIPA, duplicateIPA, wrongID]);
     const bytes = await readFile(ipa);
     const digest = hash(bytes);
@@ -67,9 +94,57 @@ for index, path in enumerate(sys.argv[1:]):
     });
     await t.test('round trip verifies exact bytes and trusted metadata', async () => {
       const result = JSON.parse(seal(ipa, envelope).stdout);
-      assert.deepEqual(result, { source, version: '2.6.1', build: '107', bytes: bytes.length, sha256: digest, run: runID, head });
+      assert.deepEqual(result, { source, version: '2.6.1', build: '108', bytes: bytes.length, sha256: digest, run: runID, head });
       assert.deepEqual(JSON.parse(retrieve(recovered).stdout), result);
       assert.deepEqual(await readFile(recovered), bytes);
+    });
+    await t.test('an unbound native source cannot seal a package', async () => {
+      const unboundEnvelope = join(directory, 'unbound.encrypted');
+      await writeFile(bindingPath, JSON.stringify({ source: null, native_run: null }));
+      try {
+        seal(ipa, unboundEnvelope, 1);
+        await assert.rejects(readFile(unboundEnvelope), { code: 'ENOENT' });
+      } finally {
+        await writeFile(bindingPath, JSON.stringify({ source, native_run: runID }));
+      }
+    });
+    await t.test('pickup checks exact archive digest and helper bytes before permitting a receipt', async () => {
+      const artifactZip = join(directory, 'exact-artifact.zip');
+      const sealLog = join(directory, 'seal.json');
+      const artifactLog = join(directory, 'artifact.json');
+      const receipt = join(directory, 'receipt.json');
+      const output = join(directory, 'pickup-candidate.ipa');
+      await writeFile(sealLog, JSON.stringify({ source, version: '2.6.1', build: '108', bytes: bytes.length,
+        sha256: digest, run: runID, head }));
+      run(python, ['-c', [
+        'import sys, zipfile',
+        'with zipfile.ZipFile(sys.argv[1], "w") as archive:',
+        '    archive.write(sys.argv[2], "Elsepin-2.6.1-build-108.encrypted")',
+      ].join('\n'), artifactZip, envelope]);
+      const originalZip = await readFile(artifactZip);
+      const artifact_digest = 'sha256:' + hash(originalZip);
+      await writeFile(artifactLog, JSON.stringify({ artifact_id: '12345', artifact_digest }));
+      const receive = (status = 0) => run(python, [join(fixtureScripts, 'receive-verified-pickup.py'),
+        '--node', process.execPath, '--ciphertext-zip', artifactZip, '--private-key', privateKey,
+        '--source-checkout', sourceCheckout, '--sealing-log', sealLog, '--artifact-log', artifactLog,
+        '--output', output, '--receipt', receipt], status);
+      await writeFile(artifactZip, Buffer.concat([originalZip, Buffer.from([0])]));
+      receive(1);
+      await assert.rejects(readFile(receipt), { code: 'ENOENT' });
+      await assert.rejects(readFile(output), { code: 'ENOENT' });
+      await writeFile(artifactZip, originalZip);
+      const helper = join(helperFolder, 'Elsepin-Windows-Helper.zip');
+      await writeFile(helper, 'modified');
+      receive(1);
+      await assert.rejects(readFile(receipt), { code: 'ENOENT' });
+      await assert.rejects(readFile(output), { code: 'ENOENT' });
+      await writeFile(helper, 'Elsepin-Windows-Helper.zip');
+      receive();
+      assert.deepEqual(await readFile(output), bytes);
+      assert.deepEqual(JSON.parse(await readFile(receipt)), {
+        source, version: '2.6.1', build: '108', bytes: bytes.length, sha256: digest, run: runID, head,
+        artifact_id: 12345, artifact_digest, verified_locally: true,
+      });
     });
     await t.test('preserves pre-existing destination', async () => {
       retrieve(recovered, { status: 1 });
@@ -81,7 +156,7 @@ for index, path in enumerate(sys.argv[1:]):
       await absent();
     });
     await t.test('rejects substitution from another workflow run or commit', async () => {
-      retrieve(rejected, { run: '107000001', status: 1 });
+      retrieve(rejected, { run: '108000001', status: 1 });
       retrieve(rejected, { head: 'b'.repeat(40), status: 1 });
       await absent();
     });
@@ -119,7 +194,7 @@ for index, path in enumerate(sys.argv[1:]):
       const key = randomBytes(32);
       const iv = randomBytes(12);
       const wrappedKey = publicEncrypt({ key: await readFile(publicKey), padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key);
-      const header = Buffer.from(JSON.stringify({ format: 'elsepin-encrypted-ipa-2', source, version: '2.6.1', build: '107',
+      const header = Buffer.from(JSON.stringify({ format: 'elsepin-encrypted-ipa-2', source, version: '2.6.1', build: '108',
         bytes: plaintext.length, sha256: hash(plaintext), run: runID, head, iv: iv.toString('base64'), wrappedKey: wrappedKey.toString('base64') }));
       const cipher = createCipheriv('aes-256-gcm', key, iv);
       cipher.setAAD(header);

@@ -2,18 +2,15 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
-const repository = 'HonorableLordFishy/Elsepin';
-const source = 'b26d359959ce7f2adda74527772d6568a53241ad';
-const branch = 'codex/build107-encrypted-delivery';
-const workflow = '.github/workflows/build107-encrypted-delivery.yml';
-const artifactName = 'Elsepin-107-encrypted-pickup';
+import { artifactName, build, deliveryBranch, deliveryWorkflow, loadNativeBinding, repository, version } from './delivery-target.mjs';
 
-export async function deleteVerifiedPickup(receipt, token, request = fetch) {
+export async function deleteVerifiedPickup(receipt, token, request = fetch, nativeBinding = null) {
   // This receipt is committed only after local decrypt + digest + IPA verification.
   assert.equal(receipt.verified_locally, true);
+  const { source } = nativeBinding ?? await loadNativeBinding();
   assert.equal(receipt.source, source);
-  assert.equal(receipt.version, '2.6.1');
-  assert.equal(receipt.build, '107');
+  assert.equal(receipt.version, version);
+  assert.equal(receipt.build, build);
   assert.match(receipt.run, /^[1-9][0-9]*$/);
   assert.match(receipt.head, /^[0-9a-f]{40}$/);
   assert.match(receipt.sha256, /^[0-9a-f]{64}$/);
@@ -30,9 +27,9 @@ export async function deleteVerifiedPickup(receipt, token, request = fetch) {
   assert.equal(String(run.id), receipt.run);
   assert.equal(run.repository?.full_name, repository);
   assert.equal(run.head_sha, receipt.head);
-  assert.equal(run.head_branch, branch);
+  assert.equal(run.head_branch, deliveryBranch);
   assert.equal(run.event, 'push');
-  assert.equal(run.path, workflow);
+  assert.equal(run.path, deliveryWorkflow);
   assert.equal(run.status, 'completed');
   assert.equal(run.conclusion, 'success');
   const artifactURL = `${api}/actions/artifacts/${receipt.artifact_id}`;
@@ -44,7 +41,7 @@ export async function deleteVerifiedPickup(receipt, token, request = fetch) {
   assert.equal(artifact.digest, receipt.artifact_digest);
   assert.equal(String(artifact.workflow_run?.id), receipt.run);
   assert.equal(artifact.workflow_run?.head_sha, receipt.head);
-  assert.equal(artifact.workflow_run?.head_branch, branch);
+  assert.equal(artifact.workflow_run?.head_branch, deliveryBranch);
   assert.equal(artifact.expired, false);
   const deletion = await request(artifactURL, options('DELETE'));
   assert.equal(deletion.status, 204, 'GitHub did not confirm artifact deletion');

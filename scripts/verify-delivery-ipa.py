@@ -8,8 +8,8 @@ from pathlib import Path
 
 def verify(package_path, expected_version, expected_build, source_root=None):
     bundles = {
-        "Payload/Locus.app/Info.plist": "com.n3mostudio.shift",
-        "Payload/Locus.app/PlugIns/LocusActivity.appex/Info.plist": "com.n3mostudio.shift.activity",
+        "Payload/Elsepin.app/Info.plist": "com.n3mostudio.shift",
+        "Payload/Elsepin.app/PlugIns/ElsepinActivity.appex/Info.plist": "com.n3mostudio.shift.activity",
     }
     with zipfile.ZipFile(package_path) as package:
         names = package.namelist()
@@ -19,6 +19,9 @@ def verify(package_path, expected_version, expected_build, source_root=None):
             raise ValueError("IPA integrity check failed")
         for path, bundle_id in bundles.items():
             plist = plistlib.loads(package.read(path))
+            binary = Path(path).parent.name.split('.')[0]
+            if plist.get("CFBundleExecutable") != binary or path.removesuffix("Info.plist") + binary not in names:
+                raise ValueError(f"Unexpected bundle executable: {path}")
             actual = (
                 plist.get("CFBundleShortVersionString"),
                 plist.get("CFBundleVersion"),
@@ -27,9 +30,9 @@ def verify(package_path, expected_version, expected_build, source_root=None):
             if actual != (expected_version, expected_build, bundle_id):
                 raise ValueError(f"Unexpected bundle identity: {path}")
         if source_root is not None:
-            resources = Path(source_root) / "Locus" / "Resources"
+            resources = Path(source_root) / "Elsepin" / "Resources"
             for filename in ("Elsepin-Windows-Helper.zip", "Elsepin-FindMy-Cloud.zip"):
-                bundled = package.read(f"Payload/Locus.app/{filename}")
+                bundled = package.read(f"Payload/Elsepin.app/{filename}")
                 if bundled != (resources / filename).read_bytes():
                     raise ValueError(f"Embedded helper differs from verified source: {filename}")
 

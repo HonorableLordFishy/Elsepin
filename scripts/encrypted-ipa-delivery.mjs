@@ -7,11 +7,10 @@ import {
 import { open as openFile, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build, loadNativeBinding, version } from './delivery-target.mjs';
 
 const format = 'elsepin-encrypted-ipa-2';
-const version = '2.6.1';
-const build = '107';
-const source = 'b26d359959ce7f2adda74527772d6568a53241ad';
+
 const rsaOptions = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 const verifier = fileURLToPath(new URL('./verify-delivery-ipa.py', import.meta.url));
 
@@ -30,6 +29,7 @@ function verifyRun(run, head) {
 
 async function seal(ipa, publicKeyPath, output, run, head) {
   verifyRun(run, head);
+  const { source } = await loadNativeBinding();
   const { bytes, sha256 } = verify(ipa);
   const plaintext = await readFile(ipa);
   assert.equal(plaintext.length, bytes);
@@ -51,6 +51,7 @@ async function seal(ipa, publicKeyPath, output, run, head) {
 
 async function open(envelope, privateKeyPath, output, expectedBytes, expectedSha256, run, head) {
   verifyRun(run, head);
+  const { source } = await loadNativeBinding();
   // The trusted digest and size must be read from the exact successful packaging job.
   assert.match(expectedSha256, /^[0-9a-f]{64}$/);
   assert(Number.isSafeInteger(expectedBytes) && expectedBytes > 0);
