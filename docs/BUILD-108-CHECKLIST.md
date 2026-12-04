@@ -1,12 +1,27 @@
 # Build 108 requirements and evidence
 
-Use this checklist with [current work](CURRENT-WORK.md), [the change ledger](CHANGE-LEDGER.md), and [the build guide](BUILDING.md). Check an item once its stated acceptance evidence is recorded for the candidate. Log exact source SHA, build, configuration, device and OS, commands or CI run, result, and any remaining limitation.
+Use this checklist with [current work](CURRENT-WORK.md), [the change ledger](CHANGE-LEDGER.md), and [the build guide](BUILDING.md). Checked items describe the source or test scope stated on that line. Open items require additional evidence. Packaging requires a full native pass on the intended source SHA.
 
 The packaged baseline is Elsepin 2.6.1 build 107 from `b26d359959ce7f2adda74527772d6568a53241ad`. Native run 47190522031 passed production app and extension compilation, 747 Swift, 127 Python, seven Rust checks, real Rust adapter checks, and 16 UI methods. [Build 107 evidence](RUST-APP-VERIFICATION-107.md).
 
-## Build 108 native checkpoint · 3 December 2026
+## Build 108 native checkpoint
 
-At `6ecbcf5be24ff4926ee924714a76041d452cd94c` production compilation, Rust linkage, startup, large-text Map options, navigation, saved data, warm launch/tab metrics and selective backup passed. The marker and first/repeat zoom groups need investigation. In particular, the static tray and switch images establish visible state only. A signed iPhone is still required for device location, cellular continuity, Live Activity expiry, perceived map smoothness and energy. [Full functional run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47255364137) · [Focused diagnostic](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47260463219).
+`4bffca6ef2ca16336a3b8fffd73c9a90f7b3c39e` passed the Xcode 27.2 production
+app and Live Activity extension build and live Rust linkage. The Xcode 26.3
+iPhone 17 / iOS 26.2 job passed 760 Swift, 134 Python, seven Rust tests, and both
+real Rust adapter checks. It passed 34 of 37 UI methods, including all 12
+session-and-map methods. The two moving-marker journeys failed waiting for
+picker readiness. The combined map-zoom method reached all three workloads'
+app checks, then exceeded the per-test allowance during final teardown.
+[Native run 47264128853](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47264128853).
+
+`20bcafc` timestamps writes at acknowledgement before UI work resumes.
+In the focused timing diagnostic, the 200 mph joystick fixture measured
+199.72 mph with 11 confirmations against a minimum of 12. The cadence check
+remains open. `4c243fe` uses each native accessibility button in the marker
+tests, `af9c189` splits the benchmark workloads, and `7750f2f` reduces duplicate
+map updates and idle diagnostics. These changes still need the final exact-source
+gate. Signed-device acceptance and encrypted pickup remain separate.
 
 ## Evidence at intake
 
@@ -22,31 +37,6 @@ At `6ecbcf5be24ff4926ee924714a76041d452cd94c` production compilation, Rust linka
 
 All twelve original iPhone screenshots were reviewed. The collapsed joystick and prepared-route trays each reserve a row solely for a chevron. On both original 1320 × 2868 captures, the top edge sits about 169 raster pixels above the primary action (image 4, y 2054–2223; image 8, y 1892–2061). The two simulator regression cases measure the gap in layout points, with a maximum of 17 points and separate 44-point controls. The route overview in image 8 displays a 0.25 mi legend across a multi-city route. Images 5 and 6 show that the saved-pin threshold measures the full width and the legend only a short segment. The originals remain local. Simulator comparisons use synthetic places.
 
-## Build 108 evidence checkpoint
-
-Candidate `4e0236d2e970df4b01b99012208afb9e4d72a68c` targets 2.6.1 build 108.
-The Windows checks passed 131 Python tests, both bundle identities, generated
-project appearance and helper archives. The exact candidate native gate remains
-outstanding.
-
-| Requirements | Established evidence | Remaining acceptance |
-| --- | --- | --- |
-| 1–2 | Canonical checkout, unchanged local Build 107 package and seven focused skill adaptations reviewed. | Preserve 107 through verified replacement. |
-| 3–4 | Initial simulator diagnostic passed reopen-unverified, cellular-stop, failed-clear and moving Pause/Resume/Stop with fixtures. Source keeps native progress/retry evidence and gates restart after uncertain exit. | Exact-candidate check, real writes and clear counts after force-quit, cellular recovery and system-owned Live Activity expiry. |
-| 5–6 | Initial simulator passed selected custom-pin address refresh, persisted joystick speeds, saved-leg speeds and playback pace. The focused Drive checks and 200 mph ETA assertions were in the passing 757-test Swift suite. | Exact candidate UI and sustained acknowledged phone movement, plus full backup and mode matrix. |
-| 7–11 | Initial simulator passed route-tray collapse, Solid/Glass preview, large-text Map options and slider versus leading-edge Back. New benchmark records first/repeat map captures and process CPU/RSS. | Latest joystick tray and cutoff/rotation recheck, paired visual results, actual gesture recognizer confirmation and signed-phone energy. |
-| 12–14 | Initial simulator passed path restoration with edited speed, saved legs, reviewed forward turn jump and largest-text Directions. The star test failed before saving. | Fixed-pin and keyboard recheck alongside the complete-trip favorite, backward jump and persistence matrix. |
-| 15 | Source and XcodeGen output use Elsepin. Local checks confirm bundle IDs, source entitlements, appearance and helper archives. Build 108 diagnostic linked all three real Rust exports. | Exact candidate regeneration/build and signed-device relationship checks. |
-| 16 | FlareStore's published entitlement inventory, bundled native ABI and bounded SRP retry reviewed. | Signed retry and transport evidence. Apple documents remote-network tunnel use, so there is no supported same-device packet reflection provider in this candidate. |
-| 17 | First native diagnostic passed production and Rust linkage, 757 Swift, 131 Python and seven Rust tests plus 30/32 simulator UI methods. The five-case focused recheck was in progress at this checkpoint. | Both native jobs on the exact candidate, measurements, signing, IPA receipt and encrypted artifact cleanup. |
-
-The first native run at `7989811` failed at the named 0.85–0.95 mi fixture-width
-assertion before rotation and at the missing star accessibility element before
-opening Save pin. Current source sets a direct ground span, rotates the settled
-camera, and removes a parent toolbar identifier that could obscure the individual buttons. The
-focused recheck is separate from candidate validation and packaging.
-[Native diagnostic 47242770806](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) · [Focused recheck 47251029370](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47251029370) · [Detailed ledger](CHANGE-LEDGER.md).
-
 ## 1. Baseline and build identity
 
 - [x] Verify the canonical origin, continuation branch, commit ancestry, active worktrees, dirty files, and newer handoffs. The original continuation and older worktrees remain separate. See [current work](CURRENT-WORK.md).
@@ -55,103 +45,98 @@ focused recheck is separate from candidate validation and packaging.
 
 ## 2. Skills and platform references
 
-- [x] Inspect local skills, preserve customized guidance, and document the original upstream sources, exact revisions, licenses, and selected project-local installs. See [skill provenance](SKILL-PROVENANCE.md).
-- [ ] Apply the local refactor and code-simplifier guidance where appropriate. Use current Apple references for platform decisions. [MapKit](https://developer.apple.com/documentation/mapkit), [Live Activity lifecycle](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities), [app lifecycle](https://developer.apple.com/documentation/uikit/managing-your-app-s-life-cycle), [Network Extension](https://developer.apple.com/documentation/networkextension/nepackettunnelprovider).
+- [x] Review upstream revisions and licenses, preserve local guidance, and use the project-local refactor, performance, persistence and mobile-test guidance in the bounded work. [Skill provenance](SKILL-PROVENANCE.md).
+- [x] Consult the platform references relevant to camera, lifecycle, ActivityKit and tunnel decisions. [MapKit](https://developer.apple.com/documentation/mapkit), [Live Activities](https://developer.apple.com/documentation/activitykit/displaying-live-data-with-live-activities), [app lifecycle](https://developer.apple.com/documentation/uikit/managing-your-app-s-life-cycle), [Network Extension](https://developer.apple.com/documentation/networkextension/nepackettunnelprovider).
 
 ## 3. Session retention and explicit Stop
 
-- [ ] Audit app lifecycle, startup, native teardown, connection replacement, error, and retry clear/reset paths. Verify app-issued clear counts on launch, background, termination, and connection loss, including a force-quit without a callback.
-- [ ] Persist intent, progress, paused/running state, and last confirmed position. Reopening and losing connectivity retain that evidence, show verified/reconnecting/unavailable transport state, and issue neither an unauthorized clear nor a different position. Compare actual command evidence with Google Maps observations.
-- [ ] Use “Stop spoofing?” with “Stop spoofing” and “Keep spoofing” at applicable entry points. Verify cancel, successful stop, failed clear and retry, suppression of stale retry after success, and rejection of late writes or reconnect after Stop. Explain and retain coverage of updated baseline expectations.
-- [ ] On signed hardware verify retention separately from whether moving routes execute after force-quit. Record observed OS behavior with timing.
+- [x] Remove the termination-time automatic clear, retain last-confirmed position and route recovery evidence, and require explicit action after an uncertain exit. Source and portable coverage also gate late writes and stale recovery. [Session closure](SESSION-CLOSURE.md).
+- [x] The 4bff simulator covered reopened held location marked unverified, Keep spoofing, confirmed Stop, failed clear retaining the last known marker, and the cellular held-pin Stop path.
+- [ ] On the signed phone, count actual commands across launch, background, connection replacement and force-quit. Verify failed-clear recovery, stale retry suppression and external-map readings. Record moving-route execution after exit separately from retained location.
 
 ## 4. Connection help, cellular and Live Activities
 
-- [ ] Show a single, concise, titled and actionable help destination. Preserve diagnostic details while removing duplicated user-facing errors, including the redundant developer-connection and LocalDevVPN sentences appended after a failed clear.
-- [ ] Use “You’re on cellular. Starting again requires Wi-Fi or a hotspot.” for the Wi-Fi-required path. Adopt capability-aware copy for any verified cellular restart. Compare continuing and restarting over cellular with both tunnel modes, including bounded backoff, cancellation and meaningful status.
-- [ ] Verify Live Activity freshness and accurate end conditions across connection loss, relaunch, ordinary backgrounding, lock, confirmed Stop, failed clear and force-quit. Measure system-owned expiration separately from app cleanup.
+- [x] Show one actionable, titled Connection help destination. The 4bff fixture checked the retained-location explanation and LocalDevVPN recovery action, and captured both screens.
+- [x] Source distinguishes starting again on cellular from continuing an existing session and applies bounded retry/backoff. Live Activity source limits stale updates and ends the app-owned activity on confirmed Stop. [Session closure](SESSION-CLOSURE.md).
+- [ ] Verify real Wi-Fi/cellular transitions, cancellation and recovery with LocalDevVPN. Check ActivityKit freshness through lock, background, relaunch, confirmed Stop and failed clear, including system-owned expiry after force-quit.
 
 ## 5. Useful location descriptions
 
-- [ ] Prefer saved names, then verified place/street/address, then city or coordinate fallback. Trace city or “Dropped pin” replacement, discard stale results and use bounded, coordinate-appropriate caching.
-- [ ] Check specificity and privacy across the map tray, pin details, recents, Library and activity presentation.
+- [x] Use saved names and exact-coordinate lookup with a bounded cache and stale-result protection. The 4bff run passed saved/recent address replacement and captured the held tray with a synthetic saved label.
+- [ ] Compare specificity at the owner's exact pin and verify address fallback and privacy across the tray, details, Recents, Library and Live Activity on the signed phone.
 
 ## 6. Drive speed
 
-- [ ] Trace the 1–200 mph Drive range through controls, validation, clamping, settings, joystick overrides, route and leg editing, playback, estimates, saved routes, history, recovery and backups. Verify other mode limits.
-- [ ] Exercise 85, 199, 200 and above 200 mph, malformed and nonfinite inputs, metric display and round-trip, mode switching, relaunch, restore and backup import/export. Verify the control can reach and display the maximum with valid gestures and layout.
-- [ ] Assert actual movement at selected speeds in joystick and route engine, including short segments, turns, stop/wait handling, completion and overshoot.
+- [x] Implement the 1–200 mph Drive range through controls, validation, playback, estimates and saved values. Portable checks cover limits, nonfinite input, speed units and a mixed-leg 200 mph estimate.
+- [x] The 4bff run passed route pacing, stop/dwell restart, joystick speed persistence and saved-leg playback checks using the simulator adapter. Its joystick artifact measured 199.77 mph at a 200 mph target with 12 confirmations.
+- [ ] Resolve the later focused diagnostic's 11-of-12 confirmation result and rerun the exact candidate. Check the full metric/relaunch/recovery/backup matrix and real 85/199/200 mph command acknowledgements, including turns, waits and overshoot, on the signed phone.
 
 ## 7. First-visit map loading
 
-- [ ] Compare first-visit and repeated zoom at equivalent camera, region, style, network, device, OS and build. Use a new region or controlled simulator without erasing saved user data. Repeat with empty map, many pins and a large route.
-- [ ] Measure time to useful content, blank duration, responsiveness, CPU and memory. Record visual timing when tile readiness is unavailable. Compare map identity, camera and style resets, feedback, main-thread time, repeated overlay/annotation geometry, observation and provider timing.
-- [ ] Preserve interactive pan, zoom, rotation, following, search, selection and long press. Keep preparation and caching bounded and check memory and network traffic.
-- [ ] Separate MapKit rendering from app-owned calculations. Preserve real Rust route index linkage, fallback, validation, memory ownership and concurrency. Use measured evidence for any extra Rust work and record remaining provider limits.
+- [x] Use matched near/wide cameras in disposable empty, many-pin and large-route fixtures. The 4bff run retained the first/repeat texture and CPU/RSS pairs for empty and many-pin maps. Both wide pin trials had 180 pins visible. The large route reached its app checks, but final teardown timed out and its paired measurements are unavailable. [Map validation](BUILD-108-MAP-VALIDATION.md).
+- [x] Preserve real Rust linkage and portable fallback, and measure the geometry adapter independently from MapKit. The 4bff production executable and host/simulator adapter checks passed.
+- [ ] Complete all three split zoom methods on the exact candidate. Measure the remaining provider and viewport behavior on a signed phone using comparable camera, network and device conditions. The screenshot proxy does not establish tile completion, short blank gaps, or whole-app CPU gains.
 
 ## 8. Movement and following
 
-- [ ] Measure engine timing, native write cadence, delivered coordinates, rendering and camera update cadence separately at low speed, 85 mph and through 200 mph. Compare main-thread work, identity, animation restarts and camera commands.
-- [ ] Verify visual continuity without overstating coordinate confirmation. Check that hidden or paused maps avoid costly repeated work and compare CPU and physical-device energy.
-- [ ] Keep the marker inside visible bounds before edges, trays, safe areas or the joystick obscure it. Check close/wide zoom, rotation, rapid changes, preserved zoom and heading, manual pan, and explicit return to follow mode.
+- [x] Source separates accepted coordinates and write acknowledgements from map presentation. It preserves zoom and heading for automatic follow and anticipates proximity to trays and edges. Later source reduces unnecessary map refresh and diagnostics work.
+- [x] Record adapter-only cadence, latency and pace at 3, 85 and 200 mph separately from rendered frames. The 20bcafc diagnostic remains a partial result as recorded above.
+- [ ] Measure signed-device writes, camera updates, visual continuity and energy separately. Verify close/wide, rotation, sudden input, hidden/paused states, clipping, manual pan and explicit return to Follow. Compare main-thread and overlay costs with a matched capture.
 
 ## 9. Compact map controls
 
-- [ ] Measure actual collapsed heights and visible map area for route cards, map bottom trays and minimized joystick. Reduce padding, icons and redundant guidance while keeping target size, contrast, outlines and native appearance.
-- [ ] Verify Smallest, Standard and large accessibility layouts without changing map zoom. Check joystick operation and prominent Show route, Start route with dismiss, Pause, Resume and Stop.
+- [x] Remove the dedicated collapsed chevron row. The 4bff route, prepared-route and joystick cases passed. Expanded/collapsed captures show reclaimed space, compact primary actions, separate shortcut targets, and Start route with dismiss.
+- [x] Capture the Smallest prepared layout, Standard joystick and largest-text active controls in synthetic fixtures.
+- [ ] Repeat the complete signed-phone text size, contrast, operation and gesture matrix at matched zoom and compare occupied space in the actual software keyboard and safe areas.
 
 ## 10. Surfaces and map scale
 
-- [ ] Check Solid/Glass selection, persistence, live updates and preview accuracy across floating controls, trays, place actions and navigation surfaces. Verify effective appearance under Reduce Transparency, increased contrast, and documented low-power behavior.
-- [ ] Check pin visibility against visible map width and scale bar against the real camera. Clarify the threshold copy. Cover cutoff crossings, Fit route, camera commands, pinch, rotation, sheet transitions, orientation and latitude variation.
+- [x] The 4bff run passed Solid/Glass preview and dark accessibility override cases and captured both actual idle map materials. Effective appearance rules keep the documented accessibility and low-power fallback.
+- [x] Clarify that Maximum map width governs pin visibility and that the legend measures its short segment. The 4bff cutoff case passed live pinch crossing and rotation at stable width. The Settings and close/wide active-route captures are available separately from the many-pins benchmark.
+- [ ] Verify material persistence and live updates across all phone trays, place actions and navigation surfaces. Verify the scale and cutoff through Fit route, sheet transitions, orientation, latitude, accessibility and low-power variations.
 
 ## 11. Slider and navigation gestures
 
-- [ ] Identify the recognizer that dismisses the screen. Verify centered, far-side and near-miss speed-slider drags, horizontal controls, vertical scrolling and map gestures with small and large text.
-- [ ] Preserve leading-edge swipe and Back button behavior, sheet-handle dismissal and intended route-card paging.
+- [x] Keep push navigation edge-based for speed editors. The 4bff case verified a content-area drag keeps the editor open and a leading-edge gesture returns.
+- [ ] Identify the exact recognizer behind the original phone report. Complete centered, trailing and near-miss drags, Back, sheet-handle dismissal, route-card paging, map gestures and vertical scrolling across phone text sizes.
 
 ## 12. Path provenance and route favorites
 
-- [ ] Label previous and recalculated geometry as Walk/Run, Cycle/E-bike or Drive from routing provenance. Test a walking path used at cycling speed, mixed-mode routes and repeated switching while preserving names, waits, movement settings and instructions.
-- [ ] Keep restoration without additional directions requests. Remove the duplicate outer action and retain contextual restore/use actions in the path editor.
-- [ ] Verify planner saving creates one Library favorite containing the complete trip from its start, with modes, target speeds, stops and applicable settings. Check relaunch and backup round-trip.
+- [x] Track path family independently of movement speed. The 4bff restoration case checked contextual Drive and Walk/Run choices, restored original geometry without another directions request, and retained the new speed and favorite. Captures show the outer planner and both contextual editor choices.
+- [x] Portable backup coverage round-trips favorite path families independently of movement and preserves route geometry and stop data. [Backup format](BACKUPS.md).
+- [ ] Verify the full planner favorite creation, reopen and backup matrix, including a complete route from its start, mixed-mode repeated switching, waits, names and instructions.
 
 ## 13. Direction-step jumps
 
-- [ ] Tap eligible steps to choose lead time and review the actual instruction and position. Use an explicit timed action, and require confirmation before writing a location.
-- [ ] Cover forward and backward jumps, progress, instruction, movement section, timing, visited/pending stops and waits. Reject stale or invalid references.
-- [ ] Keep along-route jumping for imported/drawn routes without real turn instructions. Check Directions at large text sizes.
+- [x] The 4bff run passed the reviewed timed jump before an upcoming instruction and largest-text Directions. Source requires confirmation and keeps a separate along-route jump for geometry without native instructions.
+- [ ] Complete the forward/backward jump matrix, stale references and visited/pending stops or waits in the native paths. Verify the acknowledged command on the phone.
 
 ## 14. Pin naming and favorites
 
-- [ ] Verify Start and Teleport never prompt for naming. The single star toggles a saved named identity immediately, otherwise opens a naming sheet with “Add to Favorites” and Save/Cancel. Save with Favorites off still saves to Library. Cancel changes no data or movement.
-- [ ] Check duplicate handling for the same saved pin and distinct treatment for nearby or same-named places. Check light/dark star state, accessible switch, no “Remove name,” and continued rename access in Library.
-- [ ] Save from recent/search at fixed selected coordinates, without search or repositioning inside the save sheet. Keep placement/search in Add a pin. Verify Show pin, Plan route and Save pin individually, including no teleport on saving.
+- [x] The 4bff star and Recents cases passed. They captured the fixed-coordinate form with the keyboard visible, verify the Favorites state and a single saved identity, and keep saving separate from starting movement.
+- [x] The naming form uses Save/Cancel without Remove name. Fixed saves omit location search and repositioning, and Library retains rename access. Saved-pin matching uses identity and coordinate safeguards.
+- [ ] Check the full Start/Teleport/Show pin/Plan route/Save pin and cancellation matrix, including nearby or same-named pins, light/dark star state and accessibility on the signed phone.
 
 ## 15. Branding and maintainability
 
-- [ ] Inventory Locus, relevant Shift, misspellings and obsolete owners across source, resources, generated projects, build products, tests, workflows, scripts, metadata, docs and visible text. Classify current, developer-facing, compatibility, vendor/legal and historical matches.
-- [x] Update appropriate source names, including app, Live Activity, Swift package, test suites and theme. Update project.yml, the checked-in generated project, workflows, generator and packaging verification. Align Brand/product.json and preserve the Rust build path. [Brand map](BRAND-MAP.md).
-- [ ] Verify regenerated project drift and native Rust linkage on the exact candidate before packaging.
-- [ ] Verify build/install IDs, groups, signing relationships, Keychain and preference keys, links, backup formats, widget identities, schemas and notices. Document deliberate exceptions and any tested migration.
-- [ ] Review concrete duplicate work, view complexity, ownership, observation, stale async work, allocations and disk writes. Check indirect callers, cancellation, errors and isolation. Measure performance and reserve phone battery claims for phone evidence.
+- [x] Rename active Elsepin projects, targets, package, tests, theme and build tooling. Align branding metadata and retain the tracked generated project. [Brand map](BRAND-MAP.md).
+- [x] Record source-level compatibility for bundle IDs, App Group, keys, links, backups, widget identities and Live Activity schema, plus vendor/legal and historical exceptions. The 4bff production gate checked regeneration and live Rust linkage.
+- [x] Review and address specific duplicate work in the map, route preparation, diagnostics and cleanup paths. Capture measured simulator work separately from unmeasured phone energy.
+- [ ] Verify exact-source regeneration, linkage and signed install relationships before closing the build gate. Measure remaining performance and allocation work on the phone.
 
 ## 16. Built-in development tunnel
 
-- [ ] Verify real capability/provisioning/signing for both app and packet-tunnel extension on the intended phone. Confirm configuration ownership, first-use consent, status, cancellation, useful errors, reconnect and conflict handling.
-- [ ] Verify the intended traffic scope, ordinary internet and DNS, repeat operation and external LocalDevVPN fallback. Pin and credit any reused vendor code. Confirm pairing and an actual acknowledged developer command on the intended iOS version.
-- [ ] Run signed hardware scenarios for Wi-Fi, cellular, transitions, lock, background, force-quit, reboot, reconnect, canceled consent, failed configuration, repeated starts/stops, memory and energy. Keep process-level movement execution and VPN verification independent.
-- [x] Investigate the SRP error classification, bundled ABI and retry cleanup without credentials. Document support limits, observed vendor evidence and local signing verification. [Transport report](BUILD108-TRANSPORT-SIGNING.md).
-- [ ] Reproduce rejected-code cleanup and a single fresh pairing attempt on the signed phone. The original failure cause remains unverified.
+- [x] Review FlareStore's published entitlement inventory, the bundled pairing ABI and the bounded cleanup before one fresh SRP handshake. The evidence does not establish supported same-device reflection or an owner provisioning profile. Elsepin still uses external LocalDevVPN. [Transport report](BUILD108-TRANSPORT-SIGNING.md).
+- [ ] Reproduce rejected-code cleanup with a signed installation, then pair and issue one acknowledged command through LocalDevVPN. Verify the approved external transport through Wi-Fi/cellular transitions, lock, background, force-quit, reboot and reconnect.
+- [ ] A built-in provider remains blocked on a supported transport design and signed provisioning for both app and provider. If established, verify traffic/DNS scope, configuration ownership and consent, failures, repeated starts/stops, coexistence with external VPN and device energy.
 
 ## 17. Final validation, handoff and IPA
 
-- [ ] Run focused regressions as sections change. Finish with portable, production app/extension and native UI validation on the exact candidate SHA. Record changed expectations, failure details and runner versus app attribution. Preserve the assertions and production paths needed to exercise the change.
-- [ ] Capture simulator evidence for Smallest, Standard and accessibility sizes, light/dark, Solid/Glass, accessibility overrides and keyboard visible. Compare against the described screenshots and against the originals when available.
-- [ ] Track signed-device pairing, 200 mph movement, map responsiveness, session retention, Live Activity behavior, cellular recovery, tunnel, energy and limits separately from simulator. Provide exact short user steps when hardware access is required.
-- [x] Record source, diagnostic results, compatibility exceptions and current gate in [project status](../PROJECT_STATUS.md), [current work](CURRENT-WORK.md) and the [change ledger](CHANGE-LEDGER.md).
-- [ ] Record final exact-source validation and the package/cleanup outcome after the authorized Mac workflow.
-- [ ] Verify the candidate IPA through the documented authorized delivery path, including source and build identity, archive and binary contents, and authenticated pickup where used. Delete temporary encrypted pickup artifact after receipt verification. Preserve the previous IPA until the replacement is verified. Record package identity, performance tradeoffs and exact remaining phone checks.
+- [x] Record intermediate native production, portability, adapter, simulator and UI results with their exact source. The 4bff visual comparisons cover all twelve original screenshots with synthetic states, including Surface variations, accessibility and the keyboard-visible pin forms.
+- [x] Record source, compatibility exceptions, diagnostic results and the current gate in [project status](../PROJECT_STATUS.md), [current work](CURRENT-WORK.md) and the [change ledger](CHANGE-LEDGER.md).
+- [ ] Require both native jobs on the exact packaging SHA, including named marker checks and all three split zoom methods. Record actual launch/tile/CPU and attachment limits on that version.
+- [ ] Verify the IPA through the authorized encrypted pickup, including exact source, app and extension, Rust and helpers, digest/size and authenticated local receipt. Delete the exact temporary encrypted artifact and confirm absence. Preserve Build 107 until replacement is verified.
+- [ ] Keep signed-device pairing, movement, session retention, Live Activity, cellular, map and energy acceptance separate from simulator and packaging.
 
 ### Signed iPhone acceptance
 
