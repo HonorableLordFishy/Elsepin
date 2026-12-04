@@ -25,6 +25,7 @@ phone-test file and the workflow does not create a release.
    packaging run and head SHA in the Actions API, and confirm the name is
    `Elsepin-109-encrypted-pickup`.
 
+The host and provider both request the packet tunnel and shared group in the private IPA. The host's debugger entitlement is omitted for Basic distribution signing.
 The build checks the staged signatures and required app-group and VPN
 entitlements, Rust linkage, helper archives, bundle identities and version,
 resource appearance, and iOS device executables. The runner uploads the

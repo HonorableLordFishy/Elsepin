@@ -28,8 +28,10 @@ codesign --force --sign - --generate-entitlement-der \
   --entitlements ElsepinActivity/ElsepinActivity.entitlements "$activity"
 codesign --force --sign - --generate-entitlement-der \
   --entitlements DevelopmentTunnelCheck/Provider.entitlements "$provider"
+# iOS distribution needs only the app group and packet tunnel in this host.
+# The provider plist contains exactly those claims; keep debugger access out of the IPA.
 codesign --force --sign - --generate-entitlement-der \
-  --entitlements DevelopmentTunnelCheck/Host.entitlements "$app"
+  --entitlements DevelopmentTunnelCheck/Provider.entitlements "$app"
 codesign --verify --deep --strict "$app"
 
 python3 - "$app" "$activity" "$provider" <<'PY'
@@ -41,14 +43,16 @@ import sys
 group = 'com.apple.security.application-groups'
 vpn = 'com.apple.developer.networking.networkextension'
 requirements = [
-    ('DevelopmentTunnelCheck/Host.entitlements', ['packet-tunnel-provider']),
+    ('DevelopmentTunnelCheck/Provider.entitlements', ['packet-tunnel-provider']),
     ('ElsepinActivity/ElsepinActivity.entitlements', None),
     ('DevelopmentTunnelCheck/Provider.entitlements', ['packet-tunnel-provider']),
 ]
 for bundle, (entitlements, tunnel) in zip(sys.argv[1:], requirements, strict=True):
     signed = plistlib.loads(subprocess.check_output(['/usr/bin/codesign', '-d', '--entitlements', '-', bundle]))
     expected = plistlib.loads(Path(entitlements).read_bytes())
-    if signed != expected or signed.get(group) != ['group.com.n3mostudio.shift'] or signed.get(vpn) != tunnel:
+    allowed = {group, vpn} if tunnel else {group}
+    if (signed != expected or set(signed) != allowed
+            or signed.get(group) != ['group.com.n3mostudio.shift'] or signed.get(vpn) != tunnel):
         raise SystemExit(f'Unexpected signed entitlements for {Path(bundle).name}')
 PY
 
