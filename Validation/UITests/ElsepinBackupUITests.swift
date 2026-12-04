@@ -1,8 +1,10 @@
 import XCTest
 import UniformTypeIdentifiers
+import UIKit
 
 final class ElsepinBackupUITests: XCTestCase {
     private var app: XCUIApplication!
+    private var backupCrops = Set<String>()
     override func setUpWithError() throws {
         continueAfterFailure = false
         executionTimeAllowance = 900
@@ -11,6 +13,8 @@ final class ElsepinBackupUITests: XCTestCase {
         if let app, app.state == .runningForeground { capture("backup-final"); app.terminate() }
     }
     private func capture(_ name: String) {
+        // The focused backup experiment shares only the verified row crops.
+        guard app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] != "backup-settings" else { return }
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name; shot.lifetime = .keepAlways; add(shot)
         let tree = XCTAttachment(string: app.debugDescription)
@@ -89,6 +93,11 @@ final class ElsepinBackupUITests: XCTestCase {
         case openTapped = "open_tapped", selectionRetry = "selection_retry"
         case selectionResult = "selection_result", selectionStillOpen = "selection_still_open"
         case selectionDismissedWithoutResult = "selection_dismissed_without_result"
+        case filenameChildTapped = "filename_child_tapped", filenameAreaTapped = "filename_area_tapped"
+        case filenameDoubleTapped = "filename_double_tapped", filenameTapNoResult = "filename_tap_no_result"
+        case filenameDoubleTapNoResult = "filename_double_tap_no_result", searchStemSubmitted = "search_stem_submitted"
+        case searchExactTapped = "search_exact_tapped", searchTapNoResult = "search_tap_no_result"
+        case keyboardOpenTapped = "keyboard_open_tapped"
         case malformedFixture = "malformed_fixture", settingsExport = "settings_export", exportReceipt = "export_receipt"
         case initialReview = "initial_review", pickerCancel = "picker_cancel", malformedReview = "malformed_review"
         case retryReview = "retry_review", selectiveReview = "selective_review", selectiveRelaunch = "selective_relaunch"
@@ -205,6 +214,7 @@ final class ElsepinBackupUITests: XCTestCase {
         var choseList = false
         func pickerPresented() -> Bool { picker.exists || (searched && search.exists) }
         let stem = (filename as NSString).deletingPathExtension
+        let nameLabel = NSPredicate(format: "label == %@ OR label == %@", filename, stem)
         func cells(named name: String) -> XCUIElementQuery {
             app.cells.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
                 name, name, "\(name),"))
@@ -278,6 +288,37 @@ final class ElsepinBackupUITests: XCTestCase {
         }
         phase(.fileReady)
 
+        func nameControl(in row: XCUIElement) -> XCUIElement? {
+            [row.buttons, row.links, row.staticTexts]
+                .flatMap { $0.matching(nameLabel).allElementsBoundByIndex }
+                .first { $0.isHittable && $0.isEnabled && row.frame.contains($0.frame) }
+        }
+        func captureSyntheticRow(_ label: String) {
+            // Only this disposable export, verified against the picker row.
+            guard inList, captureName == "33b-original-settings-file", picker.exists,
+                  filename.range(of: #"^Elsepin-Settings(?: [0-9]+| \([0-9]+\))?\.json$"#,
+                                 options: .regularExpression) != nil,
+                  !backupCrops.contains(label),
+                  let row = fullName.allElementsBoundByIndex.first(where: { $0.isHittable && $0.isEnabled }) else { return }
+            let screen = app.frame
+            let target = row.frame.insetBy(dx: 2, dy: 3)
+            guard screen.contains(target), target.minY >= picker.frame.maxY,
+                  target.width > 0, target.height > 0, target.height <= 96,
+                  let pixels = XCUIScreen.main.screenshot().image.cgImage else { return }
+            let scaleX = CGFloat(pixels.width) / screen.width
+            let scaleY = CGFloat(pixels.height) / screen.height
+            let region = CGRect(x: (target.minX - screen.minX) * scaleX,
+                                y: (target.minY - screen.minY) * scaleY,
+                                width: target.width * scaleX, height: target.height * scaleY).integral
+            guard let rowPixels = pixels.cropping(to: region),
+                  let png = UIImage(cgImage: rowPixels).pngData() else { return }
+            let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+            attachment.name = label
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            backupCrops.insert(label)
+        }
+
         func trace(_ stage: String, row: XCUIElement?) {
             guard inList else { return }
             func state(_ element: XCUIElement) -> String {
@@ -334,25 +375,35 @@ final class ElsepinBackupUITests: XCTestCase {
             search.tap()
             let clear = search.buttons["Clear text"].firstMatch
             if clear.isHittable { clear.tap() }
-            search.typeText(filename + "\n")
+            search.typeText(stem + "\n")
             searched = true
+            phase(.searchStemSubmitted)
+            func exactResult() -> XCUIElement? {
+                // A result may expose the filename as a text, button, or
+                // link rather than on its enclosing collection cell.
+                let exact = NSPredicate(format: "label == %@ OR identifier == %@", filename, filename)
+                let matches = [app.buttons, app.links, app.staticTexts]
+                    .flatMap { $0.matching(exact).allElementsBoundByIndex }
+                return matches.first { $0.isEnabled && $0.isHittable && $0.frame.minY >= picker.frame.maxY }
+                    ?? fullName.allElementsBoundByIndex.first { $0.isEnabled && $0.isHittable }
+            }
             let found = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                tappableFile() != nil
+                exactResult() != nil
             }, object: nil)
             _ = XCTWaiter.wait(for: [found], timeout: 10)
-            return tappableFile()
+            return exactResult()
         }
 
         func actionableOpen() -> XCUIElement? {
             guard pickerPresented() else { return nil }
             return openButtons.first { $0.exists && $0.isEnabled && $0.isHittable }
         }
-        func waitForSelection() -> Bool {
-            let deadline = ProcessInfo.processInfo.systemUptime + 25
+        func waitForSelection(timeout: TimeInterval = 25) -> Bool {
+            let deadline = ProcessInfo.processInfo.systemUptime + timeout
             let next = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 result.exists || !pickerPresented() || actionableOpen() != nil
             }, object: nil)
-            _ = XCTWaiter.wait(for: [next], timeout: 25)
+            _ = XCTWaiter.wait(for: [next], timeout: timeout)
             if result.exists { return true }
             if !pickerPresented() {
                 return result.waitForExistence(timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime))
@@ -360,15 +411,23 @@ final class ElsepinBackupUITests: XCTestCase {
             // Some Files presentations select a row before enabling Open.
             guard let open = actionableOpen() else { return false }
             open.tap()
-            phase(.openTapped)
+            phase(open === openButtons[3] ? .keyboardOpenTapped : .openTapped)
             return result.waitForExistence(timeout: 25)
         }
         let thumbnail = file.images.firstMatch
         let tapThumbnail = !inList && thumbnail.exists && thumbnail.isHittable
         let firstTap = ProcessInfo.processInfo.systemUptime
         if inList {
-            file.tap()
-            phase(.rowTapped)
+            captureSyntheticRow("elsepin-files-row-before")
+            if let title = nameControl(in: file) {
+                title.tap()
+                phase(.filenameChildTapped)
+            } else {
+                // Files can compress the whole row into one accessibility
+                // element. Target the leading filename line within that row.
+                file.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.32)).tap()
+                phase(.filenameAreaTapped)
+            }
         } else if tapThumbnail {
             thumbnail.tap()
             phase(.thumbnailTapped)
@@ -376,7 +435,11 @@ final class ElsepinBackupUITests: XCTestCase {
             file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
             phase(.rowOffsetTapped)
         }
-        var opened = waitForSelection() || result.exists
+        var opened = waitForSelection(timeout: inList ? 10 : 25) || result.exists
+        if inList {
+            captureSyntheticRow("elsepin-files-row-after")
+            if !opened { phase(.filenameTapNoResult) }
+        }
         if !opened { trace("after_tap", row: tappableFile() ?? file) }
         // Change the hit target on retry. The thumbnail or a row's default hit
         // point can appear tappable in the accessibility tree yet miss Files.
@@ -386,14 +449,20 @@ final class ElsepinBackupUITests: XCTestCase {
         } else if !opened, pickerPresented() {
             phase(.selectionRetry)
             if inList {
-                if let match = searchForFile() {
+                if let row = readyFile() {
+                    if let title = nameControl(in: row) { title.doubleTap() }
+                    else { row.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.32)).doubleTap() }
+                    phase(.filenameDoubleTapped)
+                    opened = waitForSelection(timeout: 8)
+                    if !opened { phase(.filenameDoubleTapNoResult) }
+                }
+                if !opened && pickerPresented(), let match = searchForFile() {
                     trace("search_result", row: match)
-                    let name = match.staticTexts.matching(NSPredicate(format: "label == %@ OR label == %@",
-                        filename, stem)).firstMatch
-                    (name.isHittable ? name : match).tap()
-                    phase(.rowTapped)
-                    opened = waitForSelection()
-                } else {
+                    (nameControl(in: match) ?? match).tap()
+                    phase(.searchExactTapped)
+                    opened = waitForSelection(timeout: 15)
+                    if !opened { phase(.searchTapNoResult) }
+                } else if !opened {
                     trace("search_unavailable", row: tappableFile())
                 }
             } else if let retryFile = readyFile() {

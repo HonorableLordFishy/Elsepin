@@ -72,3 +72,51 @@ jobs:
             echo 'BACKUP_EXPORT_OBSERVED false'
           fi
           python3 scripts/responsiveness_ci.py report --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
+      - name: Project only the synthetic Files row crops
+        if: ${{ !cancelled() && steps.selective_backup.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          bundle="$RUNNER_TEMP/selective-backup/tests.xcresult"
+          test -s "$bundle/Info.plist" || exit 0
+          xcrun xcresulttool export attachments --path "$bundle" --output-path "$RUNNER_TEMP/files-private-attachments"
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import struct
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          source = temp / "files-private-attachments"
+          dest = temp / "files-row-crops"
+          manifest = source / "manifest.json"
+          if not manifest.is_file():
+              raise SystemExit(0)
+          title = re.compile(r"(elsepin-files-row-(?:before|after))(?:[_.].*)?$")
+          for test in json.loads(manifest.read_text(encoding="utf-8")):
+              if test.get("testIdentifier", "").removesuffix("()") != "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch":
+                  continue
+              for attachment in test["attachments"]:
+                  label = title.fullmatch(attachment.get("suggestedHumanReadableName", ""))
+                  name = attachment.get("exportedFileName", "")
+                  if not label or not name or Path(name).name != name:
+                      continue
+                  path = source / name
+                  if not path.is_file() or path.stat().st_size > 2_000_000:
+                      continue
+                  png = path.read_bytes()
+                  if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) < 24 or png[12:16] != b"IHDR":
+                      continue
+                  width, height = struct.unpack(">II", png[16:24])
+                  if 0 < width <= 1250 and 0 < height <= 300:
+                      dest.mkdir(exist_ok=True)
+                      (dest / (label[1] + ".png")).write_bytes(png)
+          PY
+      - name: Share synthetic row crops
+        if: ${{ !cancelled() && steps.selective_backup.outcome != 'skipped' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: elsepin-files-synthetic-row-crops
+          path: ${{ runner.temp }}/files-row-crops/elsepin-files-row-*.png
+          if-no-files-found: ignore
+          retention-days: 3
