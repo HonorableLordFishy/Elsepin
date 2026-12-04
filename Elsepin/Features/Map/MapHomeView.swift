@@ -90,6 +90,7 @@ struct MapHomeView: View {
     @State private var validationRouteHoldPoints: [CGPoint] = []
     @State private var validationMapZoomSettled = ""
     @State private var validationMapZoomRequests = 0
+    @State private var validationJoystickDistance = 0
 #endif
 
     private var visualUpdatesEnabled: Bool {
@@ -388,6 +389,9 @@ struct MapHomeView: View {
                                                      distance: correction, heading: 0, pitch: 0))
                     }
                 }
+                if ValidationFixture.scenario == "joystick-map-capture", (1...100_000).contains(context.camera.distance) {
+                    validationJoystickDistance = Int(context.camera.distance.rounded())
+                }
                 if ValidationFixture.scenario == "paused", let route = session.activeRoute, let journey = session.journey {
                     // Sample the line ahead of the paused fixture. UI tests use the actual visible map area.
                     validationRouteHoldPoints = [80.0, 60.0, 100.0].compactMap { offset in
@@ -508,6 +512,12 @@ struct MapHomeView: View {
         updateMarkerProjection(proxy)
         sketchViewport.record(camera)
         if session.joystickActive { DeveloperLogObserver.shared.observedJoystickCameraChange() }
+#if ELSEPIN_UI_TESTING
+        if ValidationFixture.scenario == "joystick-map-capture" {
+            ValidationJoystickMapCapture.shared.camera(distance: camera.distance,
+                following: followMovement && !position.positionedByUser)
+        }
+#endif
     }
 
     private func followJoystick(_ coordinate: CLLocationCoordinate2D, marker: CGPoint,
@@ -724,6 +734,17 @@ struct MapHomeView: View {
                     move: setValidationMapZoom(distance:)
                 )
                 .padding(.top, 200)
+            } else if ValidationFixture.scenario == "joystick-map-capture", session.joystickActive {
+                ValidationJoystickMapCaptureControls(distance: validationJoystickDistance) { mph in
+                    guard let coordinate = session.simulated else { return false }
+                    let mode: TravelMode = mph == 3 ? .walk : .drive
+                    session.changeTravelMode(mode)
+                    session.setSpeedMPH(Double(mph), for: mode)
+                    guard session.travelMode == mode, session.speedMPH(for: mode) == Double(mph) else { return false }
+                    followMovement = true
+                    position = .camera(MapCamera(centerCoordinate: coordinate, distance: 850))
+                    return true
+                }.padding(.top, 200)
             }
         }
 #endif

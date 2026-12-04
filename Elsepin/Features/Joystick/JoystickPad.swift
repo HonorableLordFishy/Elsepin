@@ -48,6 +48,11 @@ struct JoystickPad: View {
                     let center = radius + 14
                     let vector = JoystickInput.vector(x: Double(value.location.x - center),
                                                       y: Double(value.location.y - center), radius: Double(radius))
+#if ELSEPIN_UI_TESTING
+                    if ValidationFixture.scenario == "joystick-map-capture", hypot(vector.x, vector.y) > 0.08 {
+                        ValidationJoystickMapCapture.shared.begin(magnitude: hypot(vector.x, vector.y))
+                    }
+#endif
                     var transaction = Transaction(); transaction.disablesAnimations = true
                     withTransaction(transaction) {
                         dragOffset = CGSize(width: CGFloat(vector.x) * radius, height: CGFloat(vector.y) * radius)
@@ -55,6 +60,9 @@ struct JoystickPad: View {
                     onChange(CGVector(dx: CGFloat(vector.x), dy: CGFloat(vector.y)))
                 }
                 .onEnded { _ in
+#if ELSEPIN_UI_TESTING
+                    if ValidationFixture.scenario == "joystick-map-capture" { ValidationJoystickMapCapture.shared.end() }
+#endif
                     guard input.finishTouch() else { return }
                     finishMovement(animated: available)
                 }

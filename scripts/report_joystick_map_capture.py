@@ -1,0 +1,51 @@
+"""Publish only bounded numeric observations from the synthetic joystick trial."""
+
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+
+FIELDS = {
+    "target_mph", "accepted_mph", "accepted", "accepted_per_s",
+    "median_dispatch_ms", "median_adapter_ms", "elapsed_ms", "stick_magnitude",
+    "marker_inputs", "interpolations_requested", "camera_callbacks", "recenters_requested",
+    "camera_start_m", "camera_end_m", "follow_start", "follow_end", "cpu_us",
+    "peak_rss_start_bytes", "peak_rss_end_bytes",
+}
+
+
+def read_trials(lines):
+    trials = []
+    for line in lines:
+        match = re.search(r"(?:^|\s)ELSEPIN_JOYSTICK_CAPTURE (\{[^\r\n]{1,2500}\})\s*$", line)
+        if not match:
+            continue
+        try:
+            row = json.loads(match[1])
+        except ValueError:
+            continue
+        if (isinstance(row, dict) and set(row) == FIELDS
+                and all(type(v) in (float, int) and 0 <= v <= 1e11 and math.isfinite(v) for v in row.values())
+                and row["target_mph"] in (3, 85, 200)
+                and all(row[field] in (0, 1) for field in ("follow_start", "follow_end"))):
+            trials.append(row)
+        if len(trials) == 4:
+            break
+    return trials
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("log", type=Path)
+    args = parser.parse_args()
+    with args.log.open(encoding="utf-8", errors="replace") as log:
+        trials = read_trials(log)
+    for row in trials[:3]:
+        print("JOYSTICK_MAP_CAPTURE " + json.dumps(row, sort_keys=True, allow_nan=False))
+    print("JOYSTICK_CAPTURE_VALID_ROWS", len(trials))
+    return 0 if [row["target_mph"] for row in trials] == [3, 85, 200] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

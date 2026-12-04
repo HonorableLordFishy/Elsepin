@@ -95,7 +95,7 @@ enum LocationEngine {
             await routeCameraWrite.wait(after: 0)
             guard !Task.isCancelled else { return .failure(.notActive) }
         }
-        let observePlayback = ValidationFixture.routePace || ValidationFixture.scenario == "joystick-presets"
+        let observePlayback = ValidationFixture.routePace || ["joystick-presets", "joystick-map-capture"].contains(ValidationFixture.scenario)
         let latency = observePlayback ? playbackLatencyMillis() : 60
         let startedAt = ProcessInfo.processInfo.systemUptime
         try? await Task.sleep(for: .milliseconds(latency))

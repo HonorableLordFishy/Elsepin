@@ -1,0 +1,69 @@
+name: Diagnostic compact joystick on iOS 26.2
+on:
+  push:
+    branches: [codex/build108-joystick-capture]
+permissions:
+  contents: read
+jobs:
+  joystick_capture:
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      VALIDATION_RUNTIME_VERSION: "26.2"
+      ELSEPIN_MARKER_PICKER_PROBE: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare disposable iPhone 17 and validation target
+        timeout-minutes: 12
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+          rustup toolchain install 1.100.0 --profile minimal
+          python3 -m venv .build/validation-venv
+          .build/validation-venv/bin/pip install 'PyYAML==6.0.2'
+          xcodegen generate
+          .build/validation-venv/bin/python scripts/make_validation_project.py
+          xcodegen generate --spec project.validation.json
+          python3 scripts/wait_validation_runtime.py
+          VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
+      - name: Compile release validation app and UI test
+        timeout-minutes: 12
+        run: |
+          status=0
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Release \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO build-for-testing > "$RUNNER_TEMP/build.log" 2>&1 || status=$?
+          python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/build.log"
+          exit "$status"
+      - name: Boot and install disposable simulator
+        timeout-minutes: 12
+        run: |
+          python3 scripts/wait_validation_runtime.py --runtime "$VALIDATION_SIMULATOR_RUNTIME"
+          xcrun simctl boot "$VALIDATION_SIMULATOR"
+          xcrun simctl bootstatus "$VALIDATION_SIMULATOR" -b
+          python3 scripts/setup_validation_simulator.py install --result "$RUNNER_TEMP/simulator-setup.json"
+          python3 scripts/setup_validation_simulator.py verify --result "$RUNNER_TEMP/simulator-setup.json"
+      - name: Capture the production compact joystick and MapKit once
+        timeout-minutes: 7
+        run: |
+          status=0
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Release \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
+            -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
+            -resultBundlePath "$RUNNER_TEMP/capture.xcresult" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 180 \
+            -maximum-test-execution-time-allowance 240 \
+            -only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testCompactJoystickMapMeasurements \
+            CODE_SIGNING_ALLOWED=NO test-without-building > "$RUNNER_TEMP/capture.log" 2>&1 || status=$?
+          observation=0
+          python3 scripts/report_joystick_map_capture.py "$RUNNER_TEMP/capture.log" || observation=$?
+          python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/capture.log"
+          printf 'XCTEST_STATUS %d\n' "$status"
+          test "$status" -eq 0 && test "$observation" -eq 0

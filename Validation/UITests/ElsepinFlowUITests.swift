@@ -852,6 +852,63 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
     }
 
+    func testCompactJoystickMapMeasurements() throws {
+        launch("joystick-map-capture", narrow: false, cellular: false)
+        let teleport = app.buttons["Teleport"]
+        XCTAssertTrue(teleport.waitForExistence(timeout: 10))
+        teleport.tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        XCTAssertTrue(app.staticTexts["Holding location"].waitForExistence(timeout: 10))
+        app.buttons["Joystick"].tap()
+        let handle = app.buttons["map.trayHandle"]
+        XCTAssertTrue(handle.waitForExistence(timeout: 5))
+        handle.tap()
+        let direction = app.buttons.matching(identifier: "Move up on map")
+        let compact = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            handle.label == "Expand controls" && direction.count == 1 && direction.firstMatch.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [compact], timeout: 5), .completed)
+        for (speed, tolerance) in [(3, 0.15), (85, 3), (200, 5)] {
+            let configure = app.buttons["validation.capture.\(speed)"]
+            XCTAssertTrue(configure.waitForExistence(timeout: 5) && configure.isHittable)
+            configure.tap()
+            let readout = app.staticTexts["validation.capture.ready"]
+            let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                let fields = readout.label.split(separator: ",").compactMap { Int($0) }
+                return fields.count == 2 && fields[0] == speed && (400...1600).contains(fields[1])
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
+            let tray = app.descendants(matching: .any)["map.actionTray"].firstMatch.frame
+            let window = app.frame
+            // Same production compact-pad geometry as the tray regression.
+            // Aim outside the 27-point travel ring but inside the pad's hit circle.
+            let point = CGPoint(x: tray.maxX - 41, y: tray.minY - 10 - 41 - 33)
+            XCTAssertTrue(window.contains(point))
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: point.x - window.minX, dy: point.y - window.minY))
+                .press(forDuration: 4.5)
+            app.buttons["validation.capture.read"].tap()
+            let report = app.staticTexts["validation.capture.report"].label
+            guard let row = (try? JSONSerialization.jsonObject(with: Data(report.utf8))) as? [String: Double] else {
+                XCTFail("No parseable compact joystick observation")
+                return
+            }
+            print("ELSEPIN_JOYSTICK_CAPTURE " + report)
+            XCTAssertEqual(row["target_mph"], Double(speed))
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(row["accepted"]), 12)
+            XCTAssertEqual(try XCTUnwrap(row["accepted_mph"]), Double(speed), accuracy: tolerance)
+            XCTAssertEqual(try XCTUnwrap(row["stick_magnitude"]), 1, accuracy: 0.001)
+            XCTAssertTrue((400...1600).contains(try XCTUnwrap(row["camera_start_m"])))
+            XCTAssertEqual(row["follow_start"], 1)
+            XCTAssertEqual(row["follow_end"], 1)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(row["elapsed_ms"]), 4000)
+            XCTAssertGreaterThan(try XCTUnwrap(row["marker_inputs"]), 0)
+        }
+        confirmStop()
+        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
+    }
+
     private func verifyCompactMapTray(primary: XCUIElement, alternate: XCUIElement? = nil, evidence: String) {
         let tray = app.descendants(matching: .any)["map.actionTray"].firstMatch
         let handle = app.buttons["map.trayHandle"]

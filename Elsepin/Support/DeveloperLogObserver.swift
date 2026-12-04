@@ -144,17 +144,28 @@ final class DeveloperLogObserver {
     // Counters use the existing opt-in foreground sampling window. Gesture and
     // camera callbacks never write a log entry or start a timer themselves.
     func observedJoystickMarker(interpolated: Bool) {
+#if ELSEPIN_UI_TESTING
+        if ValidationFixture.scenario == "joystick-map-capture" {
+            ValidationJoystickMapCapture.shared.marker(interpolated: interpolated)
+        }
+#endif
         guard energyTask != nil else { return }
         joystickMarkers += 1
         if interpolated { joystickInterpolations += 1 }
     }
 
     func observedJoystickCameraChange() {
+#if ELSEPIN_UI_TESTING
+        if ValidationFixture.scenario == "joystick-map-capture" { ValidationJoystickMapCapture.shared.cameraCallback() }
+#endif
         guard energyTask != nil else { return }
         joystickCameraChanges += 1
     }
 
     func requestedJoystickRecenter() {
+#if ELSEPIN_UI_TESTING
+        if ValidationFixture.scenario == "joystick-map-capture" { ValidationJoystickMapCapture.shared.recenter() }
+#endif
         guard energyTask != nil else { return }
         joystickRecenters += 1
     }
