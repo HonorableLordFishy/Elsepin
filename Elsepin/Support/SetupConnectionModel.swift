@@ -5,6 +5,7 @@ import Network
 @MainActor
 final class SetupConnectionModel: ObservableObject {
     @Published private(set) var wifiAvailable: Bool?
+    @Published private(set) var wifiInterfaceName: String?
     @Published private(set) var tunnelDetected = false
     @Published private(set) var vpnInstalled = false
     @Published private(set) var lifecycle = SetupCheckLifecycle() {
@@ -36,9 +37,22 @@ final class SetupConnectionModel: ObservableObject {
         // A VPN interface is not evidence of Wi-Fi. Observe Wi-Fi separately.
         let observer = NWPathMonitor(requiredInterfaceType: .wifi)
         observer.pathUpdateHandler = { [weak self] path in
-            let available = path.status == .satisfied && path.usesInterfaceType(.wifi)
+            var available = path.status == .satisfied && path.usesInterfaceType(.wifi)
+            var name = available ? path.availableInterfaces.first(where: { $0.type == .wifi })?.name : nil
+            #if ELSEPIN_UI_TESTING && ELSEPIN_TUNNEL_SIGNING_CHECK
+            if ValidationFixture.directWiFiTest {
+                available = true
+                name = "fixture-wifi"
+            }
+            #endif
+            let wifi = (available, name)
             Task { @MainActor in
                 guard let self, self.monitorID == id else { return }
+                let (available, name) = wifi
+                if self.wifiInterfaceName != name {
+                    self.wifiInterfaceName = name
+                    self.invalidateIfNeeded(.configurationChanged)
+                }
                 if self.wifiAvailable != available {
                     self.wifiAvailable = available
                     if available { self.lifecycle.wifiDidReconnect() }
@@ -114,7 +128,8 @@ final class SetupConnectionModel: ObservableObject {
                                    hasPairing: pairing.hasPairingFile, hasSession: session.hasSession || session.isBusy)
     }
 
-    func startCheck(pairing: PairingStore, session: SpoofSession) {
+    func startCheck(pairing: PairingStore, session: SpoofSession,
+                    endpoint: @escaping () -> String = { TunnelConfig.targetIP }) {
         DeveloperLogStore.shared.record("setup_check_tapped")
         refreshTunnel()
         guard !nativeCheckOutstanding else {
@@ -125,7 +140,7 @@ final class SetupConnectionModel: ObservableObject {
             lifecycle.invalidate(issue)
             return
         }
-        let configuration = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: TunnelConfig.targetIP)
+        let configuration = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: endpoint())
         let id = lifecycle.begin(configuration: configuration)
         let token = SetupConnectionCancellation()
         cancellation = token
@@ -148,7 +163,7 @@ final class SetupConnectionModel: ObservableObject {
             self.cancellation = nil
             guard self.lifecycle.attemptID == id else { return }
             self.refreshTunnel()
-            let current = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: TunnelConfig.targetIP)
+            let current = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: endpoint())
             let resultIssue: SetupIssue? = current == configuration
                 ? (issue ?? self.prerequisite(pairing: pairing, session: session)) : .configurationChanged
             self.lifecycle.finish(id, issue: resultIssue, now: Date())

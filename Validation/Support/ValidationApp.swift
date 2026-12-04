@@ -16,6 +16,7 @@ enum ValidationFixture {
     static var fallback: Bool { ProcessInfo.processInfo.arguments.contains("--accessibility-fallback") }
     static var routeIdentityScenario: Bool { scenario.hasPrefix("route-identity-") }
     static var nativeGPXRoundTrip: Bool { scenario == "home-solid-gpx-round-trip" }
+    static var directWiFiTest: Bool { scenario == "direct-wifi-accepted" || scenario == "direct-wifi-unavailable" }
     static var nativeGPXFiles: ValidationNativeGPX.FileSet? {
         switch scenario {
         case "home-solid-gpx-sizes": .sizes

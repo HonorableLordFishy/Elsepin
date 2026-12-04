@@ -2,7 +2,9 @@
 
 The build 110 source adds **Development VPN** directly under Settings → Connectivity and a small shield button in the existing map toolbar. Both open the same page. The shield follows Elsepin’s own iOS VPN configuration. An unreadable configuration gets an unknown state. The external LocalDevVPN link remains available.
 
-**Check paired connection** uses the same authenticated, cancellable developer-service check as the setup screen on the current network. It does not change location or prove which transport was used. A successful developer command with LocalDevVPN off is still required to verify a stand-alone replacement.
+**Check direct Wi-Fi connection** addresses only the IPv4 address the system assigns to this iPhone’s current Wi-Fi interface. It uses Elsepin’s existing authenticated, cancellable service check and sends no location. With both VPNs off, a successful check enables **Use direct Wi-Fi for Teleport** for the verified pairing and address. Explicitly selecting it changes the endpoint used by the normal map Teleport and Stop commands. Only the interface choice is saved. The current address is resolved again for commands. A failed check keeps the existing selection. The experiment depends on iOS exposing the paired service on this interface. Real iPhone acceptance remains open.
+
+For a device trial, disconnect LocalDevVPN and the one-minute test. Join Wi-Fi, open **Settings → Development VPN → Check direct Wi-Fi connection** and select **Use direct Wi-Fi for Teleport** if offered. Return to the map, select a known point, tap Teleport and check for an acknowledged update. Explicitly Stop to test clearing. Use **Use LocalDevVPN for Teleport** to restore the existing transport. On the simulator, fixture success and failure exercise the selection and command dispatch only.
 
 ## One-minute connection test
 

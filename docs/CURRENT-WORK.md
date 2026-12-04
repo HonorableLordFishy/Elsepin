@@ -1,6 +1,6 @@
 # Current work
 
-Build 110 development adds a **Development VPN** Settings row, a compact map shortcut, and a separate check of the existing authenticated path to the paired phone. The map indicator follows the Elsepin-owned configuration and does not poll the network. No developer packet transport has been established through the built-in provider. [Device steps](DEVELOPMENT-TUNNEL.md).
+Build 110 development adds a **Development VPN** Settings row, compact map shortcut and explicit direct Wi-Fi test. A successful pairing handshake to the iPhone’s own Wi-Fi address enables selecting that path for the real Teleport and Stop commands. Physical verification remains open. The one-minute signing test is a separate option. [Device steps](DEVELOPMENT-TUNNEL.md).
 
 The opt-in VPN now has a one-minute connection test, native iOS status, cancellation, disconnect and removal in Settings. Signed-device acceptance and developer traffic remain open. Use the [prototype handoff](DEVELOPMENT-TUNNEL.md) for scope and device steps.
 

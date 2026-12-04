@@ -80,11 +80,16 @@ enum LocationEngine {
     static var setupCheckIsRunning: Bool { false }
     static func checkConnection(pairingPath: String, deviceIP: String,
                                 cancellation: SetupConnectionCancellation) async -> SetupIssue? {
-        .serviceUnavailable // Pairing is intentionally not simulated as verified.
+        if ValidationFixture.directWiFiTest {
+            // This validation-only adapter uses reserved fixture addresses and opens no sockets.
+            return ValidationFixture.scenario == "direct-wifi-accepted" && deviceIP == "192.0.2.40" ? nil : .serviceUnavailable
+        }
+        return .serviceUnavailable
     }
     static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String,
                     writeToken: UUID, explicit: Bool = false, checkInterval: TimeInterval = 10) async -> Result<TimeInterval, LocationEngineError> {
         guard ValidationFixture.enabled else { return .failure(.notActive) }
+        if ValidationFixture.directWiFiTest && deviceIP != "192.0.2.40" { return .failure(.tunnelUnreachable) }
         if ValidationFixture.scenario == "connecting" {
             try? await Task.sleep(for: .seconds(300))
             return .failure(.tunnelUnreachable)
@@ -115,6 +120,7 @@ enum LocationEngine {
     }
     static func clear(pairingPath: String, deviceIP: String) async -> Result<Void, LocationEngineError> {
         guard ValidationFixture.enabled else { return .failure(.notActive) }
+        if ValidationFixture.directWiFiTest && deviceIP != "192.0.2.40" { return .failure(.tunnelUnreachable) }
         if ProcessInfo.processInfo.arguments.contains("--fail-clear") {
             return .failure(.tunnelUnreachable)
         }

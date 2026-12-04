@@ -309,7 +309,7 @@ struct ConnectionSettingsView: View {
 struct DevelopmentTunnelSettingsView: View {
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.scenePhase) private var scenePhase
-    @State private var tunnelIP = TunnelConfig.targetIP
+    @State private var tunnelIP = TunnelConfig.externalIP
     @State private var matchingInterface = LocalDevVPN.hasMatchingInterface
     #if ELSEPIN_TUNNEL_SIGNING_CHECK
     @ObservedObject private var builtIn = DevelopmentTunnelController.shared
@@ -366,7 +366,7 @@ struct DevelopmentTunnelSettingsView: View {
     private func saveTunnelAddress() {
         guard session.canChangeTunnelAddress else { return }
         TunnelConfig.setTargetIP(tunnelIP)
-        tunnelIP = TunnelConfig.targetIP
+        tunnelIP = TunnelConfig.externalIP
         refreshInterface()
     }
 }

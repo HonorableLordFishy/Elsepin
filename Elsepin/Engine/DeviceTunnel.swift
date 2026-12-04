@@ -6,6 +6,16 @@ enum TunnelConfig {
     static let defaultsKey = "locus.targetDeviceIP"
 
     static var targetIP: String {
+        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+        if let selected = UserDefaults.standard.string(forKey: DirectWiFiEndpoint.interfaceKey) {
+            // Never substitute a previously assigned address or another transport.
+            return DirectWiFiEndpoint.address(on: selected) ?? ""
+        }
+        #endif
+        return externalIP
+    }
+
+    static var externalIP: String {
         let stored = UserDefaults.standard.string(forKey: defaultsKey)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let stored, !stored.isEmpty else { return defaultIP }

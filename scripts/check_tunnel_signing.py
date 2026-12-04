@@ -50,7 +50,7 @@ def inspect(bundle=None, profile_path=None):
     if bundle is not None:
         subprocess.run(['/usr/bin/codesign', '--verify', '--strict', str(bundle)],
                        capture_output=True, check=True, timeout=15)
-        signed = read_tool_plist(['/usr/bin/codesign', '--display', '--entitlements', '-', str(bundle)])
+        signed = read_tool_plist(['/usr/bin/codesign', '--display', '--entitlements', '-', '--xml', str(bundle)])
         with (bundle / 'Info.plist').open('rb') as file:
             info = plistlib.load(file)
         decisions['local_code_signature_valid'] = True

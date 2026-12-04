@@ -45,6 +45,15 @@ enum LocationEngineError: LocalizedError {
     }
 
     var errorDescription: String? {
+        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+        if UserDefaults.standard.string(forKey: DirectWiFiEndpoint.interfaceKey) != nil {
+            switch self {
+            case .invalidIP, .tunnelCreate, .remoteServer, .tunnelUnreachable:
+                return "The direct Wi-Fi connection is unavailable. Open Development VPN to check this iPhone’s connection or switch back to LocalDevVPN."
+            default: break
+            }
+        }
+        #endif
         switch self {
         case .invalidIP: return "Tunnel IP is invalid. Check Settings → Tunnel IP (usually 10.7.0.1)."
         case .pairingRead: return "Could not read the RPPairing file. Generate one with idevice_pair in RPPairing mode."
@@ -267,6 +276,13 @@ enum LocationEngine {
     private static func runCommand(pairingPath: String, deviceIP: String, explicit: Bool,
                                    perform: () -> Int32) -> Result<Void, LocationEngineError> {
         guard SessionLifetime.shared.acceptsCommands else { return .failure(.notActive) }
+        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+        // The address can change while a command waits on the native queue.
+        if UserDefaults.standard.string(forKey: DirectWiFiEndpoint.interfaceKey) != nil,
+           deviceIP.isEmpty || deviceIP != TunnelConfig.targetIP {
+            return .failure(.tunnelUnreachable)
+        }
+        #endif
         let requested = DeveloperSessionContext(endpoint: deviceIP, pairingPath: pairingPath)
         let connected = locationSimulation == nil ? nil : connectedContext
         return DeveloperSessionCommand.run(requested: requested, connected: connected, discard: cleanup, open: {

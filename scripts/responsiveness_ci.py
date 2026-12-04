@@ -28,6 +28,8 @@ FOCUSES = {
     "development-tunnel-settings": [
         FLOW + "testBuiltInTunnelConnectRequiresConfirmation",
         FLOW + "testBuiltInVPNMapAndSettingsOpenTheSameServiceStatus",
+        FLOW + "testDirectWiFiFixtureUsesVerifiedEndpointForTeleportAndClear",
+        FLOW + "testDirectWiFiFixtureKeepsExternalPathWhenServiceIsUnavailable",
         FLOW + "testDevelopmentTunnelSettingsHasOneProviderActionAndAdvancedAddress",
         FLOW + "testHeldLocationReopensUnverifiedUntilExplicitStop",
     ],

@@ -17,7 +17,7 @@ enum LocalDevVPN {
     /// another VPN can also match. Never use this to gate a developer command.
     static var hasMatchingInterface: Bool {
         let addresses = ipv4InterfaceAddresses()
-        let target = TunnelConfig.targetIP
+        let target = TunnelConfig.externalIP
         if addresses.contains(target) { return true }
 
         let parts = target.split(separator: ".")

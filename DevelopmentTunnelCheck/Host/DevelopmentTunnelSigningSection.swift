@@ -33,7 +33,7 @@ struct DevelopmentTunnelSigningSection: View {
             Text("Built-in VPN test")
         } footer: {
             Text(canStart()
-                 ? "Tests whether iOS can start and stop Elsepin’s extension. Developer traffic still uses LocalDevVPN."
+                 ? "Tests whether iOS can start and stop the extension. For a Teleport test with LocalDevVPN off, use Direct Wi-Fi below."
                  : "End your active session and disconnect LocalDevVPN before starting this test.")
         }
         .elsepinSettingsRows()

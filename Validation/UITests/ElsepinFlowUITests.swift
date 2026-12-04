@@ -1197,6 +1197,44 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     #if ELSEPIN_TUNNEL_SIGNING_CHECK
+    private func checkDirectWiFiFixture(_ scenario: String) {
+        launch(scenario, narrow: false)
+        let vpn = app.buttons["map.developmentVPN"]
+        XCTAssertTrue(vpn.waitForExistence(timeout: 10))
+        vpn.tap()
+        let check = revealLayoutElement(app.buttons["developmentTunnel.checkService"])
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: check)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 10), .completed)
+        check.tap()
+    }
+
+    func testDirectWiFiFixtureUsesVerifiedEndpointForTeleportAndClear() {
+        checkDirectWiFiFixture("direct-wifi-accepted")
+        let use = app.buttons["developmentTunnel.useDirect"]
+        XCTAssertTrue(use.waitForExistence(timeout: 10))
+        revealLayoutElement(use).tap()
+        let external = app.buttons["Use LocalDevVPN for Teleport"]
+        XCTAssertTrue(external.waitForExistence(timeout: 5))
+        app.navigationBars["Development tunnel"].buttons["Done"].tap()
+        let teleport = app.buttons["Teleport"]
+        XCTAssertTrue(teleport.waitForExistence(timeout: 5))
+        teleport.tap()
+        XCTAssertTrue(app.staticTexts["Holding location"].waitForExistence(timeout: 10))
+        confirmStop()
+        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
+    }
+
+    func testDirectWiFiFixtureKeepsExternalPathWhenServiceIsUnavailable() {
+        checkDirectWiFiFixture("direct-wifi-unavailable")
+        let service = app.descendants(matching: .any)["developmentTunnel.service"].firstMatch
+        let expected = "Couldn’t open the developer service"
+        let failure = NSPredicate(format: "value == %@ OR label CONTAINS %@", expected, expected)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: failure, object: service)],
+                                      timeout: 10), .completed)
+        XCTAssertFalse(app.buttons["developmentTunnel.useDirect"].exists)
+        XCTAssertFalse(app.buttons["Use LocalDevVPN for Teleport"].exists)
+    }
+
     func testBuiltInVPNMapAndSettingsOpenTheSameServiceStatus() {
         launch("home-solid-pin-layout", narrow: false)
         let icon = app.buttons["map.developmentVPN"]
