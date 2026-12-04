@@ -112,6 +112,15 @@ FILES_NAV = re.compile(
     r"(?<![A-Za-z0-9_])ELSEPIN_FILES_NAV surface=(files|picker|backup) phase=([a-z_]+) "
     r"elapsed_seconds=(\d+(?:\.\d+)?)$"
 )
+FILES_STATE = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_FILES_STATE (\{.*\})$")
+FILES_STATE_CONTROLS = set("""
+picker_open navigation_open toolbar_open keyboard_open root_open search select edit done move save cancel quick_look preview
+""".split())
+FILES_STATE_FLAGS = set("""
+list_chosen search_submitted center_visible exact_name_visible row_enabled row_hittable row_selected picker_present
+review_visible expected_result_visible extension_is_json
+""".split())
+FILES_STATE_BOUNDS = {"rect", "viewport", "navigation"}
 ROUTE_PAGE = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_ROUTE_PAGE (\{.*\})$")
 ROUTE_BOOLEANS = {"directions_exists", "directions_hittable", "search_exists",
                   "search_hittable", "search_page_selected", "directions_sheet"}
@@ -334,6 +343,26 @@ def safe_log_records(lines):
             payload = marker_ax_payload(marker_ax[1])
             if payload is not None:
                 result.append(("UI_MARKER_AX", payload))
+            continue
+        files_state = FILES_STATE.search(line)
+        if files_state:
+            try:
+                payload = json.loads(files_state[1]) if len(files_state[1]) <= 4096 else None
+                keys = FILES_STATE_FLAGS | FILES_STATE_BOUNDS | {"stage", "mode", "role", "controls"}
+                if (isinstance(payload, dict) and set(payload) == keys
+                        and payload["stage"] in ("after_tap", "search_result", "search_unavailable", "after_retry")
+                        and payload["mode"] in ("open", "save", "move", "select", "done", "other")
+                        and payload["role"] in ("cell", "other", "missing")
+                        and all(type(payload[key]) is bool for key in FILES_STATE_FLAGS)
+                        and all(isinstance(payload[key], list) and len(payload[key]) == 4
+                                and all(type(n) is int and -4096 <= n <= 4096 for n in payload[key])
+                                for key in FILES_STATE_BOUNDS)
+                        and isinstance(payload["controls"], dict) and set(payload["controls"]) == FILES_STATE_CONTROLS
+                        and all(value in ("missing", "actionable", "disabled", "covered")
+                                for value in payload["controls"].values())):
+                    result.append(("UI_FILES_STATE", payload))
+            except (TypeError, ValueError):
+                pass
             continue
         files = FILES_NAV.search(line)
         if files:

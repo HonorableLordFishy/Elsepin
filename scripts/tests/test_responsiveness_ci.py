@@ -253,6 +253,20 @@ class ResponsivenessReportTests(unittest.TestCase):
                     f"ELSEPIN_FILES_NAV surface={surface} phase={phase} elapsed_seconds=0.001"
                 ])), 1)
 
+    def test_files_state_projects_allowlisted_roles_controls_and_geometry(self):
+        payload = {key: False for key in ci.FILES_STATE_FLAGS}
+        payload.update({key: [0, 0, 410, 890] for key in ci.FILES_STATE_BOUNDS})
+        payload.update(stage="after_tap", mode="other", role="cell",
+                       controls={key: "missing" for key in ci.FILES_STATE_CONTROLS})
+        payload["controls"]["root_open"] = "actionable"
+        def project(state):
+            return ci.safe_log_records(["ELSEPIN_FILES_STATE " + json.dumps(state)])
+        self.assertEqual(project(payload), [("UI_FILES_STATE", payload)])
+        self.assertEqual(project(dict(payload, filename="private.json")), [])
+        self.assertEqual(project(dict(payload, rect=[0, 0, 410, 9000])), [])
+        self.assertEqual(project(dict(payload, controls=dict(payload["controls"], open_label="private"))), [])
+        self.assertEqual(project(dict(payload, role="private.json")), [])
+
     def test_route_geometry_retains_failure_state_without_raw_ui_content(self):
         payload = {"phase": "after_wait", "elapsed_seconds": 42.5,
                    "viewport": [10, 600, 320, 56], "window": [0, 0, 393, 852],
