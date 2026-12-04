@@ -1912,8 +1912,19 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [elapsed], timeout: seconds + 5), .completed)
     }
 
+    private func waitForPlaybackAction(_ title: String) -> XCUIElement {
+        let control = app.buttons.matching(NSPredicate(
+            format: "identifier == 'session.pause' AND label == %@", title)).firstMatch
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            control.exists && control.isEnabled && control.isHittable
+        }, object: control)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed,
+                       "Expected a visible, enabled \(title) button during the route")
+        return control
+    }
+
     func testConfirmedRoutePlaybackTracksSelectedPaceAndResume() throws {
-        launch("route-pace", narrow: false, cellular: false)
+        launch("route-pace-steady", narrow: false, cellular: false)
         openLibrary()
         let trip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Test straight drive")).firstMatch
         XCTAssertTrue(trip.waitForExistence(timeout: 10))
@@ -1929,9 +1940,10 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(following.waitForExistence(timeout: 10))
         observePlayback(for: 23)
         let moving = try readPlaybackTrace(attachmentName: "200mph-steady-adapter-confirmations")
-        app.buttons["session.pause"].tap()
-        let resume = app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label == 'Resume'")).firstMatch
-        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        let pause = waitForPlaybackAction("Pause")
+        XCTAssertTrue(following.exists, "The route must still be moving when Pause is tapped")
+        pause.tap()
+        let resume = waitForPlaybackAction("Resume")
         let paused = try readPlaybackTrace()
         let pauseObservedAt = ProcessInfo.processInfo.systemUptime
         observePlayback(for: 4)
@@ -1998,7 +2010,13 @@ final class ElsepinFlowUITests: XCTestCase {
         start.tap()
 
         XCTAssertTrue(app.staticTexts["Waiting at stop"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Arrived"].waitForExistence(timeout: 12))
+        let arrivalDeadline = ProcessInfo.processInfo.systemUptime + 12
+        // Leave the normal four-second stop and the next movement ticks
+        // undisturbed by accessibility polling. Keep the same arrival deadline.
+        observePlayback(for: 5)
+        let arrivalBudget = arrivalDeadline - ProcessInfo.processInfo.systemUptime
+        XCTAssertTrue(arrivalBudget > 0 && app.staticTexts["Arrived"].waitForExistence(timeout: arrivalBudget),
+                      "The route did not visibly arrive within 12 seconds of the timed-stop state")
         let writes = try readPlaybackTrace(attachmentName: "200mph-timed-stop-and-turn-adapter-confirmations")
         let arrivalIndex = try XCTUnwrap(writes.firstIndex {
             abs($0.latitude - 40.7705) < 0.000001 && abs($0.longitude + 73.981) < 0.000001

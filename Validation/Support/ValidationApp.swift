@@ -27,7 +27,8 @@ enum ValidationFixture {
     static var firstLaunch: Bool { scenario == "first-launch" }
     static var drawnRoute: Bool { scenario == "drawn-route" }
     static var routeReconnect: Bool { scenario == "route-reconnect" }
-    static var routePace: Bool { scenario == "route-pace" || routePaceDwell }
+    static var routePace: Bool { scenario == "route-pace" || routePaceSteady || routePaceDwell }
+    static var routePaceSteady: Bool { scenario == "route-pace-steady" }
     static var routePaceDwell: Bool { scenario == "route-pace-dwell" }
     static var mapZoomWorkload: String? {
         let prefix = "home-map-zoom-"
@@ -193,11 +194,14 @@ enum ValidationFixture {
                 preconditionFailure("Could not seed the disposable reconnect route")
             }
         } else if routePace {
+            // Give the steady fixture time for the 23-second pace window
+            // and native Pause/Resume interactions before arrival.
+            let steadyLatitudes = routePaceSteady ? [40.770, 40.815, 40.860] : [40.770, 40.785, 40.800]
             let pacePoints = routePaceDwell ? [
                 CLLocationCoordinate2D(latitude: 40.7700, longitude: -73.981),
                 CLLocationCoordinate2D(latitude: 40.7705, longitude: -73.981),
                 CLLocationCoordinate2D(latitude: 40.7705, longitude: -73.9802)
-            ] : [40.770, 40.785, 40.800].map {
+            ] : steadyLatitudes.map {
                 CLLocationCoordinate2D(latitude: $0, longitude: -73.981)
             }
             var paceRoute = makeRoute(pacePoints, start: "Test drive start", end: "Test drive destination")
