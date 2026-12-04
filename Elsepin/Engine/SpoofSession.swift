@@ -915,7 +915,7 @@ final class SpoofSession: ObservableObject {
                 if needsInitialWrite {
                     let result = await sendRoutePoint(at: initialMetres, plan: plan, pairing: pairing, ticket: ticket, trace: initialTrace)
                     if result == .busy { continue }
-                    guard result == .sent, !Task.isCancelled, ticket == epoch, workerID == routeWorkerID else { return }
+                    guard case .sent = result, !Task.isCancelled, ticket == epoch, workerID == routeWorkerID else { return }
                     needsInitialWrite = false
                     initialTrace?.record("completed", ["result": "location_command_accepted", "travel": routePaused ? "paused" : "moving"])
                     resetMovementClock()
@@ -949,7 +949,7 @@ final class SpoofSession: ObservableObject {
                     let previousStops = stopProgress
                     let result = await sendRoutePoint(at: target, plan: plan, pairing: pairing, ticket: ticket, trace: seek.trace)
                     if result == .busy { continue }
-                    guard result == .sent, !Task.isCancelled, ticket == epoch, workerID == routeWorkerID else { return }
+                    guard case .sent = result, !Task.isCancelled, ticket == epoch, workerID == routeWorkerID else { return }
                     journey?.confirmPosition(target)
                     applyPlannedSection(at: target)
                     resetMovementClock()
@@ -1057,8 +1057,8 @@ final class SpoofSession: ObservableObject {
                 let target = min(stopAt, current.travelledMetres + movement.metres)
                 let result = await sendRoutePoint(at: target, plan: plan, pairing: pairing, ticket: ticket)
                 if result == .busy { resetMovementClock(); continue }
-                guard result == .sent, !Task.isCancelled, ticket == epoch, workerID == routeWorkerID else { return }
-                let confirmedAt = ProcessInfo.processInfo.systemUptime
+                guard case .sent(let confirmedAt) = result, !Task.isCancelled,
+                      ticket == epoch, workerID == routeWorkerID else { return }
 #if ELSEPIN_UI_TESTING
                 if let clockResetAt = postDwellClockResetAt {
                     LocationEngine.recordDwellDeparture(clockResetAt: clockResetAt, dispatchAt: dispatchAt,
@@ -1486,7 +1486,7 @@ final class SpoofSession: ObservableObject {
         }
     }
 
-    private enum CommandResult: Equatable { case sent, busy, invalidated, failed }
+    private enum CommandResult: Equatable { case sent(acceptedAt: TimeInterval), busy, invalidated, failed }
 
     private func apply(_ coordinate: CLLocationCoordinate2D, pairing: PairingStore, markRecent: Bool, ticket: Int,
                        confirmedName: SessionSpotName? = nil, trace: RouteDiagnosticAttempt? = nil) async -> CommandResult {
@@ -1519,7 +1519,7 @@ final class SpoofSession: ObservableObject {
         let token = writeToken
         let endpoint = TunnelConfig.targetIP
         let pairingPath = pairing.pairingPath
-        func send() async -> Result<Void, LocationEngineError> {
+        func send() async -> Result<TimeInterval, LocationEngineError> {
             await LocationEngine.set(latitude: coordinate.latitude, longitude: coordinate.longitude,
                                      pairingPath: pairingPath, deviceIP: endpoint, writeToken: token,
                                      explicit: explicit, checkInterval: connectionCheckInterval)
@@ -1550,7 +1550,7 @@ final class SpoofSession: ObservableObject {
         recoveringRoute = false
         if isBusy { isBusy = false }
         switch result {
-        case .success:
+        case .success(let acceptedAt):
             locationMayRemainBeforeAttempt = true
             reopenedWithoutConnection = false
             let changed = status != .active
@@ -1582,7 +1582,7 @@ final class SpoofSession: ObservableObject {
                 confirmation.didStart()
             }
             publishActivity(force: changed)
-            return .sent
+            return .sent(acceptedAt: acceptedAt)
         case .failure(let error):
             reliability.failed(configuration: reliabilityConfiguration)
             requiresClear = SessionFailureRules.needsClear(previousLocationMayRemain: locationMayRemainBeforeAttempt,
@@ -1670,8 +1670,10 @@ final class SpoofSession: ObservableObject {
                 clock.reset(now: ProcessInfo.processInfo.systemUptime)
                 continue
             }
-            guard result == .sent else { return }
-            clock.confirm(now: ProcessInfo.processInfo.systemUptime)
+            guard case .sent(let acceptedAt) = result else { return }
+            // A busy map can resume this task long after the device acknowledged.
+            // Count real elapsed travel while keeping the clock's stall guard.
+            clock.confirm(now: acceptedAt)
         }
     }
 

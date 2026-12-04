@@ -17,6 +17,19 @@ final class PrecisionControlsTests: XCTestCase {
         }
     }
 
+    func testJoystickKeepsPaceWhenTheMapResumesLateAfterAFastAcknowledgement() {
+        let interval = MovementPlaybackClock.joystickInterval
+        var clock = MovementPlaybackClock(now: 0, interval: interval)
+        let dispatch = 0.25
+        XCTAssertEqual(clock.advance(now: dispatch), interval)
+        let accepted = dispatch + 0.145
+        let resumed = dispatch + 0.775
+        clock.confirm(now: accepted)
+        XCTAssertEqual(clock.delay(now: resumed), 0)
+        XCTAssertEqual(clock.advance(now: resumed), 0.775, accuracy: 0.00001)
+        XCTAssertEqual(clock.advance(now: resumed + 4), interval)
+    }
+
     func testSlowThenFastWriteCannotSendImmediateCatchUpBurst() {
         for interval in [MovementPlaybackClock.routeInterval, MovementPlaybackClock.joystickInterval] {
             var clock = MovementPlaybackClock(now: 0, interval: interval)
