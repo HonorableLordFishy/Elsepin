@@ -537,7 +537,8 @@ struct MapHomeView: View {
     private func centerJoystick(on coordinate: CLLocationCoordinate2D, camera: MKMapCamera) {
         let next = MapCamera(centerCoordinate: coordinate, distance: camera.centerCoordinateDistance,
                              heading: camera.heading, pitch: camera.pitch)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { position = .camera(next) }
+        let animate = !reduceMotion && !session.lowPower && !thermallyLimited && !reducedResources
+        withAnimation(animate ? .easeOut(duration: 0.24) : nil) { position = .camera(next) }
     }
 
     private func updateSavedPinViewport(_ context: MapCameraUpdateContext, proxy: MapProxy) {
