@@ -142,9 +142,14 @@ final class ElsepinPerformanceUITests: XCTestCase {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 read().map { expected.contains($0) } == true
             }, object: nil)
-            let passed = XCTWaiter.wait(for: [ready], timeout: timeout) == .completed
+            let waitResult = XCTWaiter.wait(for: [ready], timeout: timeout)
+            let observed = read()
+            // XCTest can report a timeout between polls even as the app publishes
+            // the expected label. Count that final read only if it meets the same range.
+            let passed = waitResult == .completed
+                || (waitResult == .timedOut && observed.map { expected.contains($0) } == true)
             reportZoomCheck(workload: workload, phase: phase, check: check,
-                            expected: expected, observed: read(), passed: passed)
+                            expected: expected, observed: observed, passed: passed)
             XCTAssertTrue(passed, "Map zoom \(workload) / \(phase) / \(check)")
         }
         func requireHittable(_ button: XCUIElement, phase: String, check: String) {
