@@ -1,5 +1,13 @@
 # Elsepin Change Ledger
 
+## Build 108 phone-feedback stages · 3 December 2026
+
+Candidate branch `codex/build108-phone-feedback` starts at `e58154e`. The separate 107 IPA was rehashed locally and matches the recorded 66f56f9c…d6560 digest. Older dirty worktrees remain in place. Build 108 is a development candidate.
+
+The first integrated source `7989811b35222eb8365e8de20a96237a37b47531` passed 131 Python checks, app/extension identity, icon and helper archive checks on Windows. [Native verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) is in progress. Do not package from this checkpoint.
+
+Main stages include explicit Stop and relaunch evidence (`6a1b167`), Drive 200 mph (`0fdbb34`, `9719d9b`), map controls and gestures (`220eed9`), route provenance and jumps (`0c8abb9`), pin favorites, labels and joystick rendering (`56c3e95`), target identity (`405a7af`) and signing/pairing checks (`7989811`). See the [17-part checklist](BUILD-108-CHECKLIST.md). The [transport report](BUILD108-TRANSPORT-SIGNING.md) explains FlareStore Basic and the outstanding signed-device/transport decision.
+
 ## Build 87 and feature-focused README - 15 November 2026
 
 Usual speeds and same-itinerary mode recalculation implemented and packaged at

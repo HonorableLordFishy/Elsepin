@@ -95,7 +95,9 @@ final class SessionActivityController: ObservableObject {
             guard request == selection.current else { return }
             endingIDs.insert(activity.id)
             var endingState = activity.content.state
-            endingState.phase = .idle
+            // Ending a system presentation on exit/disable is independent of
+            // whether a native clear ever succeeded.
+            endingState.phase = SessionLifetime.shared.previousLocationMayRemain ? .unverified : .idle
             endingState.place = nil
             endingState.islandPlace = nil
             endingState.expiresAt = nil

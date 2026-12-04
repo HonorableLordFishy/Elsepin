@@ -18,6 +18,17 @@ final class TripResumePolicyTests: XCTestCase {
     func testLegacyCheckpointDoesNotInventAutomaticPermission() {
         XCTAssertFalse(TripResumePolicy(defaults: defaults).isEligible(checkpoint(), now: now))
     }
+    func testRecoveryRequiresOneSettledPointFromThePreviousProcess() {
+        let policy = TripResumePolicy(defaults: defaults)
+        policy.setAllowed(true)
+        XCTAssertNil(policy.consumeSettledExit(), "Without an exit callback, another write might have reached the device")
+        let point = RoutePoint(latitude: 34, longitude: -118)
+        policy.recordSettledExit(point)
+        let reopened = TripResumePolicy(defaults: defaults)
+        XCTAssertEqual(reopened.consumeSettledExit(), point)
+        XCTAssertNil(reopened.consumeSettledExit())
+    }
+
     func testRunningRouteCanClaimOnlyOneAttemptAcrossRelaunch() {
         let policy = TripResumePolicy(defaults: defaults)
         policy.setAllowed(true)

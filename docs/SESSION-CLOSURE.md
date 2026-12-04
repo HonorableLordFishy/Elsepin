@@ -1,5 +1,13 @@
 # Session closure and automatic trip recovery — build 68
 
+## Build 108 session policy
+
+Only confirmed Stop authorizes a clear. Relaunch restores the last accepted coordinate as unverified. Transport loss offers retry. A queued location write must have the current session’s write token both on the serial engine queue and after its handshake. An accepted clear revokes the retry. A failed clear retains the stop intent and the last known point.
+
+An interrupted run retains its saved route, movement settings, progress and outstanding stops. Automatic resume also requires the previous process to record a settled exit with no in-flight write, plus an exact match between that point, the checkpoint and the last accepted position. After an abrupt exit, use Resume from the saved checkpoint. A paused route always waits for Resume. A failed Stop revokes automatic recovery even if an old checkpoint remains.
+
+Ordinary backgrounding and screen lock retain existing session work while iOS allows execution. ActivityKit uses the command evidence expiry as its stale date. A delivered termination callback closes the command gate and requests removal of the activity. A force-quit can skip that callback. No fresh evidence or movement is inferred while the process cannot execute. The earlier build 68 behavior below is historical.
+
 ## Behavior
 
 Ordinary inactive/background transitions retain the existing route/checkpoint

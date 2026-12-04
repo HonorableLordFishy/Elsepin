@@ -18,6 +18,19 @@ The packaged baseline is Elsepin 2.6.1 build 107 from `b26d359959ce7f2adda745277
 
 The current attachment and previous workspace artifacts available for review did not contain the original numbered images. Use these descriptions for scope and capture new simulator evidence. Original images are needed for direct visual comparison.
 
+## Build 108 evidence checkpoint
+
+| Requirements | Source state at 7989811 | Evidence still needed |
+| --- | --- | --- |
+| 1–2 | Canonical checkout and unchanged 107 receiver package verified. Seven focused local skill adaptations, upstream revisions and license notices reviewed. | None for recovery. |
+| 3–4 | Clear removed from termination. Native write token, Stop confirmation, retry status, bounded bootstrap backoff and single help destination implemented. Activity expiry and privacy read at presentation time. | Native UI, force-quit, cellular and other-app observations. |
+| 5–6 | Exact-coordinate pin lookup and address fallback, fixed pin editor and 1–200 mph Drive limits with persistence, ETA and movement tests. | Swift and UI execution. |
+| 7–11 | Map lifecycle reviewed, narrow camera-follow and acknowledged-marker animation changes, compact trays, effective surfaces and speed-slider navigation protection. | Matched visual timing, native layout/gesture checks and physical energy. |
+| 12–14 | Per-leg path provenance, favorite planner saves, reviewed bidirectional instruction jumps and a single fixed-coordinate favorite flow. | Native and persistence regression results. |
+| 15 | Targets/tooling switched to Elsepin and checked. App/extension identifiers, ActivityKit concrete type, data contracts and legal notices retained. | Retrieve XcodeGen output and verify native linkage. |
+| 16 | FlareStore distribution entitlement inventory reviewed. Local signing checker and bounded authentication-failure cleanup added. | No supported same-device tunnel or signed provider result. |
+| 17 | Local integration checks passed. Native run 47242770806 requested; encrypted delivery depends on exact-source pass. | Native results, measurements, receipt, cleanup and signed phone evidence. |
+
 ## 1. Baseline and build identity
 
 - [ ] Verify the canonical origin, continuation branch, commit ancestry, active worktrees, dirty files, and newer handoffs. Record where unfinished work was preserved.

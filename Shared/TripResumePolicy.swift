@@ -6,6 +6,22 @@ final class TripResumePolicy {
     private let defaults: UserDefaults
     private let key = "locus.tripRecoveryAutoResume"
     init(defaults: UserDefaults) { self.defaults = defaults }
+    // Only the terminating process can establish that no write was in flight.
+    // A kill between a native write and its acknowledgement leaves this absent.
+    private let settledExitKey = "elsepin.settledRouteExit"
+
+    func recordSettledExit(_ point: RoutePoint) {
+        guard point.isValid, let data = try? JSONEncoder().encode(point) else { return }
+        defaults.set(data, forKey: settledExitKey)
+    }
+
+    func consumeSettledExit() -> RoutePoint? {
+        defer { defaults.removeObject(forKey: settledExitKey) }
+        guard let data = defaults.data(forKey: settledExitKey),
+              let point = try? JSONDecoder().decode(RoutePoint.self, from: data), point.isValid else { return nil }
+        return point
+    }
+
     func setAllowed(_ allowed: Bool) { defaults.set(allowed, forKey: key) }
 
     func isEligible(_ checkpoint: TripCheckpoint?, now: Date = Date()) -> Bool {

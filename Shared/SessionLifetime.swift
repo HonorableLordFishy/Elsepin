@@ -30,7 +30,7 @@ final class SessionLifetime: @unchecked Sendable {
     /// an attempted write. Only the first write in a session performs disk I/O.
     @discardableResult func locationMayRemain() -> Bool {
         lock.lock(); defer { lock.unlock() }
-        defaults.set(true, forKey: unfinishedKey)
+        if !defaults.bool(forKey: unfinishedKey) { defaults.set(true, forKey: unfinishedKey) }
         guard let markerURL, !markerPersisted else { return true }
         do {
             try FileManager.default.createDirectory(at: markerURL.deletingLastPathComponent(), withIntermediateDirectories: true)

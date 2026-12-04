@@ -212,6 +212,7 @@ final class SpoofSession: ObservableObject {
             DeveloperLogStore.shared.record("unfinished_session_on_launch", ["meaning": "Previous location may remain; old process connection is unavailable."])
             status = .unverified
         }
+        let settledExit = recovery.resumePolicy.consumeSettledExit()
         // Restore display state before any network attempt. The saved point is
         // not a new device confirmation, and the elapsed downtime is not travel.
         if !SessionLifetime.shared.stopPending, let saved = recovery.checkpoint, saved.isValid, let plan = saved.trip.plannedRoute {
@@ -220,7 +221,8 @@ final class SpoofSession: ObservableObject {
             // A throttled checkpoint may predate the last native write. Only
             // auto-resume when both records identify the same accepted point.
             automaticRecoveryPending = !SessionLifetime.shared.stopPending && requiresClear &&
-                simulated.map { RoutePoint($0) == plan.track.point(at: saved.metres) } == true &&
+                settledExit == plan.track.point(at: saved.metres) &&
+                simulated.map { RoutePoint($0) == settledExit } == true &&
                 recovery.resumePolicy.isEligible(saved)
         }
         locationKeeper.acceptDeviceFixes = !requiresClear
@@ -415,7 +417,10 @@ final class SpoofSession: ObservableObject {
     }
     var statusTitle: String {
         if recoveringRoute && isBusy { return "Reconnecting route…" }
-        if restoredRouteAwaitingConnection { return automaticRecoveryPending ? "Waiting to resume route" : "Saved route · Paused" }
+        if restoredRouteAwaitingConnection {
+            if automaticRecoveryPending { return "Waiting to resume route" }
+            return recovery.resumePolicy.isEligible(recovery.checkpoint) ? "Running route interrupted" : "Saved route · Paused"
+        }
         if status.isDropped && !hasSession { return "Couldn't start spoofing" }
         if isBusy { return effectivePhase.title }
         if showsClosedSessionNotice { return "Last location unverified" }
@@ -1760,6 +1765,11 @@ final class SpoofSession: ObservableObject {
 
     func prepareForTermination() {
         guard !terminating else { return }
+        LocationEngine.prepareForTermination()
+        if routeActive, !routePaused, !stopInFlight, !sendInFlight, !isBusy, !routeStopping,
+           sessionRequested, let simulated {
+            recovery.resumePolicy.recordSettledExit(RoutePoint(simulated))
+        }
         saveTripCheckpoint(force: true)
         terminating = true
         epoch += 1 // Ignore late set/clear results from this process.
@@ -1776,7 +1786,6 @@ final class SpoofSession: ObservableObject {
         appActive = false
         updateLocationTracking()
         activity.sync(id: sessionID, snapshot: nil)
-        LocationEngine.prepareForTermination()
         endBackground()
         DeveloperLogStore.shared.record("session_termination_requested", ["intent": "preserve_location"])
         DeveloperLogStore.shared.maintenance(flush: true)
