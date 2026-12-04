@@ -48,6 +48,9 @@ jobs:
             -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO build-for-testing > "$RUNNER_TEMP/build.log" 2>&1 || status=$?
           python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/build.log"
+          if test "$status" -ne 0; then
+            python3 scripts/report_joystick_map_capture.py --compiler "$RUNNER_TEMP/build.log"
+          fi
           exit "$status"
       - name: Boot disposable simulator
         timeout-minutes: 12

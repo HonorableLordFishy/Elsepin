@@ -18,6 +18,30 @@ LANES = {
     "ack_to_marker", "marker_handler", "camera_handler",
 }
 PROFILE_FIELDS = {f"{lane}_{field}" for lane in LANES for field in ("n", "median_ms", "max_ms", "total_ms")}
+MAP_SOURCE = Path("Elsepin/Features/Map/MapHomeView.swift")
+
+
+def focused_compiler_errors(lines, source_lines):
+    pattern = re.compile(r"(?:^|/)Elsepin/Features/Map/MapHomeView[.]swift:(\d{1,5}):\d{1,4}: error: (.{1,220})$")
+    for line in lines:
+        match = pattern.search(line.rstrip())
+        if not match:
+            continue
+        index = int(match[1]) - 1
+        if not 0 <= index < len(source_lines):
+            continue
+        source = source_lines[index]
+        if "joystickScreenPoint(" in source:
+            statement = "main_actor_projection"
+        elif "pitch: Double(sketchViewport.camera?.pitch" in source:
+            statement = "normalized_uikit_pitch"
+        else:
+            continue
+        # Keep the message for the two known statements only. Never emit
+        # diagnostics carrying paths, interpolation or other source text.
+        message = match[2] if re.fullmatch(r"[A-Za-z0-9 .,:'?()\-‘’]{1,220}", match[2]) else "compiler diagnostic withheld"
+        yield {"source": MAP_SOURCE.as_posix(), "line": index + 1,
+               "statement": statement, "message": message}
 
 
 def read_trials(lines):
@@ -45,7 +69,13 @@ def read_trials(lines):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
+    parser.add_argument("--compiler", action="store_true")
     args = parser.parse_args()
+    if args.compiler:
+        with args.log.open(encoding="utf-8", errors="replace") as log:
+            for row in focused_compiler_errors(log, MAP_SOURCE.read_text(encoding="utf-8").splitlines()):
+                print("JOYSTICK_MAP_COMPILE_ERROR " + json.dumps(row, sort_keys=True))
+        return 0
     with args.log.open(encoding="utf-8", errors="replace") as log:
         trials = read_trials(log)
     for row in trials[:3]:
