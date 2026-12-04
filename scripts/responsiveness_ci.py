@@ -101,6 +101,8 @@ activate_requested activate_returned surface_ready browse_requested browse_retur
 local_back_requested local_back_returned browse_back_requested browse_back_returned
 destination_ready location_requested location_returned local_root_ready destination_unavailable
 app_return_requested app_ready
+selection_started file_ready file_unavailable thumbnail_tapped row_tapped row_offset_tapped
+open_tapped selection_retry selection_result selection_still_open selection_dismissed_without_result
 """.split())
 FILES_NAV = re.compile(
     r"(?<![A-Za-z0-9_])ELSEPIN_FILES_NAV surface=(files|picker) phase=([a-z_]+) "

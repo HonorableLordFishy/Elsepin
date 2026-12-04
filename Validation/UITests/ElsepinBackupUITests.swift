@@ -83,6 +83,11 @@ final class ElsepinBackupUITests: XCTestCase {
         case destinationReady = "destination_ready", locationRequested = "location_requested", locationReturned = "location_returned"
         case localRootReady = "local_root_ready", destinationUnavailable = "destination_unavailable"
         case appReturnRequested = "app_return_requested", appReady = "app_ready"
+        case selectionStarted = "selection_started", fileReady = "file_ready", fileUnavailable = "file_unavailable"
+        case thumbnailTapped = "thumbnail_tapped", rowTapped = "row_tapped", rowOffsetTapped = "row_offset_tapped"
+        case openTapped = "open_tapped", selectionRetry = "selection_retry"
+        case selectionResult = "selection_result", selectionStillOpen = "selection_still_open"
+        case selectionDismissedWithoutResult = "selection_dismissed_without_result"
     }
 
     private func filesNavigationPhase(_ phase: FilesNavigationPhase, surface: FilesNavigationSurface, started: TimeInterval) {
@@ -178,47 +183,92 @@ final class ElsepinBackupUITests: XCTestCase {
         _ = selectVisibleFile(named: filename, captureName: captureName, until: result)
     }
 
-    private func filesItem(named filename: String) -> XCUIElement {
-        let stem = (filename as NSString).deletingPathExtension
-        return app.cells.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@ OR label == %@ OR label BEGINSWITH %@",
-            filename, "\(filename),",
-            stem, "\(stem),")).firstMatch
-    }
-
     private func selectVisibleFile(named filename: String, captureName: String, until result: XCUIElement) -> TimeInterval {
-        let file = filesItem(named: filename)
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        let open = picker.buttons["Open"].firstMatch
+        let stem = (filename as NSString).deletingPathExtension
+        func cells(named name: String) -> XCUIElementQuery {
+            app.cells.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
+                name, name, "\(name),"))
+        }
+        let fullName = cells(named: filename)
+        let hiddenExtension = cells(named: stem)
+        func tappableFile() -> XCUIElement? {
+            // Prefer the provider's exact file name if Files exposes it. Some
+            // layouts only expose the display name with the extension hidden.
+            let exact = fullName.firstMatch
+            if exact.exists {
+                return fullName.allElementsBoundByIndex.first { $0.isEnabled && $0.isHittable }
+            }
+            guard stem != filename else { return nil }
+            return hiddenExtension.allElementsBoundByIndex.first { $0.isEnabled && $0.isHittable }
+        }
+        let started = ProcessInfo.processInfo.systemUptime
+        func phase(_ phase: FilesNavigationPhase) { filesNavigationPhase(phase, surface: .picker, started: started) }
+        phase(.selectionStarted)
         capture(captureName)
-        XCTAssertTrue(file.waitForExistence(timeout: 20), "\(filename) is missing from Files")
-        XCTAssertTrue(file.isEnabled, "\(filename) is disabled in Files")
-        let open = app.navigationBars.buttons["Open"]
-        var startedAt: TimeInterval?
-        func selectVisibleFile() -> Bool {
-            // Prefer the thumbnail in grid mode, where the filename can sit
-            // below the visible hit target.
-            let thumbnail = file.images.firstMatch
-            let tapThumbnail = thumbnail.exists && thumbnail.isHittable
-            if startedAt == nil { startedAt = ProcessInfo.processInfo.systemUptime }
-            if tapThumbnail { thumbnail.tap() }
-            else { file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap() }
-            // Some Files builds deliver the selection immediately. Others first
-            // select the row and add an asynchronously enabled Open button.
+        let rowReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            tappableFile() != nil
+        }, object: nil)
+        _ = XCTWaiter.wait(for: [rowReady], timeout: 20)
+        guard let file = tappableFile() else {
+            phase(.fileUnavailable)
+            XCTFail("\(captureName): The expected Files item did not become tappable.")
+            return ProcessInfo.processInfo.systemUptime - started
+        }
+        phase(.fileReady)
+
+        func canOpen() -> Bool { open.exists && open.isEnabled && open.isHittable }
+        func waitForSelection() -> Bool {
+            let deadline = ProcessInfo.processInfo.systemUptime + 25
             let next = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                result.exists || (open.exists && open.isEnabled)
+                result.exists || !picker.exists || canOpen()
             }, object: nil)
-            guard XCTWaiter.wait(for: [next], timeout: 25) == .completed else { return false }
+            _ = XCTWaiter.wait(for: [next], timeout: 25)
             if result.exists { return true }
+            if !picker.exists {
+                return result.waitForExistence(timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime))
+            }
+            // Some Files presentations select a row before enabling Open.
+            guard canOpen() else { return false }
             open.tap()
+            phase(.openTapped)
             return result.waitForExistence(timeout: 25)
         }
-        var opened = selectVisibleFile()
-        // Retry only while the picker and its live row are still present. Never
-        // tap a stale file element after Files has already dismissed itself.
-        if !opened, file.exists && file.isHittable { opened = selectVisibleFile() }
-        if !opened {
-            capture("\(captureName)-selection-failure")
-            XCTFail("Selecting \(filename) did not show the expected import result. \(app.debugDescription)")
+        let thumbnail = file.images.firstMatch
+        let tapThumbnail = thumbnail.exists && thumbnail.isHittable
+        let firstTap = ProcessInfo.processInfo.systemUptime
+        if tapThumbnail {
+            thumbnail.tap()
+            phase(.thumbnailTapped)
+        } else {
+            file.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)).tap()
+            phase(.rowOffsetTapped)
         }
-        return ProcessInfo.processInfo.systemUptime - (startedAt ?? ProcessInfo.processInfo.systemUptime)
+        var opened = waitForSelection() || result.exists
+        // Change the hit target on retry. The thumbnail or a row's default hit
+        // point can appear tappable in the accessibility tree yet miss Files.
+        if !opened && picker.exists && canOpen() {
+            phase(.selectionRetry)
+            opened = waitForSelection()
+        } else if !opened, picker.exists, let retryFile = tappableFile() {
+            phase(.selectionRetry)
+            retryFile.tap()
+            phase(.rowTapped)
+            opened = waitForSelection()
+        }
+        opened = opened || result.exists
+        if !opened {
+            let pickerStillOpen = picker.exists
+            phase(pickerStillOpen ? .selectionStillOpen : .selectionDismissedWithoutResult)
+            let message = pickerStillOpen
+                ? "Files stayed open after selecting the expected item."
+                : "Files closed without showing the expected import result."
+            XCTFail("\(captureName): \(message)")
+        } else {
+            phase(.selectionResult)
+        }
+        return ProcessInfo.processInfo.systemUptime - firstTap
     }
     private func saveToLocalFiles() {
         let export = app.navigationBars.buttons["Export"].firstMatch
