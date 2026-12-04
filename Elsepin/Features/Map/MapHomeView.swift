@@ -414,6 +414,7 @@ struct MapHomeView: View {
                 guard let point, visualUpdatesEnabled else { return }
                 let previousPoint = previous.flatMap { proxy.convert($0.coordinate, to: .named("routeMap")) }
                 guard let marker = proxy.convert(point.coordinate, to: .named("routeMap")) else { return }
+                var interpolated = false
                 if let previousPoint, !reduceMotion, !session.lowPower, !thermallyLimited,
                    !reducedResources, session.isSpoofing {
                     let dx = previousPoint.x - marker.x, dy = previousPoint.y - marker.y
@@ -422,8 +423,10 @@ struct MapHomeView: View {
                     if hypot(dx, dy) < 150 {
                         joystickMarkerOffset = CGSize(width: dx, height: dy)
                         joystickMarkerRevision &+= 1
+                        interpolated = true
                     }
                 }
+                DeveloperLogObserver.shared.observedJoystickMarker(interpolated: interpolated)
                 followJoystick(point.coordinate, marker: marker, previous: previousPoint, proxy: proxy)
             }
             .onChange(of: selection) { (_: RouteSeek?, value: RouteSeek?) in
@@ -519,6 +522,7 @@ struct MapHomeView: View {
         session.updateJoystickMapHeading(camera.heading)
         updateMarkerProjection(proxy)
         sketchViewport.record(camera)
+        if session.joystickActive { DeveloperLogObserver.shared.observedJoystickCameraChange() }
     }
 
     private func followJoystick(_ coordinate: CLLocationCoordinate2D, marker: CGPoint,
@@ -530,6 +534,7 @@ struct MapHomeView: View {
         let interval = session.lowPower || thermallyLimited || reducedResources ? 0.75 : 0.30
         guard now - lastJoystickRecenter >= interval, let camera = sketchViewport.camera else { return }
         lastJoystickRecenter = now
+        DeveloperLogObserver.shared.requestedJoystickRecenter()
         let center = proxy.convert(target, from: .named("routeMap")) ?? coordinate
         centerJoystick(on: CLLocationCoordinate2DIsValid(center) ? center : coordinate, camera: camera)
     }

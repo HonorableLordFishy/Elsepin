@@ -15,6 +15,10 @@ final class DeveloperLogObserver {
     private var energyTask: Task<Void, Never>?
     private var energy = EnergyDiagnostics()
     private var latestScreen = "Unknown"
+    private var joystickMarkers = 0
+    private var joystickInterpolations = 0
+    private var joystickRecenters = 0
+    private var joystickCameraChanges = 0
 
     func start(session: SpoofSession) {
         guard !started else { return }; started = true
@@ -137,8 +141,34 @@ final class DeveloperLogObserver {
         monitors.removeAll()
     }
 
+    // Counters use the existing opt-in foreground sampling window. Gesture and
+    // camera callbacks never write a log entry or start a timer themselves.
+    func observedJoystickMarker(interpolated: Bool) {
+        guard energyTask != nil else { return }
+        joystickMarkers += 1
+        if interpolated { joystickInterpolations += 1 }
+    }
+
+    func observedJoystickCameraChange() {
+        guard energyTask != nil else { return }
+        joystickCameraChanges += 1
+    }
+
+    func requestedJoystickRecenter() {
+        guard energyTask != nil else { return }
+        joystickRecenters += 1
+    }
+
+    private func resetJoystickCounts() {
+        joystickMarkers = 0
+        joystickInterpolations = 0
+        joystickRecenters = 0
+        joystickCameraChanges = 0
+    }
+
     private func stopEnergySampling() {
         energyTask?.cancel(); energyTask = nil; energy.reset()
+        resetJoystickCounts()
     }
 
     private var lastMapEnergy = Date.distantPast
@@ -152,6 +182,11 @@ final class DeveloperLogObserver {
         guard DeveloperLogStore.shared.enabled else { return }
         var values = energy.sample()
         values.merge(observedSession?.energySnapshot ?? [:], uniquingKeysWith: { _, new in new })
+        values["joystick_marker_inputs"] = String(joystickMarkers)
+        values["joystick_interpolations_requested"] = String(joystickInterpolations)
+        values["joystick_automatic_recenters"] = String(joystickRecenters)
+        values["joystick_camera_callbacks"] = String(joystickCameraChanges)
+        resetJoystickCounts()
         values["reason"] = reason
         values["screen"] = latestScreen
         DeveloperLogStore.shared.record("energy_snapshot", values)
@@ -174,7 +209,7 @@ final class DeveloperLogObserver {
     }
 }
 
-/// Passive observation on Locus's own window. No swizzling, keyboard text,
+/// Passive observation on Elsepin's own window. No swizzling, keyboard text,
 /// accessibility labels, or touches from other apps. Never wins a gesture.
 struct DeveloperTouchAnchor: UIViewRepresentable {
     func makeUIView(context: Context) -> Anchor { Anchor() }

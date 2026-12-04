@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// Plays near-silent audio so iOS keeps Locus runnable (and able to accept
+/// Plays near-silent audio so iOS keeps Elsepin runnable (and able to accept
 /// TCP) while the user is in Settings › Developer Mode.
 final class SilentAudioKeepAlive {
     private var player: AVAudioPlayer?

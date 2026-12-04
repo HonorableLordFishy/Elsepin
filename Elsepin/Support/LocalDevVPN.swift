@@ -6,7 +6,7 @@ enum LocalDevVPN {
     static let appStoreURL = URL(string: "https://apps.apple.com/us/app/localdevvpn/id6755608044")!
     static let detectURL = URL(string: "localdevvpn://")!
 
-    /// Starts the tunnel, then returns to Shift via `shift://`.
+    /// Starts the tunnel, then returns to Elsepin via `shift://`.
     static let enableURL = URL(string: "localdevvpn://enable?scheme=shift")!
 
     static var isInstalled: Bool {

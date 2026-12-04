@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify app, extension and widgets share Shift's independent install identity."""
+"""Verify app, extension and widgets retain Elsepin's existing install identities."""
 from pathlib import Path
 import json
 import plistlib

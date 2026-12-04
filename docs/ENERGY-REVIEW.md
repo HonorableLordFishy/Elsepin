@@ -1,5 +1,22 @@
 # Elsepin energy review
 
+## Build 108 joystick measurements
+
+During a visible joystick session, the local Developer log records four counts
+in its existing foreground energy snapshots. The counts cover accepted marker
+positions observed by the map, visual interpolations requested between those
+positions, automatic Follow recenter requests, and MapKit camera callbacks.
+Each snapshot resets its window. Backgrounding or disabling logging ends it.
+The counts contain no coordinates and start no additional timers.
+
+Compare two consecutive snapshot times with the individual
+`location_write_requested` and `location_write_result` timings. Camera callbacks
+include user gestures. Interpolation requests describe work scheduled by the
+app. Physical display frames, tile completion and device energy require a
+recording or a device trace. The simulator adapter separately measures accepted
+movement at 3, 85 and 200 mph.
+
+
 ## Build 107 candidate - 3 December 2026
 
 Application inputs remain `a90f248c6043846979ba6a338c5236d847643468`.
