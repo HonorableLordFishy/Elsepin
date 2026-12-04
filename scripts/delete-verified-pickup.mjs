@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
 import { artifactName, build, deliveryBranch, deliveryWorkflow, loadNativeBinding, repository, version } from './delivery-target.mjs';
 
-export async function deleteVerifiedPickup(receipt, token, request = fetch, nativeBinding = null) {
+export async function deleteVerifiedPickup(receipt, token, request = fetch, nativeBinding = null, wait = sleep) {
   // This receipt is committed only after local decrypt + digest + IPA verification.
   assert.equal(receipt.verified_locally, true);
   const { source } = nativeBinding ?? await loadNativeBinding();
@@ -45,7 +46,12 @@ export async function deleteVerifiedPickup(receipt, token, request = fetch, nati
   assert.equal(artifact.expired, false);
   const deletion = await request(artifactURL, options('DELETE'));
   assert.equal(deletion.status, 204, 'GitHub did not confirm artifact deletion');
-  const absent = await request(artifactURL, options());
+  let absent = await request(artifactURL, options());
+  for (const delay of [500, 1500, 3000, 6000, 12000]) {
+    if (absent.status !== 200) break;
+    await wait(delay);
+    absent = await request(artifactURL, options());
+  }
   assert.equal(absent.status, 404, 'Artifact still exists after deletion');
   return { artifact_id: receipt.artifact_id, run: receipt.run, deleted: true };
 }

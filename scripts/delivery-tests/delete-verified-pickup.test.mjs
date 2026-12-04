@@ -26,7 +26,7 @@ function fixture(overrides = {}) {
   const calls = [];
   const responses = [
     { status: 200, body: overrides.run ?? run }, { status: 200, body: overrides.artifact ?? artifact },
-    { status: overrides.deleteStatus ?? 204 }, { status: overrides.finalStatus ?? 404 },
+    { status: overrides.deleteStatus ?? 204 }, ...(overrides.visibility ?? [404]).map(status => ({ status })),
   ];
   return { calls, request: async (url, options) => {
     calls.push({ url, method: options.method });
@@ -77,8 +77,14 @@ test('delete API failure is not reported as successful cleanup', async () => {
   assert.equal(f.calls.length, 3);
 });
 
+test('delayed deletion retries only the visibility check', async () => {
+  const f = fixture({ visibility: [200, 200, 404] });
+  await deleteVerifiedPickup(receipt, 'fixture-token', f.request, binding, async () => {});
+  assert.deepEqual(f.calls.map(c => c.method), ['GET', 'GET', 'DELETE', 'GET', 'GET', 'GET']);
+});
+
 test('remaining artifact is not reported as deleted', async () => {
-  const f = fixture({ finalStatus: 200 });
-  await assert.rejects(deleteVerifiedPickup(receipt, 'fixture-token', f.request, binding));
-  assert.equal(f.calls.length, 4);
+  const f = fixture({ visibility: Array(6).fill(200) });
+  await assert.rejects(deleteVerifiedPickup(receipt, 'fixture-token', f.request, binding, async () => {}), /still exists/);
+  assert.equal(f.calls.length, 9);
 });
