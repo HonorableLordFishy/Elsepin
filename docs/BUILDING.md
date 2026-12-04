@@ -16,8 +16,8 @@ verified, and temporary ciphertext was deleted. A new packaged code revision nee
 108 or higher in both targets.
 
 For this delivery, use the reviewed controls on codex/delivery-closeout-107.
-Only encrypted temporary pickup with deletion afterward is authorized. The receiver
-workspace must reconnect before activating codex/build107-encrypted-delivery.
+Only encrypted temporary pickup with deletion afterward was authorized. That pickup
+completed successfully; reuse the verified local IPA before starting another build.
 The controls require the exact successful native source and check package identities,
 embedded helper bytes and live Rust exports before sealing. Do not run the normal
 raw-IPA upload workflow. Building does not authorize a public release or paid billing.
