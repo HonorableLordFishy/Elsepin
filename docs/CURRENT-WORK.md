@@ -1,6 +1,10 @@
 # Current work
 
-## Build 108 · 3 December 2026
+## Build 108 native checkpoint · 3 December 2026
+
+Continue from `codex/build108-phone-feedback`. Source `6ecbcf5be24ff4926ee924714a76041d452cd94c` passed production verification. Its iOS 26.2 functional job reported marker and map-zoom failures after successful startup. Independently, the launch/tab benchmark and selective settings backup passed. Compare the failing assertions with the passive control-event and zoom diagnostics before changing either control. The local screenshot-coverage commit `6376644` adds synthetic evidence for the held label, width setting, restored route and active map at two zoom levels. The working build 107 IPA and empty encrypted-pickup binding remain available. [Full run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47255364137) · [Focused diagnostic](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47260463219).
+
+## Historical checkpoint · Build 108 · 3 December 2026
 
 `codex/build108-phone-feedback` source `4e0236d2e970df4b01b99012208afb9e4d72a68c`
 passes 131 local Python checks, identity, generated-project appearance and helper

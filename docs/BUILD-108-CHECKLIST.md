@@ -4,6 +4,10 @@ Use this checklist with [current work](CURRENT-WORK.md), [the change ledger](CHA
 
 The packaged baseline is Elsepin 2.6.1 build 107 from `b26d359959ce7f2adda74527772d6568a53241ad`. Native run 47190522031 passed production app and extension compilation, 747 Swift, 127 Python, seven Rust checks, real Rust adapter checks, and 16 UI methods. [Build 107 evidence](RUST-APP-VERIFICATION-107.md).
 
+## Build 108 native checkpoint · 3 December 2026
+
+At `6ecbcf5be24ff4926ee924714a76041d452cd94c` production compilation, Rust linkage, startup, large-text Map options, navigation, saved data, warm launch/tab metrics and selective backup passed. The marker and first/repeat zoom groups need investigation. In particular, the static tray and switch images establish visible state only. A signed iPhone is still required for device location, cellular continuity, Live Activity expiry, perceived map smoothness and energy. [Full functional run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47255364137) · [Focused diagnostic](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47260463219).
+
 ## Evidence at intake
 
 | Evidence | Observations |

@@ -1,6 +1,10 @@
 # Elsepin Change Ledger
 
-## Build 108 phone-feedback stages · 3 December 2026
+## Build 108 native checkpoint · 3 December 2026
+
+Source `6ecbcf5be24ff4926ee924714a76041d452cd94c` incorporated projected camera follow, bounded movement interpolation and separate energy counters, timed-stop verification against the real reset, unique compact joystick accessibility, scoped route-card paging, and native-control action acknowledgements. The production app and extension passed compilation and the regenerated project matched. Native startup, large-text options, navigation, saved data, warm launch/tab metrics and selective backup passed. Marker and map-zoom checks failed. A separate iOS 26.2 diagnostic retains bounded control events and the camera measurements. Source `6376644` adds matched photo-comparison captures from existing synthetic journeys. [Full run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47255364137) · [Focused diagnostic](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47260463219).
+
+## Historical checkpoint · Build 108 phone-feedback stages · 3 December 2026
 
 Candidate source `4e0236d2e970df4b01b99012208afb9e4d72a68c` on
 `codex/build108-phone-feedback` includes explicit Stop and relaunch evidence,

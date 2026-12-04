@@ -1,6 +1,10 @@
 # Elsepin continuation checkpoint
 
-## Build 108 development · 3 December 2026
+## Build 108 native checkpoint · 3 December 2026
+
+Build 107 is the latest verified IPA. At source `6ecbcf5be24ff4926ee924714a76041d452cd94c`, both production targets compiled and the 32,243,128-byte app executable passed the three-symbol Rust linkage check. On iPhone 17 simulator with iOS 26.2, the functional gate passed startup, large-text Map options, navigation, saved-data, warm-launch/tab and selective-backup checks. The marker and map-zoom groups failed. Packaging awaits a successful exact-source functional run. The separate marker/zoom diagnostic collects the failing assertion, camera readings and native control events. [Native validation](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47255364137) · [Focused diagnostic](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47260463219).
+
+## Historical checkpoint · Build 108 development · 3 December 2026
 
 Candidate source `4e0236d2e970df4b01b99012208afb9e4d72a68c` is on
 `codex/build108-phone-feedback` from baseline `e58154e`. Local Windows verification
