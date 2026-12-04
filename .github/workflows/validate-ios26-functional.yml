@@ -327,7 +327,7 @@ jobs:
         timeout-minutes: 4
         run: |
           set -e
-          for focus in performance session-and-map route-editing-directions; do
+          for focus in performance session-and-map route-editing-directions drive-speed; do
             bundle="$RUNNER_TEMP/$focus/tests.xcresult"
             test -f "$bundle/Info.plist" || continue
             attachments="$RUNNER_TEMP/$focus/visual-attachments"

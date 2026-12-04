@@ -2,10 +2,18 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 
 TEST = "ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom"
+JOYSTICK_TEST = "ElsepinFlowUITests/testJoystickUsesUsualSpeedsBetweenEditsAndRestarts"
+JOYSTICK_NAME = re.compile(r"joystick-adapter-measurements(?:_|\.|$)")
+JOYSTICK_FIELDS = {
+    "targetMPH", "acceptedMPH", "acceptedWriteCount", "acceptedWritesPerSecond",
+    "medianWriteIntervalMilliseconds", "medianAdapterLatencyMilliseconds",
+    "headingDegrees", "stickRight", "stickDown",
+}
 LAYOUT = {
     "ElsepinFlowUITests/testHeldLocationReopensUnverifiedUntilExplicitStop": {
         "connection-details-single-help", "connection-help-retained-location",
@@ -41,6 +49,24 @@ MEASUREMENTS = re.compile(WORKLOAD + r"measurements(?:_|\.|$)")
 PNG_HEADER = b"\x89PNG\r\n\x1a\n"
 
 
+def read_joystick_measurements(path):
+    if path.stat().st_size > 4096:
+        return None
+    rows = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(rows, list) or len(rows) != 3:
+        return None
+    for row, expected in zip(rows, (3, 85, 200)):
+        if (not isinstance(row, dict) or set(row) != JOYSTICK_FIELDS
+                or not all(type(value) in (int, float) and math.isfinite(value) for value in row.values())
+                or row["targetMPH"] != expected
+                or type(row["acceptedWriteCount"]) is not int or row["acceptedWriteCount"] < 12
+                or any(row[field] <= 0 for field in (
+                    "acceptedMPH", "acceptedWritesPerSecond", "medianWriteIntervalMilliseconds",
+                    "medianAdapterLatencyMilliseconds"))):
+            return None
+    return rows
+
+
 def export(source, destination, layout=False):
     manifest = source / "manifest.json"
     if not manifest.is_file():
@@ -49,7 +75,8 @@ def export(source, destination, layout=False):
     for index, test in enumerate(tests):
         identifier = test.get("testIdentifier", "").removesuffix("()")
         layout_names = LAYOUT.get(identifier, set()) if layout else set()
-        if identifier != TEST and not layout_names:
+        joystick = layout and identifier == JOYSTICK_TEST
+        if identifier != TEST and not (layout_names or joystick):
             continue
         attachments = test.get("attachments", [])
         for attachment in attachments:
@@ -60,6 +87,15 @@ def export(source, destination, layout=False):
             if not path.is_file():
                 continue
             title = attachment.get("suggestedHumanReadableName", "")
+            if joystick:
+                if JOYSTICK_NAME.match(title):
+                    rows = read_joystick_measurements(path)
+                    if rows is not None:
+                        destination.mkdir(parents=True, exist_ok=True)
+                        (destination / "joystick-adapter-measurements.json").write_text(
+                            json.dumps(rows, indent=2) + "\n", encoding="utf-8"
+                        )
+                continue
             if layout_names:
                 label = next((name for name in layout_names if re.match(re.escape(name) + r"(?:_|\.|$)", title)), None)
                 if label and path.stat().st_size <= 4_000_000:

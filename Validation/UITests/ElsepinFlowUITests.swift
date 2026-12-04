@@ -216,10 +216,26 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Wipe everything"].waitForExistence(timeout: 5))
     }
 
-    func testJoystickUsesUsualSpeedsBetweenEditsAndRestarts() {
+    func testJoystickUsesUsualSpeedsBetweenEditsAndRestarts() throws {
         launch("joystick-presets")
-        XCTAssertTrue(app.staticTexts["Joystick presets passed"].waitForExistence(timeout: 20),
-                      app.debugDescription)
+        let result = app.staticTexts["Joystick presets passed"]
+        XCTAssertTrue(result.waitForExistence(timeout: 35), app.debugDescription)
+        let data = Data(try XCTUnwrap(result.value as? String).utf8)
+        let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Double]])
+        XCTAssertEqual(rows.count, 3)
+        XCTAssertEqual(rows.compactMap { $0["targetMPH"] }, [3, 85, 200])
+        for row in rows {
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(row["acceptedWriteCount"]), 12)
+            for field in ["acceptedMPH", "acceptedWritesPerSecond", "medianWriteIntervalMilliseconds",
+                          "medianAdapterLatencyMilliseconds"] {
+                let value = try XCTUnwrap(row[field])
+                XCTAssertTrue(value.isFinite && value > 0, field)
+            }
+        }
+        let evidence = XCTAttachment(data: data, uniformTypeIdentifier: "public.json")
+        evidence.name = "joystick-adapter-measurements"
+        evidence.lifetime = .keepAlways
+        add(evidence)
     }
 
     private func launchRoutes(large: Bool = false, mixedLeg: Bool = false) {
