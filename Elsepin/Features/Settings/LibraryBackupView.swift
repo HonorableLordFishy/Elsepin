@@ -9,6 +9,7 @@ struct LibraryBackupView: View {
     @State private var document = LibraryBackupDocument()
     @State private var exporting = false
     @State private var confirmExport = false
+    @State private var selectedBackupFile: URL?
     @State private var reviewing = false
     @State private var selection = BackupImportSelection()
     @State private var exportScope = BackupExportScope.everything
@@ -133,10 +134,12 @@ struct LibraryBackupView: View {
             case .failure(let error): message = error.localizedDescription
             }
         }
-        .fileImporter(isPresented: $input.isChoosingFile, allowedContentTypes: ImportFileTypes.backupImport,
-            allowsMultipleSelection: false, onCompletion: input.picked,
-            onCancellation: input.cancelledFileSelection)
-        .fileDialogBrowserOptions(.displayFileExtensions)
+        .sheet(isPresented: $input.isChoosingFile, onDismiss: finishChoosingBackup) {
+            BackupDocumentPicker { url in
+                selectedBackupFile = url
+                input.isChoosingFile = false
+            }
+        }
         .sheet(isPresented: $showingJSONSite) {
             BackupJSONBrowser()
         }
@@ -151,6 +154,15 @@ struct LibraryBackupView: View {
             preparingExport = nil
             if !input.isChoosingFile { input.cancelPreparation() }
         }
+    }
+
+    private func finishChoosingBackup() {
+        guard let url = selectedBackupFile else {
+            input.cancelledFileSelection()
+            return
+        }
+        selectedBackupFile = nil
+        input.picked(.success([url]))
     }
 
     private func reviewLoadedPreview() {
@@ -189,6 +201,36 @@ struct LibraryBackupView: View {
             message = error.localizedDescription
         }
         preparingExport = nil
+    }
+}
+
+/// A backup is read once. Ask Files for an import copy so no editable
+/// document relationship is needed with the provider that owns the original.
+private struct BackupDocumentPicker: UIViewControllerRepresentable {
+    let finished: (URL?) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(finished: finished) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: ImportFileTypes.backupImport, asCopy: true)
+        picker.allowsMultipleSelection = false
+        picker.shouldShowFileExtensions = true
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ picker: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let finished: (URL?) -> Void
+
+        init(finished: @escaping (URL?) -> Void) { self.finished = finished }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            finished(urls.first)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finished(nil) }
     }
 }
 
