@@ -70,8 +70,14 @@ def project(raw):
     previous_time = -1
     previous_updates = {}
     for sequence, row in enumerate(rows, 1):
-        if not isinstance(row, dict) or set(row) != KEYS:
+        if not isinstance(row, dict) or set(row) not in (KEYS, KEYS | {"nativeFrame"}):
             raise ValueError("invalid_trace")
+        if "nativeFrame" in row:
+            frame = row["nativeFrame"]
+            if (not isinstance(frame, list) or len(frame) != 4
+                    or any(type(value) is not int or abs(value) > 4096 for value in frame)
+                    or any(value < 0 for value in frame[2:])):
+                raise ValueError("invalid_trace")
         if (not isinstance(row["event"], str) or row["event"] not in EVENTS
                 or not isinstance(row["usage"], str) or row["usage"] not in {"held", "moving"}
                 or not isinstance(row["live"], str) or row["live"] not in {"held", "moving", "unavailable"}

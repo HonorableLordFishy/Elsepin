@@ -1,4 +1,4 @@
-name: Diagnose Build 108 marker and map zoom on iOS 26.2
+name: Diagnose Build 108 native marker segments on iOS 26.2
 on:
   push:
     branches: [codex/build108-marker-zoom-probe]
@@ -49,7 +49,7 @@ jobs:
           # Runtime registrations can outlive an image during host cleanup.
           python3 scripts/wait_validation_runtime.py
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
-      # Diagnostic scope: startup, the three marker methods and one map benchmark.
+      # Diagnostic scope: startup and the three marker methods.
       # The SDK-26 generator uses the existing legacy resource/MetricKit paths.
       # This does not replace the full acceptance suite or SDK-27 production build.
       - name: Compile Release simulator app and tests
@@ -139,36 +139,3 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
-      - name: Run first and repeat zoom independently of marker results
-        id: map_zoom
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
-        timeout-minutes: 18
-        run: |
-          python3 scripts/responsiveness_ci.py run --focus map-zoom --directory "$RUNNER_TEMP/map-zoom"
-      - name: Report bounded zoom transition, workload and timing evidence
-        if: ${{ !cancelled() && steps.map_zoom.outcome != 'skipped' }}
-        timeout-minutes: 4
-        run: |
-          python3 scripts/responsiveness_ci.py report --focus map-zoom --directory "$RUNNER_TEMP/map-zoom"
-      - name: Export allowlisted synthetic map benchmark evidence
-        id: zoom_evidence
-        if: ${{ !cancelled() && steps.map_zoom.outcome != 'skipped' }}
-        timeout-minutes: 4
-        run: |
-          bundle="$RUNNER_TEMP/map-zoom/tests.xcresult"
-          test -f "$bundle/Info.plist" || exit 0
-          xcrun xcresulttool export attachments --path "$bundle" --output-path "$RUNNER_TEMP/zoom-attachments"
-          python3 scripts/export_map_zoom_evidence.py "$RUNNER_TEMP/zoom-attachments" "$RUNNER_TEMP/zoom-evidence"
-          if compgen -G "$RUNNER_TEMP/zoom-evidence/*" >/dev/null; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Share synthetic zoom crops and numeric results
-        if: ${{ !cancelled() && steps.zoom_evidence.outputs.ready == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: build108-marker-probe-zoom-evidence
-          path: |
-            ${{ runner.temp }}/zoom-evidence/*.png
-            ${{ runner.temp }}/zoom-evidence/*.json
-          retention-days: 3
-          if-no-files-found: error

@@ -1582,10 +1582,17 @@ final class ElsepinFlowUITests: XCTestCase {
                 return !frame.isEmpty && previousFrame == frame
             }, object: nil)
             let readyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 5)
+            let target = usage.phase == "marker_held" ? "held" : "moving"
+            if readyResult != .completed {
+                recordMarkerHit(target: target, phase: "readiness_failed", picker: usagePicker, segment: usage.button)
+            }
             XCTAssertEqual(readyResult, .completed)
             diagnosticPhase("\(usage.phase)_tap_requested")
             let leftHalf = usage.button.frame.midX < usagePicker.frame.midX
-            usagePicker.coordinate(withNormalizedOffset: CGVector(dx: leftHalf ? 0.25 : 0.75, dy: 0.5)).tap()
+            let tap = usagePicker.coordinate(withNormalizedOffset: CGVector(dx: leftHalf ? 0.25 : 0.75, dy: 0.5))
+            let screenPoint = tap.screenPoint
+            recordMarkerHit(target: target, phase: "before_tap", picker: usagePicker, segment: usage.button, tap: screenPoint)
+            tap.tap()
             diagnosticPhase("\(usage.phase)_tap_returned")
             let observation = MarkerPredicateObservation()
             let matchingState = XCTNSPredicateExpectation(
@@ -1617,9 +1624,35 @@ final class ElsepinFlowUITests: XCTestCase {
             if originalResult != .completed {
                 recordMarkerAXFailure(target: usage.phase == "marker_held" ? "held" : "moving")
             }
+            recordMarkerHit(target: target, phase: "after_wait", picker: usagePicker, segment: usage.button, tap: screenPoint)
             XCTAssertEqual(originalResult, .completed,
                            "The selected segment and preview should match \(usage.caption)")
             diagnosticPhase("\(usage.phase)_ready")
+        }
+    }
+
+    @MainActor
+    private func recordMarkerHit(target: String, phase: String, picker: XCUIElement, segment: XCUIElement,
+                                 tap: CGPoint? = nil) {
+        let pickerExists = picker.exists
+        let segmentExists = segment.exists
+        let controlFrame = pickerExists ? picker.frame : .zero
+        let segmentFrame = segmentExists ? segment.frame : .zero
+        func values(_ frame: CGRect) -> [CGFloat] { [frame.minX, frame.minY, frame.width, frame.height] }
+        let state = markerSnapshot(target: target)
+        let relativeTap = tap.map { [($0.x - controlFrame.minX) / max(1, controlFrame.width),
+                                     ($0.y - controlFrame.minY) / max(1, controlFrame.height)] } ?? [-1, -1]
+        let payload: [String: Any] = [
+            "journey": diagnosticJourney, "target": target, "phase": phase,
+            "picker_count": state?.pickerCount ?? 0, "target_count": state?.targetCount ?? 0,
+            "other_count": state?.otherCount ?? 0, "control": values(controlFrame), "segment": values(segmentFrame),
+            "picker_hittable": pickerExists && picker.isHittable, "segment_hittable": segmentExists && segment.isHittable,
+            "segment_enabled": segmentExists && segment.isEnabled, "segment_selected": segmentExists && segment.isSelected,
+            "tap": tap.map { [$0.x, $0.y] } ?? [-1, -1], "tap_relative": relativeTap,
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+           let json = String(data: data, encoding: .utf8) {
+            FileHandle.standardError.write(Data("ELSEPIN_MARKER_HIT \(json)\n".utf8))
         }
     }
 

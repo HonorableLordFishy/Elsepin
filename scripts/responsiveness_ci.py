@@ -119,6 +119,10 @@ MARKER_PICKER = re.compile(
     r"tap_x=(-?\d{1,4}\.\d{3}) tap_y=(-?\d{1,4}\.\d{3})$"
 )
 MARKER_AX = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_MARKER_AX (\{.*\})$")
+MARKER_HIT = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_MARKER_HIT (\{.*\})$")
+MARKER_HIT_FLAGS = {"picker_hittable", "segment_hittable", "segment_enabled", "segment_selected"}
+MARKER_HIT_COUNTS = {"picker_count", "target_count", "other_count"}
+MARKER_HIT_COORDINATES = {"control": 4, "segment": 4, "tap": 2, "tap_relative": 2}
 MARKER_AX_BOOLEANS = {"target_exists", "target_selected", "other_exists", "other_selected",
                       "preview_exists", "preview_has_held_caption", "preview_has_moving_caption"}
 MARKER_AX_COUNTS = {"picker_count", "preview_count"}
@@ -321,6 +325,24 @@ def safe_log_records(lines):
             payload = marker_predicate_payload(marker_predicate[1])
             if payload is not None:
                 result.append(("UI_MARKER_PREDICATE", payload))
+            continue
+        marker_hit = MARKER_HIT.search(line)
+        if marker_hit:
+            try:
+                payload = json.loads(marker_hit[1]) if len(marker_hit[1]) <= 4096 else None
+                keys = {"journey", "target", "phase"} | MARKER_HIT_FLAGS | MARKER_HIT_COUNTS | MARKER_HIT_COORDINATES.keys()
+                if (isinstance(payload, dict) and set(payload) == keys
+                        and payload["journey"] in ("marker_paged", "marker_active", "marker_idle")
+                        and payload["target"] in ("held", "moving")
+                        and payload["phase"] in ("readiness_failed", "before_tap", "after_wait")
+                        and all(type(payload[key]) is bool for key in MARKER_HIT_FLAGS)
+                        and all(type(payload[key]) is int and 0 <= payload[key] <= 128 for key in MARKER_HIT_COUNTS)
+                        and all(isinstance(payload[key], list) and len(payload[key]) == length
+                                and all(number(value) and abs(value) <= 4096 for value in payload[key])
+                                for key, length in MARKER_HIT_COORDINATES.items())):
+                    result.append(("UI_MARKER_HIT", payload))
+            except (ValueError, TypeError):
+                pass
             continue
         marker_ax = MARKER_AX.search(line)
         if marker_ax:

@@ -140,13 +140,21 @@ struct ValidationMarkerPickerProbe: UIViewRepresentable {
                             input: MarkerPickerInput = .none) {
             guard let usage else { return }
             let native: Int
+            var nativeFrame: [Int]?
             if let control {
                 native = (-1...1).contains(control.selectedSegmentIndex) ? control.selectedSegmentIndex : 2
+                if let window = control.window {
+                    let frame = control.convert(control.bounds, to: window)
+                    let dimensions = [frame.minX, frame.minY, frame.width, frame.height]
+                    if dimensions.allSatisfy({ $0.isFinite && abs($0) <= 4096 }) {
+                        nativeFrame = dimensions.map { Int($0.rounded()) }
+                    }
+                }
             } else { native = -2 }
             MarkerPickerTrace.record(probe: probe, generation: generation, event: event,
                                      native: native, usage: usage == .moving ? "moving" : "held",
                                      live: selection.map { $0.wrappedValue == .moving ? "moving" : "held" } ?? "unavailable",
-                                     updates: updates, input: input, matches: matches)
+                                     updates: updates, input: input, matches: matches, nativeFrame: nativeFrame)
         }
     }
 }
@@ -248,6 +256,7 @@ private enum MarkerPickerTrace {
         let updates: Int
         let input: MarkerPickerInput
         let matches: Int
+        let nativeFrame: [Int]?
         let milliseconds: Int
     }
     private static let allowed = ["marker_paged", "marker_active", "marker_idle"]
@@ -260,11 +269,11 @@ private enum MarkerPickerTrace {
 
     static func nextProbe() -> Int { probes += 1; return probes }
     static func record(probe: Int, generation: Int, event: Event, native: Int, usage: String,
-                       live: String, updates: Int, input: MarkerPickerInput, matches: Int) {
+                       live: String, updates: Int, input: MarkerPickerInput, matches: Int, nativeFrame: [Int]?) {
         guard enabled, rows.count < 80 else { return }
         rows.append(Row(sequence: rows.count + 1, probe: probe, generation: generation,
                         event: event, native: native, usage: usage, live: live,
-                        updates: updates, input: input, matches: matches,
+                        updates: updates, input: input, matches: matches, nativeFrame: nativeFrame,
                         milliseconds: Int((ProcessInfo.processInfo.systemUptime - started) * 1_000)))
         let snapshot = rows
         let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
