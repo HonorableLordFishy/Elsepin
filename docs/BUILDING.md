@@ -11,7 +11,9 @@ Source b26d359959ce7f2adda74527772d6568a53241ad passed
 [native run 47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031):
 production app/Live Activity extension, portable checks, Rust host/simulator checks,
 and all 16 UI cases. See [verification and measurements](RUST-APP-VERIFICATION-107.md).
-App and extension are 2.6.1 (107); no IPA has been packaged yet.
+App and extension are 2.6.1 (107). Package run 47231181809 passed, local receipt was
+verified, and temporary ciphertext was deleted. A new packaged code revision needs
+108 or higher in both targets.
 
 For this delivery, use the reviewed controls on codex/delivery-closeout-107.
 Only encrypted temporary pickup with deletion afterward is authorized. The receiver

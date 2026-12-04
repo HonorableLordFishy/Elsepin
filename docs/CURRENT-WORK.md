@@ -1,28 +1,30 @@
 # Current work
 
-Updated 3 December 2026. PROJECT_STATUS.md is the authoritative checkpoint.
+Updated 3 December 2026 (America/Los_Angeles). PROJECT_STATUS.md is authoritative.
 
-Rust source b26d359959ce7f2adda74527772d6568a53241ad passed native run 47190522031:
-production app/extension, 747 Swift, 127 Python, 7 Rust unit checks, host and simulator
-adapter verification, and all 16 UI checks with no failures/skips. The actual moving
-route test verifies shared Rust index reuse and queries. Measurements are recorded
-in docs/RUST-APP-VERIFICATION-107.md. Keep this exact source pinned for packaging.
+**Elsepin 2.6.1 (107) is built and verified locally.** Rust is integrated in production.
+Exact app source b26d359959ce7f2adda74527772d6568a53241ad passed native run 47190522031:
+production app/extension, 747 Swift, 127 Python, 7 Rust tests, host/simulator adapter
+checks and all 16 UI cases. The moving test verifies actual shared Rust index use.
 
-The Windows workspace reconnected. All four worktrees were fast-forwarded, the existing
-receiver key matches its committed public counterpart, and all 18 delivery checks
-passed again locally. Keep the private key local and ignored.
+Package run 47231181809 passed at controls 895f9f0174e13f3ff2739da09fdc703c0f6dd7ca.
+Local ciphertext digest, authenticated decryption, IPA hash/size, both bundle
+identities/builds and embedded helper checks passed. File Elsepin-2.6.1-build-107.ipa
+is 20,331,691 bytes, SHA-256:
+66f56f9c6b3f72e9b69e6549d7ca7cc06eab9b0e7a0d598bffaefa92c01d6560.
 
-Encrypted package run 47231181809 is active on codex/build107-encrypted-delivery at
-895f9f0174e13f3ff2739da09fdc703c0f6dd7ca. Exact-source verification and encryption checks
-passed; app/extension compilation is running. No IPA delivery is complete yet.
-After success, retain trusted IPA size/hash, run/head and exact ciphertext artifact
-ID/digest; download, verify, decrypt locally, verify both bundle identities/builds
-and embedded helper bytes, then commit the exact verified receipt for bounded
-artifact deletion and confirm absence. Never upload the raw IPA publicly.
+Cleanup run 47232341199 passed, deleting exact ciphertext artifact 15786542303 and
+verifying absence. The artifact list is empty. No raw IPA/public release was uploaded.
+The local deliverables folder has the verified IPA; exact paths and diagnostics are
+in the private local checkpoint. Private chat upload failed without a success receipt;
+no matching Library IPA was found. Do not falsely report a saved attachment or blindly retry.
 
-Version/build 2.6.1 (107) has never been packaged as of this checkpoint. Preserve
-previous packages until replacement is verified. No paid runner or public release.
-The optional Intel comparison failed during XCTest startup (exit 65, no named
-assertion); its portable/Rust/build checks passed. Do not chase unchanged diagnostic
-runs. Physical-phone battery/heat, pairing and session acceptance remain unmeasured;
-built-in VPN is unimplemented.
+Build 107 is now packaged: new packaged code requires 108 or higher in both targets.
+The source and handoffs are on codex/closeout-107 and codex/rust-app-107.
+The receiver key is local/ignored and must remain private. Earlier packages remain.
+
+Physical iPhone signing/install, pairing, long sessions, location restoration and
+battery/heat acceptance are outstanding. Built-in VPN is unimplemented; preserve
+external LocalDevVPN. Intel comparison failed at XCTest startup without a named
+assertion despite passing Rust/build checks; do not rerun unchanged diagnostics.
+See docs/RUST-APP-VERIFICATION-107.md for measured performance and test scope.

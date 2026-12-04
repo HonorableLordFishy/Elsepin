@@ -1,35 +1,39 @@
 # Elsepin continuation checkpoint
 
-Updated 3 December 2026. Read this first, then AGENTS.md and docs/CURRENT-WORK.md.
-The user's goal is to finish the app fixes, integrate the new Rust route code into
-the actual app, verify it, deliver an IPA, and preserve handoffs throughout.
+Updated 3 December 2026 (America/Los_Angeles). Read this, AGENTS.md and
+docs/CURRENT-WORK.md before changing the app.
 
-## Current candidates and runs
+## Final verified package
 
-| Candidate | Native run | Last observed state |
-| --- | --- | --- |
-| b26d359959ce7f2adda74527772d6568a53241ad, codex/rust-app-107 | [47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production job 144554427105 passed. Functional job 144554427670 completed successfully: 747 Swift, 127 Python, 7 Rust unit tests, Rust host AND iOS simulator adapter verification, simulator compilation/live exports, and all 16/16 UI checks with zero failures or skips. |
-| 88523db48a0616977a3c8d705dabcd2606fa0543, codex/rust-intel-107 | [47191427020](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47191427020) | Production job 144557675488 passed with all three live Rust exports (31,719,832-byte app executable). Functional job 144557675416 passed portable tests, Rust host/simulator adapter checks, production/simulator compilation and setup recovery. Functional job then failed during first XCTest launch (exit 65, runner_or_process_failure, no named test result); later UI batches were skipped. |
+**Elsepin 2.6.1 (107) is built, downloaded, decrypted and verified locally.**
+Exact app source: b26d359959ce7f2adda74527772d6568a53241ad.
+The source is integrated on codex/closeout-107 and codex/rust-app-107; subsequent
+commits only update documentation. No official release was published.
 
-The verified app and latest handoff are also fast-forwarded to codex/closeout-107.
-Later branch commits only update documentation; packaging remains pinned to b26d3599.
+| Evidence | Result |
+| --- | --- |
+| [Native run 47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031) | Production app/extension passed; 747 Swift, 127 Python, 7 Rust tests; host/simulator adapter checks; all 16 UI methods passed, zero failures/skips |
+| [Package run 47231181809](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47231181809) | Passed at delivery controls 895f9f0174e13f3ff2739da09fdc703c0f6dd7ca; exact-source gate, 18 delivery checks, package identity/helper validation and all 3 live Rust exports passed |
+| Local receipt | Ciphertext archive digest, authenticated decryption, IPA digest/size, both bundle identities/builds and embedded helper bytes all passed |
+| [Cleanup run 47232341199](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47232341199) | Passed; artifact 15786542303 deleted and absence confirmed; artifact list is empty |
 
-Both candidates have identical app and test code. Only workflow/handoff files differ.
-The comparison branch uses standard free macos-15-intel (4 CPUs, 14 GB RAM); the
-other uses standard macos-15 ARM (3 CPUs, 7 GB). Production remains on xcode-27.
-Xcode 26.3 / iOS 26.2 / iPhone 17 are selected for functional validation. No paid
-runner or billing change. Check live status before acting.
+Verified file: **Elsepin-2.6.1-build-107.ipa**, 20,331,691 bytes.
+SHA-256: `66f56f9c6b3f72e9b69e6549d7ca7cc06eab9b0e7a0d598bffaefa92c01d6560`.
+Ciphertext ZIP SHA-256:
+`a9bddeafeff81025d27919f478195ca27abc6ee81f5935a7f65bfab1bd9d2da1`.
+Receipt commit: 1fad0658c0f71b035b02b72b876a8bc463dc38e0 on
+codex/build107-encrypted-delivery.
 
-The Windows workspace reconnected and all four worktrees were fast-forwarded safely.
-The original receiver key matches the committed public recipient; all 18 delivery
-tests passed again locally. Encrypted package run
-[47231181809](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47231181809)
-is active from delivery controls 895f9f0174e13f3ff2739da09fdc703c0f6dd7ca.
-The exact-source native gate and encryption checks passed; compilation is running.
-No IPA delivery or ciphertext cleanup is complete yet.
+The Windows workspace reconnected, and local source worktrees were fast-forwarded
+without removing the ignored receiver key. The existing key matched the committed
+public recipient. A verified IPA copy is in the task's local deliverables folder;
+the private local checkpoint records exact paths and retained diagnostics.
+Earlier packages were preserved. Private in-chat upload failed without a success
+receipt; no matching Library IPA was found. Do not claim an attachment/Library save
+or blindly retry an uncertain write. The local IPA remains intact and verified.
 
-Version remains **2.6.1 (107)** in app and extension; never packaged. Every subsequent
-new packaged code revision needs a larger number. Do not publish a release.
+**Build 107 is now consumed. Any new packaged code revision must use 108 or higher
+in both app and extension.** An exact-source retry may retain 107.
 
 ## Rust integration now implemented
 
@@ -122,42 +126,27 @@ and even 2x for a millisecond-scale operation can be modest overall. Caching/red
 background work may matter more for energy. No physical battery/heat improvement is
 measured. Production, host/simulator adapter and all 16 UI checks pass. Device acceptance remains unmeasured.
 
-## Delivery controls and limits
+## Delivery controls, acceptance and next actions
 
-The user explicitly approved public source/handoff publication and native tests,
-and separately approved temporary encrypted GitHub pickup with deletion afterward.
-Raw IPA GitHub/Filebin upload remains prohibited. Do not run normal build-ipa.yml.
+The owner approved public source/handoffs and native tests, plus temporary encrypted
+GitHub pickup with deletion afterward. Only ciphertext was uploaded; it has now been
+deleted after verified receipt. Never upload a raw IPA publicly, expose the private
+receiver key, enable paid runners or publish an official release without authorization.
+The normal raw-upload build workflow remains inappropriate for this delivery.
 
-Inactive controls are at 83fb103b22857d0b965f5681ff16d63f0b2557ef on
-codex/delivery-closeout-107. All 18 encryption/receipt/deletion tests passed in
-[47195832009](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47195832009),
-job 144573536673, with zero failures.
-The delivery worktree retains the ignored private receiver key, which must never be uploaded
-or printed. Only its public counterpart is committed. Do not rotate the key just because
-the workstation disconnected.
+The optional Intel comparison 47191427020 at 88523db4 passed production, portable,
+Rust host/simulator and simulator compilation checks, then failed at XCTest startup
+with exit 65 and runner_or_process_failure, without a named assertion. Later UI
+batches were skipped. Its exact cause is unresolved; this is not the package source.
+Do not repeat unchanged diagnostics or the already passing ARM suite merely to
+obtain another green run.
 
-Controls now bind to b26d3599 / codex/rust-app-107 / run 47190522031. The package
-workflow requires that exact source and both native jobs to succeed, and rechecks all
-three live Rust exports before sealing. Its trigger accepts a reviewed public-key OR
-build-workflow change. Do not activate codex/build107-encrypted-delivery until native
-success AND receiver workspace/key access are available; never bypass the gate. After encrypted pickup:
-verify ciphertext digest, authenticated metadata, decrypted IPA byte count/hash, both
-bundle identities and embedded helpers; delete the exact ciphertext artifact with the
-verified receipt. Preserve prior packages until the replacement is complete.
+Next: sign/install the verified IPA with SideStore, retaining the extension, then
+record physical-phone acceptance. Real pairing, long sessions, real-location
+restoration, provider behavior and battery/heat remain unmeasured. Built-in VPN
+is unimplemented; preserve working external LocalDevVPN and consult
+docs/BUILT-IN-TUNNEL.md for entitlement/provisioning/device-prototype prerequisites.
+No whole-app or battery gain is claimed from the route-index microbenchmarks.
 
-Ad-hoc packaging requires SideStore device signing. Physical installation/pairing,
-sessions, real-location restoration, Files providers and battery/heat acceptance are
-unmeasured. Built-in VPN remains unimplemented; entitlement/provisioning and a signed
-device prototype are required (docs/BUILT-IN-TUNNEL.md). Keep external LocalDevVPN working.
-The sandbox could not write the old desktop destination even before disconnect.
-
-## Next actions
-
-1. The ARM candidate is fully verified; preserve b26d3599 as the packaging source.
-2. Intel comparison completed with a startup runner/process failure, without a named
-   failing assertion. Its exact cause is unresolved; do not rerun unchanged merely to
-   chase a green diagnostic run. The ARM suite fully passed on the package source.
-3. Save exact source/run/results here after each meaningful result.
-4. Once native verification and workstation access are available, activate the prepared
-   delivery controls, build, receive/decrypt/verify IPA, delete temporary ciphertext,
-   and deliver. Rebind/retest controls only if the candidate changes.
+Preserve the local IPA and receipt. Further code changes require relevant tests and
+a new package number; no additional native rerun is needed for these documentation edits.

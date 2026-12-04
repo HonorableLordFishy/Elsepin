@@ -3,7 +3,7 @@
 Verified 3 December 2026 at source `b26d359959ce7f2adda74527772d6568a53241ad`.
 [Native run 47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031)
 completed successfully. The app and Live Activity extension remain 2.6.1 (107);
-this source has not yet been packaged into an IPA.
+this source was packaged successfully in run 47231181809 and verified locally.
 
 ## Results
 
@@ -55,12 +55,12 @@ not a guarantee for all routes, devices, Files providers, pairing or real sessio
 
 ## Delivery state
 
-The verified app source is b26d3599 even though later branch heads contain only
-documentation. Inactive controls 83fb103b bind to that exact source and successful
-native run. The receiver workspace disconnected; its private key remains there.
-Do not activate packaging until it can receive/decrypt/verify the result. Only
-ciphertext may be temporarily uploaded, and its exact artifact must be deleted
-after successful receipt. No raw IPA or public release is authorized.
+Package run 47231181809 passed from exact source b26d3599. The resulting IPA is
+20,331,691 bytes, SHA-256 66f56f9c6b3f72e9b69e6549d7ca7cc06eab9b0e7a0d598bffaefa92c01d6560.
+Authenticated local decryption, digest/size, both bundle identities/builds and embedded
+helper verification passed. Cleanup run 47232341199 deleted ciphertext artifact
+15786542303 and confirmed absence. The verified local IPA is ready for device signing;
+private chat upload failed without a successful save receipt. No public release exists.
 
 The optional Intel comparison 47191427020 at 88523db4 used identical app/test code.
 Production, portable, Rust host/simulator and simulator compilation checks passed.
