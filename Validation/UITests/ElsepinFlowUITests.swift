@@ -814,10 +814,32 @@ final class ElsepinFlowUITests: XCTestCase {
         verifyCompactMapTray(primary: stop, evidence: "joystick-tray")
         let handle = app.buttons["map.trayHandle"]
         handle.tap()
-        let moveUp = app.buttons["Move up on map"]
-        XCTAssertTrue(moveUp.waitForExistence(timeout: 5))
-        XCTAssertTrue(moveUp.isEnabled)
-        XCTAssertEqual(handle.label, "Expand controls")
+        let directions = app.buttons.matching(identifier: "Move up on map")
+        let compactReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            handle.label == "Expand controls" && directions.count == 1 && directions.firstMatch.isEnabled
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [compactReady], timeout: 5), .completed,
+                       "The compact pad must expose one enabled direction after the transition")
+        let changes = app.staticTexts["validation.joystickTrayPointChanges"]
+        XCTAssertTrue(changes.waitForExistence(timeout: 5))
+        let before = Int(changes.label) ?? -1
+        XCTAssertGreaterThanOrEqual(before, 0)
+
+        // The compact pad is 82 pt wide, aligned to the tray's trailing edge,
+        // and sits 10 pt above the Standard tray. Hold inside its upper ring
+        // to exercise the actual touch gesture, independently of accessibility.
+        let tray = app.descendants(matching: .any)["map.actionTray"].firstMatch.frame
+        let window = app.frame
+        let point = CGPoint(x: tray.maxX - 41, y: tray.minY - 10 - 41 - 22)
+        XCTAssertTrue(window.contains(point))
+        let touch = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: point.x - window.minX, dy: point.y - window.minY))
+        touch.press(forDuration: 0.95)
+        let moved = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            (Int(changes.label) ?? -1) > before
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [moved], timeout: 5), .completed,
+                       "A touch on the compact pad must move the last confirmed synthetic position")
         confirmStop()
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
     }

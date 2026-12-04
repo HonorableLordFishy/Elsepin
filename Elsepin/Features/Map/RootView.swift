@@ -509,6 +509,9 @@ struct BottomControlsView: View {
             } else {
             if session.joystickActive && collapsed {
                 JoystickPad(radius: 27, inputEnabled: joystickInputEnabled) { session.updateJoystick(vector: $0) }
+#if ELSEPIN_UI_TESTING
+                    .modifier(ValidationJoystickTrayProbe(point: session.simulated.map { RoutePoint($0) }))
+#endif
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             VStack(spacing: 0) {
@@ -914,8 +917,17 @@ struct BottomControlsView: View {
                         speedButton
                     }
                     Spacer(minLength: 0)
-                    JoystickPad(radius: 32, inputEnabled: joystickInputEnabled && !collapsed) { session.updateJoystick(vector: $0) }
-                        .frame(width: 96, height: 96)
+                    Group {
+                        if collapsed {
+                            // Preserve the expandable height without leaving a
+                            // second set of joystick accessibility controls mounted.
+                            Color.clear.allowsHitTesting(false).accessibilityHidden(true)
+                        } else {
+                            JoystickPad(radius: 32, inputEnabled: joystickInputEnabled) { session.updateJoystick(vector: $0) }
+                                .transition(.identity)
+                        }
+                    }
+                    .frame(width: 96, height: 96)
                 }
             } else if session.journey != nil {
                 HStack(spacing: 8) {

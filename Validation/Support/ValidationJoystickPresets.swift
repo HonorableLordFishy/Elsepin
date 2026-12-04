@@ -3,6 +3,28 @@
 #endif
 import SwiftUI
 
+struct ValidationJoystickTrayProbe: ViewModifier {
+    let point: RoutePoint?
+    @State private var acceptedPointChanges = 0
+
+    func body(content: Content) -> some View {
+        if ValidationFixture.scenario == "held-location" {
+            content
+                .onChange(of: point) { previous, latest in
+                    if previous != nil, latest != nil { acceptedPointChanges += 1 }
+                }
+                .overlay(alignment: .topLeading) {
+                    Text(String(acceptedPointChanges))
+                        .foregroundStyle(.clear)
+                        .accessibilityIdentifier("validation.joystickTrayPointChanges")
+                        .allowsHitTesting(false)
+                }
+        } else {
+            content
+        }
+    }
+}
+
 struct ValidationJoystickPresets: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
