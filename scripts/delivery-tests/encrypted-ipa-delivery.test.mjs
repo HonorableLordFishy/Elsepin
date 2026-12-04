@@ -11,14 +11,16 @@ const runID = '108000000';
 const head = 'a'.repeat(40);
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-function run(command, args, expectedStatus = 0) {
-  const result = spawnSync(command, args, { encoding: 'utf8' });
+function run(command, args, expectedStatus = 0, env = process.env) {
+  const result = spawnSync(command, args, { encoding: 'utf8', env });
   if (result.error) throw result.error;
   assert.equal(result.status, expectedStatus, result.stderr);
   return result;
 }
 
-test('encrypted IPA acceptance and rejection boundaries', async (t) => {
+for (const build of ['108', '109']) test(`build ${build} encrypted IPA acceptance and rejection boundaries`, async (t) => {
+  const env = { ...process.env, ELSEPIN_DELIVERY_BUILD: build };
+  const node = (args, status) => run(process.execPath, args, status, env);
   const directory = await mkdtemp(join(process.cwd(), 'delivery-test-'));
   try {
     const fixtureScripts = join(directory, 'scripts');
@@ -42,13 +44,15 @@ test('encrypted IPA acceptance and rejection boundaries', async (t) => {
     git('-c', 'user.name=Elsepin Fixture', '-c', 'user.email=fixture@example.invalid',
       '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Fixture');
     const source = git('rev-parse', 'HEAD').stdout.trim();
-    const bindingPath = join(fixtureControls, 'build108-native.json');
+    const bindingPath = join(fixtureControls, `build${build}-native.json`);
     await writeFile(bindingPath, JSON.stringify({ source, native_run: runID }));
     const script = join(fixtureScripts, 'encrypted-ipa-delivery.mjs');
     const ipa = join(directory, 'original.ipa');
     const invalidIPA = join(directory, 'wrong-build.ipa');
     const duplicateIPA = join(directory, 'duplicates.ipa');
     const wrongID = join(directory, 'wrong-id.ipa');
+    const withoutProvider = join(directory, 'no-provider.ipa');
+    const simulatorIPA = join(directory, 'simulator.ipa');
     const publicKey = join(directory, 'dummy-public.pem');
     const privateKey = join(directory, 'dummy-private.pem');
     const otherPublicKey = join(directory, 'other-public.pem');
@@ -59,28 +63,48 @@ test('encrypted IPA acceptance and rejection boundaries', async (t) => {
     const rejected = join(directory, 'rejected.ipa');
     const python = process.env.ELSEPIN_PYTHON || 'python3';
     run(python, ['-c', `
-import plistlib, sys, zipfile
-for index, path in enumerate(sys.argv[1:]):
+import plistlib, struct, sys, zipfile
+build = sys.argv[1]
+for index, path in enumerate(sys.argv[2:]):
     with zipfile.ZipFile(path, 'w') as archive:
-        for bundle, identifier, build in [
-            ('Payload/Elsepin.app', 'com.n3mostudio.shift' if index != 3 else 'com.invalid.app', '108'),
-            ('Payload/Elsepin.app/PlugIns/ElsepinActivity.appex', 'com.n3mostudio.shift.activity', '107' if index == 1 else '108'),
-        ]:
+        app = 'Payload/Elsepin.app'
+        bundles = [
+            (app, 'com.n3mostudio.shift' if index != 3 else 'com.invalid.app', None),
+            (app + '/PlugIns/ElsepinActivity.appex', 'com.n3mostudio.shift.activity', {
+                'NSExtensionPointIdentifier': 'com.apple.widgetkit-extension',
+            }),
+        ]
+        if build == '109' and index != 4:
+            bundles.append((app + '/PlugIns/ElsepinTunnelCheckProvider.appex', 'com.n3mostudio.shift.tunnelcheck', {
+                'NSExtensionPointIdentifier': 'com.apple.networkextension.packet-tunnel',
+                'NSExtensionPrincipalClass': 'ElsepinTunnelCheckProvider.PacketTunnelProvider',
+            }))
+        for bundle, identifier, extension in bundles:
             binary = bundle.rsplit('/', 1)[1].split('.')[0]
-            archive.writestr(bundle + '/' + binary, b'dummy executable')
-            plist = {'CFBundleExecutable': binary, 'CFBundleShortVersionString': '2.6.1', 'CFBundleVersion': build, 'CFBundleIdentifier': identifier}
+            contents = b'dummy executable'
+            if build == '109':
+                platform = 7 if index == 5 and binary == 'ElsepinTunnelCheckProvider' else 2
+                contents = struct.pack('<14I', 0xFEEDFACF, 0x0100000C, 0, 2, 1, 24, 0, 0,
+                                       0x32, 24, platform, 18 << 16, 27 << 16, 0)
+                archive.writestr(bundle + '/_CodeSignature/CodeResources', b'dummy signature resources')
+            archive.writestr(bundle + '/' + binary, contents)
+            bundle_build = '107' if index == 1 and binary == 'ElsepinActivity' else build
+            plist = {'CFBundleExecutable': binary, 'CFBundleShortVersionString': '2.6.1',
+                     'CFBundleVersion': bundle_build, 'CFBundleIdentifier': identifier}
+            if extension:
+                plist['NSExtension'] = extension
             archive.writestr(bundle + '/Info.plist', plistlib.dumps(plist, fmt=plistlib.FMT_BINARY))
         for helper in ['Elsepin-Windows-Helper.zip', 'Elsepin-FindMy-Cloud.zip']:
             archive.writestr('Payload/Elsepin.app/' + helper, helper.encode())
         if index == 2:
             archive.writestr('Payload/Elsepin.app/Info.plist', b'duplicate')
-`, ipa, invalidIPA, duplicateIPA, wrongID]);
+`, build, ipa, invalidIPA, duplicateIPA, wrongID, withoutProvider, simulatorIPA]);
     const bytes = await readFile(ipa);
     const digest = hash(bytes);
-    run(process.execPath, [script, 'keygen', publicKey, privateKey]);
-    run(process.execPath, [script, 'keygen', otherPublicKey, otherPrivateKey]);
-    const seal = (input, output, status = 0) => run(process.execPath, [script, 'seal', input, publicKey, output, runID, head], status);
-    const retrieve = (target, options = {}) => run(process.execPath, [script, 'open',
+    node([script, 'keygen', publicKey, privateKey]);
+    node([script, 'keygen', otherPublicKey, otherPrivateKey]);
+    const seal = (input, output, status = 0) => node([script, 'seal', input, publicKey, output, runID, head], status);
+    const retrieve = (target, options = {}) => node([script, 'open',
       options.envelope ?? envelope, options.key ?? privateKey, target,
       String(options.bytes ?? bytes.length), options.digest ?? digest, options.run ?? runID, options.head ?? head,
     ], options.status ?? 0);
@@ -92,9 +116,15 @@ for index, path in enumerate(sys.argv[1:]):
         await assert.rejects(readFile(envelope), { code: 'ENOENT' });
       }
     });
+    if (build === '109') await t.test('rejects missing packet tunnel provider and simulator-only provider', async () => {
+      for (const invalid of [withoutProvider, simulatorIPA]) {
+        seal(invalid, envelope, 1);
+        await assert.rejects(readFile(envelope), { code: 'ENOENT' });
+      }
+    });
     await t.test('round trip verifies exact bytes and trusted metadata', async () => {
       const result = JSON.parse(seal(ipa, envelope).stdout);
-      assert.deepEqual(result, { source, version: '2.6.1', build: '108', bytes: bytes.length, sha256: digest, run: runID, head });
+      assert.deepEqual(result, { source, version: '2.6.1', build, bytes: bytes.length, sha256: digest, run: runID, head });
       assert.deepEqual(JSON.parse(retrieve(recovered).stdout), result);
       assert.deepEqual(await readFile(recovered), bytes);
     });
@@ -114,18 +144,18 @@ for index, path in enumerate(sys.argv[1:]):
       const artifactLog = join(directory, 'artifact.json');
       const receipt = join(directory, 'receipt.json');
       const output = join(directory, 'pickup-candidate.ipa');
-      await writeFile(sealLog, JSON.stringify({ source, version: '2.6.1', build: '108', bytes: bytes.length,
+      await writeFile(sealLog, JSON.stringify({ source, version: '2.6.1', build, bytes: bytes.length,
         sha256: digest, run: runID, head }));
       run(python, ['-c', [
         'import sys, zipfile',
         'with zipfile.ZipFile(sys.argv[1], "w") as archive:',
-        '    archive.write(sys.argv[2], "Elsepin-2.6.1-build-108.encrypted")',
+        `    archive.write(sys.argv[2], "Elsepin-2.6.1-build-${build}.encrypted")`,
       ].join('\n'), artifactZip, envelope]);
       const originalZip = await readFile(artifactZip);
       const artifact_digest = 'sha256:' + hash(originalZip);
       await writeFile(artifactLog, JSON.stringify({ artifact_id: '12345', artifact_digest }));
       const receive = (status = 0) => run(python, [join(fixtureScripts, 'receive-verified-pickup.py'),
-        '--node', process.execPath, '--ciphertext-zip', artifactZip, '--private-key', privateKey,
+        '--build', build, '--node', process.execPath, '--ciphertext-zip', artifactZip, '--private-key', privateKey,
         '--source-checkout', sourceCheckout, '--sealing-log', sealLog, '--artifact-log', artifactLog,
         '--output', output, '--receipt', receipt], status);
       await writeFile(artifactZip, Buffer.concat([originalZip, Buffer.from([0])]));
@@ -142,7 +172,7 @@ for index, path in enumerate(sys.argv[1:]):
       receive();
       assert.deepEqual(await readFile(output), bytes);
       assert.deepEqual(JSON.parse(await readFile(receipt)), {
-        source, version: '2.6.1', build: '108', bytes: bytes.length, sha256: digest, run: runID, head,
+        source, version: '2.6.1', build, bytes: bytes.length, sha256: digest, run: runID, head,
         artifact_id: 12345, artifact_digest, verified_locally: true,
       });
     });
@@ -194,7 +224,7 @@ for index, path in enumerate(sys.argv[1:]):
       const key = randomBytes(32);
       const iv = randomBytes(12);
       const wrappedKey = publicEncrypt({ key: await readFile(publicKey), padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key);
-      const header = Buffer.from(JSON.stringify({ format: 'elsepin-encrypted-ipa-2', source, version: '2.6.1', build: '108',
+      const header = Buffer.from(JSON.stringify({ format: 'elsepin-encrypted-ipa-2', source, version: '2.6.1', build,
         bytes: plaintext.length, sha256: hash(plaintext), run: runID, head, iv: iv.toString('base64'), wrappedKey: wrappedKey.toString('base64') }));
       const cipher = createCipheriv('aes-256-gcm', key, iv);
       cipher.setAAD(header);

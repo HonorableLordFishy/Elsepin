@@ -3,22 +3,37 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 export const repository = 'HonorableLordFishy/Elsepin';
-export const sourceBranch = 'codex/build108-phone-feedback';
-export const deliveryBranch = 'codex/build108-encrypted-delivery';
+const targets = {
+  108: {
+    sourceBranch: 'codex/build108-phone-feedback',
+    deliveryBranch: 'codex/build108-encrypted-delivery',
+    deliveryWorkflow: 'build108-encrypted-delivery.yml',
+    nativeWorkflow: 'validate-ios26-functional.yml',
+  },
+  109: {
+    sourceBranch: 'codex/development-tunnel-settings',
+    deliveryBranch: 'codex/build109-vpn-private',
+    deliveryWorkflow: 'build109-vpn-private.yml',
+    nativeWorkflow: 'check-development-tunnel.yml',
+  },
+};
+export const build = process.env.ELSEPIN_DELIVERY_BUILD ?? '108';
+assert(Object.hasOwn(targets, build), 'Unknown encrypted delivery build');
+const target = targets[build];
+export const { sourceBranch, deliveryBranch } = target;
 export const version = '2.6.1';
-export const build = '108';
-export const envelopeName = 'Elsepin-2.6.1-build-108.encrypted';
-export const artifactName = 'Elsepin-108-encrypted-pickup';
-export const deliveryWorkflow = '.github/workflows/build108-encrypted-delivery.yml';
-export const nativeWorkflow = '.github/workflows/validate-ios26-functional.yml';
+export const envelopeName = `Elsepin-${version}-build-${build}.encrypted`;
+export const artifactName = `Elsepin-${build}-encrypted-pickup`;
+export const deliveryWorkflow = `.github/workflows/${target.deliveryWorkflow}`;
+export const nativeWorkflow = `.github/workflows/${target.nativeWorkflow}`;
 
 export async function loadNativeBinding() {
-  const binding = JSON.parse(await readFile(new URL('../.github/delivery/build108-native.json', import.meta.url), 'utf8'));
+  const binding = JSON.parse(await readFile(new URL(`../.github/delivery/build${build}-native.json`, import.meta.url), 'utf8'));
   assert.deepEqual(Object.keys(binding).sort(), ['native_run', 'source']);
   assert(typeof binding.source === 'string' && /^[0-9a-f]{40}$/.test(binding.source) &&
-    binding.source !== '0'.repeat(40), 'Build 108 native source is not bound');
+    binding.source !== '0'.repeat(40), `Build ${build} native source is not bound`);
   assert(typeof binding.native_run === 'string' && /^[1-9][0-9]*$/.test(binding.native_run),
-    'Build 108 native run is not bound');
+    `Build ${build} native run is not bound`);
   return binding;
 }
 
