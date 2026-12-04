@@ -2,8 +2,14 @@ import MapKit
 import SwiftUI
 
 struct RoutePlaceSearchSheet: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.interfaceScale) private var scale
+    @Environment(\.dynamicTypeSize) private var inheritedTypeSize
+    @Environment(\.systemDynamicTypeSize) private var systemTypeSize
+    @EnvironmentObject private var preferences: SessionPreferences
+    private var scale: InterfaceScale { preferences.interfaceScale }
+    private var typeSize: DynamicTypeSize {
+        // Resolve the current preference inside the sheet from the unadjusted system size.
+        systemTypeSize.map { scale.textSize(relativeTo: $0) } ?? inheritedTypeSize
+    }
     let title: String
     let onChoose: (RoutePlace) -> Void
     let onPreviewTeleport: ((RoutePlace) -> Void)?
@@ -34,6 +40,10 @@ struct RoutePlaceSearchSheet: View {
     @State private var searchResults: [PlaceSearchResult]?
     @State private var searchArea: MKCoordinateRegion?
     @State private var showSearchArea = false
+    #if ELSEPIN_UI_TESTING
+    // The accessibility result frame includes the full row and its minimum tap area.
+    @State private var firstResultTitleHeight: CGFloat = 0
+    #endif
     @FocusState private var searchFocused: Bool
     private var isResolving: Bool { searchTask != nil }
     @MainActor private static var recentSearches = PlaceSearchCache<PlaceSearchPage>()
@@ -121,9 +131,13 @@ struct RoutePlaceSearchSheet: View {
                         Section("Search results") {
                             ForEach(searchResults) { result in
                                 Button { choose(result) } label: {
-                                    placeRow(result.place.name, subtitle: result.address)
+                                    placeRow(result.place.name, subtitle: result.address,
+                                             measuresTitle: result.id == searchResults.first?.id)
                                 }
                                 .accessibilityIdentifier("placeSearch.result")
+                                #if ELSEPIN_UI_TESTING
+                                .accessibilityValue(result.id == searchResults.first?.id ? "\(firstResultTitleHeight)" : "")
+                                #endif
                             }
                         }
                     } else if searchResults == nil {
@@ -190,8 +204,11 @@ struct RoutePlaceSearchSheet: View {
                 DeviceOriginSheet { place in pendingDeviceOrigin = place; showDeviceLocation = false }
                     .presentationDetents([.medium, .large])
             }
+            .dynamicTypeSize(typeSize)
+            .environment(\.interfaceScale, scale)
             .onDisappear { searchFocused = false; cancelSearch() }
         }
+        .dynamicTypeSize(typeSize)
     }
 
     private var areaControls: some View {
@@ -230,12 +247,18 @@ struct RoutePlaceSearchSheet: View {
         .font(.subheadline).buttonStyle(.borderless).padding(.horizontal, 16)
     }
 
-    private func placeRow(_ name: String, subtitle: String, symbol: String = "mappin.and.ellipse", kind: String? = nil) -> some View {
+    private func placeRow(_ name: String, subtitle: String, symbol: String = "mappin.and.ellipse",
+                          kind: String? = nil, measuresTitle: Bool = false) -> some View {
         let detail = [kind, subtitle.isEmpty ? nil : subtitle].compactMap { $0 }.joined(separator: " · ")
         return HStack(spacing: 12) {
             Image(systemName: symbol).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: scale.compactMetric(regular: 4, compact: 4, textSize: typeSize)) {
                 Text(name).font(.body.weight(.medium)).foregroundStyle(.primary)
+                    #if ELSEPIN_UI_TESTING
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                        if measuresTitle { firstResultTitleHeight = height }
+                    }
+                    #endif
                 if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)

@@ -26,10 +26,19 @@ private struct InterfaceScaleKey: EnvironmentKey {
     static let defaultValue = InterfaceScale.standard
 }
 
+private struct SystemDynamicTypeSizeKey: EnvironmentKey {
+    static let defaultValue: DynamicTypeSize? = nil
+}
+
 extension EnvironmentValues {
     var interfaceScale: InterfaceScale {
         get { self[InterfaceScaleKey.self] }
         set { self[InterfaceScaleKey.self] = newValue }
+    }
+
+    var systemDynamicTypeSize: DynamicTypeSize? {
+        get { self[SystemDynamicTypeSizeKey.self] }
+        set { self[SystemDynamicTypeSizeKey.self] = newValue }
     }
 }
 
@@ -43,6 +52,7 @@ struct AppearancePresentation: ViewModifier {
         content.fontDesign(.rounded)
             .dynamicTypeSize(preferences.interfaceScale.textSize(relativeTo: systemSize))
             .environment(\.interfaceScale, preferences.interfaceScale)
+            .environment(\.systemDynamicTypeSize, systemSize)
             .foregroundStyle(ElsepinPalette.color(.text, style: preferences.visualStyle))
     }
 }

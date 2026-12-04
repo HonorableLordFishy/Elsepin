@@ -3428,10 +3428,10 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(preset.label.contains(name) || (preset.value as? String) == name)
     }
 
-    func testWhereToSearchTextFollowsInterfaceSize() {
+    func testWhereToSearchTextFollowsInterfaceSize() throws {
         launch("home-solid", narrow: false)
 
-        func searchResultHeight() -> CGFloat {
+        func searchResultHeight() throws -> Double {
             let search = app.staticTexts["Where do you want to go?"]
             XCTAssertTrue(search.waitForExistence(timeout: 10))
             search.tap()
@@ -3440,19 +3440,25 @@ extension ElsepinFlowUITests {
             XCTAssertTrue(field.waitForExistence(timeout: 5))
             field.tap()
             field.typeText("cafe\n")
-            let result = app.staticTexts["Test cafe result for cafe"]
+            let result = app.buttons.matching(identifier: "placeSearch.result").firstMatch
             XCTAssertTrue(result.waitForExistence(timeout: 10))
-            let height = result.frame.height
+            XCTAssertTrue(result.label.contains("Test cafe result for cafe"))
+            let measured = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                (Double(result.value as? String ?? "") ?? 0) > 0
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [measured], timeout: 5), .completed)
+            let height = try XCTUnwrap(Double(result.value as? String ?? ""))
             bar.buttons["Cancel"].tap()
             XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
             return height
         }
 
-        let standard = searchResultHeight()
+        let standard = try searchResultHeight()
         openInterfaceScale()
         selectSmallInterfaceScale(towardTop: true)
         app.tabBars.buttons["Map"].tap()
-        XCTAssertLessThan(searchResultHeight(), standard)
+        let small = try searchResultHeight()
+        XCTAssertLessThan(small, standard, "Search result text heights: Small \(small) pt, Standard \(standard) pt")
     }
 
     func testExtraAndUltraCompactReducePreviewSpacing() {
