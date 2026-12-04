@@ -137,6 +137,15 @@ MAP_ZOOM_CHECK = re.compile(
     r"visible_pins|finish_target|finish_request|process_sample) "
     r"min=(\d{1,8}) max=(\d{1,8}) observed=(\d{1,8}|invalid|unavailable) result=(pass|fail)$"
 )
+MAP_OPTIONS_CHECK = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_MAP_OPTIONS presentation=([0-2]) "
+    r"check=(launch_requested|launch_returned|options_button|open_requested|options_sheet|uses_menu_not_segments|"
+    r"icon_picker_scroll|icon_picker_hittable|style_picker_scroll|style_picker_hittable|"
+    r"icon_picker_value|style_picker_value|held_value_matches|moving_value_matches|satellite_value_matches|"
+    r"held_preview|moving_preview|done_requested|sheet_closed|options_button_usable|icon_menu_requested|"
+    r"moving_choice|moving_tap_requested|style_menu_requested|satellite_choice|satellite_tap_requested|"
+    r"terminate_requested|preserved_banner) observed=([0-5])$"
+)
 PREDICATE_KEYS = {"journey", "target", "result", "wait_start_ms", "wait_end_ms", "wait_ms",
                   "started_count", "completed_count", "in_flight", "count_capped", "samples_capped", "samples"}
 PREDICATE_SAMPLE_KEYS = {"sequence", "start_ms", "selection_ms", "preview_ms", "end_ms",
@@ -304,6 +313,11 @@ def safe_log_records(lines):
             }))
             continue
         zoom_check = MAP_ZOOM_CHECK.search(line)
+        map_options = MAP_OPTIONS_CHECK.search(line)
+        if map_options:
+            presentation, check, observed = map_options.groups()
+            result.append(("UI_MAP_OPTIONS", {"presentation": int(presentation), "check": check, "observed": int(observed)}))
+            continue
         if zoom_check:
             workload, phase, check, minimum, maximum, observed, outcome = zoom_check.groups()
             bounds = [int(minimum), int(maximum)]

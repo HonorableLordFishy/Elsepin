@@ -1704,7 +1704,18 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     func testMapOptionsLargeTextPreservesStyleAndPresentation() {
+        var presentation = 0
+        func trace(_ check: String, _ observed: Int) {
+            FileHandle.standardError.write(Data(
+                "ELSEPIN_MAP_OPTIONS presentation=\(presentation) check=\(check) observed=\(observed)\n".utf8))
+        }
+        func verify(_ condition: Bool, at check: String) {
+            trace(check, condition ? 1 : 0)
+            XCTAssertTrue(condition, "Map options presentation \(presentation): \(check)")
+        }
+        trace("launch_requested", 1)
         launch("home-professional-demo", large: true)
+        trace("launch_returned", 1)
         let sheet = app.navigationBars["Map options"]
         let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
 
@@ -1716,60 +1727,87 @@ final class ElsepinFlowUITests: XCTestCase {
             let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 row.exists && ((row.value as? String) == value || row.label == title + ", " + value)
             }, object: row)
-            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed)
+            let matched = XCTWaiter.wait(for: [selected], timeout: 5) == .completed
+            let known = ["When stopped", "While moving", "Standard", "Satellite", "Satellite + labels"]
+            let observed = row.exists ? known.firstIndex(where: {
+                (row.value as? String) == $0 || row.label == title + ", " + $0
+            }).map { $0 + 1 } ?? 0 : 0
+            trace(title == "Location icon" ? "icon_picker_value" : "style_picker_value", observed)
+            verify(matched, at: value == "When stopped" ? "held_value_matches"
+                : value == "While moving" ? "moving_value_matches" : "satellite_value_matches")
         }
         func expectCaption(_ caption: String) {
             let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                 preview.exists && preview.label.contains(caption)
             }, object: preview)
-            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed)
+            verify(XCTWaiter.wait(for: [updated], timeout: 5) == .completed,
+                   at: caption == "Held location marker" ? "held_preview" : "moving_preview")
+        }
+        func revealPicker(_ title: String, towardTop: Bool = false) -> XCUIElement {
+            let row = pickerRow(title)
+            let icon = title == "Location icon"
+            return revealLayoutElement(row, towardTop: towardTop) { attempt, reached in
+                trace(icon ? "icon_picker_scroll" : "style_picker_scroll", attempt)
+                trace(icon ? "icon_picker_hittable" : "style_picker_hittable", reached ? 1 : 0)
+            }
         }
         func openOptions() {
             let options = app.buttons["Map options"]
-            XCTAssertTrue(options.waitForExistence(timeout: 5))
+            verify(options.waitForExistence(timeout: 5), at: "options_button")
+            trace("open_requested", 1)
             options.tap()
-            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-            XCTAssertFalse(app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch.exists,
-                           "Accessibility text uses the menu interaction")
-            let usage = revealLayoutElement(pickerRow("Location icon"), towardTop: true)
+            verify(sheet.waitForExistence(timeout: 5), at: "options_sheet")
+            verify(!app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch.exists,
+                   at: "uses_menu_not_segments")
+            let usage = revealPicker("Location icon", towardTop: true)
             expectPickerValue(usage, title: "Location icon", value: "When stopped")
             expectCaption("Held location marker")
         }
         func closeOptions() {
+            trace("done_requested", 1)
             sheet.buttons["Done"].tap()
-            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(app.buttons["Map options"].isHittable)
+            verify(sheet.waitForNonExistence(timeout: 5), at: "sheet_closed")
+            verify(app.buttons["Map options"].isHittable, at: "options_button_usable")
         }
         func expectSatellite() {
-            let style = revealLayoutElement(pickerRow("Map style"))
+            let style = revealPicker("Map style")
             expectPickerValue(style, title: "Map style", value: "Satellite")
         }
 
         openOptions()
+        trace("icon_menu_requested", 1)
         pickerRow("Location icon").tap()
         let moving = app.buttons["While moving"]
-        XCTAssertTrue(moving.waitForExistence(timeout: 5))
+        verify(moving.waitForExistence(timeout: 5), at: "moving_choice")
+        trace("moving_tap_requested", 1)
         moving.tap()
         expectPickerValue(pickerRow("Location icon"), title: "Location icon", value: "While moving")
         expectCaption("Route or joystick marker")
 
-        revealLayoutElement(pickerRow("Map style")).tap()
+        let style = revealPicker("Map style")
+        trace("style_menu_requested", 1)
+        style.tap()
         let satellite = app.buttons["Satellite"]
-        XCTAssertTrue(satellite.waitForExistence(timeout: 5))
+        verify(satellite.waitForExistence(timeout: 5), at: "satellite_choice")
+        trace("satellite_tap_requested", 1)
         satellite.tap()
         expectSatellite()
         closeOptions()
 
         // Local usage resets on the new presentation, while the session style remains.
+        presentation = 1
         openOptions()
         expectSatellite()
         closeOptions()
 
         // Reuse the existing isolated fixture-preservation path; ordinary launches reset it.
+        presentation = 2
+        trace("terminate_requested", 1)
         app.terminate()
         app.launchArguments.append("--preserve-performance-fixture")
+        trace("launch_requested", 1)
         app.launch()
-        XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
+        verify(app.staticTexts["validation.banner"].waitForExistence(timeout: 20), at: "preserved_banner")
         openOptions()
         expectSatellite()
         closeOptions()
@@ -3267,13 +3305,18 @@ extension ElsepinFlowUITests {
         expectInterfaceScale("Small", towardTop: towardTop)
     }
 
-    private func revealLayoutElement(_ element: XCUIElement, towardTop: Bool = false) -> XCUIElement {
-        for _ in 0..<4 {
-            if element.exists && element.isHittable { return element }
+    private func revealLayoutElement(_ element: XCUIElement, towardTop: Bool = false,
+                                     observe: ((Int, Bool) -> Void)? = nil) -> XCUIElement {
+        for attempt in 0..<4 {
+            let reached = element.exists && element.isHittable
+            observe?(attempt, reached)
+            if reached { return element }
             let list = app.collectionViews.firstMatch
             if towardTop { list.swipeDown() } else { list.swipeUp() }
         }
-        XCTAssertTrue(element.exists && element.isHittable, "Unreachable layout element: \(element)")
+        let reached = element.exists && element.isHittable
+        observe?(4, reached)
+        XCTAssertTrue(reached, "Unreachable layout element: \(element)")
         return element
     }
 
