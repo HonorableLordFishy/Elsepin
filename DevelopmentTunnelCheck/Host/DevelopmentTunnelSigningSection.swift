@@ -37,7 +37,7 @@ struct DevelopmentTunnelSigningSection: View {
                  : "End your active session and disconnect LocalDevVPN before starting this test.")
         }
         .elsepinSettingsRows()
-        .confirmationDialog("Connect Elsepin’s test VPN?", isPresented: $confirmStart, titleVisibility: .visible) {
+        .alert("Connect Elsepin’s test VPN?", isPresented: $confirmStart) {
             Button("Connect test VPN") {
                 controller.connect { canStart() && !LocalDevVPN.hasMatchingInterface }
             }

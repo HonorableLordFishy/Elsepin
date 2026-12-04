@@ -1209,10 +1209,13 @@ final class ElsepinFlowUITests: XCTestCase {
                                       timeout: 10), .completed)
         XCTAssertTrue(app.descendants(matching: .any)["developmentTunnel.systemStatus"].firstMatch.exists)
         connect.tap()
-        let confirm = app.buttons["Connect test VPN"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        let consent = app.alerts["Connect Elsepin’s test VPN?"]
+        XCTAssertTrue(consent.waitForExistence(timeout: 5))
+        XCTAssertTrue(consent.buttons["Connect test VPN"].isHittable)
+        let cancel = consent.buttons["Cancel"]
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(consent.waitForNonExistence(timeout: 5))
         XCTAssertTrue(connect.isEnabled)
         XCTAssertFalse(app.buttons["Disconnect"].exists)
         XCTAssertFalse(app.buttons["Remove test configuration"].exists)
