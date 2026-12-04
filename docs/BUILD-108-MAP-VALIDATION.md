@@ -1,5 +1,15 @@
 # Build 108 map validation
 
+## Automated simulator evidence
+
+`ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom` runs with `validate-native.yml` on the existing Mac workflow. Full validation includes it in the non-flow suite. The `map-feedback` focus also runs it. The validation host renders the production SwiftUI Map at 850 m and 18,000 m, pairing a first visit with a repeat in each synthetic scenario. It uses separate fixed city centers for empty map, 180 saved pins, and an active synthetic 80,000-point route, so compare first and repeat within each workload. The test checks the fixture and settled camera and verifies that a substantial portion of the pin fixture is visible. An existing simulator tile cache can still satisfy a first visit.
+
+The test records up to eight samples over about six seconds, beginning after XCTest returns from the Wide tap. It samples the central map crop, excluding most toolbars and fixture UI. The score downsamples the crop to a 64×64 grayscale raster, counts adjacent pixel differences of at least 12 levels, and marks a quadrant textured once 20 edges qualify. A useful sample requires at least three textured quadrants and a camera reading in the target distance range. Featureless water or parks can score low, and labels or overlays can score high. Inspect the exported images before interpreting a result.
+
+The timing JSON includes screenshot request/capture intervals from a monotonic clock, quantized in 50 ms units, and the time for XCTest to return from the Wide tap. Compare the first sample meeting the proxy and the span from first to last sample in the longest consecutive low-texture sequence at the target camera. An isolated low-texture sample has a zero sample span. Missing useful samples mean the bounded observation saw none. Screenshot transport and XCTest's quiescence wait limit sensitivity to short blanks and introduce automation latency. Camera settlement is a separate observation. The test uses no tile-readiness or performance threshold assertion. Existing warm tab metrics provide separate simulator CPU and memory data for navigation, while map-specific CPU/memory require an Instruments capture.
+
+The workflow exports only each synthetic workload's explicitly named crop PNGs and timing JSON into `simulator-map-zoom-evidence` for seven days. The benchmark's automatic attachments are excluded from the general evidence export.
+
 ## First and repeat zoom
 
 Record the build and source, device/OS, style, map region, starting camera, target camera, network, and pin/route counts. Capture a fixed-frame-rate recording with the gesture visible or a synchronized tap marker. Use a fresh region for the first pass, with the same starting and target camera for its repeat. Do three paired runs where practical. Cover no pins/route, a large pin set, and a large active route. Retain the user's Library. Use disposable validation data or choose an unvisited region.

@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Baselines for the disposable validation host, not signed production startup.
 /// Fixture preparation occurs before measured launches. Repeated launches are
@@ -71,5 +72,143 @@ final class ElsepinPerformanceUITests: XCTestCase {
             journey()
         }
         print("PERFORMANCE_BASELINE warm_tab_journey iterations=3 clock_includes_automation_and_waits=true physical_device=false")
+    }
+
+    func testFirstAndRepeatProductionMapZoom() throws {
+        for workload in ["empty", "pins", "route"] {
+            app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "home-map-zoom-" + workload
+            app.launch()
+            let near = app.buttons["validation.mapZoom.near"]
+            let wide = app.buttons["validation.mapZoom.wide"]
+            let settled = app.staticTexts["validation.mapZoom.settled"]
+            let load = app.staticTexts["validation.mapZoom.workload"]
+            XCTAssertTrue(near.waitForExistence(timeout: 20))
+            func waitFor(_ element: XCUIElement, matching condition: @escaping (String) -> Bool) {
+                let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                    element.exists && condition(element.label)
+                }, object: nil)
+                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 30), .completed)
+            }
+            waitFor(load) { $0 == (workload == "route" ? "80000" : workload == "pins" ? "180" : "0") }
+            var reports: [ZoomReport] = []
+            for phase in ["first", "repeat"] {
+                near.tap()
+                waitFor(settled) { (Double($0) ?? 0) > 400 && (Double($0) ?? 0) < 1_600 }
+                let started = ProcessInfo.processInfo.systemUptime
+                wide.tap()
+                let tapReturnedMilliseconds = milliseconds(since: started)
+                var samples: [ZoomSample] = []
+                var firstImage: CGImage?
+                var finalImage: CGImage?
+                var firstDetailedImage: CGImage?
+                for _ in 0..<8 {
+                    let cameraAtTarget = (14_000.0...22_000.0).contains(Double(settled.label) ?? 0)
+                    let capturedFrom = milliseconds(since: started)
+                    let crop = try croppedMapScreenshot()
+                    let capturedTo = milliseconds(since: started)
+                    let score = try textureScore(crop)
+                    let detailed = cameraAtTarget && score >= 3
+                    samples.append(.init(capturedFromMilliseconds: capturedFrom,
+                                         capturedToMilliseconds: capturedTo,
+                                         cameraAtTarget: cameraAtTarget, texturedQuadrants: score,
+                                         usefulContentProxy: detailed))
+                    if firstImage == nil { firstImage = crop }
+                    if detailed && firstDetailedImage == nil { firstDetailedImage = crop }
+                    finalImage = crop
+                    if capturedTo >= 6_000 { break }
+                    Thread.sleep(forTimeInterval: 0.4)
+                }
+                waitFor(settled) { (Double($0) ?? 0) > 14_000 && (Double($0) ?? 0) < 22_000 }
+                let pins = app.staticTexts["validation.mapZoom.visiblePins"]
+                if workload == "pins" { waitFor(pins) { (Int($0) ?? 0) >= 100 } }
+                let name = "map-zoom-\(workload)-\(phase)"
+                try retainPNG(firstImage, name: name + "-initial")
+                if let firstDetailedImage { try retainPNG(firstDetailedImage, name: name + "-useful-proxy") }
+                try retainPNG(finalImage, name: name + "-final")
+                reports.append(.init(phase: phase, tapReturnedMilliseconds: tapReturnedMilliseconds,
+                    firstUsefulSampleByMilliseconds: samples.first(where: \.usefulContentProxy)?.capturedToMilliseconds,
+                    longestConsecutiveBlankSampleSpanMilliseconds: longestBlankSpan(samples),
+                    settledCameraDistance: settled.label, visiblePins: Int(pins.label), samples: samples))
+            }
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let evidence = XCTAttachment(data: try encoder.encode(reports), uniformTypeIdentifier: "public.json")
+            evidence.name = "map-zoom-\(workload)-measurements"
+            evidence.lifetime = .keepAlways
+            add(evidence)
+            app.terminate()
+        }
+    }
+
+    private struct ZoomSample: Codable {
+        let capturedFromMilliseconds: Int
+        let capturedToMilliseconds: Int
+        let cameraAtTarget: Bool
+        let texturedQuadrants: Int
+        let usefulContentProxy: Bool
+    }
+
+    private struct ZoomReport: Codable {
+        let phase: String
+        let tapReturnedMilliseconds: Int
+        let firstUsefulSampleByMilliseconds: Int?
+        let longestConsecutiveBlankSampleSpanMilliseconds: Int?
+        let settledCameraDistance: String
+        let visiblePins: Int?
+        let samples: [ZoomSample]
+    }
+
+    private func milliseconds(since start: TimeInterval) -> Int {
+        // Quantize to 50 ms. XCTest screenshot transport adds variable latency.
+        Int((ProcessInfo.processInfo.systemUptime - start) * 20) * 50
+    }
+
+    private func croppedMapScreenshot() throws -> CGImage {
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        let region = CGRect(x: width * 0.22, y: height * 0.42, width: width * 0.56, height: height * 0.14)
+        return try XCTUnwrap(image.cropping(to: region.integral))
+    }
+
+    private func textureScore(_ image: CGImage) throws -> Int {
+        let side = 64
+        let context = try XCTUnwrap(CGContext(data: nil, width: side, height: side,
+            bitsPerComponent: 8, bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: CGFloat(side), height: CGFloat(side)))
+        let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        var edges = [0, 0, 0, 0]
+        for y in 0..<(side - 1) {
+            for x in 0..<(side - 1) {
+                let offset = y * side + x
+                if max(abs(Int(data[offset]) - Int(data[offset + 1])),
+                       abs(Int(data[offset]) - Int(data[offset + side]))) >= 12 {
+                    edges[(y / (side / 2)) * 2 + x / (side / 2)] += 1
+                }
+            }
+        }
+        return edges.filter { $0 >= 20 }.count
+    }
+
+    private func longestBlankSpan(_ samples: [ZoomSample]) -> Int? {
+        var first: Int?
+        var longest: Int?
+        for sample in samples {
+            if !sample.cameraAtTarget || sample.usefulContentProxy {
+                first = nil
+            } else {
+                if first == nil { first = sample.capturedToMilliseconds }
+                longest = max(longest ?? 0, sample.capturedToMilliseconds - (first ?? sample.capturedToMilliseconds))
+            }
+        }
+        return longest
+    }
+
+    private func retainPNG(_ image: CGImage?, name: String) throws {
+        let png = try XCTUnwrap(UIImage(cgImage: try XCTUnwrap(image)).pngData())
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 }

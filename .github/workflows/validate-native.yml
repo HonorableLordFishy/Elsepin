@@ -174,6 +174,7 @@ jobs:
             for method in testDroppedPinAddressSpacingAtStandardTextSize testDroppedPinAddressSpacingAtLargestTextSize testRouteSearchCoversStartMiddleAndDestination; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom")
           elif [[ "$UI_FOCUS" == cellular-stop ]]; then
             for method in testCellularStopFromMovingRouteKeepsThenClearsSession testCellularStopFromHeldPinKeepsThenClearsSession testCellularStopConfirmationDoesNotFollowReplacementRoute testMovingPauseResumeAndStop testFailedStateOffersRecovery; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
@@ -267,6 +268,7 @@ jobs:
         run: |
           if test -f .build/simulator-evidence/UI.xcresult/Info.plist; then
             xcrun xcresulttool export attachments --path .build/simulator-evidence/UI.xcresult --output-path .build/simulator-evidence/attachments
+            python3 scripts/export_map_zoom_evidence.py .build/simulator-evidence/attachments .build/map-zoom-evidence
             xcrun xcresulttool get test-results summary --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/summary.json
             xcrun xcresulttool get object --legacy --format json --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/result-detail.json
           fi
@@ -307,3 +309,13 @@ jobs:
             .build/simulator-evidence
             !.build/simulator-evidence/UI.xcresult/**
           retention-days: 7
+      - name: Share synthetic map crops and timing
+        if: ${{ !cancelled() && hashFiles('.build/map-zoom-evidence/*') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: simulator-map-zoom-evidence
+          path: |
+            .build/map-zoom-evidence/*.png
+            .build/map-zoom-evidence/*.json
+          retention-days: 7
+          if-no-files-found: error

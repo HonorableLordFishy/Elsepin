@@ -88,6 +88,7 @@ struct MapHomeView: View {
     @State private var validationOrientationStarted: (id: UUID, uptime: TimeInterval)?
     @State private var validationOrientationHistory = ""
     @State private var validationRouteHoldPoints: [CGPoint] = []
+    @State private var validationMapZoomSettled = ""
 #endif
 
     private var visualUpdatesEnabled: Bool {
@@ -376,6 +377,10 @@ struct MapHomeView: View {
                 updateSavedPinViewport(context, proxy: proxy)
                 refreshSavedPins(session.savedPins)
 #if ELSEPIN_UI_TESTING
+                if ValidationFixture.mapZoomWorkload != nil, context.camera.distance.isFinite,
+                   (0...50_000_000).contains(context.camera.distance) {
+                    validationMapZoomSettled = String(Int(context.camera.distance.rounded()))
+                }
                 if ValidationFixture.scenario == "map-pins" { pinVisibilityProbe.didSettle() }
                 if ValidationFixture.scenario == "paused", let route = session.activeRoute, let journey = session.journey {
                     // Sample the line ahead of the paused fixture. UI tests use the actual visible map area.
@@ -425,6 +430,26 @@ struct MapHomeView: View {
                 routeSelectionChanged(value, proxy: proxy)
             }
 #if ELSEPIN_UI_TESTING
+            .overlay(alignment: .topTrailing) {
+                if let workload = ValidationFixture.mapZoomWorkload {
+                    VStack(spacing: 0) {
+                        Button("Near") { setValidationMapZoom(distance: 850) }
+                            .accessibilityIdentifier("validation.mapZoom.near")
+                        Button("Wide") { setValidationMapZoom(distance: 18_000) }
+                            .accessibilityIdentifier("validation.mapZoom.wide")
+                        Text(validationMapZoomSettled.isEmpty ? "pending" : validationMapZoomSettled)
+                            .accessibilityIdentifier("validation.mapZoom.settled")
+                        Text(workload == "route" ? String(activePolyline?.pointCount ?? 0) : String(session.savedPins.count))
+                            .accessibilityIdentifier("validation.mapZoom.workload")
+                        Text(String(visibleSavedPins.count))
+                            .accessibilityIdentifier("validation.mapZoom.visiblePins")
+                    }
+                    .font(.caption)
+                    .padding(4)
+                    .background(.background)
+                    .padding(.top, 160)
+                }
+            }
             .overlay(alignment: .topLeading) {
                 if ValidationFixture.scenario == "pin-adjustment" {
                     ValidationGestureTraceView()
@@ -473,6 +498,14 @@ struct MapHomeView: View {
             }
 #endif
     }
+
+#if ELSEPIN_UI_TESTING
+    private func setValidationMapZoom(distance: CLLocationDistance) {
+        followMovement = false
+        validationMapZoomSettled = ""
+        position = .camera(MapCamera(centerCoordinate: ValidationFixture.mapZoomCenter, distance: distance))
+    }
+#endif
 
     private func mapCameraChanged(_ camera: MapCamera, proxy: MapProxy) {
         guard visualUpdatesEnabled else { return }

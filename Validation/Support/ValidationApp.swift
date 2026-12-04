@@ -29,6 +29,31 @@ enum ValidationFixture {
     static var routeReconnect: Bool { scenario == "route-reconnect" }
     static var routePace: Bool { scenario == "route-pace" || routePaceDwell }
     static var routePaceDwell: Bool { scenario == "route-pace-dwell" }
+    static var mapZoomWorkload: String? {
+        let prefix = "home-map-zoom-"
+        guard scenario.hasPrefix(prefix) else { return nil }
+        return String(scenario.dropFirst(prefix.count))
+    }
+    static var mapZoomCenter: CLLocationCoordinate2D {
+        switch mapZoomWorkload {
+        case "pins": CLLocationCoordinate2D(latitude: 45.523, longitude: -122.676)
+        case "route": CLLocationCoordinate2D(latitude: 39.742, longitude: -104.991)
+        default: CLLocationCoordinate2D(latitude: 42.331, longitude: -83.046)
+        }
+    }
+    static func mapZoomRoute() -> PlannedRoute {
+        let center = mapZoomCenter
+        let coordinates = (0..<80_000).map { index in
+            CLLocationCoordinate2D(latitude: center.latitude + 0.046 + sin(Double(index) / 140) * 0.001,
+                                   longitude: center.longitude - 0.04 + Double(index) * 0.000001)
+        }
+        let track = RouteTrack(coordinates.map { RoutePoint($0) })!
+        return PlannedRoute(name: "Synthetic 80,000-point route",
+            origin: RoutePlace(name: "Fixture start", coordinate: coordinates[0]),
+            destination: RoutePlace(name: "Fixture end", coordinate: coordinates[coordinates.count - 1]),
+            coordinates: coordinates, track: track, source: .drawn, distance: track.length,
+            notices: [], appleTravelTime: nil, instructions: [], calculatedAt: Date())
+    }
     static var stopNetworkPath: StopNetworkPath? {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains("--stop-cellular") {
@@ -137,6 +162,16 @@ enum ValidationFixture {
         try? FileManager.default.removeItem(at: support.appendingPathComponent("Locus"))
         UserDefaults.standard.set(false, forKey: "locus.liveActivities")
         UserDefaults.standard.set(false, forKey: "locus.connectionAlerts")
+        if mapZoomWorkload == "pins" {
+            let center = mapZoomCenter
+            let pins = (0..<180).map { index in
+                SavedPlace(name: "Fixture pin \(index)",
+                    latitude: center.latitude + 0.035 + Double(index / 18) * 0.001,
+                    longitude: center.longitude - 0.045 + Double(index % 18) * 0.005)
+            }
+            SavedPlace.save(pins, key: "locus.favorites")
+            UserDefaults.standard.set(SavedPinVisibility.rangeMiles.upperBound, forKey: "locus.mapPinVisibilityMiles")
+        }
         if scenario == "deleted-selection" {
             for index in (1...40).reversed() {
                 _ = RecentlyDeletedStore.shared.keep(.place(BackupPlace(name: String(format: "Test deleted pin %02d", index),
@@ -479,6 +514,9 @@ private struct ValidationHost: View {
             .task {
                 guard !started else { return }; started = true
                 preferences.liveActivities = false; preferences.connectionAlerts = false
+                if ValidationFixture.mapZoomWorkload == "route" {
+                    _ = session.followRoute(ValidationFixture.mapZoomRoute(), pairing: pairing, smoothing: false)
+                }
                 // XCTest changes the simulator's real Accessibility settings.
                 // Keep glass requested so Reduce Transparency must supply the fallback.
                 preferences.glassPanel = !ValidationFixture.scenario.hasPrefix("home-solid")
