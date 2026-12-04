@@ -25,6 +25,13 @@ enum SpoofStatus: Equatable {
     var isDropped: Bool { if case .dropped = self { return true }; return false }
 }
 
+/// Acknowledgements are always recorded at transport cadence. The map and
+/// diagnostics can subscribe without refreshing every tab for each joystick write.
+@MainActor final class SessionLocationEvidence {
+    @Published fileprivate(set) var coordinate: CLLocationCoordinate2D?
+    @Published fileprivate(set) var confirmedAt: Date?
+}
+
 @MainActor
 final class SpoofSession: ObservableObject {
     @Published private(set) var status: SpoofStatus = .idle {
@@ -51,7 +58,16 @@ final class SpoofSession: ObservableObject {
     @Published private(set) var sessionSpotName: SessionSpotName?
     private var pinSelectionID = UUID()
     @Published private(set) var deviceLocationFix: CLLocation?
-    @Published private(set) var simulated: CLLocationCoordinate2D?
+    let locationEvidence = SessionLocationEvidence()
+    private var lastJoystickStatusRefresh = Date.distantPast
+
+    private(set) var simulated: CLLocationCoordinate2D? {
+        get { locationEvidence.coordinate }
+        set {
+            if !joystickActive || newValue == nil { objectWillChange.send() }
+            locationEvidence.coordinate = newValue
+        }
+    }
     @Published var travelMode: TravelMode = .walk
     @Published var eBikeSpeedMPH = EBikeSpeed.defaultMPH {
         didSet { AppDataWorkspace.defaults.set(EBikeSpeed.clamped(eBikeSpeedMPH), forKey: EBikeSpeed.preferenceKey) }
@@ -109,7 +125,19 @@ final class SpoofSession: ObservableObject {
     @Published var lastError: String?
     @Published private(set) var isBusy = false
     @Published private(set) var joystickActive = false
-    @Published private(set) var lastConfirmedAt: Date?
+    private(set) var lastConfirmedAt: Date? {
+        get { locationEvidence.confirmedAt }
+        set {
+            // The app-wide status reads in seconds. Movement, persistence and
+            // diagnostics still consume each individual acknowledgement.
+            let date = newValue ?? .distantPast
+            if !joystickActive || newValue == nil || abs(date.timeIntervalSince(lastJoystickStatusRefresh)) >= 1 {
+                objectWillChange.send()
+                lastJoystickStatusRefresh = date
+            }
+            locationEvidence.confirmedAt = newValue
+        }
+    }
     @Published private(set) var startedAt: Date?
     @Published private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Published private(set) var notificationPermission = false
@@ -768,7 +796,7 @@ final class SpoofSession: ObservableObject {
         if hypot(vector.dx, vector.dy) > 0.08 {
             guard joystickTask == nil, let context = joystickContext else { return }
             let startedAt = ProcessInfo.processInfo.systemUptime
-            joystickTask = Task { [weak self] in
+            joystickTask = Task(priority: .userInitiated) { [weak self] in
                 await self?.runJoystick(pairing: context.pairing, ticket: context.ticket, startedAt: startedAt)
             }
         } else {
@@ -1661,7 +1689,7 @@ final class SpoofSession: ObservableObject {
             let scheduledAt = ProcessInfo.processInfo.systemUptime
             let delay = clock.delay(now: scheduledAt)
             if delay > 0 {
-                do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+                do { try await Task.sleep(for: .seconds(delay), tolerance: .milliseconds(8)) } catch { return }
             }
             guard !Task.isCancelled, joystickActive, ticket == epoch else { return }
             guard isSpoofing, !sendInFlight, connectionRevision == routeConnection.revision else {

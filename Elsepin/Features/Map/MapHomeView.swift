@@ -70,6 +70,7 @@ struct MapHomeView: View {
     // Only the marker subscribes to presentation updates. Sending the offset
     // must not trigger a second reconciliation of the Map and its annotations.
     @State private var joystickMarkerOffsets = PassthroughSubject<CGSize, Never>()
+    @State private var displayedJoystickPoint: RoutePoint?
     @State private var markerTrace: RouteDiagnosticAttempt?
     @State private var displayedPolyline: (routeID: UUID, line: MKPolyline)?
     @State private var snapIndex: (routeID: UUID, index: RouteSnapIndex)?
@@ -283,7 +284,7 @@ struct MapHomeView: View {
             Marker("Saved route position", systemImage: "pause.circle", coordinate: route.track.point(at: progress.travelledMetres).coordinate)
                 .tint(.secondary)
         }
-        if let simulated = session.simulated {
+        if let simulated = session.joystickActive ? (displayedJoystickPoint?.coordinate ?? session.simulated) : session.simulated {
             let marker = simulatedLocationMarker
             Annotation(simulatedLocationTitle(for: marker), coordinate: simulated, anchor: .center) {
                 switch marker {
@@ -373,6 +374,10 @@ struct MapHomeView: View {
                 guard visualUpdatesEnabled else { return }
                 updateSavedPinViewport(context, proxy: proxy)
                 refreshSavedPins(session.savedPins)
+                if position.positionedByUser, session.joystickActive, let coordinate = session.simulated {
+                    let point = RoutePoint(coordinate)
+                    if displayedJoystickPoint != point { displayedJoystickPoint = point }
+                }
 #if ELSEPIN_UI_TESTING
                 if ValidationFixture.mapZoomWorkload != nil, context.camera.distance.isFinite,
                    (0...50_000_000).contains(context.camera.distance) {
@@ -423,37 +428,13 @@ struct MapHomeView: View {
             // as the gestures and coordinate conversion.
             .overlay(alignment: .topLeading) { interactionOverlay(proxy) }
             .coordinateSpace(name: "routeMap")
-            .onChange(of: session.joystickActive ? session.simulated.map { RoutePoint($0) } : nil) { previous, point in
-                guard let point, visualUpdatesEnabled else {
-                    joystickMarkerOffsets.send(.zero)
-                    return
-                }
-#if ELSEPIN_UI_TESTING
-                let capture = ValidationFixture.scenario == "joystick-map-capture" ? ValidationJoystickMapCapture.shared : nil
-                let started = capture?.start()
-                if let started { capture?.markerStarted(at: started) }
-                defer {
-                    if let started { capture?.observe(.markerHandler, seconds: ProcessInfo.processInfo.systemUptime - started) }
-                }
-#endif
-                guard let marker = joystickScreenPoint(point.coordinate, proxy: proxy) else {
-                    joystickMarkerOffsets.send(.zero)
-                    return
-                }
-                let previousPoint = previous.flatMap { joystickScreenPoint($0.coordinate, proxy: proxy) }
-                var offset = CGSize.zero
-                if let previousPoint, !reduceMotion, !session.lowPower, !thermallyLimited,
-                   !reducedResources, session.isSpoofing {
-                    let dx = previousPoint.x - marker.x, dy = previousPoint.y - marker.y
-                    // Animate only small on-screen displacement between two
-                    // acknowledged points. A teleport snaps directly to its pin.
-                    if hypot(dx, dy) < 150 {
-                        offset = CGSize(width: dx, height: dy)
-                    }
-                }
-                joystickMarkerOffsets.send(offset)
-                DeveloperLogObserver.shared.observedJoystickMarker(interpolated: offset != .zero)
-                followJoystick(point.coordinate, marker: marker, previous: previousPoint, proxy: proxy)
+            .onReceive(session.locationEvidence.$coordinate) { coordinate in
+                guard session.joystickActive, visualUpdatesEnabled, let coordinate else { return }
+                updateJoystickMarker(coordinate, proxy: proxy)
+            }
+            .onChange(of: session.joystickActive) { _, active in
+                displayedJoystickPoint = active ? session.simulated.map { RoutePoint($0) } : nil
+                joystickMarkerOffsets.send(.zero)
             }
             .onChange(of: selection) { (_: RouteSeek?, value: RouteSeek?) in
                 routeSelectionChanged(value, proxy: proxy)
@@ -533,6 +514,42 @@ struct MapHomeView: View {
                 following: followMovement && !position.positionedByUser)
         }
 #endif
+    }
+
+    private func updateJoystickMarker(_ coordinate: CLLocationCoordinate2D, proxy: MapProxy) {
+#if ELSEPIN_UI_TESTING
+        let capture = ValidationFixture.scenario == "joystick-map-capture" ? ValidationJoystickMapCapture.shared : nil
+        let started = capture?.start()
+        if let started { capture?.markerStarted(at: started) }
+        defer {
+            if let started { capture?.observe(.markerHandler, seconds: ProcessInfo.processInfo.systemUptime - started) }
+        }
+#endif
+        let point = RoutePoint(coordinate)
+        guard point != displayedJoystickPoint else { return }
+        guard let marker = joystickScreenPoint(coordinate, proxy: proxy) else {
+            displayedJoystickPoint = point
+            joystickMarkerOffsets.send(.zero)
+            return
+        }
+        let previous = displayedJoystickPoint.flatMap { joystickScreenPoint($0.coordinate, proxy: proxy) }
+        if let previous, hypot(previous.x - marker.x, previous.y - marker.y) < 1 {
+            // Accumulate fractions of a screen point against the last displayed
+            // coordinate. The writer has already preserved the exact position.
+            DeveloperLogObserver.shared.observedJoystickMarker(interpolated: false)
+            followJoystick(coordinate, marker: marker, previous: previous, proxy: proxy)
+            return
+        }
+        displayedJoystickPoint = point
+        var offset = CGSize.zero
+        if let previous, !reduceMotion, !session.lowPower, !thermallyLimited,
+           !reducedResources, session.isSpoofing {
+            let dx = previous.x - marker.x, dy = previous.y - marker.y
+            if hypot(dx, dy) < 150 { offset = CGSize(width: dx, height: dy) }
+        }
+        joystickMarkerOffsets.send(offset)
+        DeveloperLogObserver.shared.observedJoystickMarker(interpolated: offset != .zero)
+        followJoystick(coordinate, marker: marker, previous: previous, proxy: proxy)
     }
 
     @MainActor private func joystickScreenPoint(_ coordinate: CLLocationCoordinate2D, proxy: MapProxy) -> CGPoint? {
@@ -858,6 +875,9 @@ struct MapHomeView: View {
             centerOnLocation()
         }
         .onChange(of: visualUpdatesEnabled) { _, enabled in
+            if enabled, session.joystickActive {
+                displayedJoystickPoint = session.simulated.map { RoutePoint($0) }
+            }
             guard enabled else { return }
             refreshSavedPins(session.savedPins)
             if followMovement, session.activeRoute != nil { centerOnLocation() }
