@@ -1173,8 +1173,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(explanation.firstMatch.isHittable)
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(
             format: "label CONTAINS %@", "Return to Elsepin to retry or stop.")).count, 1)
-        let vpnLink = app.links["Open LocalDevVPN"]
-        let recoveryAction = vpnLink.exists ? vpnLink : app.buttons["Open LocalDevVPN"]
+        let recoveryAction = app.buttons["localDevVPN.openOrInstall"]
         XCTAssertTrue(recoveryAction.isHittable)
         XCTAssertFalse(actions.firstMatch.isHittable, "Help should open directly without another help action")
         XCTAssertLessThan(recoveryAction.frame.minY - heading.frame.maxY, 300,
@@ -1185,6 +1184,27 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(details.waitForExistence(timeout: 5))
         details.buttons["Done"].tap()
         XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+    }
+
+    func testDevelopmentTunnelSettingsHasOneProviderActionAndAdvancedAddress() {
+        launch("hold-relaunch", narrow: false)
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.connection"]).tap()
+        XCTAssertTrue(app.navigationBars["Connection"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["localDevVPN.openOrInstall"].exists)
+        revealLayoutElement(app.buttons["settings.developmentTunnel"]).tap()
+        XCTAssertTrue(app.navigationBars["Development tunnel"].waitForExistence(timeout: 5))
+
+        XCTAssertTrue(app.descendants(matching: .any)["developmentTunnel.provider"].firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["developmentTunnel.interface"].firstMatch.exists)
+        let actions = app.buttons.matching(identifier: "localDevVPN.openOrInstall")
+        XCTAssertEqual(actions.count, 1)
+        XCTAssertTrue(["Get LocalDevVPN", "Open LocalDevVPN"].contains(actions.firstMatch.label))
+        XCTAssertTrue(actions.firstMatch.isHittable)
+
+        app.buttons["Advanced connection settings"].tap()
+        XCTAssertEqual(app.textFields["Device tunnel IP"].value as? String, "10.7.0.1")
+        XCTAssertTrue(app.buttons["Save tunnel IP"].isEnabled)
     }
 
     func testStarSavesFixedPinAndTogglesWithoutRenaming() {

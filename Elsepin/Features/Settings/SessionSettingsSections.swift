@@ -93,7 +93,7 @@ struct SessionSettingsSections: View {
                     List {
                         Section {
                             Text("An accepted update records the last command this iPhone acknowledged. After a disconnect, the location may still be set.")
-                            Link("Open LocalDevVPN", destination: LocalDevVPN.enableURL)
+                            LocalDevVPNControlRow()
                         } footer: {
                             Text("To reconnect, join Wi-Fi or a hotspot and enable LocalDevVPN. Return to Elsepin to retry or stop.")
                         }.elsepinSettingsRows()

@@ -1,5 +1,17 @@
 # Current work
 
+## Development tunnel experiment · 4 December 2026
+
+On `codex/development-tunnel-settings`, Settings → Connection → Development tunnel
+shows the external provider and a matching-address observation. The LocalDevVPN action
+uses the same launch/install behavior from Settings and Connection help. The advanced
+address editor moved to this page. The phone still needs to verify the handoff, the
+interface copy, and a real setup check. Windows passed 135 Python tests and the app
+identity, appearance, and helper archive checks. The native simulator tests for
+Settings and Connection help still need a run. See the [provider handoff](DEVELOPMENT-TUNNEL.md)
+for configuration ownership, verification and pending signing work. This branch is
+separate from the Build 108 candidate below.
+
 ## Build 108 pickup candidate
 
 Continue on `codex/build108-phone-feedback`. The loaded-map joystick check passed with all three target speeds on the implementation at `34a1333`. The candidate retains all native coordinate acknowledgements, updates app-wide joystick status at second resolution, and combines visually subpoint motion until the map marker moves a full screen point. Lock screen, network transitions and physical motion remain signed-phone checks. Require production and the full iOS 26.2 suite on the same source before activating the encrypted delivery binding. [Focused evidence](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677) · [Checklist](BUILD-108-CHECKLIST.md).

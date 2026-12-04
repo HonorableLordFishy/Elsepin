@@ -30,6 +30,7 @@ struct SettingsView: View {
                     settingsIdentity
                     Section("Connectivity") {
                         NavigationLink { ConnectionSettingsView() } label: { SettingsConnectionSummary() }
+                            .accessibilityIdentifier("settings.connection")
                         setting(.remoteFindMy)
                     }.elsepinSettingsRows()
                     Section("Display & alerts") {
@@ -189,13 +190,10 @@ struct SettingsHelp: View {
 struct ConnectionSettingsView: View {
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
-    @Environment(\.scenePhase) private var scenePhase
     @State private var showImporter = false
     @State private var showPairOnDevice = false
     @State private var confirmRemovePairing = false
     @State private var showSetupChecklist = false
-    @State private var tunnelIP = TunnelConfig.targetIP
-    @State private var localDevVPNInstalled = LocalDevVPN.isInstalled
     private var pairingChangeBlocked: Bool { session.hasSession || session.isBusy }
     private var supportsOnDevicePairing: Bool {
         if #available(iOS 27.0, *) { return true }
@@ -204,6 +202,11 @@ struct ConnectionSettingsView: View {
     var body: some View {
         List {
             SessionSettingsSections(category: .connection)
+            Section {
+                NavigationLink("Development tunnel") { DevelopmentTunnelSettingsView() }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("settings.developmentTunnel")
+            }.elsepinSettingsRows()
             Section {
                 Button { showSetupChecklist = true } label: { Label("Review setup checklist", systemImage: "checklist").frame(minHeight: 44) }
                     .disabled(session.hasSession || session.isBusy)
@@ -240,26 +243,6 @@ struct ConnectionSettingsView: View {
                     "Choose the pairing file from Files, or paste its contents when file selection is unavailable."
                 ])
             }.elsepinSettingsRows()
-            Section {
-                Button(localDevVPNInstalled ? "Open LocalDevVPN" : "Get LocalDevVPN") {
-                    if localDevVPNInstalled { LocalDevVPN.openInstalled() }
-                    else { LocalDevVPN.openAppStore() }
-                }.frame(minHeight: 44)
-                DisclosureGroup("Advanced connection settings") {
-                    Group {
-                        TextField("Device tunnel IP", text: $tunnelIP)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .onSubmit(saveTunnelAddress)
-                        Button("Save tunnel IP", action: saveTunnelAddress)
-                    }.disabled(!session.canChangeTunnelAddress)
-                    if !session.canChangeTunnelAddress {
-                        Text("Stop spoofing to change the tunnel IP.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Text("Default: 10.7.0.1. Only change this if your VPN setup needs it.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            } footer: { Text("Start on Wi-Fi with LocalDevVPN on. An existing connection may keep working on cellular.") }.elsepinSettingsRows()
         }
         .elsepinSettingsScreen().loggedNavigationTitle("Connection").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showImporter) {
@@ -285,13 +268,6 @@ struct ConnectionSettingsView: View {
         .onChange(of: pairingChangeBlocked) { _, blocked in
             if blocked { showPairOnDevice = false }
         }
-        .onAppear { localDevVPNInstalled = LocalDevVPN.isInstalled }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { localDevVPNInstalled = LocalDevVPN.isInstalled } }
-    }
-
-    private func saveTunnelAddress() {
-        guard session.canChangeTunnelAddress else { return }
-        TunnelConfig.setTargetIP(tunnelIP)
     }
 
     private func canReplacePairing() -> Bool {
@@ -300,6 +276,73 @@ struct ConnectionSettingsView: View {
             return false
         }
         return true
+    }
+}
+
+private struct DevelopmentTunnelSettingsView: View {
+    @EnvironmentObject private var session: SpoofSession
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var tunnelIP = TunnelConfig.targetIP
+    @State private var matchingInterface = LocalDevVPN.hasMatchingInterface
+
+    var body: some View {
+        List {
+            Section {
+                LabeledContent("Provider", value: "LocalDevVPN")
+                    .accessibilityIdentifier("developmentTunnel.provider")
+                LabeledContent("VPN interface", value: matchingInterface ? "Matching address seen" : "No matching address seen")
+                    .accessibilityIdentifier("developmentTunnel.interface")
+                LocalDevVPNControlRow()
+            } footer: {
+                Text("LocalDevVPN runs outside Elsepin. The interface check only looks for a matching address. Use the setup checklist to verify the developer connection.")
+            }.elsepinSettingsRows()
+            Section {
+                DisclosureGroup("Advanced connection settings") {
+                    Group {
+                        TextField("Device tunnel IP", text: $tunnelIP)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .onSubmit(saveTunnelAddress)
+                        Button("Save tunnel IP", action: saveTunnelAddress)
+                    }.disabled(!session.canChangeTunnelAddress)
+                    if !session.canChangeTunnelAddress {
+                        Text("Stop spoofing to change the tunnel IP.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Text("Default is \(TunnelConfig.defaultIP). Change this only if LocalDevVPN uses a different address.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text("Start on Wi-Fi with LocalDevVPN on. An existing connection may keep working on cellular.")
+            }.elsepinSettingsRows()
+        }
+        .elsepinSettingsScreen().loggedNavigationTitle("Development tunnel").navigationBarTitleDisplayMode(.inline)
+        .onAppear(perform: refreshInterface)
+        .onChange(of: scenePhase) { _, phase in if phase == .active { refreshInterface() } }
+    }
+
+    private func refreshInterface() {
+        matchingInterface = LocalDevVPN.hasMatchingInterface
+    }
+
+    private func saveTunnelAddress() {
+        guard session.canChangeTunnelAddress else { return }
+        TunnelConfig.setTargetIP(tunnelIP)
+        tunnelIP = TunnelConfig.targetIP
+        refreshInterface()
+    }
+}
+
+struct LocalDevVPNControlRow: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var installed = LocalDevVPN.isInstalled
+
+    var body: some View {
+        Button(installed ? "Open LocalDevVPN" : "Get LocalDevVPN", action: LocalDevVPN.openOrInstall)
+            .frame(minHeight: 44)
+            .accessibilityIdentifier("localDevVPN.openOrInstall")
+            .accessibilityHint(installed ? "Opens LocalDevVPN." : "Opens the LocalDevVPN download.")
+            .onAppear { installed = LocalDevVPN.isInstalled }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { installed = LocalDevVPN.isInstalled } }
     }
 }
 
