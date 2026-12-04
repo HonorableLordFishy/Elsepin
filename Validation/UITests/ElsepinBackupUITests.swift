@@ -185,16 +185,19 @@ final class ElsepinBackupUITests: XCTestCase {
     private func openImport(named filename: String) {
         app.buttons["Import and export"].tap()
         app.buttons["Choose backup file"].tap()
-        selectFile(named: filename, captureName: "33b-original-settings-file", until: app.navigationBars["Review import"])
+        selectFile(named: filename, captureName: "33b-original-settings-file",
+                   until: app.navigationBars["Review import"], inList: true)
     }
-    private func selectFile(named filename: String, captureName: String, until result: XCUIElement) {
+    private func selectFile(named filename: String, captureName: String, until result: XCUIElement, inList: Bool = false) {
         openLocalFilesStorage()
-        _ = selectVisibleFile(named: filename, captureName: captureName, until: result)
+        _ = selectVisibleFile(named: filename, captureName: captureName, until: result, inList: inList)
     }
 
-    private func selectVisibleFile(named filename: String, captureName: String, until result: XCUIElement) -> TimeInterval {
+    private func selectVisibleFile(named filename: String, captureName: String, until result: XCUIElement,
+                                   inList: Bool = false) -> TimeInterval {
         let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
-        let open = picker.buttons["Open"].firstMatch
+        let openButtons = [picker.buttons["Open"].firstMatch, app.navigationBars.buttons["Open"].firstMatch,
+                           app.toolbars.buttons["Open"].firstMatch]
         let stem = (filename as NSString).deletingPathExtension
         func cells(named name: String) -> XCUIElementQuery {
             app.cells.matching(NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@",
@@ -216,22 +219,66 @@ final class ElsepinBackupUITests: XCTestCase {
         func phase(_ phase: FilesNavigationPhase) { filesNavigationPhase(phase, surface: .picker, started: started) }
         phase(.selectionStarted)
         capture(captureName)
-        let rowReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            tappableFile() != nil
-        }, object: nil)
-        _ = XCTWaiter.wait(for: [rowReady], timeout: 20)
-        guard let file = tappableFile() else {
+        let readinessDeadline = ProcessInfo.processInfo.systemUptime + 20
+        func waitForReadiness(_ ready: @escaping () -> Bool) {
+            let expectation = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in ready() }, object: nil)
+            _ = XCTWaiter.wait(for: [expectation], timeout: max(0, readinessDeadline - ProcessInfo.processInfo.systemUptime))
+        }
+        func isListRow(_ file: XCUIElement) -> Bool {
+            let width = picker.frame.width
+            // A Files list row spans the browser. Grid tiles occupy one column.
+            return width > 0 && file.frame.width >= width * 0.75
+        }
+        if inList && tappableFile().map(isListRow) != true {
+            let moreLabel = NSPredicate(format: "label MATCHES[c] %@ OR identifier == %@",
+                "More( Options| Actions)?(…|[.]{3})?", "MoreButton")
+            let moreButtons = [picker.buttons, app.navigationBars.buttons, app.toolbars.buttons]
+                .map { $0.matching(moreLabel).firstMatch }
+            func filesMore() -> XCUIElement? {
+                moreButtons.first { $0.exists && $0.isHittable }
+            }
+            waitForReadiness { tappableFile().map(isListRow) == true || filesMore() != nil }
+            if tappableFile().map(isListRow) != true {
+                guard let more = filesMore() else {
+                    phase(.fileUnavailable)
+                    XCTFail("\(captureName): Files did not expose the More control for List view.")
+                    return ProcessInfo.processInfo.systemUptime - started
+                }
+                more.tap()
+                let listLabel = NSPredicate(format: "label MATCHES[c] %@", "(As )?List( View)?")
+                let listControls = [app.buttons, app.menuItems].map { $0.matching(listLabel).firstMatch }
+                func filesListOption() -> XCUIElement? {
+                    listControls.first { $0.exists && $0.isHittable }
+                }
+                waitForReadiness { filesListOption() != nil }
+                guard let list = filesListOption() else {
+                    phase(.fileUnavailable)
+                    XCTFail("\(captureName): Files did not expose the List option.")
+                    return ProcessInfo.processInfo.systemUptime - started
+                }
+                list.tap()
+            }
+        }
+        func readyFile() -> XCUIElement? {
+            guard let file = tappableFile(), !inList || isListRow(file) else { return nil }
+            return file
+        }
+        waitForReadiness { readyFile() != nil }
+        guard let file = readyFile() else {
             phase(.fileUnavailable)
-            XCTFail("\(captureName): The expected Files item did not become tappable.")
+            XCTFail("\(captureName): The expected Files item did not become tappable in the requested view.")
             return ProcessInfo.processInfo.systemUptime - started
         }
         phase(.fileReady)
 
-        func canOpen() -> Bool { open.exists && open.isEnabled && open.isHittable }
+        func actionableOpen() -> XCUIElement? {
+            guard picker.exists else { return nil }
+            return openButtons.first { $0.exists && $0.isEnabled && $0.isHittable }
+        }
         func waitForSelection() -> Bool {
             let deadline = ProcessInfo.processInfo.systemUptime + 25
             let next = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                result.exists || !picker.exists || canOpen()
+                result.exists || !picker.exists || actionableOpen() != nil
             }, object: nil)
             _ = XCTWaiter.wait(for: [next], timeout: 25)
             if result.exists { return true }
@@ -239,15 +286,18 @@ final class ElsepinBackupUITests: XCTestCase {
                 return result.waitForExistence(timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime))
             }
             // Some Files presentations select a row before enabling Open.
-            guard canOpen() else { return false }
+            guard let open = actionableOpen() else { return false }
             open.tap()
             phase(.openTapped)
             return result.waitForExistence(timeout: 25)
         }
         let thumbnail = file.images.firstMatch
-        let tapThumbnail = thumbnail.exists && thumbnail.isHittable
+        let tapThumbnail = !inList && thumbnail.exists && thumbnail.isHittable
         let firstTap = ProcessInfo.processInfo.systemUptime
-        if tapThumbnail {
+        if inList {
+            file.tap()
+            phase(.rowTapped)
+        } else if tapThumbnail {
             thumbnail.tap()
             phase(.thumbnailTapped)
         } else {
@@ -257,13 +307,18 @@ final class ElsepinBackupUITests: XCTestCase {
         var opened = waitForSelection() || result.exists
         // Change the hit target on retry. The thumbnail or a row's default hit
         // point can appear tappable in the accessibility tree yet miss Files.
-        if !opened && picker.exists && canOpen() {
+        if !opened && actionableOpen() != nil {
             phase(.selectionRetry)
             opened = waitForSelection()
-        } else if !opened, picker.exists, let retryFile = tappableFile() {
+        } else if !opened, picker.exists, let retryFile = readyFile() {
             phase(.selectionRetry)
-            retryFile.tap()
-            phase(.rowTapped)
+            if inList {
+                retryFile.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+                phase(.rowOffsetTapped)
+            } else {
+                retryFile.tap()
+                phase(.rowTapped)
+            }
             opened = waitForSelection()
         }
         opened = opened || result.exists
@@ -827,7 +882,7 @@ final class ElsepinBackupUITests: XCTestCase {
         chooseFile.tap()
         let invalidBackup = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
             "This isn't a complete Elsepin backup.")).firstMatch
-        selectFile(named: malformedFilename, captureName: "34a-malformed-json-in-files", until: invalidBackup)
+        selectFile(named: malformedFilename, captureName: "34a-malformed-json-in-files", until: invalidBackup, inList: true)
         XCTAssertFalse(review.exists)
         XCTAssertTrue(chooseFile.isEnabled)
         capture("34b-malformed-json-rejected")
@@ -838,7 +893,7 @@ final class ElsepinBackupUITests: XCTestCase {
         XCTAssertTrue(chooseFile.waitForExistence(timeout: 5))
         phase(.retryReview)
         chooseFile.tap()
-        selectFile(named: filename, captureName: "34c-valid-json-retry-in-files", until: review)
+        selectFile(named: filename, captureName: "34c-valid-json-retry-in-files", until: review, inList: true)
         XCTAssertFalse(visible(app.buttons["backup.review.apply"]).isEnabled)
         visible(app.buttons["Cancel import"]).tap()
         app.buttons["Close backup test"].tap()
