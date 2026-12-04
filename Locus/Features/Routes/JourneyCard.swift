@@ -186,7 +186,7 @@ struct StopSpoofingButton<Label: View>: View {
     }
 
     private var canWarn: Bool {
-        isVisible && scenePhase == .active && session.isSpoofing && session.simulated != nil && !session.joystickActive
+        isVisible && scenePhase == .active && session.hasSession && !session.isStopping
     }
 
     private var cellularPath: Bool {
@@ -199,14 +199,13 @@ struct StopSpoofingButton<Label: View>: View {
 
     var body: some View {
         Button {
-            if canWarn && cellularPath { pendingStop = session.commandGeneration }
-            else { session.stop(pairing: pairing) }
+            if canWarn { pendingStop = session.commandGeneration }
         } label: { label() }
         .alert("Stop spoofing?", isPresented: Binding(
             get: { pendingStop != nil },
             set: { if !$0 { pendingStop = nil } }
         ), presenting: pendingStop) { generation in
-            Button("Stop spoofing") {
+            Button("Stop spoofing", role: .destructive) {
                 pendingStop = nil
                 guard session.commandGeneration == generation, session.hasSession, !session.isStopping else { return }
                 session.stop(pairing: pairing)
@@ -214,7 +213,7 @@ struct StopSpoofingButton<Label: View>: View {
             Button("Keep spoofing", role: .cancel) { pendingStop = nil }
                 .keyboardShortcut(.defaultAction)
         } message: { _ in
-            Text("You’re on cellular. Starting again may require Wi-Fi or a hotspot.")
+            Text(cellularPath ? "You’re on cellular. Starting again requires Wi-Fi or a hotspot." : "Elsepin will ask your iPhone to clear the simulated location.")
         }
         // Let the system pick a contrasting label for the alert's preferred action.
         .tint(nil as Color?)

@@ -204,15 +204,24 @@ final class SpoofSession: ObservableObject {
         if SessionLifetime.shared.previousLocationMayRemain {
             requiresClear = true
             reopenedWithoutConnection = true
+            if let accepted = LastAcceptedLocation.load(from: AppDataWorkspace.defaults) {
+                simulated = accepted.point.coordinate
+                pin = simulated
+                lastConfirmedAt = accepted.acceptedAt
+            }
             DeveloperLogStore.shared.record("unfinished_session_on_launch", ["meaning": "Previous location may remain; old process connection is unavailable."])
             status = .unverified
         }
         // Restore display state before any network attempt. The saved point is
         // not a new device confirmation, and the elapsed downtime is not travel.
-        if let saved = recovery.checkpoint, saved.isValid, let plan = saved.trip.plannedRoute {
+        if !SessionLifetime.shared.stopPending, let saved = recovery.checkpoint, saved.isValid, let plan = saved.trip.plannedRoute {
             recoveryAvailable = true
             restoreTripDisplay(saved, plan: plan)
-            automaticRecoveryPending = recovery.resumePolicy.isEligible(saved)
+            // A throttled checkpoint may predate the last native write. Only
+            // auto-resume when both records identify the same accepted point.
+            automaticRecoveryPending = !SessionLifetime.shared.stopPending && requiresClear &&
+                simulated.map { RoutePoint($0) == plan.track.point(at: saved.metres) } == true &&
+                recovery.resumePolicy.isEligible(saved)
         }
         locationKeeper.acceptDeviceFixes = !requiresClear
         locationKeeper.onDeviceLocation = { [weak self] fix in self?.deviceLocationFix = fix }
@@ -396,6 +405,8 @@ final class SpoofSession: ObservableObject {
         SavedPlace.save(savedPins, key: favoritesKey)
     }
 
+    private var writeToken = UUID()
+
     var hasSession: Bool { sessionRequested || requiresClear || stopInFlight }
     var isStopping: Bool { stopInFlight }
     var canChangeTunnelAddress: Bool {
@@ -407,7 +418,7 @@ final class SpoofSession: ObservableObject {
         if restoredRouteAwaitingConnection { return automaticRecoveryPending ? "Waiting to resume route" : "Saved route · Paused" }
         if status.isDropped && !hasSession { return "Couldn't start spoofing" }
         if isBusy { return effectivePhase.title }
-        if showsClosedSessionNotice { return "Previous session ended" }
+        if showsClosedSessionNotice { return "Last location unverified" }
         return effectivePhase.title
     }
     var showsClosedSessionNotice: Bool {
@@ -415,11 +426,10 @@ final class SpoofSession: ObservableObject {
     }
     var stopButtonTitle: String {
         if stopInFlight { return "Stopping…" }
-        if recoveringRoute { return "Cancel reconnect" }
-        return effectivePhase == .active ? "Stop spoofing" : "Try clearing location"
+        return SessionLifetime.shared.stopPending ? "Try clearing location" : "Stop spoofing"
     }
     var recoveryExplanation: String {
-        "The previous connection ended. A remembered running route can resume from its saved point once Wi-Fi and LocalDevVPN work. Paused routes wait for Resume. iOS may clear simulation when the app closes, but Elsepin cannot confirm that after an abrupt exit. Try clearing location sends an explicit clear."
+        "Elsepin kept the last session. Reconnect to check the connection, or choose Stop spoofing to clear the location."
     }
     var isSpoofing: Bool { sessionRequested && effectivePhase == .active }
     var effectivePhase: SessionPhase {
@@ -652,7 +662,7 @@ final class SpoofSession: ObservableObject {
             trace.record("queued", ["epoch": String(epoch), "travel": "paused"])
             return
         }
-        guard let coordinate = simulated ?? pin else {
+        guard let coordinate = simulated else {
             trace.record("rejected", ["reason": "no_retained_location"])
             lastError = "The previous connection ended when Elsepin closed. When Wi-Fi is available, connect LocalDevVPN and use Try clearing location. Until then, Elsepin cannot confirm or change the previous location."
             return
@@ -664,6 +674,7 @@ final class SpoofSession: ObservableObject {
     func stop(pairing: PairingStore) {
         DeveloperLogStore.shared.record("stop_tapped", ["phase": effectivePhase.rawValue, "reopened": String(reopenedWithoutConnection)])
         guard !stopInFlight else { return }
+        SessionLifetime.shared.requestStop()
         epoch += 1 // Any late set result now belongs to an obsolete operation.
         let ticket = epoch
         verification.reset()
@@ -718,11 +729,12 @@ final class SpoofSession: ObservableObject {
                 startedAt = nil
                 status = .idle
                 lastError = nil
+                AppDataWorkspace.defaults.removeObject(forKey: LastAcceptedLocation.key)
                 SessionLifetime.shared.locationCleared()
                 monitorTask?.cancel()
                 monitorTask = nil
-            case .failure(let error):
-                let message = "Could not confirm Stop. The last location may still be set. Connect to Wi-Fi, reconnect LocalDevVPN, then tap Try clearing location. Connecting to another device’s Wi-Fi hotspot can also work. Closing or force-quitting Elsepin doesn’t confirm that it cleared. " + error.localizedDescription
+            case .failure:
+                let message = "Could not confirm Stop. The last location may still be set. Connect to Wi-Fi or a hotspot, reconnect LocalDevVPN, then tap Try clearing location."
                 status = .unverified
                 lastError = message
                 warn(title: "Elsepin could not confirm Stop", message: message)
@@ -1433,6 +1445,7 @@ final class SpoofSession: ObservableObject {
         // Automatic recovery can start while a pairing sheet is still open.
         // Cancel before a queued native callback can replace this session’s credentials.
         PairOnDeviceService.cancelCurrentAttempt()
+        writeToken = SessionLifetime.shared.beginWrites()
         locationMayRemainBeforeAttempt = requiresClear || sendInFlight
         DeveloperLogStore.shared.record("session_start_requested", ["previous_location_may_remain": String(locationMayRemainBeforeAttempt)])
         // Freeze the pre-spoof fix. Core Location may now echo our simulation.
@@ -1489,7 +1502,7 @@ final class SpoofSession: ObservableObject {
             "latitude": String(coordinate.latitude), "longitude": String(coordinate.longitude), "epoch": String(ticket)])
         let result = await LocationEngine.set(latitude: coordinate.latitude, longitude: coordinate.longitude,
                                               pairingPath: pairing.pairingPath, deviceIP: TunnelConfig.targetIP,
-                                              explicit: markRecent || status == .connecting || status == .reconnecting,
+                                              writeToken: writeToken, explicit: markRecent || status == .connecting || status == .reconnecting,
                                               checkInterval: connectionCheckInterval)
         var details = ["id": writeID.uuidString, "duration_ms": String(Int(Date().timeIntervalSince(commandStart) * 1000)),
                        "current_operation": String(ticket == epoch && sessionRequested)]
@@ -1510,6 +1523,7 @@ final class SpoofSession: ObservableObject {
             let changed = status != .active
             if let confirmedName { sessionSpotName = confirmedName }
             if simulated?.latitude != coordinate.latitude || simulated?.longitude != coordinate.longitude {
+                LastAcceptedLocation(point: RoutePoint(coordinate), acceptedAt: Date()).save(in: AppDataWorkspace.defaults)
                 simulated = coordinate
             }
             // A keep-alive must not move the pin the user is currently choosing.
@@ -1750,11 +1764,9 @@ final class SpoofSession: ObservableObject {
         appActive = false
         updateLocationTracking()
         activity.sync(id: sessionID, snapshot: nil)
-        // Uses the engine queue directly: do not wait or require a MainActor
-        // task to start before UIKit terminates this process.
         LocationEngine.prepareForTermination()
         endBackground()
-        DeveloperLogStore.shared.record("session_termination_requested", ["clear": "best_effort_only"])
+        DeveloperLogStore.shared.record("session_termination_requested", ["intent": "preserve_location"])
         DeveloperLogStore.shared.maintenance(flush: true)
     }
 

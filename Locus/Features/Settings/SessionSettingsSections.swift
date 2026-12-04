@@ -84,15 +84,24 @@ struct SessionSettingsSections: View {
                     LabeledContent("iPhone accepted update") { Text(last, style: .relative) }
                 }
                 if let error = session.lastError { Text(error).font(.footnote).foregroundStyle(LocusTheme.statusWarn) }
-                if session.reopenedWithoutConnection { Text(session.recoveryExplanation).font(.footnote) }
-                if session.hasSession { SessionRetryButton().disabled(session.isBusy) }
-                SettingsHelp(title: "Connection help", lines: [
-                    "An accepted update means your iPhone received it. Other apps may show a different location.",
-                    "Airplane mode can leave the last location in place. You can only move it or clear it while the local connection still works.",
-                    "To return to your real location, keep LocalDevVPN on and tap Stop spoofing. If the connection was lost, reconnect on Wi-Fi first.",
-                    "Pause route and End route stop movement but keep your last location.",
-                    "Unverified means Elsepin hasn’t confirmed a recent update. Warnings can arrive late if iOS pauses Elsepin."
-                ])
+                if session.hasSession {
+                    SessionRetryButton()
+                    StopSpoofingButton { Text(session.stopButtonTitle).frame(minHeight: 44) }
+                        .disabled(session.isStopping)
+                }
+                NavigationLink("Connection help") {
+                    List {
+                        Section {
+                            Text("An accepted update records the last command this iPhone acknowledged. After a disconnect, the location may still be set.")
+                            Link("Open LocalDevVPN", destination: LocalDevVPN.enableURL)
+                        } footer: {
+                            Text("To reconnect, join Wi-Fi or a hotspot and enable LocalDevVPN. Return to Elsepin to retry or stop.")
+                        }.shiftSettingsRows()
+                    }
+                    .shiftSettingsScreen()
+                    .navigationTitle("Connection help")
+                    .navigationBarTitleDisplayMode(.inline)
+                }
             }.shiftSettingsRows()
         }
     }

@@ -9,6 +9,8 @@ final class SessionLifetime: @unchecked Sendable {
     private let defaults: UserDefaults
     private let lock = NSLock()
     private var terminating = false
+    private var writeToken: UUID?
+    private let stopKey = "elsepin.explicitStopPending"
     private let unfinishedKey = "locus.unfinishedSession"
     private let markerURL: URL?
     private var markerPersisted = false
@@ -49,6 +51,31 @@ final class SessionLifetime: @unchecked Sendable {
         }
         markerPersisted = false
         defaults.set(false, forKey: unfinishedKey)
+        defaults.removeObject(forKey: stopKey)
+    }
+
+    var stopPending: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return defaults.bool(forKey: stopKey)
+    }
+
+    func beginWrites() -> UUID {
+        lock.lock(); defer { lock.unlock() }
+        let token = UUID()
+        writeToken = token
+        defaults.removeObject(forKey: stopKey)
+        return token
+    }
+
+    func acceptsWrite(_ token: UUID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !terminating && writeToken == token
+    }
+
+    func requestStop() {
+        lock.lock(); defer { lock.unlock() }
+        writeToken = nil
+        defaults.set(true, forKey: stopKey)
     }
 
     var acceptsCommands: Bool {
@@ -57,11 +84,31 @@ final class SessionLifetime: @unchecked Sendable {
     }
 
     /// Closes queued/new commands without blocking a vendor call already in flight.
-    /// The owner must enqueue clear on the SAME serial engine queue after this.
+    /// Closing the process preserves the user’s last location intent.
     func beginTermination() -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard !terminating else { return false }
         terminating = true
         return true
+    }
+}
+
+/// Workspace-specific evidence. A restored coordinate never grants a live status.
+struct LastAcceptedLocation: Codable {
+    var point: RoutePoint
+    var acceptedAt: Date
+
+    static let key = "elsepin.lastAcceptedLocation"
+
+    static func load(from defaults: UserDefaults) -> Self? {
+        guard let data = defaults.data(forKey: key),
+              let value = try? JSONDecoder().decode(Self.self, from: data),
+              value.point.isValid else { return nil }
+        return value
+    }
+
+    func save(in defaults: UserDefaults) {
+        guard point.isValid, let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(data, forKey: Self.key)
     }
 }

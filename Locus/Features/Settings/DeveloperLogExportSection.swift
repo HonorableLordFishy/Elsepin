@@ -104,27 +104,11 @@ struct DeveloperLogDocument: FileDocument {
 struct SessionRetryButton: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
-    @State private var showHelp = false
     var body: some View {
-        Button {
-            if session.reopenedWithoutConnection { showHelp = true }
-            else { session.retry(pairing: pairing) }
-        } label: {
-            Text(session.reopenedWithoutConnection ? "Connection help" : "Retry connection")
-                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(session.isBusy)
-        .sheet(isPresented: $showHelp) {
-            NavigationStack {
-                List {
-                    Section { Text(session.recoveryExplanation) }.shiftSettingsRows()
-                    Section {
-                        Button("Try clearing previous location") { showHelp = false; session.stop(pairing: pairing) }
-                            .disabled(session.isBusy)
-                    } footer: { Text("Use this when Wi-Fi and LocalDevVPN are available. This requests a clear; it doesn’t send a new fake location.") }.shiftSettingsRows()
-                }
-                .shiftSettingsScreen().loggedNavigationTitle("Connection after reopening")
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showHelp = false } } }
-            }.presentationDetents([.medium, .large])
+        if !SessionLifetime.shared.stopPending && (session.simulated != nil || session.activeRoute != nil) {
+            Button("Retry connection") { session.retry(pairing: pairing) }
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .disabled(session.isBusy)
         }
     }
 }

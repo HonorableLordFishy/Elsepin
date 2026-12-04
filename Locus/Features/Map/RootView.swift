@@ -1009,8 +1009,7 @@ struct BottomControlsView: View {
 
     private var compactStopTitle: String {
         if session.isStopping { return "Stopping…" }
-        if session.recoveringRoute { return "Cancel" }
-        return session.effectivePhase == .active ? "Stop" : "Clear"
+        return SessionLifetime.shared.stopPending ? "Clear" : "Stop"
     }
 
     private func stopSpoofing(cornerRadius: CGFloat?) -> some View {

@@ -31,13 +31,34 @@ final class SessionLifetimeTests: XCTestCase {
         XCTAssertTrue(lifetime.previousLocationMayRemain)
     }
 
-    func testSuccessfulClearRemovesMarkerButCannotReopenTerminatingProcess() {
+    func testOnlyExplicitStopRevokesWritesAndClearRemovesEvidence() {
         let lifetime = SessionLifetime(defaults: defaults)
+        let original = lifetime.beginWrites()
         lifetime.locationMayRemain()
-        _ = lifetime.beginTermination()
+        lifetime.requestStop()
+        XCTAssertFalse(lifetime.acceptsWrite(original))
+        XCTAssertTrue(SessionLifetime(defaults: defaults).stopPending)
+        XCTAssertTrue(lifetime.previousLocationMayRemain)
         lifetime.locationCleared()
         XCTAssertFalse(lifetime.previousLocationMayRemain)
-        XCTAssertFalse(lifetime.acceptsCommands)
+        XCTAssertFalse(lifetime.stopPending)
+        XCTAssertFalse(lifetime.acceptsWrite(original))
+        let replacement = lifetime.beginWrites()
+        XCTAssertTrue(lifetime.acceptsWrite(replacement))
+        XCTAssertFalse(lifetime.acceptsWrite(original))
+    }
+
+    func testTerminationPreservesLastAcceptedPointWithoutAuthorizingClear() {
+        let lifetime = SessionLifetime(defaults: defaults)
+        let token = lifetime.beginWrites()
+        let accepted = LastAcceptedLocation(point: RoutePoint(latitude: 34, longitude: -118), acceptedAt: Date())
+        accepted.save(in: defaults)
+        lifetime.locationMayRemain()
+        XCTAssertTrue(lifetime.beginTermination())
+        XCTAssertFalse(lifetime.acceptsWrite(token))
+        XCTAssertTrue(lifetime.previousLocationMayRemain)
+        XCTAssertFalse(lifetime.stopPending)
+        XCTAssertEqual(LastAcceptedLocation.load(from: defaults)?.point, accepted.point)
     }
 
     func testAbruptExitWithNoCallbackRetainsUnknownLocationOnNextLaunch() {

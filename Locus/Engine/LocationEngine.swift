@@ -178,11 +178,16 @@ enum LocationEngine {
     }
 
     static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String,
-                    explicit: Bool = false, checkInterval: TimeInterval = 10) async -> Result<Void, LocationEngineError> {
+                    writeToken: UUID, explicit: Bool = false, checkInterval: TimeInterval = 10) async -> Result<Void, LocationEngineError> {
         await withCheckedContinuation { continuation in
             queue.async {
+                guard SessionLifetime.shared.acceptsWrite(writeToken) else {
+                    continuation.resume(returning: .failure(.notActive))
+                    return
+                }
                 let result = runCommand(pairingPath: pairingPath, deviceIP: deviceIP, explicit: explicit) {
-                    setLocked(latitude: latitude, longitude: longitude)
+                    guard SessionLifetime.shared.acceptsWrite(writeToken) else { return terminating }
+                    return setLocked(latitude: latitude, longitude: longitude)
                 }
                 continuation.resume(returning: result)
             }
@@ -207,26 +212,16 @@ enum LocationEngine {
                 let result = runCommand(pairingPath: pairingPath, deviceIP: deviceIP, explicit: true) {
                     clearLocked()
                 }
+                if case .success = result { SessionLifetime.shared.locationCleared() }
                 continuation.resume(returning: result)
             }
         }
     }
 
-    /// Best effort only: no fresh connection, main-thread wait or force-kill guarantee.
-    /// Closing the gate immediately prevents queued writes from reopening simulation.
     static func prepareForTermination() {
-        guard SessionLifetime.shared.beginTermination() else { return }
-        queue.async {
-            guard locationSimulation != nil else {
-                DeveloperLogStore.shared.record("termination_clear_unavailable", ["reason": "no_live_handle"])
-                DeveloperLogStore.shared.maintenance(flush: true)
-                return
-            }
-            let code = clearLocked()
-            if code == ok { SessionLifetime.shared.locationCleared() }
-            DeveloperLogStore.shared.record("termination_clear_result", ["result": code == ok ? "accepted" : "failed"])
-            DeveloperLogStore.shared.maintenance(flush: true)
-        }
+        // The OS releases the handles on exit. Reopening, teardown and loss of
+        // connectivity do not authorize a location command.
+        _ = SessionLifetime.shared.beginTermination()
     }
 
     private static func cleanup() {
@@ -272,8 +267,7 @@ enum LocationEngine {
             let code = connectLocked(context: requested)
             return code == ok ? .success(()) : .failure(.from(code: code))
         }, perform: {
-            // A termination request can arrive during a fresh handshake. Let
-            // the queued termination task clear the handle in that case.
+            // The process can begin terminating during the handshake.
             guard SessionLifetime.shared.acceptsCommands else { return .failure(.notActive) }
             let code = perform()
             // Native acceptance is evidence for this command. It does not

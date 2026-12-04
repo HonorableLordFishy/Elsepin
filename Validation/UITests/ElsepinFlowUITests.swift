@@ -190,6 +190,13 @@ final class ElsepinFlowUITests: XCTestCase {
         print("DEMO_LAYOUT \(name) window=\(window) instruction=\(instruction.frame) pause=\(pause.frame) stop=\(stop.frame) tabs=\(tabBar.frame)")
     }
 
+    private func confirmStop() {
+        app.buttons["session.stop"].tap()
+        let confirmation = app.alerts["Stop spoofing?"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        confirmation.buttons["Stop spoofing"].tap()
+    }
+
     func testResetReviewShowsLossAndRetentionBeforeConfirming() {
         launch("reset-review", dark: true, narrow: false)
         app.buttons["Wipe everything…"].tap()
@@ -894,7 +901,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let moving = annotations["map.movingLocationMarker"].firstMatch
         XCTAssertTrue(held.waitForExistence(timeout: 10))
         XCTAssertFalse(lastKnown.exists)
-        app.buttons["session.stop"].tap()
+        confirmStop()
 
         let failure = app.alerts["Session needs attention"]
         XCTAssertTrue(failure.waitForExistence(timeout: 10))
@@ -1432,7 +1439,7 @@ final class ElsepinFlowUITests: XCTestCase {
         capture("02-paused-narrow-light")
         app.buttons["session.pause"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Pause'")).firstMatch.waitForExistence(timeout: 10))
-        app.buttons["session.stop"].tap()
+        confirmStop()
         XCTAssertTrue(app.staticTexts["Where do you want to go?"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.alerts["Stop spoofing?"].exists)
         capture("03-cleared-test-session")
@@ -1499,7 +1506,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(following.waitForExistence(timeout: 10))
         observePlayback(for: 3)
         let resumed = try readPlaybackTrace(attachmentName: "60mph-resumed-adapter-confirmations")
-        app.buttons["session.stop"].tap()
+        confirmStop()
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
 
         let initial = try XCTUnwrap(moving.first)
@@ -1556,7 +1563,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let departure = try XCTUnwrap(writes.dropFirst(arrivalIndex + 1).first { arrival.distance(to: $0) > 0.01 })
         XCTAssertGreaterThanOrEqual(departure.startedAt - arrival.confirmedAt, 4.45)
         XCTAssertEqual(arrival.distance(to: departure), 60 * 0.44704 * 0.5, accuracy: 4)
-        app.buttons["session.stop"].tap()
+        confirmStop()
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
     }
 
@@ -1614,7 +1621,7 @@ final class ElsepinFlowUITests: XCTestCase {
 
         let confirmation = app.alerts["Stop spoofing?"]
         XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertTrue(confirmation.staticTexts["You’re on cellular. Starting again may require Wi-Fi or a hotspot."].exists)
+        XCTAssertTrue(confirmation.staticTexts["You’re on cellular. Starting again requires Wi-Fi or a hotspot."].exists)
         XCTAssertEqual(confirmation.frame.midX, app.frame.midX, accuracy: app.frame.width * 0.1)
         XCTAssertEqual(confirmation.frame.midY, app.frame.midY, accuracy: app.frame.height * 0.1)
         capture("cellular-stop-confirmation-" + activeStatus)
@@ -1693,7 +1700,7 @@ final class ElsepinFlowUITests: XCTestCase {
 
         resume.tap()
         XCTAssertTrue(following.waitForExistence(timeout: 10))
-        app.buttons["session.stop"].tap()
+        confirmStop()
         XCTAssertTrue(app.staticTexts["Where do you want to go?"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["session.pause"].exists)
@@ -2319,8 +2326,8 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("session.stop")
         capture("08-failed-test-only")
         let clear = app.buttons["session.stop"]
-        XCTAssertEqual(clear.label, "Try clearing location")
-        clear.tap()
+        XCTAssertEqual(clear.label, "Stop spoofing")
+        confirmStop()
         XCTAssertTrue(clear.waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.alerts["Stop spoofing?"].exists)
     }

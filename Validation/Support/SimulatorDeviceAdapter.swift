@@ -57,7 +57,7 @@ enum LocationEngine {
         .serviceUnavailable // Pairing is intentionally not simulated as verified.
     }
     static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String,
-                    explicit: Bool = false, checkInterval: TimeInterval = 10) async -> Result<Void, LocationEngineError> {
+                    writeToken: UUID, explicit: Bool = false, checkInterval: TimeInterval = 10) async -> Result<Void, LocationEngineError> {
         guard ValidationFixture.enabled else { return .failure(.notActive) }
         if ValidationFixture.scenario == "connecting" {
             try? await Task.sleep(for: .seconds(300))
@@ -75,6 +75,7 @@ enum LocationEngine {
         try? await Task.sleep(for: .milliseconds(latency))
         // Fail after one accepted test command so recovery includes a location
         // that may remain, rather than the separate never-started case.
+        guard SessionLifetime.shared.acceptsWrite(writeToken) else { return .failure(.notActive) }
         if shouldFailWrite(explicit: explicit) { return .failure(.tunnelUnreachable) }
         if observePlayback {
             recordPlaybackWrite(PlaybackWrite(latitude: latitude, longitude: longitude,
