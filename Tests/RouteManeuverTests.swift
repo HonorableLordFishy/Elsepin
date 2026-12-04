@@ -119,6 +119,54 @@ final class RouteManeuverTests: XCTestCase {
         }
     }
 
+    func testHighSpeedMarkerFramesFollowBothCornersBetweenTheSameAcknowledgements() throws {
+        let track = try XCTUnwrap(RouteTrack([
+            .init(latitude: 40.77, longitude: -73.981),
+            .init(latitude: 40.77, longitude: -73.980855),
+            .init(latitude: 40.77015, longitude: -73.980855),
+            .init(latitude: 40.77015, longitude: -73.955),
+        ]))
+        for mph in [185.0, 200] {
+            let speed = mph * 0.44704, interval = MovementPlaybackClock.routeInterval
+            let to = speed * interval
+            let transition = try XCTUnwrap(RouteMarkerTravel.rapidTurn(on: track, from: 0, to: to,
+                speed: speed, acknowledgementInterval: interval))
+            let fromPoint = track.point(at: 0), toPoint = track.point(at: to)
+            let frameTimes = Array(stride(from: 0, to: transition.duration, by: RouteMarkerTravel.frameInterval))
+                + [transition.duration]
+            let chord = frameTimes.map { fromPoint.interpolated(to: toPoint, fraction: $0 / transition.duration) }
+            let candidate = frameTimes.map { transition.point(on: track, elapsed: $0) }
+            XCTAssertEqual(candidate.first, fromPoint)
+            XCTAssertEqual(candidate.last, toPoint)
+            func trackError(_ samples: [RoutePoint]) -> Double {
+                samples.map { point in track.nearest(to: point).map { point.distance(to: $0.point) } ?? .infinity }
+                    .max() ?? .infinity
+            }
+            XCTAssertGreaterThan(trackError(chord), 4, "\(mph) mph chord")
+            XCTAssertLessThan(trackError(candidate), 0.001, "\(mph) mph marker")
+            let progress = candidate.compactMap { track.nearest(to: $0)?.metres }
+            XCTAssertEqual(progress.count, candidate.count)
+            XCTAssertTrue(zip(progress, progress.dropFirst()).allSatisfy { $0.0 <= $0.1 })
+            XCTAssertTrue(progress.contains { track.cumulative[1] < $0 && $0 < track.cumulative[2] })
+            XCTAssertLessThanOrEqual(transition.duration, 0.36)
+        }
+    }
+
+    func testMarkerTraverseRejectsStraightSlowRewoundAndStalledIntervals() throws {
+        let track = try XCTUnwrap(RouteTrack([a, .init(latitude: 0, longitude: 0.00011),
+            .init(latitude: 0.00015, longitude: 0.00011), .init(latitude: 0.00015, longitude: 0.018)]))
+        func eligible(from: Double, to: Double, mph: Double = 200, interval: Double = 0.5) -> Bool {
+            RouteMarkerTravel.rapidTurn(on: track, from: from, to: to, speed: mph * 0.44704,
+                                        acknowledgementInterval: interval) != nil
+        }
+        XCTAssertTrue(eligible(from: 0, to: 44))
+        XCTAssertFalse(eligible(from: 100, to: 144))
+        XCTAssertFalse(eligible(from: 0, to: 44, mph: 85))
+        XCTAssertFalse(eligible(from: 44, to: 0))
+        XCTAssertFalse(eligible(from: 0, to: 44, interval: 1.1))
+        XCTAssertFalse(eligible(from: 0, to: 80))
+    }
+
     func testConfirmedRewindRearmsWaitsAndRestoresEarlierInstructionAndSection() throws {
         let track = try XCTUnwrap(RouteTrack([a, b, c]))
         let corner = track.cumulative[1]

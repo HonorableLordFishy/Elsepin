@@ -42,6 +42,31 @@ struct RoutePoint: Equatable, Codable, Sendable {
     }
 }
 
+/// A short, display-only traverse between two acknowledged positions.
+struct RouteMarkerTravel {
+    static let frameInterval = 1.0 / 30
+
+    let fromMetres: Double
+    let toMetres: Double
+    let duration: TimeInterval
+
+    static func rapidTurn(on track: RouteTrack, from: Double, to: Double,
+                          speed: Double, acknowledgementInterval: TimeInterval) -> Self? {
+        // Keep straight, low-speed, stalled and unusually large updates on their
+        // normal path. The native route worker still writes the approved endpoints.
+        guard speed.isFinite, speed >= 150 * 0.44704, (30...60).contains(to - from),
+              (0.25...0.7).contains(acknowledgementInterval) else { return nil }
+        let span = track.turnSpan(from: from, to: to)
+        guard !span.truncated, span.turns > 0, span.chordError >= 3.5 else { return nil }
+        return Self(fromMetres: from, toMetres: to, duration: min(0.36, acknowledgementInterval * 0.72))
+    }
+
+    func point(on track: RouteTrack, elapsed: TimeInterval) -> RoutePoint {
+        let fraction = elapsed.isFinite ? min(1, max(0, elapsed / duration)) : 1
+        return track.point(at: fromMetres + fraction * (toMetres - fromMetres))
+    }
+}
+
 struct RouteTrack: Sendable {
     let points: [RoutePoint]
     let cumulative: [Double]

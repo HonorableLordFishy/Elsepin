@@ -102,6 +102,13 @@ struct MapHomeView: View {
             && pinEditor == nil && readingInstruction == nil && routeJump == nil && !planner.isDrawing
     }
 
+    private var routeMarkerPresentationEnabled: Bool {
+        visualUpdatesEnabled && !reduceMotion && !session.lowPower && !thermallyLimited && !reducedResources
+            && session.routeActive && session.isSpoofing && !session.joystickActive && !session.routePaused
+            && !session.routeJumping && !session.routeStopping && !session.routeRerouting
+            && session.journey?.state == .moving && !markerDragging && selection == nil
+    }
+
     private var showsOrientationFeedback: Bool {
         showsMapControl(.follow) && visualUpdatesEnabled && followMovement && !planner.isPresented && routeJump == nil
     }
@@ -226,7 +233,7 @@ struct MapHomeView: View {
 
     // Separate opaque view boundaries keep Xcode from solving the map,
     // every gesture and both overlays as one large SwiftUI expression.
-    @MapContentBuilder private var mapAnnotations: some MapContent {
+    @MapContentBuilder private func mapAnnotations(_ proxy: MapProxy) -> some MapContent {
         if preferences.showNamedAreasOnMap, !planner.isDrawing {
             ForEach(savedMapAreas) { area in
                 MapPolygon(area.polygon)
@@ -293,8 +300,7 @@ struct MapHomeView: View {
                 case .held:
                     heldLocationMarker(at: simulated)
                 case .moving:
-                    simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
-                        .modifier(JoystickMarkerInterpolation(offsets: joystickMarkerOffsets))
+                    movingLocationGlyph(at: simulated, proxy: proxy)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(session.journey?.state == .paused ? "Paused route location marker" : "Moving location marker")
                         .accessibilityIdentifier("map.movingLocationMarker")
@@ -314,6 +320,17 @@ struct MapHomeView: View {
                         .accessibilityIdentifier("map.lastKnownLocationMarker")
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func movingLocationGlyph(at coordinate: CLLocationCoordinate2D, proxy: MapProxy) -> some View {
+        let glyph = simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
+        if !session.joystickActive, let route = session.activeRoute {
+            glyph.modifier(RouteMarkerInterpolation(track: route.track, routeID: route.id,
+                generation: session.commandGeneration, anchor: RoutePoint(coordinate), proxy: proxy,
+                enabled: routeMarkerPresentationEnabled, updates: session.routeMarkerPresentation))
+        } else {
+            glyph.modifier(JoystickMarkerInterpolation(offsets: joystickMarkerOffsets))
         }
     }
 
@@ -362,8 +379,8 @@ struct MapHomeView: View {
         }
     }
 
-    private var baseMap: some View {
-        Map(position: $position, interactionModes: interactionModes) { mapAnnotations }
+    private func baseMap(_ proxy: MapProxy) -> some View {
+        Map(position: $position, interactionModes: interactionModes) { mapAnnotations(proxy) }
             .mapStyle(mapStyle)
             .mapControlVisibility(.hidden)
     }
@@ -371,7 +388,7 @@ struct MapHomeView: View {
     private func mapWithGestures(_ proxy: MapProxy) -> some View {
         // Native recognizer representables use gesture(_:). Their UIKit
         // delegates handle simultaneous recognition with the map's gestures.
-        baseMap
+        baseMap(proxy)
             .gesture(pinTapGesture)
             .gesture(pinAdjustmentGesture())
             .gesture(routePressGesture)
@@ -810,6 +827,9 @@ struct MapHomeView: View {
             consumeIncomingPlace()
         }
         .onChange(of: visualUpdatesEnabled, initial: true) { _, needed in session.setMapLocationNeeded(needed) }
+        .onChange(of: routeMarkerPresentationEnabled, initial: true) { _, needed in
+            session.setRouteMarkerPresentationNeeded(needed)
+        }
         .onChange(of: incomingPlace.map { RoutePoint($0.coordinate) }) { _, _ in consumeIncomingPlace() }
         .onChange(of: isVisible) { _, visible in if visible { consumeIncomingPlace() } }
         .onChange(of: canAdjustPin) { _, allowed in if !allowed { pinAdjusting = false; adjustedPin = nil } }
@@ -818,6 +838,7 @@ struct MapHomeView: View {
             pinAdjusting = false; adjustedPin = nil
             markerDragging = false; routeTouchMap.map = nil; selection = nil
             session.setMapLocationNeeded(false)
+            session.setRouteMarkerPresentationNeeded(false)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { markerDragging = false; routeTouchMap.map = nil; selection = nil }
@@ -2214,6 +2235,55 @@ private struct RouteMapPressGesture: UIGestureRecognizerRepresentable {
             sourceMap = nil
             lastPoint = nil
         }
+    }
+}
+
+private struct RouteMarkerInterpolation: ViewModifier {
+    let track: RouteTrack
+    let routeID: UUID
+    let generation: Int
+    let anchor: RoutePoint
+    let proxy: MapProxy
+    let enabled: Bool
+    let updates: CurrentValueSubject<RouteMarkerPresentation?, Never>
+    @State private var presentation: RouteMarkerPresentation?
+
+    func body(content: Content) -> some View {
+        TimelineView(.animation(minimumInterval: RouteMarkerTravel.frameInterval,
+                                paused: !enabled || presentation == nil)) { _ in
+            content.offset(offset(at: ProcessInfo.processInfo.systemUptime))
+                .transaction { $0.animation = nil }
+        }
+        .onReceive(updates) { update in
+            let now = ProcessInfo.processInfo.systemUptime
+            guard enabled, let update, update.routeID == routeID, update.generation == generation,
+                  now - update.acknowledgedAt < update.travel.duration else {
+                presentation = nil
+                return
+            }
+            presentation = update
+        }
+        .onChange(of: enabled) { _, enabled in if !enabled { presentation = nil } }
+        .task(id: presentation?.acknowledgedAt) {
+            guard let current = presentation else { return }
+            let remaining = current.travel.duration - (ProcessInfo.processInfo.systemUptime - current.acknowledgedAt)
+            if remaining > 0 {
+                do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+            }
+            if presentation?.acknowledgedAt == current.acknowledgedAt { presentation = nil }
+        }
+    }
+
+    private func offset(at now: TimeInterval) -> CGSize {
+        guard let update = presentation, enabled, update.routeID == routeID, update.generation == generation,
+              anchor == update.endpoint else { return .zero }
+        let elapsed = now - update.acknowledgedAt
+        guard elapsed >= 0, elapsed < update.travel.duration,
+              let target = proxy.convert(anchor.coordinate, to: .named("routeMap")),
+              let displayed = proxy.convert(update.travel.point(on: track, elapsed: elapsed).coordinate,
+                                            to: .named("routeMap")) else { return .zero }
+        let x = displayed.x - target.x, y = displayed.y - target.y
+        return hypot(x, y) <= 320 ? CGSize(width: x, height: y) : .zero
     }
 }
 

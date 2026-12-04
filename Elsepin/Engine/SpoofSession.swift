@@ -32,6 +32,14 @@ enum SpoofStatus: Equatable {
     @Published fileprivate(set) var confirmedAt: Date?
 }
 
+struct RouteMarkerPresentation {
+    let routeID: UUID
+    let generation: Int
+    let travel: RouteMarkerTravel
+    let endpoint: RoutePoint
+    let acknowledgedAt: TimeInterval
+}
+
 @MainActor
 final class SpoofSession: ObservableObject {
     @Published private(set) var status: SpoofStatus = .idle {
@@ -59,6 +67,9 @@ final class SpoofSession: ObservableObject {
     private var pinSelectionID = UUID()
     @Published private(set) var deviceLocationFix: CLLocation?
     let locationEvidence = SessionLocationEvidence()
+    // Only the moving map annotation subscribes. Frame updates stay in that view.
+    let routeMarkerPresentation = CurrentValueSubject<RouteMarkerPresentation?, Never>(nil)
+    private var routeMarkerPresentationNeeded = false
     private var lastJoystickStatusRefresh = Date.distantPast
 
     private(set) var simulated: CLLocationCoordinate2D? {
@@ -75,7 +86,9 @@ final class SpoofSession: ObservableObject {
     @Published private var modeSpeeds = AppDataWorkspace.defaults.dictionary(forKey: "locus.modeSpeeds") as? [String: Double] ?? [:] {
         didSet { AppDataWorkspace.defaults.set(modeSpeeds, forKey: "locus.modeSpeeds") }
     }
-    @Published private(set) var routeJumping = false
+    @Published private(set) var routeJumping = false {
+        didSet { if routeJumping { clearRouteMarkerPresentation() } }
+    }
     @Published private(set) var routeRerouting = false
     @Published var smoothMovement = MovementDefaults.loadSmoothMovement(from: AppDataWorkspace.defaults) {
         didSet { AppDataWorkspace.defaults.set(smoothMovement, forKey: "locus.smoothMovement") }
@@ -109,7 +122,10 @@ final class SpoofSession: ObservableObject {
     private var rerouteGeneration = UUID()
     @Published private(set) var routeActive = false
     @Published private(set) var routePaused = false {
-        didSet { if routePaused != oldValue { routeControls.signal() } }
+        didSet {
+            if routePaused != oldValue { routeControls.signal() }
+            if routePaused { clearRouteMarkerPresentation() }
+        }
     }
     @Published private(set) var routeStopping = false
     @Published private(set) var routeSectionSettingsEnabled = false
@@ -482,6 +498,13 @@ final class SpoofSession: ObservableObject {
     func setMapLocationNeeded(_ needed: Bool) {
         mapLocationNeeded = needed
         updateLocationTracking()
+    }
+    func setRouteMarkerPresentationNeeded(_ needed: Bool) {
+        routeMarkerPresentationNeeded = needed
+        if !needed { clearRouteMarkerPresentation() }
+    }
+    private func clearRouteMarkerPresentation() {
+        if routeMarkerPresentation.value != nil { routeMarkerPresentation.send(nil) }
     }
     private func updateLocationTracking() {
         let demand = LocationTrackingDemand.resolve(appActive: appActive,
@@ -1105,12 +1128,13 @@ final class SpoofSession: ObservableObject {
                 }
 #endif
                 clock.confirm(now: confirmedAt)
+                let acknowledgementInterval = confirmedAt - lastMovementConfirmation
                 if DeveloperLogObserver.shared.routeTurnCaptureActive {
                     DeveloperLogObserver.shared.recordRouteTurnWrite(route: plan, from: current.travelledMetres,
                         to: target, dispatch: dispatchAt, accepted: confirmedAt,
-                        interval: confirmedAt - lastMovementConfirmation, cruise: cruise, smooth: currentSmoothMovement)
+                        interval: acknowledgementInterval, cruise: cruise, smooth: currentSmoothMovement)
                 }
-                samples.append(metres: target - current.travelledMetres, seconds: confirmedAt - lastMovementConfirmation)
+                samples.append(metres: target - current.travelledMetres, seconds: acknowledgementInterval)
                 lastMovementConfirmation = confirmedAt
                 measuredRouteSpeed = routePaused || sampledRevision != speedRevision ? 0 : samples.metresPerSecond
                 journey?.confirmPosition(target)
@@ -1120,6 +1144,15 @@ final class SpoofSession: ObservableObject {
                 let confirmedSpeed = routePaused ? 0 : movement.speed
                 if motionSpeed != confirmedSpeed { motionSpeed = confirmedSpeed }
                 applyPlannedSection(at: target)
+                if routeMarkerPresentationNeeded, !routePaused, pendingSeek == nil, !routeStopping,
+                   target < stopAt, sampledRevision == speedRevision,
+                   let travel = RouteMarkerTravel.rapidTurn(on: plan.track, from: current.travelledMetres,
+                       to: target, speed: movement.speed, acknowledgementInterval: acknowledgementInterval) {
+                    routeMarkerPresentation.send(RouteMarkerPresentation(routeID: plan.id, generation: ticket,
+                        travel: travel, endpoint: plan.track.point(at: target), acknowledgedAt: confirmedAt))
+                } else {
+                    clearRouteMarkerPresentation()
+                }
                 publishActivity(force: false)
             }
         }
@@ -1424,6 +1457,7 @@ final class SpoofSession: ObservableObject {
         recoveringRoute = false
         cancelReroute()
         routeWorkerID = UUID()
+        clearRouteMarkerPresentation()
         pendingSeek?.trace.record("cancelled_or_replaced")
         pendingSeek = nil
         routeSeekCompletion = nil
