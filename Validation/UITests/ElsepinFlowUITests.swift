@@ -1135,6 +1135,16 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(status.label, "Last location unverified")
         XCTAssertFalse(app.buttons["Try clearing location"].exists)
         checkRetainedLocationConnectionHelp(from: status)
+        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.connection"]).tap()
+        revealLayoutElement(app.buttons["settings.developmentTunnel"]).tap()
+        let connect = app.buttons["developmentTunnel.connect"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["End your active session and disconnect LocalDevVPN before starting this test."].exists)
+        XCTAssertFalse(connect.isEnabled)
+        app.tabBars.buttons["Map"].tap()
+        #endif
         XCTAssertTrue(lastKnown.exists)
         XCTAssertEqual(status.label, "Last location unverified")
         let stop = app.buttons["session.stop"]

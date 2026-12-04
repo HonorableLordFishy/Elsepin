@@ -292,7 +292,7 @@ private struct DevelopmentTunnelSettingsView: View {
         List {
             #if ELSEPIN_TUNNEL_SIGNING_CHECK
             DevelopmentTunnelSigningSection(canStart: {
-                session.canChangeTunnelAddress && !matchingInterface
+                !session.hasSession && session.canChangeTunnelAddress && !matchingInterface
             }, controller: builtIn)
             #endif
             Section {
