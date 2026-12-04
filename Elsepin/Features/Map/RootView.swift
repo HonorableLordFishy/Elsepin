@@ -535,8 +535,10 @@ struct BottomControlsView: View {
                     }
                     let shortcutsLayout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
-                    shortcutsLayout { trayItems }
-                        .padding(.top, 0)
+                    HStack(alignment: .center, spacing: 4) {
+                        shortcutsLayout { trayItems }
+                        if canCollapse { panelHandle }
+                    }
                 }
                 .padding(.bottom, 4)
                 .fixedSize(horizontal: false, vertical: address != nil)
@@ -546,6 +548,8 @@ struct BottomControlsView: View {
             .frame(maxHeight: address == nil ? nil : availableHeight)
             .fixedSize(horizontal: false, vertical: address != nil)
             .modifier(ControlPanelStyle())
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("map.actionTray")
             .shadow(color: .black.opacity(0.12), radius: 20, y: 8)
             }
         }
@@ -571,24 +575,21 @@ struct BottomControlsView: View {
     }
 
     private var collapsibleDetails: some View {
-        HStack(alignment: .top, spacing: 4) {
-            // Keep the same details in the tree throughout the drag. Only their
-            // visible height changes; the map and its coordinate space never resize.
-            expandedDetails
-                .padding(.vertical, 4)
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    guard height.isFinite, height >= 0, height != detailHeight else { return }
-                    interruptHandle()
-                    detailHeight = height
-                }
-                .frame(height: detailHeight > 0 ? detailHeight * expansion : nil, alignment: .bottom)
-                .opacity(expansion)
-                .clipped()
-                .allowsHitTesting((!canCollapse || !collapsed) && !handleTouchActive)
-                .accessibilityHidden(canCollapse && collapsed)
-            if canCollapse { panelHandle }
-        }
+        // Keep the same details in the tree throughout the drag. Only their
+        // visible height changes; the map and its coordinate space never resize.
+        expandedDetails
+            .padding(.vertical, 4)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                guard height.isFinite, height >= 0, height != detailHeight else { return }
+                interruptHandle()
+                detailHeight = height
+            }
+            .frame(height: detailHeight > 0 ? detailHeight * expansion : nil, alignment: .bottom)
+            .opacity(expansion)
+            .clipped()
+            .allowsHitTesting((!canCollapse || !collapsed) && !handleTouchActive)
+            .accessibilityHidden(canCollapse && collapsed)
     }
 
     @ViewBuilder private var compactJourneyPanel: some View {
@@ -833,6 +834,7 @@ struct BottomControlsView: View {
                 }
         )
         .accessibilityLabel(collapsed ? "Expand controls" : "Collapse controls")
+        .accessibilityIdentifier("map.trayHandle")
     }
 
     private var previewAddress: (title: String, value: String?)? {

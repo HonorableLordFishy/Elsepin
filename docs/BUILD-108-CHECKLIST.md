@@ -8,15 +8,15 @@ The packaged baseline is Elsepin 2.6.1 build 107 from `b26d359959ce7f2adda745277
 
 | Evidence | Observations |
 | --- | --- |
-| User-described screenshots 1–3 | 1–2 show duplicate Connection help and a nested sheet with a large blank header and repeated explanation. 3 shows the holding label reduced to Irvine, CA. |
-| User-described screenshots 4–6 | 4 shows reserved collapsed space. 5 describes a saved-pin visibility threshold of 10 mi across. 6 shows glass working and a short scale bar labeled 2.5 mi. |
-| User-described screenshots 7–10 | 7 shows a duplicate outer recalculated-path action. 8 shows collapsed space and a scale to compare with a wide route view. 9–10 show large guidance, controls and cards at close and wide zoom. |
-| User-described screenshots 11–12 | 11 shows verbose naming with “Remove name.” 12 shows an already-chosen recent location presented with search and repositioning. |
+| Original iPhone screenshots 1–3 | 1–2 show duplicate Connection help and a nested sheet with a large blank header and repeated explanation. 3 shows the holding label reduced to Irvine, CA. |
+| Original iPhone screenshots 4–6 | 4 shows reserved collapsed space. 5 describes a saved-pin visibility threshold of 10 mi across. 6 shows glass working and a short scale bar labeled 2.5 mi. |
+| Original iPhone screenshots 7–10 | 7 shows a duplicate outer recalculated-path action. 8 shows collapsed space and a scale to compare with a wide route view. 9–10 show large guidance, controls and cards at close and wide zoom. |
+| Original iPhone screenshots 11–12 | 11 shows verbose naming with “Remove name.” 12 shows an already-chosen recent location presented with search and repositioning. |
 | User-reported behavior | Possible location restoration on reopen, lingering Live Activity, first-visit blank map, choppy movement at around 85 mph, intermittent material inconsistency, slider-related dismissal, and one SRP failure followed by success. |
 | Source-confirmed baseline mechanism | Prior source review identified a best-effort clear in `LocationEngine.prepareForTermination()` and lifecycle wiring. Recheck every authorization and reset path on the candidate. |
 | Open hypotheses | Native teardown, iOS restoration, cached external-map readings, camera or map recreation, tile provider latency, stale async results, and the responsible dismissal recognizer each need their own evidence. |
 
-The current attachment and previous workspace artifacts available for review did not contain the original numbered images. Use these descriptions for scope and capture new simulator evidence. Original images are needed for direct visual comparison.
+All twelve original iPhone screenshots were reviewed. The collapsed joystick and prepared-route trays each reserve a row solely for a chevron. The route overview in image 8 displays a 0.25 mi legend across a multi-city route. Images 5 and 6 show that the saved-pin threshold measures the full width and the legend only a short segment. The originals remain local. Simulator comparisons use synthetic places.
 
 ## Build 108 evidence checkpoint
 
@@ -27,7 +27,7 @@ The current attachment and previous workspace artifacts available for review did
 | 5–6 | Exact-coordinate pin lookup and address fallback, fixed pin editor and 1–200 mph Drive limits with persistence, ETA and movement tests. | Swift and UI execution. |
 | 7–11 | Map lifecycle reviewed, narrow camera-follow and acknowledged-marker animation changes, compact trays, effective surfaces and speed-slider navigation protection. | Matched visual timing, native layout/gesture checks and physical energy. |
 | 12–14 | Per-leg path provenance, favorite planner saves, reviewed bidirectional instruction jumps and a single fixed-coordinate favorite flow. | Native and persistence regression results. |
-| 15 | Targets/tooling switched to Elsepin and checked. App/extension identifiers, ActivityKit concrete type, data contracts and legal notices retained. | Retrieve XcodeGen output and verify native linkage. |
+| 15 | Targets/tooling switched to Elsepin and checked. App/extension identifiers, ActivityKit concrete type, data contracts and legal notices retained. | XcodeGen output recovered and production Rust linkage verified on 7989811. |
 | 16 | FlareStore distribution entitlement inventory reviewed. Local signing checker and bounded authentication-failure cleanup added. | No supported same-device tunnel or signed provider result. |
 | 17 | Local integration checks passed. Native run 47242770806 requested; encrypted delivery depends on exact-source pass. | Native results, measurements, receipt, cleanup and signed phone evidence. |
 

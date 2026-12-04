@@ -41,7 +41,7 @@ struct MapHomeView: View {
     @State private var lastPinAdjustmentEnd = -Double.infinity
     @State private var thermallyLimited = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
     @State private var savedPinViewport = SavedPinMapViewport()
-    @Namespace private var mapScope
+    @State private var legendModel = MapLegendModel()
     @State private var visibleSavedPins: [SavedPlace] = []
     @State private var savedMapAreas: [SavedMapArea] = []
     @State private var pendingBrowsePin: PinDraft?
@@ -356,7 +356,7 @@ struct MapHomeView: View {
     }
 
     private var baseMap: some View {
-        Map(position: $position, interactionModes: interactionModes, scope: mapScope) { mapAnnotations }
+        Map(position: $position, interactionModes: interactionModes) { mapAnnotations }
             .mapStyle(mapStyle)
             .mapControlVisibility(.hidden)
     }
@@ -551,8 +551,9 @@ struct MapHomeView: View {
     private func updateSavedPinViewport(_ context: MapCameraUpdateContext, proxy: MapProxy) {
         savedPinViewport.update(rect: context.rect, size: mapSize,
             heading: context.camera.heading, latitude: context.camera.centerCoordinate.latitude) {
-            proxy.convert($0, from: .local)
+            proxy.convert($0, from: .named("routeMap"))
         }
+        legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width)
     }
 
     private func refreshSavedPins(_ pins: [SavedPlace], force: Bool = true) {
@@ -634,7 +635,8 @@ struct MapHomeView: View {
             if let rect = savedPinViewport.rect {
                 savedPinViewport.update(rect: rect, size: size,
                     heading: sketchViewport.camera?.heading ?? 0,
-                    latitude: sketchViewport.camera?.centerCoordinate.latitude ?? 0) { proxy.convert($0, from: .local) }
+                    latitude: sketchViewport.camera?.centerCoordinate.latitude ?? 0) { proxy.convert($0, from: .named("routeMap")) }
+                legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: size.width)
                 refreshSavedPins(session.savedPins)
             }
         }
@@ -717,7 +719,6 @@ struct MapHomeView: View {
             }
         }
         .animation(drawingAnimation, value: planner.isDrawing)
-        .mapScope(mapScope)
     }
 
     // Opaque boundaries keep the SwiftUI type checker from solving the map,
@@ -1040,11 +1041,7 @@ struct MapHomeView: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    MapScaleView(scope: mapScope)
-                        .mapControlVisibility(.visible)
-                        .fixedSize()
-                        .padding(.horizontal, 7).padding(.vertical, 4)
-                        .elsepinGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 9))
+                    MapGroundScale(model: legendModel)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if showsOrientationFeedback, let orientationFeedback {
                         Text(orientationFeedback.title)

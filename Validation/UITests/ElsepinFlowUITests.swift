@@ -891,6 +891,10 @@ final class ElsepinFlowUITests: XCTestCase {
         }
         func value(_ id: String) -> Int { Int(app.staticTexts[id].label) ?? -1 }
         expectPins(true)
+        let legend = app.descendants(matching: .any)["map.distanceLegend"].firstMatch
+        XCTAssertTrue(legend.waitForExistence(timeout: 5))
+        let nearLabel = legend.value as? String
+        XCTAssertFalse(nearLabel?.isEmpty ?? true)
         capture("18-pins-near-active-route")
         let pinchArea = app.otherElements["validation.pinchSurface"]
         XCTAssertLessThan(pinchArea.frame.maxY, app.buttons["Expand route details"].frame.minY - 16,
@@ -900,6 +904,11 @@ final class ElsepinFlowUITests: XCTestCase {
         expectPins(false)
         XCTAssertGreaterThan(Double(app.staticTexts["validation.pinWidth"].label) ?? 0, 1)
         XCTAssertGreaterThan(value("validation.pinLiveHides"), hides, "Pins must hide in a continuous callback, before camera settles")
+        let scaleChanged = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            guard let label = legend.value as? String else { return false }
+            return label != nearLabel && !label.isEmpty
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [scaleChanged], timeout: 5), .completed)
         capture("19-pins-hidden-after-live-crossing")
         let shows = value("validation.pinLiveShows")
         pinchArea.pinch(withScale: 5, velocity: 0.5)
@@ -916,6 +925,7 @@ final class ElsepinFlowUITests: XCTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [edge], timeout: 8), .completed)
         let before = Double(width.label)!
+        let beforeLegend = legend.value as? String
         let settled = value("validation.pinSettled")
         app.buttons["validation.pin.rotate"].tap()
         let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -924,6 +934,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 8), .completed)
         expectPins(true)
         XCTAssertEqual(Double(width.label) ?? 0, before, accuracy: 0.03, "Rotation alone must not change visible-up-to width")
+        XCTAssertEqual(legend.value as? String, beforeLegend)
         reachable("session.pause"); reachable("session.stop")
         capture("20-pins-rotated-at-same-ground-scale")
     }

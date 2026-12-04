@@ -45,6 +45,23 @@ final class SavedPinVisibilityTests: XCTestCase {
         XCTAssertEqual(SavedPinVisibility.mapWidthMeters(sampleMeters: 16, samplePoints: 16, viewportPoints: 320), 320)
     }
 
+    func testLegendTracksActualGroundScaleAcrossZoomAndOrientation() throws {
+        let mile = SavedPinVisibility.metersPerMile
+        for (width, points) in [(mile * 22, 420.0), (mile, 420.0), (mile * 22, 820.0), (270.0, 420.0)] {
+            for metric in [true, false] {
+                let legend = try XCTUnwrap(MapDistanceLegend.measure(widthMeters: width, viewportPoints: points, metric: metric))
+                let metersPerUnit = try XCTUnwrap(["mi": mile, "ft": 0.3048, "km": 1_000.0, "m": 1.0][legend.unit])
+                XCTAssertEqual(legend.points * width / points, legend.value * metersPerUnit, accuracy: width / points / 2 + 0.001)
+                XCTAssertLessThanOrEqual(legend.points, 110)
+            }
+        }
+        let overview = try XCTUnwrap(MapDistanceLegend.measure(widthMeters: mile * 22, viewportPoints: 420, metric: false))
+        XCTAssertEqual(overview.unit, "mi")
+        XCTAssertEqual(overview.value, 5)
+        XCTAssertNil(MapDistanceLegend.measure(widthMeters: nil, viewportPoints: 420, metric: false))
+        XCTAssertNil(MapDistanceLegend.measure(widthMeters: .infinity, viewportPoints: 420, metric: true))
+    }
+
     func testCutoffCrossingsBypassThrottleInBothDirections() {
         var cadence = SavedPinRefreshCadence()
         for (index, miles) in [0.99, 1.01, 0.99, 1.01, 1.0].enumerated() {

@@ -32,6 +32,37 @@ enum SavedPinVisibility {
     }
 }
 
+/// A short legend segment, measured in the same horizontal projection as pin visibility.
+struct MapDistanceLegend: Equatable {
+    let value: Double
+    let unit: String
+    let points: Double
+
+    static func measure(widthMeters: Double?, viewportPoints: Double, metric: Bool) -> Self? {
+        guard let widthMeters, widthMeters.isFinite, widthMeters > 0,
+              viewportPoints.isFinite, viewportPoints > 0 else { return nil }
+        let groundPerPoint = widthMeters / viewportPoints
+        let capacity = groundPerPoint * min(110, viewportPoints / 3)
+        guard capacity.isFinite, capacity > 0 else { return nil }
+        let unit: String
+        let metersPerUnit: Double
+        if metric {
+            (unit, metersPerUnit) = capacity >= 1_000 ? ("km", 1_000) : ("m", 1)
+        } else {
+            (unit, metersPerUnit) = capacity >= SavedPinVisibility.metersPerMile / 4
+                ? ("mi", SavedPinVisibility.metersPerMile) : ("ft", 0.3048)
+        }
+        let maxValue = capacity / metersPerUnit
+        let magnitude = pow(10, floor(log10(maxValue)))
+        let fraction = maxValue / magnitude
+        let step = fraction >= 5 ? 5.0 : fraction >= 2.5 ? 2.5 : fraction >= 2 ? 2.0 : 1.0
+        let value = step * magnitude
+        let points = (value * metersPerUnit / groundPerPoint).rounded()
+        guard value.isFinite, value > 0, points.isFinite, points >= 1 else { return nil }
+        return Self(value: value, unit: unit, points: points)
+    }
+}
+
 /// Crossing the cutoff is immediate in either direction. Only repeated spatial
 /// filtering while panning is throttled; a settled camera always gets a final pass.
 struct SavedPinRefreshCadence {

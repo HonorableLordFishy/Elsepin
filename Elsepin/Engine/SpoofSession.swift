@@ -659,7 +659,7 @@ final class SpoofSession: ObservableObject {
         }
         guard let coordinate = simulated else {
             trace.record("rejected", ["reason": "no_retained_location"])
-            lastError = "The previous connection ended when Elsepin closed. When Wi-Fi is available, connect LocalDevVPN and use Try clearing location. Until then, Elsepin cannot confirm or change the previous location."
+            lastError = "There is no confirmed location to reconnect. Choose a pin and tap Teleport to start."
             return
         }
         let accepted = teleport(to: coordinate, pairing: pairing)

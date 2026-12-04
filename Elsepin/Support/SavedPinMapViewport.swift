@@ -1,4 +1,5 @@
 import MapKit
+import SwiftUI
 
 /// Camera samples are deliberately not observable. Map motion must not invalidate
 /// the whole screen every frame; views publish only a changed set of saved pins.
@@ -43,5 +44,42 @@ import MapKit
 
     func contains(_ coordinate: CLLocationCoordinate2D) -> Bool {
         rect?.contains(MKMapPoint(coordinate)) ?? false
+    }
+}
+
+/// Only the small legend observes rounded changes in the projected segment.
+@MainActor final class MapLegendModel: ObservableObject {
+    @Published private(set) var segment: MapDistanceLegend?
+
+    func update(widthMeters: Double?, viewportPoints: CGFloat) {
+        let system = Locale.autoupdatingCurrent.measurementSystem
+        let next = MapDistanceLegend.measure(widthMeters: widthMeters, viewportPoints: viewportPoints,
+                                            metric: system == .metric)
+        if segment != next { segment = next }
+    }
+}
+
+struct MapGroundScale: View {
+    @ObservedObject var model: MapLegendModel
+
+    var body: some View {
+        if let segment = model.segment {
+            let label = "\(segment.value.formatted(.number.precision(.fractionLength(0...3)))) \(segment.unit)"
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label).font(.caption2.weight(.semibold)).monospacedDigit()
+                HStack(spacing: 0) {
+                    Rectangle().fill(.primary)
+                    Rectangle().fill(.background)
+                }
+                .frame(width: segment.points, height: 3)
+                .overlay(Rectangle().strokeBorder(.primary, lineWidth: 0.75))
+            }
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .elsepinGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 7))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Map scale")
+            .accessibilityValue(label)
+            .accessibilityIdentifier("map.distanceLegend")
+        }
     }
 }
