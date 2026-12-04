@@ -1,4 +1,4 @@
-"""Keep the map benchmark's explicitly named crops and measurements."""
+"""Keep explicitly named screenshots and measurements from synthetic tests."""
 
 import argparse
 import json
@@ -6,19 +6,32 @@ from pathlib import Path
 import re
 
 TEST = "ElsepinPerformanceUITests/testFirstAndRepeatProductionMapZoom"
+LAYOUT = {
+    "ElsepinFlowUITests/testCollapsedRouteTrayReclaimsVisibleMapSpace": {
+        "route-tray-expanded", "route-tray-collapsed",
+    },
+    "ElsepinFlowUITests/testSolidAndGlassChangeRenderedMapControlPreview": {
+        "preview-solid", "preview-glass", "home-map-solid", "home-map-glass",
+    },
+    "ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText": {
+        "turn-by-turn-step-largest-text",
+    },
+}
 WORKLOAD = r"map-zoom-(empty|pins|route)-"
 IMAGE = re.compile(WORKLOAD + r"(first|repeat)-(initial|useful-proxy|final)(?:_|\.|$)")
 MEASUREMENTS = re.compile(WORKLOAD + r"measurements(?:_|\.|$)")
 PNG_HEADER = b"\x89PNG\r\n\x1a\n"
 
 
-def export(source, destination):
+def export(source, destination, layout=False):
     manifest = source / "manifest.json"
     if not manifest.is_file():
         return
     tests = json.loads(manifest.read_text(encoding="utf-8"))
     for index, test in enumerate(tests):
-        if TEST not in test.get("testIdentifier", ""):
+        identifier = test.get("testIdentifier", "").removesuffix("()")
+        layout_names = LAYOUT.get(identifier, set()) if layout else set()
+        if identifier != TEST and not layout_names:
             continue
         attachments = test.get("attachments", [])
         for attachment in attachments:
@@ -29,6 +42,14 @@ def export(source, destination):
             if not path.is_file():
                 continue
             title = attachment.get("suggestedHumanReadableName", "")
+            if layout_names:
+                label = next((name for name in layout_names if re.match(re.escape(name) + r"(?:_|\.|$)", title)), None)
+                if label and path.stat().st_size <= 4_000_000:
+                    content = path.read_bytes()
+                    if content.startswith(PNG_HEADER):
+                        destination.mkdir(parents=True, exist_ok=True)
+                        (destination / f"{label}.png").write_bytes(content)
+                continue
             image = IMAGE.match(title)
             measurement = MEASUREMENTS.match(title)
             if image and path.stat().st_size <= 4_000_000:
@@ -55,5 +76,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--layout", action="store_true")
     args = parser.parse_args()
-    export(args.source, args.destination)
+    export(args.source, args.destination, args.layout)

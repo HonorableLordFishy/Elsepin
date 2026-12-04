@@ -19,12 +19,13 @@ LOADING = FLOW + "testDeferredLibraryLoadPreservesRoutesAndKeepsTabsUsable"
 NATIVE = FLOW + "testNativeTabsPreserveDrillDownInLightAppearance"
 LAUNCH = PERF + "testWarmValidationLaunchToResponsiveBaseline"
 TABS = PERF + "testRepeatedTabJourneyBaseline"
+MAP_ZOOM = PERF + "testFirstAndRepeatProductionMapZoom"
 MAP_OPTIONS = FLOW + "testMapOptionsLargeTextPreservesStyleAndPresentation"
 SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
 FOCUSES = {
     "startup": [STARTUP],
     "navigation": [NATIVE, LOADING],
-    "performance": [TABS, LAUNCH],
+    "performance": [TABS, LAUNCH, MAP_ZOOM],
     "map-options-preservation": [MAP_OPTIONS],
     "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
     "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",

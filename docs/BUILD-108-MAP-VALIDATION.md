@@ -8,7 +8,7 @@ The test records up to eight samples over about six seconds, beginning after XCT
 
 The timing JSON includes screenshot request/capture intervals from a monotonic clock, quantized in 50 ms units, and the time for XCTest to return from the Wide tap. Compare the first sample meeting the proxy and the span from first to last sample in the longest consecutive low-texture sequence at the target camera. An isolated low-texture sample has a zero sample span. Missing useful samples mean the bounded observation saw none. Screenshot transport and XCTest's quiescence wait limit sensitivity to short blanks and introduce automation latency. Camera settlement is a separate observation. The test uses no tile-readiness or performance threshold assertion. Existing warm tab metrics provide separate simulator CPU and memory data for navigation, while map-specific CPU/memory require an Instruments capture.
 
-The workflow exports only each synthetic workload's explicitly named crop PNGs and timing JSON into `simulator-map-zoom-evidence` for seven days. The benchmark's automatic attachments are excluded from the general evidence export.
+The iOS 26.2 functional build gate includes the benchmark in its existing performance batch and reports its test result alongside launch and tab metrics. Its `ios26-map-visual-evidence` artifact contains the allowlisted map crops and timing JSON, the expanded and collapsed route tray, Solid and Glass map and preview captures, and the large-text direction step, when those captures are reached. The other native workflow uses `simulator-map-zoom-evidence` for benchmark crops and timing only. Retention is seven days. The build gate does not upload its raw XCTest bundle or full attachment directory.
 
 ## First and repeat zoom
 

@@ -169,6 +169,10 @@ final class ElsepinFlowUITests: XCTestCase {
         let tree = XCTAttachment(string: app.debugDescription)
         tree.name = name + "-accessibility-tree"; tree.lifetime = .keepAlways; add(tree)
     }
+    private func captureLayout(_ name: String, _ image: XCUIScreenshot) {
+        let attachment = XCTAttachment(data: image.pngRepresentation, uniformTypeIdentifier: "public.png")
+        attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+    }
     private func captureRouteDemo(_ name: String) {
         let instruction = app.buttons["map.routeInstruction"]
         let pause = app.buttons["session.pause"]
@@ -741,7 +745,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(collapse.waitForExistence(timeout: 10))
         XCTAssertTrue(tray.exists)
         let expanded = tray.frame
-        capture("route-tray-expanded")
+        captureLayout("route-tray-expanded", app.screenshot())
         collapse.tap()
         XCTAssertTrue(app.buttons["Expand route details"].waitForExistence(timeout: 5))
         let shrank = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -751,7 +755,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(tray.frame.maxY, expanded.maxY, accuracy: 3)
         reachable("session.pause")
         reachable("session.stop")
-        capture("route-tray-collapsed")
+        captureLayout("route-tray-collapsed", app.screenshot())
     }
 
     func testSpeedEditorContentDragKeepsScreenAndLeadingEdgeGoesBack() {
@@ -2351,7 +2355,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(fullDistance.label.hasSuffix("left in this step"), fullDistance.label)
         app.buttons["map.closeRouteInstruction"].tap()
         reachable("session.pause"); reachable("session.stop")
-        capture("turn-by-turn-step-largest-text")
+        captureLayout("turn-by-turn-step-largest-text", app.screenshot())
     }
     func testReviewAndJumpBeforeUpcomingTurn() {
         launch("route-directions-step", narrow: false)
@@ -2808,13 +2812,20 @@ extension ElsepinFlowUITests {
         openInterfaceScale()
         let selector = app.buttons["appearance.surfacePicker"]
         let preview = app.descendants(matching: .any).matching(identifier: "appearance.surfacePreview").firstMatch
-        func previewImage(afterChoosing material: String) -> Data {
+        func previewImage(afterChoosing material: String, name: String) -> Data {
+            openInterfaceScale()
             revealLayoutElement(selector).tap()
             app.buttons[material].tap()
-            return revealLayoutElement(preview).screenshot().pngRepresentation
+            let previewImage = revealLayoutElement(preview).screenshot()
+            captureLayout("preview-" + name, previewImage)
+            let map = app.tabBars.buttons["Map"]
+            map.tap()
+            XCTAssertTrue(app.buttons["map.follow"].waitForExistence(timeout: 10))
+            captureLayout("home-map-" + name, app.screenshot())
+            return previewImage.pngRepresentation
         }
-        let solid = previewImage(afterChoosing: "Solid")
-        let glass = previewImage(afterChoosing: "Liquid Glass")
+        let solid = previewImage(afterChoosing: "Solid", name: "solid")
+        let glass = previewImage(afterChoosing: "Liquid Glass", name: "glass")
         XCTAssertFalse(solid == glass, "The map-control preview should visibly change material")
     }
 

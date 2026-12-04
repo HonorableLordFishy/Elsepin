@@ -263,7 +263,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus data-regressions --directory "$RUNNER_TEMP/data-regressions"
       # Measure warm launches of the seeded validation host. The clock covers
       # only the launch call and includes XCTest automation.
-      - name: Check warm launch and tab performance
+      - name: Check warm launch, tabs and first-versus-repeat map zoom
         id: performance_regressions
         if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
@@ -321,3 +321,25 @@ jobs:
         if: "!cancelled() && steps.startup_report.outcome == 'success'"
         run: |
           python3 scripts/responsiveness_ci.py report --focus session-and-map --directory "$RUNNER_TEMP/session-and-map"
+      - name: Export allowlisted synthetic map and layout evidence
+        if: ${{ !cancelled() && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          set -e
+          for focus in performance session-and-map route-editing-directions; do
+            bundle="$RUNNER_TEMP/$focus/tests.xcresult"
+            test -f "$bundle/Info.plist" || continue
+            attachments="$RUNNER_TEMP/$focus/visual-attachments"
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$attachments"
+            python3 scripts/export_map_zoom_evidence.py "$attachments" "$RUNNER_TEMP/map-visual-evidence" --layout
+          done
+      - name: Share synthetic map and layout evidence
+        if: ${{ !cancelled() && steps.startup_report.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios26-map-visual-evidence
+          path: |
+            ${{ runner.temp }}/map-visual-evidence/*.png
+            ${{ runner.temp }}/map-visual-evidence/*.json
+          retention-days: 7
+          if-no-files-found: ignore

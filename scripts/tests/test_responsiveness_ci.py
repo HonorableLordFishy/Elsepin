@@ -69,7 +69,7 @@ class ResponsivenessRunTests(unittest.TestCase):
         ])
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
-        self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
+        self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH, ci.MAP_ZOOM])
         self.assertEqual(selected_by_focus["map-options-preservation"], [ci.MAP_OPTIONS])
         self.assertEqual(selected_by_focus["final-recheck"], [ci.FLOW + "testMovingPauseResumeAndStop", ci.LAUNCH])
         self.assertEqual(selected_by_focus["marker-recheck"], [
@@ -79,7 +79,7 @@ class ResponsivenessRunTests(unittest.TestCase):
         ])
         split_regressions = (
             selected_by_focus["marker-recheck"] + selected_by_focus["data-regressions"]
-            + selected_by_focus["performance"]
+            + [test for test in selected_by_focus["performance"] if test != ci.MAP_ZOOM]
         )
         self.assertEqual(len(selected_by_focus["data-regressions"]), 6)
         self.assertEqual(len(split_regressions), 11)
@@ -559,10 +559,10 @@ class ResponsivenessReportTests(unittest.TestCase):
         launch = self.launch_clock()
         for metrics in (None, tabs, launch, tabs + self.metric()):
             with self.subTest(metrics=metrics):
-                self.assertEqual(self.report_fixture(metrics=metrics, focus="performance"), 1)
-        self.assertEqual(self.report_fixture(metrics=tabs + launch, focus="performance"), 0)
-        self.assertEqual(self.report_fixture(metrics=tabs + launch, exit_code=65, focus="performance"), 1)
-        self.assertEqual(self.report_fixture(passed=1, skipped=1, metrics=tabs + launch, focus="performance"), 1)
+                self.assertEqual(self.report_fixture(passed=3, metrics=metrics, focus="performance"), 1)
+        self.assertEqual(self.report_fixture(passed=3, metrics=tabs + launch, focus="performance"), 0)
+        self.assertEqual(self.report_fixture(passed=3, metrics=tabs + launch, exit_code=65, focus="performance"), 1)
+        self.assertEqual(self.report_fixture(passed=2, skipped=1, metrics=tabs + launch, focus="performance"), 1)
 
     def final_recheck_report(self, *metric_payloads):
         with tempfile.TemporaryDirectory() as temp:
