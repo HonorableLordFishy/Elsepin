@@ -1,6 +1,7 @@
 #if !ELSEPIN_UI_TESTING || !targetEnvironment(simulator)
 #error("Map validation probes must never compile into a device app")
 #endif
+import MapKit
 import SwiftUI
 import UIKit
 import Darwin
@@ -37,7 +38,11 @@ struct ValidationGestureTraceView: View {
         if self.width != miles { self.width = miles }
         if self.pins != pins { self.pins = pins }
     }
-    func didSettle() { settled += 1 }
+    private(set) var settledCamera: MapCamera?
+    func didSettle(camera: MapCamera) {
+        settledCamera = camera
+        settled += 1
+    }
 }
 
 struct ValidationPinVisibilityControls: View {
