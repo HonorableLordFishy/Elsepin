@@ -737,10 +737,28 @@ class TightTurnEvidenceTests(unittest.TestCase):
                 "map": [[250 * i, 20 * i, 150, 120, 22, 300 if zoom == "close" else 5000,
                          0, int(camera == "follow")] for i in range(1, 7)]}
 
-    def test_strips_unlisted_fields_and_checks_fixture_camera_and_numeric_bounds(self):
+    def write_attachments(self, directory, cases):
+        directory.mkdir(parents=True, exist_ok=True)
+        records = {test: [] for test in ci.TIGHT_TURN_TEST_SPEEDS}
+        for index, case in enumerate(cases):
+            name = "tight-turn-measurement-{mph}-{zoom}-{camera}".format(**case)
+            filename = f"runner-{index}.json"
+            (directory / filename).write_text(json.dumps(case), encoding="utf-8")
+            test = next(test for test, speeds in ci.TIGHT_TURN_TEST_SPEEDS.items() if case["mph"] in speeds)
+            records[test].append({
+                "suggestedHumanReadableName": name + ("_1_0.json" if index else ""),
+                "exportedFileName": filename,
+            })
+        manifest = [
+            {"testIdentifier": "ElsepinValidationUITests/" + test + "()", "attachments": attachments}
+            for test, attachments in records.items()
+        ]
+        (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        return manifest
+
+    def test_rejects_unlisted_fields_wrong_fixture_and_out_of_bounds_numbers(self):
         case = self.fixture()
-        line = "PRIVATE PREFIX ELSEPIN_TIGHT_TURN " + json.dumps(case)
-        self.assertEqual(ci.safe_log_records([line]), [("UI_TIGHT_TURN", case)])
+        self.assertEqual(ci.tight_turn_payload(json.dumps(case)), case)
         self.assertEqual(ci.tight_turn_summary(case)["achieved_mph"], 178.95)
         self.assertEqual(ci.tight_turn_summary(case)["samples_spanning_multiple_turns"], 1)
         self.assertEqual(ci.tight_turn_summary(case)["max_chord_error_metres"], 8)
@@ -750,30 +768,110 @@ class TightTurnEvidenceTests(unittest.TestCase):
             {**case, "zoom": "wide"},
             {**case, "write": [[*case["write"][0][:5], True, *case["write"][0][6:]]] * 5},
             {**case, "map": [[0, 1, -99999, 120, 22, 300, 0, 0]] * 2},
+            {**case, "write": self.fixture(mph=25)["write"] + case["write"]},
+            {**case, "map": self.fixture(camera="follow")["map"]},
         ):
-            self.assertEqual(ci.safe_log_records(["ELSEPIN_TIGHT_TURN " + json.dumps(rejected)]), [])
-        self.assertEqual(ci.safe_log_records([line + " PRIVATE SUFFIX"]), [])
+            self.assertIsNone(ci.tight_turn_payload(json.dumps(rejected)))
+        self.assertIsNone(ci.tight_turn_payload(" " * ci.MAX_TIGHT_TURN_BYTES + json.dumps(case)))
+
+    def test_attachment_reader_binds_test_name_file_and_case(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            manifest = self.write_attachments(directory, [
+                self.fixture(25), self.fixture(85), self.fixture(185), self.fixture(200)
+            ])
+            low, high, fastest = manifest
+            lowest, other_low = low["attachments"]
+            high_attachment = high["attachments"][0]
+            lowest["exportedFileName"] = "../private.json"
+            other_low["exportedFileName"] = high_attachment["exportedFileName"]
+            fastest["attachments"].append({**high_attachment, "exportedFileName": "PRIVATE"})
+            fastest["attachments"].append({
+                "suggestedHumanReadableName": "tight-turns-200-close-fixed-viewport_0.txt",
+                "exportedFileName": "PRIVATE",
+            })
+            manifest.append({
+                "testIdentifier": "OtherTests/testUnrelated()",
+                "attachments": [dict(fastest["attachments"][0], exportedFileName="PRIVATE")],
+            })
+            (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+            records, conflicts, rejected, status = ci.read_tight_turn_attachments(directory)
+            self.assertEqual(status, "exported")
+            self.assertEqual(set(records), {(185, "close", "fixed"), (200, "close", "fixed")})
+            self.assertEqual(conflicts, set())
+            self.assertEqual(rejected, {(25, "close", "fixed"), (85, "close", "fixed"), (185, "close", "fixed")})
 
     def test_report_retains_partial_evidence_and_requires_every_matched_case(self):
         cases = [self.fixture(*condition) for condition in sorted(ci.TIGHT_TURN_CASES)]
         focus = "build111-tight-turns"
+        self.assertEqual(set(ci.TIGHT_TURN_TEST_SPEEDS), set(ci.FOCUSES[focus]))
         for records, status in ((cases, 0), (cases[:-1], 1), (cases + [{**cases[0], "map": cases[0]["map"][:-1]}], 1)):
             with self.subTest(case_count=len(records)), tempfile.TemporaryDirectory() as temp:
                 directory = Path(temp)
                 (directory / "tests.xcresult").mkdir()
                 (directory / "exit.json").write_text('{"exit_code":0}')
                 (directory / "xcode.log").write_text(
-                    "\n".join("PRIVATE PREFIX ELSEPIN_TIGHT_TURN " + json.dumps(case) for case in records))
+                    "\n".join("PRIVATE PREFIX ELSEPIN_TIGHT_TURN " + json.dumps(case) for case in cases))
                 summary = {"passedTests": 3, "failedTests": 0, "skippedTests": 0}
-                with patch.object(ci, "xcresult_json", side_effect=[summary, []]), redirect_stdout(io.StringIO()) as output:
+                def export(command, **kwargs):
+                    self.assertEqual(command[:4], ["xcrun", "xcresulttool", "export", "attachments"])
+                    self.assertEqual(kwargs["stdout"], ci.subprocess.DEVNULL)
+                    self.assertEqual(kwargs["stderr"], ci.subprocess.DEVNULL)
+                    attachment_directory = Path(command[command.index("--output-path") + 1])
+                    self.write_attachments(attachment_directory, records)
+                    (attachment_directory / "unlisted-private-attachment").write_text("PRIVATE")
+                    return ci.subprocess.CompletedProcess(command, 0)
+
+                with (patch.object(ci, "xcresult_json", return_value=summary),
+                      patch.object(ci.subprocess, "run", side_effect=export),
+                      redirect_stdout(io.StringIO()) as output):
                     self.assertEqual(ci.report(directory, focus), status)
                 path = directory / "tight-turn-measurements.json"
                 report = json.loads(path.read_text(encoding="utf-8"))
                 self.assertEqual(report["fixture"], "synthetic_simulator")
                 self.assertFalse(report["frame_presentation_measured"])
+                self.assertEqual(report["attachment_export"], "exported")
                 self.assertEqual(len(report["cases"]), 10 if status == 0 else 9)
+                self.assertEqual(list(directory.glob(".tight-turn-attachments-*")), [])
                 self.assertNotIn("PRIVATE", output.getvalue())
                 self.assertNotIn("PRIVATE", path.read_text(encoding="utf-8"))
+
+    def test_failed_attachment_export_cannot_pass_with_all_workloads_on_stdout(self):
+        cases = [self.fixture(*condition) for condition in sorted(ci.TIGHT_TURN_CASES)]
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            (directory / "tests.xcresult").mkdir()
+            (directory / "exit.json").write_text('{"exit_code":0}')
+            (directory / "xcode.log").write_text(
+                "\n".join("ELSEPIN_TIGHT_TURN " + json.dumps(case) for case in cases))
+            summary = {"passedTests": 3, "failedTests": 0, "skippedTests": 0}
+            with (patch.object(ci, "xcresult_json", return_value=summary),
+                  patch.object(ci.subprocess, "run", return_value=ci.subprocess.CompletedProcess([], 1)),
+                  redirect_stdout(io.StringIO())):
+                self.assertEqual(ci.report(directory, "build111-tight-turns"), 1)
+            evidence = json.loads((directory / "tight-turn-measurements.json").read_text(encoding="utf-8"))
+            self.assertEqual(evidence["attachment_export"], "export_failed")
+            self.assertFalse(evidence["cases"])
+            self.assertEqual(len(evidence["missing_cases"]), 10)
+
+
+class SeekCameraEvidenceTests(unittest.TestCase):
+    def test_separates_settled_and_continuous_readings_without_forwarding_assertion_text(self):
+        line = ("PRIVATE ASSERTION TEXT ELSEPIN_UI_SEEK_CAMERA checkpoint=forward outcome=fail "
+                "settled=2,0,1500,1050,1500 latest=2,1495,5,1050,1500")
+        records = ci.safe_log_records([line])
+        self.assertEqual(len(records), 1)
+        kind, reading = records[0]
+        self.assertEqual(kind, "UI_SEEK_CAMERA")
+        self.assertEqual(reading["checkpoint"], "forward")
+        self.assertEqual(reading["settled"]["accepted_offset_metres"], 1500)
+        self.assertEqual(reading["latest"]["accepted_offset_metres"], 5)
+        self.assertNotIn("PRIVATE", str(records))
+        self.assertEqual(ci.safe_log_records([
+            line.replace("checkpoint=forward", "checkpoint=private"),
+            line.replace("1495,5,1050,1500", "1495,5,50000001,1500"),
+            line + " PRIVATE SUFFIX",
+        ]), [])
 
 
 if __name__ == "__main__":

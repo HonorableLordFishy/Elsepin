@@ -444,9 +444,7 @@ private struct ValidationHost: View {
                             DeveloperLogObserver.shared.finishRouteTurnCapture(reason: "validation_read")
                             Task {
                                 guard let data = try? await DeveloperLogStore.shared.export() else { return }
-                                routeTurnTrace = String(decoding: data, as: UTF8.self)
-                                    .split(separator: "\n").filter { $0.contains("\"event\":\"route_turn_capture_") }
-                                    .joined(separator: "\n")
+                                routeTurnTrace = currentTightTurnCapture(in: data)
                             }
                         }.accessibilityIdentifier("validation.readTurnCapture").frame(minHeight: 44)
                         Text("Route and viewport capture").accessibilityLabel(routeTurnTrace)
@@ -649,4 +647,33 @@ private struct ValidationHost: View {
                     }
             }
     }
+}
+
+private func currentTightTurnCapture(in export: Data) -> String {
+    let lines = String(decoding: export, as: UTF8.self).split(separator: "\n")
+    let decoder = JSONDecoder()
+    decoder.dateDecodingStrategy = .iso8601
+    guard let header = lines.first,
+          let info = try? decoder.decode(DeveloperLogEvent.self, from: Data(header.utf8)),
+          info.event == "export_information" else { return "" }
+
+    var capture: String?
+    var finished = false
+    var records: [Substring] = []
+    for line in lines.dropFirst() where line.contains("\"event\":\"route_turn_capture_") {
+        guard let record = try? decoder.decode(DeveloperLogEvent.self, from: Data(line.utf8)),
+              record.process == info.process, let id = record.details["capture"] else { continue }
+        if record.event == "route_turn_capture_started" {
+            capture = id
+            finished = false
+            records = []
+        } else if id == capture, !finished {
+            if record.event == "route_turn_capture_samples" { records.append(line) }
+            if record.event == "route_turn_capture_finished" {
+                records.append(line)
+                finished = true
+            }
+        }
+    }
+    return finished ? records.joined(separator: "\n") : ""
 }

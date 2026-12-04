@@ -65,8 +65,9 @@ struct MapHomeView: View {
     @State private var lastCameraUpdate = Date.distantPast
     @State private var lastJoystickRecenter = -Double.infinity
     @State private var routeOverview: (detail: MapCameraPosition, followedLocation: Bool)?
-    @State private var jumpCameraIntent: (attemptID: UUID, positionedAtSubmission: Bool, movedByUser: Bool)?
-    @State private var jumpCameraSettlement: (attemptID: UUID, destination: RoutePoint)?
+    @State private var jumpCameraIntent: (attemptID: UUID, camera: MapCamera?, movedByUser: Bool)?
+    @State private var jumpCameraSettlement: (attemptID: UUID, destination: RoutePoint, zoom: Double)?
+    @State private var dismissingJumpSheet = false
     @State private var selection: RouteSeek?
     @State private var didPlaceRouteJumpMarker = false
     // Only the marker subscribes to presentation updates. Sending the offset
@@ -92,14 +93,14 @@ struct MapHomeView: View {
     @State private var validationOrientationStarted: (id: UUID, uptime: TimeInterval)?
     @State private var validationOrientationHistory = ""
     @State private var validationRouteHoldPoints: [CGPoint] = []
-    @State private var validationSeekCamera: MapCamera?
+    @State private var validationSeekViewport = ValidationSeekViewportProbe()
     @State private var validationMapZoomSettled = ""
     @State private var validationMapZoomRequests = 0
 #endif
 
     private var visualUpdatesEnabled: Bool {
         isVisible && scenePhase == .active && !showSearch && !showMapOptions && browsedRoute == nil && !showPathEditor
-            && pinEditor == nil && readingInstruction == nil && routeJump == nil && !planner.isDrawing
+            && pinEditor == nil && readingInstruction == nil && routeJump == nil && !dismissingJumpSheet && !planner.isDrawing
     }
 
     private var routeMarkerPresentationEnabled: Bool {
@@ -399,10 +400,13 @@ struct MapHomeView: View {
             .onMapCameraChange(frequency: .onEnd) { context in
                 guard visualUpdatesEnabled else { return }
                 if let settlement = jumpCameraSettlement {
-                    jumpCameraSettlement = nil
-                    DeveloperLogStore.shared.record("route_seek_camera_settled", ["attempt": settlement.attemptID.uuidString,
-                        "offset_metres": DiagnosticNumber.rounded(RoutePoint(context.camera.centerCoordinate).distance(to: settlement.destination)),
-                        "zoom_metres": DiagnosticNumber.rounded(context.camera.distance)])
+                    let offset = RoutePoint(context.camera.centerCoordinate).distance(to: settlement.destination)
+                    if offset <= 80, abs(context.camera.distance - settlement.zoom) <= 50 {
+                        jumpCameraSettlement = nil
+                        DeveloperLogStore.shared.record("route_seek_camera_settled", ["attempt": settlement.attemptID.uuidString,
+                            "offset_metres": DiagnosticNumber.rounded(offset),
+                            "zoom_metres": DiagnosticNumber.rounded(context.camera.distance)])
+                    }
                 }
                 updateSavedPinViewport(context, proxy: proxy)
                 refreshSavedPins(session.savedPins)
@@ -433,7 +437,7 @@ struct MapHomeView: View {
                     let offset = RoutePoint(context.camera.centerCoordinate).distance(to: RoutePoint(ValidationFixture.points[0]))
                     validationRouteCamera = "\(offset),\(context.camera.distance),\(context.camera.heading)"
                 }
-                if ValidationFixture.scenario == "route-directions-step" { validationSeekCamera = context.camera }
+                if ValidationFixture.routeSeekResult != nil { validationSeekViewport.recordSettled(context.camera) }
 #endif
                 DeveloperLogStore.shared.record("map_viewport_settled", [
                     "style": String(session.mapStyleIndex), "distance": String(context.camera.distance),
@@ -444,9 +448,10 @@ struct MapHomeView: View {
             .onMapCameraChange(frequency: .continuous) { context in
                 mapCameraChanged(context.camera, proxy: proxy)
                 guard visualUpdatesEnabled else { return }
-                if position.positionedByUser, jumpCameraIntent?.movedByUser == false {
-                    jumpCameraIntent?.movedByUser = true
-                }
+                recordUserCameraMovement(context.camera)
+#if ELSEPIN_UI_TESTING
+                if ValidationFixture.routeSeekResult != nil { validationSeekViewport.latest = context.camera }
+#endif
                 recordRouteTurnViewport(proxy: proxy, center: context.camera.centerCoordinate,
                                         distance: context.camera.distance, heading: context.camera.heading)
                 updateSavedPinViewport(context, proxy: proxy)
@@ -488,13 +493,9 @@ struct MapHomeView: View {
                         Text(verbatim: validationOrientationHistory.isEmpty ? "No orientation feedback" : validationOrientationHistory)
                             .accessibilityIdentifier("validation.routeCameraFeedback")
                     }.font(.caption).padding(.top, 210).allowsHitTesting(false)
-                } else if ValidationFixture.scenario == "route-directions-step",
-                          let camera = validationSeekCamera, let accepted = session.simulated {
-                    let cameraPoint = RoutePoint(camera.centerCoordinate)
-                    let startOffset = cameraPoint.distance(to: RoutePoint(ValidationFixture.points[0]))
-                    let acceptedOffset = cameraPoint.distance(to: RoutePoint(accepted))
-                    Text("\(startOffset),\(acceptedOffset),\(camera.distance)").accessibilityIdentifier("validation.seekViewport")
-                        .font(.caption).padding(.top, 210).allowsHitTesting(false)
+                } else if ValidationFixture.routeSeekResult != nil, let accepted = session.simulated {
+                    ValidationSeekViewportEvidence(probe: validationSeekViewport, accepted: RoutePoint(accepted))
+                        .padding(.top, 210).allowsHitTesting(false)
                 } else if !validationRouteHoldPoints.isEmpty {
                     // Report geometry only. The test touches the actual MapKit line.
                     Text(verbatim: validationRouteHoldPoints.map { "\($0.x),\($0.y)" }.joined(separator: ";"))
@@ -861,6 +862,7 @@ struct MapHomeView: View {
             markerDragging = false
             jumpCameraIntent = nil
             jumpCameraSettlement = nil
+            dismissingJumpSheet = false
             if snapIndex?.routeID != id { snapIndex = nil }
             orientationFeedback = nil
             courseUp = false
@@ -939,7 +941,6 @@ struct MapHomeView: View {
             if isUser {
                 followMovement = false
                 routeOverview = nil
-                jumpCameraIntent?.movedByUser = true
             }
         }
         .onChange(of: drawTool) { _, _ in drawing.endStroke() }
@@ -994,21 +995,23 @@ struct MapHomeView: View {
             PathEditorSheet(title: "Edit drawing", points: drawing.points) { edited in drawing.replacePoints(edited); return nil }
         }
         .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
-        .sheet(item: $readingInstruction) { context in
+        .sheet(item: $readingInstruction, onDismiss: { dismissingJumpSheet = false }) { context in
             RouteDirectionsSheet(route: context.route, generation: context.generation) {
                 recordQueuedJump()
+                dismissingJumpSheet = true
                 selection = nil
                 readingInstruction = nil
             }
             .dynamicTypeSize(typeSize)
         }
-        .sheet(item: $routeJump) { context in
+        .sheet(item: $routeJump, onDismiss: { dismissingJumpSheet = false }) { context in
             RouteJumpSheet(length: context.route.track.length, initialFraction: session.journey?.fraction ?? 0,
                            canConfirm: canSelectRouteMarker && context.isCurrent(in: session)) { metres in
                 guard canSelectRouteMarker, context.isCurrent(in: session) else { return }
                 let target = RouteSeek(routeID: context.id, metres: metres, expiresAt: Date().addingTimeInterval(30))
                 if session.seekRoute(target, pairing: pairing) {
                     recordQueuedJump()
+                    dismissingJumpSheet = true
                     selection = nil
                     routeJump = nil
                 }
@@ -1633,15 +1636,25 @@ struct MapHomeView: View {
     private func recordQueuedJump() {
         guard let attemptID = session.pendingRouteSeekID else { return }
         jumpCameraSettlement = nil
-        jumpCameraIntent = (attemptID, position.positionedByUser, false)
+        jumpCameraIntent = (attemptID, sketchViewport.camera.map { MapCamera($0) }, false)
+    }
+
+    private func recordUserCameraMovement(_ camera: MapCamera) {
+        guard position.positionedByUser, let intent = jumpCameraIntent, !intent.movedByUser else { return }
+        if let previous = intent.camera {
+            let offset = RoutePoint(camera.centerCoordinate).distance(to: RoutePoint(previous.centerCoordinate))
+            let heading = abs(RoutePoint.longitudeDelta(camera.heading - previous.heading))
+            guard offset > 1 || abs(camera.distance - previous.distance) > 1 || heading > 1 else { return }
+        }
+        jumpCameraIntent?.movedByUser = true
     }
 
     private func revealAcknowledgedJump() {
         guard visualUpdatesEnabled, let completion = session.routeSeekCompletion else { return }
+        if let camera = sketchViewport.camera { recordUserCameraMovement(MapCamera(camera)) }
         session.consumeRouteSeekCompletion(completion.attemptID)
         let intent = jumpCameraIntent
-        let userMoved = intent?.attemptID == completion.attemptID
-            && (intent?.movedByUser == true || (intent?.positionedAtSubmission == false && position.positionedByUser))
+        let userMoved = intent?.attemptID == completion.attemptID && intent?.movedByUser == true
         if intent?.attemptID == completion.attemptID { jumpCameraIntent = nil }
         guard let route = session.activeRoute,
               completion.isCurrent(routeID: route.id, generation: session.commandGeneration) else { return }
@@ -1667,11 +1680,15 @@ struct MapHomeView: View {
             : (previous?.heading ?? 0)
         let next = MapCamera(centerCoordinate: destination.coordinate,
                              distance: previous?.centerCoordinateDistance ?? 1050, heading: heading, pitch: 0)
-        jumpCameraSettlement = (completion.attemptID, destination)
+        jumpCameraSettlement = (completion.attemptID, destination, next.distance)
         DeveloperLogStore.shared.record("route_seek_camera_requested", attempt)
         let offset = previous.map { RoutePoint($0.centerCoordinate).distance(to: destination) } ?? .infinity
-        withAnimation(reduceMotion || offset > next.distance ? nil : .easeOut(duration: 0.25)) {
-            position = .camera(next)
+        if reduceMotion || offset > next.distance {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { position = .camera(next) }
+        } else {
+            withAnimation(.easeOut(duration: 0.25)) { position = .camera(next) }
         }
     }
 
@@ -1705,6 +1722,46 @@ struct MapHomeView: View {
         }
     }
 }
+
+#if ELSEPIN_UI_TESTING
+@MainActor
+private final class ValidationSeekViewportProbe: ObservableObject {
+    @Published var latest: MapCamera?
+    @Published private(set) var settled: (camera: MapCamera, revision: Int)?
+
+    func recordSettled(_ camera: MapCamera) {
+        settled = (camera, (settled?.revision ?? 0) + 1)
+        latest = camera
+    }
+}
+
+private struct ValidationSeekViewportEvidence: View {
+    @ObservedObject var probe: ValidationSeekViewportProbe
+    let accepted: RoutePoint
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let settled = probe.settled {
+                Text(verbatim: reading(settled.camera, revision: settled.revision))
+                    .accessibilityIdentifier("validation.seekViewport")
+            }
+            if let latest = probe.latest {
+                Text(verbatim: reading(latest, revision: probe.settled?.revision ?? 0))
+                    .accessibilityIdentifier("validation.seekViewportLatest")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.clear)
+    }
+
+    private func reading(_ camera: MapCamera, revision: Int) -> String {
+        let origin = RoutePoint(ValidationFixture.points[0])
+        let center = RoutePoint(camera.centerCoordinate)
+        return [String(revision), String(center.distance(to: origin)), String(center.distance(to: accepted)),
+                String(camera.distance), String(accepted.distance(to: origin))].joined(separator: "|")
+    }
+}
+#endif
 
 private struct RouteJumpSheet: View {
     @Environment(\.dismiss) private var dismiss

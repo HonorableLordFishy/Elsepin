@@ -2039,17 +2039,20 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(slider.waitForExistence(timeout: 5))
         let reset = revealLayoutElement(app.buttons["movement.resetSpeed"])
         XCTAssertTrue(reset.isEnabled)
-        XCTAssertGreaterThanOrEqual(reset.frame.height, 44)
-        let target = try XCTUnwrap(reset.label.components(separatedBy: " · ").last)
+        XCTAssertGreaterThanOrEqual(reset.frame.height, 44, "Reset action bounds: \(reset.frame)")
+        XCTAssertEqual(reset.label, "Reset speed")
+        let target = try XCTUnwrap(reset.value as? String)
+        XCTAssertFalse(target.isEmpty)
+        let currentSpeed = app.staticTexts["movement.targetSpeed"]
+        XCTAssertTrue(currentSpeed.exists)
 
-        slider.adjust(toNormalizedSliderPosition: 0)
-        if slider.value as? String == target {
-            slider.adjust(toNormalizedSliderPosition: 1)
-        }
-        XCTAssertNotEqual(slider.value as? String, target)
-        reset.tap()
-        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", target), object: slider)
-        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed)
+        revealLayoutElement(app.buttons["Increase speed"], towardTop: true).tap()
+        if currentSpeed.label == target { app.buttons["Decrease speed"].tap() }
+        XCTAssertNotEqual(currentSpeed.label, target, "The adjustment must change the speed before testing Reset")
+        revealLayoutElement(reset).coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", target), object: currentSpeed)
+        XCTAssertEqual(XCTWaiter.wait(for: [restored], timeout: 5), .completed,
+                       "Expected \(target), target speed shows \(currentSpeed.label)")
     }
 
     private struct ConfirmedPlaybackWrite: Decodable {
@@ -3455,7 +3458,7 @@ extension ElsepinFlowUITests {
     func testExtraAndUltraCompactReducePreviewSpacing() {
         launch("home-professional-demo", narrow: false)
         openInterfaceScale()
-        let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: true)
+        let decrease = app.buttons["Decrease interface size"]
         let title = app.staticTexts["appearance.previewTitle"]
         let detail = app.staticTexts["appearance.previewDetail"]
         func previewGap() -> CGFloat {
@@ -3463,17 +3466,20 @@ extension ElsepinFlowUITests {
             return detail.frame.minY - titleBottom
         }
 
-        slider.adjust(toNormalizedSliderPosition: 2.0 / 6.0)
+        expectInterfaceScale("Standard", towardTop: true)
+        revealLayoutElement(decrease, towardTop: true).tap()
+        expectInterfaceScale("Small", towardTop: true)
+        revealLayoutElement(decrease, towardTop: true).tap()
         expectInterfaceScale("Compact", towardTop: true)
         let compactGap = previewGap()
-        slider.adjust(toNormalizedSliderPosition: 1.0 / 6.0)
+        revealLayoutElement(decrease, towardTop: true).tap()
         expectInterfaceScale("Extra compact", towardTop: true)
         let extraGap = previewGap()
-        slider.adjust(toNormalizedSliderPosition: 0)
+        revealLayoutElement(decrease, towardTop: true).tap()
         expectInterfaceScale("Ultra compact", towardTop: true)
         XCTAssertLessThan(extraGap, compactGap)
         XCTAssertLessThan(previewGap(), extraGap)
-        let decrease = revealLayoutElement(app.buttons["Decrease interface size"], towardTop: true)
+        _ = revealLayoutElement(decrease, towardTop: true)
         XCTAssertFalse(decrease.isEnabled)
         XCTAssertGreaterThanOrEqual(decrease.frame.height, 44)
     }
@@ -3613,16 +3619,16 @@ extension ElsepinFlowUITests {
     }
 
     private func expectInterfaceScale(_ title: String, towardTop: Bool = false) {
-        let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: towardTop)
-        let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: slider)
+        let currentSize = revealLayoutElement(app.staticTexts["appearance.scaleTitle"], towardTop: towardTop)
+        let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", title), object: currentSize)
         XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed,
-                       "Expected \(title), slider reports \(String(describing: slider.value))")
+                       "Expected \(title), Interface size shows \(currentSize.label)")
     }
 
     private func selectSmallInterfaceScale(towardTop: Bool = false) {
-        let slider = revealLayoutElement(app.sliders["appearance.interfaceScale"], towardTop: towardTop)
-        XCTAssertTrue(slider.isEnabled)
-        slider.adjust(toNormalizedSliderPosition: 0.5)
+        let decrease = revealLayoutElement(app.buttons["Decrease interface size"], towardTop: towardTop)
+        XCTAssertTrue(decrease.isEnabled)
+        decrease.tap()
         expectInterfaceScale("Small", towardTop: towardTop)
     }
 

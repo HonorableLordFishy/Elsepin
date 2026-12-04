@@ -10,6 +10,7 @@ import signal
 import statistics
 import subprocess
 import sys
+import tempfile
 import threading
 
 FLOW = "ElsepinFlowUITests/"
@@ -24,6 +25,14 @@ LEGACY_MAP_ZOOM = PERF + "testFirstAndRepeatProductionMapZoom"
 MAP_ZOOM = [LEGACY_MAP_ZOOM + name for name in ("Empty", "Pins", "Route")]
 MAP_OPTIONS = FLOW + "testMapOptionsLargeTextPreservesStyleAndPresentation"
 SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
+SEEK_CAMERA = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_UI_SEEK_CAMERA "
+    r"checkpoint=(baseline|pending|forward|backward|failed|overviewFitted|overviewAccepted|overviewReturned|panned|panPreserved) "
+    r"outcome=(pass|fail) settled=(unavailable|[0-9]{1,8}(?:,[0-9]{1,8}){4}) "
+    r"latest=(unavailable|[0-9]{1,8}(?:,[0-9]{1,8}){4})$"
+)
+SEEK_CAMERA_FIELDS = ("settlement_revision", "origin_offset_metres", "accepted_offset_metres",
+                      "zoom_metres", "accepted_origin_offset_metres")
 FOCUSES = {
     "startup": [STARTUP],
     "development-tunnel-settings": [
@@ -136,7 +145,15 @@ TIGHT_TURN_CASES = {(25, "close", "fixed"), (85, "close", "fixed")} | {
     (mph, zoom, camera) for mph in (185, 200)
     for zoom in ("close", "wide") for camera in ("fixed", "follow")
 }
-TIGHT_TURN = re.compile(r"(?<![A-Za-z0-9_])ELSEPIN_TIGHT_TURN (\{.*\})$")
+TIGHT_TURN_TEST_SPEEDS = {
+    SEEK + "testTightTurnFixtureRecordsLowerSpeedReference": {25, 85},
+    SEEK + "testTightTurnsAt185MPHWithFixedAndFollowingCamera": {185},
+    SEEK + "testTightTurnsAt200MPHWithFixedAndFollowingCamera": {200},
+}
+TIGHT_TURN_ATTACHMENT = re.compile(
+    r"tight-turn-measurement-(25|85|185|200)-(close|wide)-(fixed|follow)(?:_[0-9]+)*(?:\.json)?"
+)
+MAX_TIGHT_TURN_BYTES = 16_384
 PHASES = set("""
 launch_requested launch_returned permissions_begin permissions_complete
 banner_wait_begin banner_ready map_ready settings_requested settings_ready
@@ -348,7 +365,7 @@ def marker_predicate_payload(raw):
 
 def tight_turn_payload(raw):
     """Allow only bounded numerical series and fixed simulator fixture labels."""
-    if len(raw) > 16_384:
+    if len(raw) > MAX_TIGHT_TURN_BYTES:
         return None
     try:
         payload = json.loads(raw, object_pairs_hook=unique_json_object)
@@ -411,12 +428,15 @@ def safe_log_records(lines):
     result = deque(maxlen=200)
     for line in lines:
         line = line.strip()
-        turn = TIGHT_TURN.search(line)
-        if turn:
-            payload = tight_turn_payload(turn[1])
-            if payload is not None:
-                result.append(("UI_TIGHT_TURN", payload))
-            continue
+        seek_camera = SEEK_CAMERA.search(line)
+        if seek_camera:
+            checkpoint, outcome, settled, latest = seek_camera.groups()
+            reads = [None if reading == "unavailable" else [int(value) for value in reading.split(",")]
+                     for reading in (settled, latest)]
+            if all(values is None or (values[0] <= 100_000 and max(values[1:]) <= 50_000_000) for values in reads):
+                result.append(("UI_SEEK_CAMERA", {"checkpoint": checkpoint, "result": outcome,
+                    "settled": dict(zip(SEEK_CAMERA_FIELDS, reads[0])) if reads[0] is not None else None,
+                    "latest": dict(zip(SEEK_CAMERA_FIELDS, reads[1])) if reads[1] is not None else None}))
         launch_issue = LAUNCH_ISSUE.search(line)
         if launch_issue:
             phase, iteration, issue_type, category = launch_issue.groups()
@@ -709,6 +729,72 @@ def xcresult_json(bundle, command, output, *, test_id=None, timeout=None):
         return None
 
 
+def read_tight_turn_attachments(directory):
+    """Read only the synthetic measurement attachments named for the selected tests."""
+    measurements, conflicts, rejected = {}, set(), set()
+    manifest = read_json(directory / "manifest.json")
+    if not isinstance(manifest, list):
+        return measurements, conflicts, rejected, "invalid_manifest"
+    for record in manifest:
+        if not isinstance(record, dict) or not isinstance(record.get("testIdentifier"), str):
+            continue
+        test = record["testIdentifier"].removesuffix("()").removeprefix("ElsepinValidationUITests/")
+        speeds = TIGHT_TURN_TEST_SPEEDS.get(test)
+        attachments = record.get("attachments")
+        if not speeds or not isinstance(attachments, list):
+            continue
+        for attachment in attachments:
+            if not isinstance(attachment, dict) or not isinstance(attachment.get("suggestedHumanReadableName"), str):
+                continue
+            match = TIGHT_TURN_ATTACHMENT.fullmatch(attachment["suggestedHumanReadableName"])
+            if not match:
+                continue
+            mph, zoom, camera = int(match[1]), match[2], match[3]
+            key = mph, zoom, camera
+            if key not in TIGHT_TURN_CASES:
+                continue
+            if mph not in speeds:
+                rejected.add(key)
+                continue
+            filename = attachment.get("exportedFileName")
+            if (not isinstance(filename, str) or not filename or filename in {".", ".."}
+                    or any(character in filename for character in "/\\:\0")):
+                rejected.add(key)
+                continue
+            path = directory / filename
+            try:
+                payload = (tight_turn_payload(path.read_bytes())
+                           if path.is_file() and not path.is_symlink() and path.stat().st_size <= MAX_TIGHT_TURN_BYTES
+                           else None)
+            except OSError:
+                payload = None
+            if payload is None or (payload["mph"], payload["zoom"], payload["camera"]) != key:
+                rejected.add(key)
+            elif key in measurements and measurements[key] != payload:
+                conflicts.add(key)
+            else:
+                measurements[key] = payload
+    return measurements, conflicts, rejected, "exported"
+
+
+def tight_turn_attachments(bundle):
+    if not bundle.is_dir():
+        return {}, set(), set(), "missing_bundle"
+    try:
+        with tempfile.TemporaryDirectory(dir=bundle.parent, prefix=".tight-turn-attachments-") as temp:
+            attachments = Path(temp) / "attachments"
+            result = subprocess.run(
+                ["xcrun", "xcresulttool", "export", "attachments", "--path", str(bundle),
+                 "--output-path", str(attachments)],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90, check=False,
+            )
+            if result.returncode == 0:
+                return read_tight_turn_attachments(attachments)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        pass
+    return {}, set(), set(), "export_failed"
+
+
 def run_ui(directory, focus):
     selected = FOCUSES[focus]
     directory.mkdir(parents=True, exist_ok=True)
@@ -739,10 +825,7 @@ def run_ui(directory, focus):
                         log.flush()
                         if emitted < 200:
                             for kind, payload in safe_log_records([raw.decode("utf-8", errors="replace")]):
-                                if kind == "UI_TIGHT_TURN":
-                                    emit("UI_TIGHT_TURN_SUMMARY", {**tight_turn_key(payload), **tight_turn_summary(payload)})
-                                else:
-                                    emit(kind, payload)
+                                emit(kind, payload)
                                 emitted += 1
                 except (OSError, ValueError):
                     pass  # A timed-out process may leave a closing pipe.
@@ -785,19 +868,11 @@ def report(directory, focus):
     log_path = directory / "xcode.log"
     zoom_results = {test: set() for test in MAP_ZOOM} if focus == "map-zoom" else {}
     build111_results = {test: set() for test in selected} if focus in BUILD111_DEADLINES else {}
-    measurements, conflicts = {}, set()
+    bundle = directory / "tests.xcresult"
     if log_path.is_file():
         with log_path.open(encoding="utf-8", errors="replace") as log:
             for kind, payload in safe_log_records(log):
-                if focus == "build111-tight-turns" and kind == "UI_TIGHT_TURN":
-                    key = (payload["mph"], payload["zoom"], payload["camera"])
-                    if key in measurements and measurements[key] != payload:
-                        conflicts.add(key)
-                    else:
-                        measurements[key] = payload
-                    continue
-                if kind != "UI_TIGHT_TURN":
-                    emit(kind, payload)
+                emit(kind, payload)
                 if kind == "UI_TEST" and payload["test"] in zoom_results:
                     zoom_results[payload["test"]].add(payload["result"])
                 if kind == "UI_TEST" and payload["test"] in build111_results:
@@ -809,13 +884,15 @@ def report(directory, focus):
         emit("UI_BUILD111_CASES", {test: sorted(results) for test, results in build111_results.items()})
     turns_ok = True
     if focus == "build111-tight-turns":
+        measurements, conflicts, rejected, export_status = tight_turn_attachments(bundle)
+        valid_cases = measurements.keys() - conflicts - rejected
         cases = []
-        for key in sorted(measurements.keys() - conflicts):
+        for key in sorted(valid_cases):
             payload = measurements[key]
             summary = tight_turn_summary(payload)
             emit("UI_TIGHT_TURN_SUMMARY", {**tight_turn_key(payload), **summary})
             cases.append({**payload, "summary": summary})
-        missing = sorted(TIGHT_TURN_CASES - (measurements.keys() - conflicts))
+        missing = sorted(TIGHT_TURN_CASES - valid_cases)
         turns_ok = not missing
         if directory.is_dir():
             evidence = {
@@ -826,21 +903,25 @@ def report(directory, focus):
                                   "cruise_mph", "smooth"],
                 "map_columns": ["elapsed_ms", "confirmed_metres", "marker_x_points", "marker_y_points",
                                 "center_offset_metres", "zoom_metres", "heading_degrees", "following"],
-                "missing_cases": missing, "conflicting_cases": sorted(conflicts), "cases": cases,
+                "missing_cases": missing, "conflicting_cases": sorted(conflicts), "rejected_cases": sorted(rejected),
+                "attachment_export": export_status, "cases": cases,
             }
+            source = os.environ.get("GITHUB_SHA", "")
+            if re.fullmatch(r"[0-9a-f]{40}", source):
+                evidence["source"] = source
             (directory / "tight-turn-measurements.json").write_text(
                 json.dumps(evidence, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
-        emit("UI_TIGHT_TURN_CASES", {"observed": len(cases), "expected": len(TIGHT_TURN_CASES), "missing": missing})
+        emit("UI_TIGHT_TURN_CASES", {"observed": len(cases), "expected": len(TIGHT_TURN_CASES), "missing": missing,
+                                    "attachment_export": export_status})
     outcome = read_json(directory / "exit.json")
     if isinstance(outcome, dict):
         emit("UI_PROCESS", {k: outcome[k] for k in ("exit_code", "timed_out", "launch_failed")
                             if k in outcome and type(outcome[k]) in (int, bool)})
     else:
         emit("UI_PROCESS", {"completion_record_missing": True})
-    bundle = directory / "tests.xcresult"
-    summary = (xcresult_json(bundle, "summary", directory / "summary.json", timeout=45)
-               if bundle.is_dir() and build111_results else
-               xcresult_json(bundle, "summary", directory / "summary.json") if bundle.is_dir() else None)
+    summary_options = {"timeout": 45} if build111_results else {}
+    summary = (xcresult_json(bundle, "summary", directory / "summary.json", **summary_options)
+               if bundle.is_dir() else None)
     counts = summary_counts(summary)
     emit("UI_COUNTS", {"passed_failed_skipped": counts, "expected": len(selected)})
     if isinstance(summary, dict) and isinstance(summary.get("testFailures"), list):

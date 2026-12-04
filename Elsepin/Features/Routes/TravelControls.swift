@@ -74,11 +74,13 @@ struct MovementSpeedControl: View {
                 set: { session.setSpeedMPH(preferences.speedUnit.mph(from: $0), for: mode) })
     }
     var body: some View {
+        let usualSpeed = preferences.speedUnit.formatted(mph: session.usualSpeedMPH(for: mode))
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Label("Target speed", systemImage: "speedometer")
                 Spacer()
                 Text(preferences.speedUnit.formatted(mph: session.speedMPH(for: mode))).monospacedDigit().bold()
+                    .accessibilityIdentifier("movement.targetSpeed")
             }
             .font(.subheadline)
             HStack(spacing: 8) {
@@ -102,11 +104,13 @@ struct MovementSpeedControl: View {
             Button {
                 session.resetToUsualSpeed(for: mode)
             } label: {
-                Label("Reset speed · \(preferences.speedUnit.formatted(mph: session.usualSpeedMPH(for: mode)))", systemImage: "arrow.counterclockwise")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                Label("Reset speed · \(usualSpeed)", systemImage: "arrow.counterclockwise")
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
             .disabled(!session.canEditRouteMovement)
+            .accessibilityLabel("Reset speed")
+            .accessibilityValue(usualSpeed)
             .accessibilityIdentifier("movement.resetSpeed")
             if session.journey != nil {
                 Toggle("Smooth route movement", isOn: Binding(get: { session.currentSmoothMovement },

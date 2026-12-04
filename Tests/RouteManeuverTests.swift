@@ -83,7 +83,7 @@ final class RouteManeuverTests: XCTestCase {
         XCTAssertEqual(missing.jumpAvailability(on: track, source: source, previousEnd: 0), .unavailable(.missingAnchor))
         XCTAssertEqual(verified.jumpAvailability(on: track, source: source, previousEnd: corner),
                        .available(try XCTUnwrap(verified.maneuver)))
-        let profile = RouteTimingProfile(track: track, mode: .walk, speed: 1.4, smooth: false, stops: [])
+        let profile = RouteTimingProfile(track: track, mode: .walk, speed: 1.4, smooth: false, stops: [], sections: [])
         let target = try XCTUnwrap(profile.metres(before: corner, leadSeconds: 4))
         XCTAssertEqual(target, 0)
         XCTAssertNil(RouteSeekDirection(target: target, reviewedFrom: 0))
