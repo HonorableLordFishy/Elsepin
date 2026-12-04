@@ -869,7 +869,8 @@ final class ElsepinFlowUITests: XCTestCase {
             handle.label == "Expand controls" && direction.count == 1 && direction.firstMatch.isEnabled
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [compact], timeout: 5), .completed)
-        for (speed, tolerance) in [(3, 0.15), (85, 3), (200, 5)] {
+        var samples: [(speed: Int, row: [String: Double])] = []
+        for speed in [3, 85, 200] {
             let configure = app.buttons["validation.capture.\(speed)"]
             XCTAssertTrue(configure.waitForExistence(timeout: 5) && configure.isHittable)
             configure.tap()
@@ -895,9 +896,18 @@ final class ElsepinFlowUITests: XCTestCase {
                 return
             }
             print("ELSEPIN_JOYSTICK_CAPTURE " + report)
+            samples.append((speed, row))
+        }
+        confirmStop()
+        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
+        // Capture all three valid observation windows before scoring pace,
+        // so a genuine movement regression cannot hide a later speed's data.
+        let tolerances: [Int: Double] = [3: 0.15, 85: 3, 200: 5]
+        for (speed, row) in samples {
             XCTAssertEqual(row["target_mph"], Double(speed))
             XCTAssertGreaterThanOrEqual(try XCTUnwrap(row["accepted"]), 12)
-            XCTAssertEqual(try XCTUnwrap(row["accepted_mph"]), Double(speed), accuracy: tolerance)
+            XCTAssertEqual(try XCTUnwrap(row["accepted_mph"]), Double(speed),
+                           accuracy: try XCTUnwrap(tolerances[speed]))
             XCTAssertEqual(try XCTUnwrap(row["stick_magnitude"]), 1, accuracy: 0.001)
             XCTAssertTrue((400...1600).contains(try XCTUnwrap(row["camera_start_m"])))
             XCTAssertEqual(row["follow_start"], 1)
@@ -905,8 +915,6 @@ final class ElsepinFlowUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(try XCTUnwrap(row["elapsed_ms"]), 4000)
             XCTAssertGreaterThan(try XCTUnwrap(row["marker_inputs"]), 0)
         }
-        confirmStop()
-        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
     }
 
     private func verifyCompactMapTray(primary: XCUIElement, alternate: XCUIElement? = nil, evidence: String) {

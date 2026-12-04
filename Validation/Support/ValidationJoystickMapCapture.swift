@@ -67,10 +67,17 @@ import SwiftUI
         let b = RoutePoint(latitude: last.latitude, longitude: last.longitude)
         let dispatch = zip(writes, writes.dropFirst()).map { prior, next in next.startedAt - prior.startedAt }
         let latencies = writes.map { $0.confirmedAt - $0.startedAt }
+        let pathDistance = zip(writes, writes.dropFirst()).reduce(0.0) { total, pair in
+            let start = RoutePoint(latitude: pair.0.latitude, longitude: pair.0.longitude)
+            let finish = RoutePoint(latitude: pair.1.latitude, longitude: pair.1.longitude)
+            return total + start.distance(to: finish)
+        }
         let values: [String: Double] = [
             "target_mph": Double(speed), "accepted_mph": a.distance(to: b) / (last.startedAt - first.startedAt) / 0.44704,
+            "accepted_path_mph": pathDistance / (last.startedAt - first.startedAt) / 0.44704,
             "accepted": Double(writes.count), "accepted_per_s": Double(writes.count - 1) / (last.confirmedAt - first.confirmedAt),
             "median_dispatch_ms": median(dispatch) * 1000, "median_adapter_ms": median(latencies) * 1000,
+            "max_dispatch_ms": (dispatch.max() ?? 0) * 1000, "max_adapter_ms": (latencies.max() ?? 0) * 1000,
             "elapsed_ms": (end - sample.start) * 1000, "stick_magnitude": sample.magnitude,
             "marker_inputs": Double(sample.markers), "interpolations_requested": Double(sample.interpolations),
             "camera_callbacks": Double(sample.cameras), "recenters_requested": Double(sample.recenters),

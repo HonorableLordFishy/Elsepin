@@ -7,8 +7,8 @@ from pathlib import Path
 import re
 
 FIELDS = {
-    "target_mph", "accepted_mph", "accepted", "accepted_per_s",
-    "median_dispatch_ms", "median_adapter_ms", "elapsed_ms", "stick_magnitude",
+    "target_mph", "accepted_mph", "accepted_path_mph", "accepted", "accepted_per_s",
+    "median_dispatch_ms", "median_adapter_ms", "max_dispatch_ms", "max_adapter_ms", "elapsed_ms", "stick_magnitude",
     "marker_inputs", "interpolations_requested", "camera_callbacks", "recenters_requested",
     "camera_start_m", "camera_end_m", "follow_start", "follow_end", "cpu_us",
     "peak_rss_start_bytes", "peak_rss_end_bytes",
