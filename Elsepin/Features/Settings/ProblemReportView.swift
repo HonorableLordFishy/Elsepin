@@ -22,7 +22,7 @@ struct ProblemReportView: View {
                 Picker("What went wrong?", selection: $category) {
                     ForEach(ProblemCategory.allCases) { Text($0.rawValue).tag($0) }
                 }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 Toggle("Add my own notes", isOn: $includeNotes)
                 if includeNotes {
@@ -36,7 +36,7 @@ struct ProblemReportView: View {
                 }
             } footer: {
                 Text("Describe what happened. Only include details you want to share.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 Button {
                     preview = ReportPreview(text: diagnostics.report(session: session, pairing: pairing,
@@ -48,7 +48,7 @@ struct ProblemReportView: View {
                 }
             } footer: {
                 Text("Automatic details exclude locations and account information. Your notes are included if enabled.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 DisclosureGroup("Report options") {
                     Toggle("Keep short report events", isOn: $diagnostics.recordingEnabled)
@@ -57,9 +57,9 @@ struct ProblemReportView: View {
                 }
             } footer: {
                 Text("If you need the full log, open Diagnostics in Settings. It includes exact locations.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Report a problem")
+        .elsepinSettingsScreen().loggedNavigationTitle("Report a problem")
         .navigationBarTitleDisplayMode(.inline)
         .loggedConfirmationDialog("Clear recent troubleshooting events?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear events", role: .destructive) { diagnostics.clear() }
@@ -83,7 +83,7 @@ private struct ProblemReportPreview: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
-            .shiftSettingsScreen().loggedNavigationTitle("Review your report")
+            .elsepinSettingsScreen().loggedNavigationTitle("Review your report")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() } }
@@ -97,7 +97,7 @@ private struct ProblemReportPreview: View {
                     .buttonStyle(.borderedProminent)
                     Text("Choose where to send it in the next screen.").font(.caption).foregroundStyle(.secondary)
                 }
-                .padding().background(ShiftPalette.surface)
+                .padding().background(ElsepinPalette.surface)
             }
         }
     }

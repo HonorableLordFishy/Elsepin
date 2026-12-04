@@ -20,19 +20,19 @@ struct HomeWidgetsSettingsView: View {
                     "Favorite shortcut and Saved shortcuts use the shared selections below.",
                     "The medium widget shows 2 shortcuts; the large one shows 4. Some signing setups cannot share widget data; any error appears here."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             if ready {
                 if let message {
                     Section(HomeWidgetPublisher.available ? "Widget status" : "Signing permission missing") {
                         Text(message).font(.footnote).foregroundStyle(ElsepinTheme.statusWarn)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 }
                 Section("Favorite shortcut") {
                     Picker("Show", selection: $primary) {
                         Text("First selected item").tag("")
                         ForEach(choices.filter { selected.contains($0.id.uuidString) }) { Text($0.title).tag($0.id.uuidString) }
                     }
-                }.shiftSettingsRows().disabled(!HomeWidgetPublisher.available)
+                }.elsepinSettingsRows().disabled(!HomeWidgetPublisher.available)
                 Section {
                     if choices.isEmpty { Text("Save a place or trip first.").foregroundStyle(.secondary) }
                     ForEach(choices) { item in
@@ -43,11 +43,11 @@ struct HomeWidgetsSettingsView: View {
                     }
                 } header: { Text("Up to 4 saved shortcuts") } footer: {
                     Text("Selected names are visible on your Home Screen.")
-                }.shiftSettingsRows().disabled(!HomeWidgetPublisher.available)
+                }.elsepinSettingsRows().disabled(!HomeWidgetPublisher.available)
             } else {
-                Section { TripLibraryLoadStatus() }.shiftSettingsRows()
+                Section { TripLibraryLoadStatus() }.elsepinSettingsRows()
             }
-        }.shiftSettingsScreen().loggedNavigationTitle("Home Screen widgets").navigationBarTitleDisplayMode(.inline)
+        }.elsepinSettingsScreen().loggedNavigationTitle("Home Screen widgets").navigationBarTitleDisplayMode(.inline)
         .onAppear { initializeIfReady(force: true) }
         .onChange(of: library.isReady) { _, _ in initializeIfReady() }
         .onChange(of: AppDataWorkspace.shared.context.generation) { _, _ in initializeIfReady() }

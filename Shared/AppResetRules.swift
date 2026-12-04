@@ -77,7 +77,7 @@ enum AppResetRules {
 
     static func clearPreferences(in defaults: UserDefaults, scope: AppResetScope) {
         // Pairing/setup are the last stage, after every fallible local-data stage.
-        let preserved = setupKeys.union([ShiftAppearanceSelection.iconKey])
+        let preserved = setupKeys.union([ElsepinAppearanceSelection.iconKey])
         for key in defaults.dictionaryRepresentation().keys {
             let owned = key.hasPrefix("locus.") || key.hasPrefix("shift.")
             if scope.wipesData ? (owned && !preserved.contains(key)) : settingKeys.contains(key) {

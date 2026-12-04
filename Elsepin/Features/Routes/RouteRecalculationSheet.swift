@@ -39,11 +39,11 @@ struct RouteRecalculationSheet: View {
                 Text("Travel mode")
             } footer: {
                 Text("Applies to every leg. Stops, names, and waits stay in place.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 LabeledContent("Speed", value: preferences.speedUnit.formatted(mph: chosenSpeed))
                 SpeedSlider(mph: Binding(get: { chosenSpeed }, set: { speed = $0 }), mode: mode)
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 Button("Recalculate route") {
                     onRecalculate(.init(mode: mode, speedMPH: mode.clampedSpeedMPH(chosenSpeed)))
@@ -51,9 +51,9 @@ struct RouteRecalculationSheet: View {
                 }.accessibilityIdentifier("route.recalculate.confirm")
             } footer: {
                 Text("Recalculation can replace a drawn or imported path. Save the draft to update your Library copy.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
-        .shiftSettingsScreen()
+        .elsepinSettingsScreen()
         .loggedNavigationTitle("Recalculate route")
         .navigationBarTitleDisplayMode(.inline)
     }

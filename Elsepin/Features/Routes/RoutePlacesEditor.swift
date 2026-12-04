@@ -19,7 +19,7 @@ struct RoutePlacesEditor: View {
             [TripWaypoint(id: RouteLegChoice.destinationID, name: route.destination.name, point: RoutePoint(route.destination.coordinate), waitSeconds: 0)])
     }
     var body: some View {
-        ShiftEditorContainer {
+        ElsepinEditorContainer {
             List {
                 Section {
                     ForEach($places) { $place in
@@ -46,7 +46,7 @@ struct RoutePlacesEditor: View {
                     Toggle("Also save these places", isOn: $savePlaces)
                 } footer: { Text("Adds these places to Saved and updates matching pin names. Turn off for trip-only names. Save the trip afterward to keep your edits.") }
             }
-            .shiftScreen().loggedNavigationTitle("Places & stops").navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle("Places & stops").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -100,7 +100,7 @@ private struct RoutePlaceDetailEditor: View {
                 }
             }
         }
-        .shiftScreen().loggedNavigationTitle("Edit place").navigationBarTitleDisplayMode(.inline)
+        .elsepinScreen().loggedNavigationTitle("Edit place").navigationBarTitleDisplayMode(.inline)
         .onChange(of: place.name) { _, value in if value.count > 120 { place.name = String(value.prefix(120)) } }
         .navigationDestination(isPresented: $search) {
             RoutePlaceSearchSheet(title: "Choose new location") { chosen in

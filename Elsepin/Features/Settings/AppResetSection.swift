@@ -13,7 +13,7 @@ struct AppResetSection: View {
             }.frame(minHeight: 44)
         } header: { Text("Reset Elsepin") } footer: {
             Text(AppDataWorkspace.shared.isDemo ? "Turn off Dev Mode before resetting the app." : "Stop spoofing and finish pairing or connection checks before resetting.")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
         .disabled(reset.isResetting || session.hasSession || session.isBusy || AppDataWorkspace.shared.isDemo)
         .sheet(item: $reviewing) { AppResetReview(scope: $0) }
     }
@@ -26,8 +26,8 @@ private struct AppWipeChoicesView: View {
             Section {
                 choice(.full, detail: "Remove local data, settings and pairing. Start setup again.")
                 choice(.keepSetup, detail: "Remove local data and settings. Keep device pairing, the tunnel address and setup progress.")
-            } footer: { Text("Both wipes permanently erase your library and Recently Deleted. Files exports and iOS settings stay in place.") }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("Wipe everything").navigationBarTitleDisplayMode(.inline)
+            } footer: { Text("Both wipes permanently erase your library and Recently Deleted. Files exports and iOS settings stay in place.") }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("Wipe everything").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $reviewing) { AppResetReview(scope: $0) }
     }
     private func choice(_ scope: AppResetScope, detail: String) -> some View {
@@ -65,14 +65,14 @@ private struct AppResetReview: View {
                         Text("Permanently erased")
                     } footer: {
                         Text("Export a backup before wiping if you want a copy of your library.")
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 }
                 Section("Restored to defaults") {
                     Text("The Home Screen icon, appearance, movement, privacy, reminders, widget choices and experimental settings.")
                     if scope == .settings {
                         Text("Cloud and Windows helper checks turn off. Saved connections are kept.")
                     }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 Section {
                     if scope == .settings {
                         Text("Library, recent history, Recently Deleted, recovery copies and diagnostics.")
@@ -89,7 +89,7 @@ private struct AppResetReview: View {
                     } else {
                         Text("Open drafts close.")
                     }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 Section {
                     Button(scope.title, role: .destructive) {
                         dismiss()
@@ -99,8 +99,8 @@ private struct AppResetReview: View {
                         }
                     }.frame(minHeight: 44).disabled(reset.isResetting || session.hasSession || session.isBusy || AppDataWorkspace.shared.isDemo)
                         .accessibilityIdentifier("reset.confirm")
-                }.shiftSettingsRows()
-            }.shiftSettingsScreen().loggedNavigationTitle("Confirm reset").navigationBarTitleDisplayMode(.inline)
+                }.elsepinSettingsRows()
+            }.elsepinSettingsScreen().loggedNavigationTitle("Confirm reset").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }

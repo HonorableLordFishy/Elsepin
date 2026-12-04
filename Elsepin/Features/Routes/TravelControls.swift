@@ -142,23 +142,23 @@ struct MovementControlsSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { RouteModeMenu(); MovementSpeedControl() }.shiftSettingsRows()
+                Section { RouteModeMenu(); MovementSpeedControl() }.elsepinSettingsRows()
                 if let route = session.activeRoute {
                     Section {
                         Text(route.source.title)
                         if let note = route.source.playbackNote(mode: session.travelMode) { Text(note).foregroundStyle(ElsepinTheme.statusWarn) }
                         Text("Changing between driving and another mode lets you keep this path or find new directions.")
-                            .shiftSupportingText(.footnote)
-                    }.shiftSettingsRows()
+                            .elsepinSupportingText(.footnote)
+                    }.elsepinSettingsRows()
                 }
                 if session.routeRerouting {
                     Section {
                         ProgressView("Finding your new route…")
                         Button("Cancel route change") { session.cancelReroute() }
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 }
             }
-            .shiftScreen().loggedNavigationTitle("Mode & speed")
+            .elsepinScreen().loggedNavigationTitle("Mode & speed")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }

@@ -13,12 +13,12 @@ struct SavedPlaceRecoveryView: View {
         List {
             if let message {
                 Section { Text(message).font(.footnote).textSelection(.enabled) }
-                    .shiftSettingsRows()
+                    .elsepinSettingsRows()
             }
             savedPlaces
             recentPlaces
         }
-        .shiftSettingsScreen()
+        .elsepinSettingsScreen()
         .loggedNavigationTitle("Saved place recovery")
         .navigationBarTitleDisplayMode(.inline)
         .fileExporter(isPresented: $exporting, document: document, contentType: .json,
@@ -66,7 +66,7 @@ struct SavedPlaceRecoveryView: View {
                 Text("Saved places")
             } footer: {
                 Text("Export keeps the original bytes for troubleshooting. Restore is available only if a copy can be read. Discard removes the copies and any unreadable original; readable saved places stay unchanged.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
     }
 
@@ -103,7 +103,7 @@ struct SavedPlaceRecoveryView: View {
                 Text("Recent locations")
             } footer: {
                 Text("Recent locations are local history and are not included in backups. Discarding this copy does not change your saved places.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
     }
 

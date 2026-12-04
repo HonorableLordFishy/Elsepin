@@ -55,7 +55,7 @@ private struct MapOptionsSheet: View {
     @ScaledMetric(relativeTo: .subheadline) private var tileLabelHeight: CGFloat = 40
     @ScaledMetric(relativeTo: .title3) private var glyphHeight: CGFloat = 26
 
-    private var accent: Color { ShiftPalette.color(.accent, style: preferences.visualStyle) }
+    private var accent: Color { ElsepinPalette.color(.accent, style: preferences.visualStyle) }
 
     private var selection: MapLocationSymbol {
         usage == .moving ? preferences.movingLocationSymbol : preferences.heldLocationSymbol
@@ -87,7 +87,7 @@ private struct MapOptionsSheet: View {
                     Text("Location marker")
                 } footer: {
                     Text("Automatic uses the icon for your travel mode.")
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 Section("Map appearance") {
                     Picker("Map style", selection: $mapStyle) {
                         Text("Standard").tag(0)
@@ -96,9 +96,9 @@ private struct MapOptionsSheet: View {
                     }
                     Toggle("Saved pins", isOn: $preferences.showSavedPinsOnMap)
                     Toggle("Named areas", isOn: $preferences.showNamedAreasOnMap)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
-            .shiftSettingsScreen()
+            .elsepinSettingsScreen()
             .navigationTitle("Map options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -165,15 +165,15 @@ private struct MapOptionsSheet: View {
 
 struct LocationMarkerBadge: View {
     let icon: String
-    let style: ShiftVisualStyle
+    let style: ElsepinVisualStyle
     var isLastKnown = false
 
     var body: some View {
         Image(systemName: icon)
             .font(.headline)
-            .foregroundStyle(isLastKnown ? Color.white : ShiftPalette.color(.onAccent, style: style))
+            .foregroundStyle(isLastKnown ? Color.white : ElsepinPalette.color(.onAccent, style: style))
             .frame(width: 38, height: 38)
-            .background(isLastKnown ? Color(uiColor: .darkGray) : ShiftPalette.color(.accent, style: style), in: Circle())
+            .background(isLastKnown ? Color(uiColor: .darkGray) : ElsepinPalette.color(.accent, style: style), in: Circle())
             .overlay(Circle().stroke(.white, lineWidth: 3))
             .shadow(radius: 3)
     }

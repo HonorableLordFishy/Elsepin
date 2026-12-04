@@ -100,14 +100,14 @@ struct RoutePlannerSheet: View {
         NavigationStack {
             List {
                 routePreview(route)
-                routeTimeline.shiftSettingsRows()
-                if hasJourney { movement.shiftSettingsRows() }
+                routeTimeline.elsepinSettingsRows()
+                if hasJourney { movement.elsepinSettingsRows() }
                 if planner.isLoading {
                     Section { ProgressView("Finding route…").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading) }
                         .listRowBackground(Color.clear)
                 }
-                if !hasJourney && planner.alternatives.count > 1 { alternatives.shiftSettingsRows() }
-                if let route { routeSummary(route).shiftSettingsRows() }
+                if !hasJourney && planner.alternatives.count > 1 { alternatives.elsepinSettingsRows() }
+                if let route { routeSummary(route).elsepinSettingsRows() }
                 if !nextRouteMode, !hasJourney, route != nil {
                     Section("After arrival") {
                         Button { showNextRoute = true } label: {
@@ -116,11 +116,11 @@ struct RoutePlannerSheet: View {
                         if planner.draftNextRoute != nil {
                             Button("Remove next route", role: .destructive) { planner.draftNextRoute = nil }
                         }
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 }
                 routeOptions
             }
-            .shiftSettingsScreen().textCase(nil)
+            .elsepinSettingsScreen().textCase(nil)
             .loggedNavigationTitle(hasJourney ? "Your route" : "Plan a route")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(isPresented: $showNextRoute) {
@@ -594,7 +594,7 @@ struct RoutePlannerSheet: View {
                 }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .accessibilityValue(advancedExpanded ? "Expanded" : "Collapsed")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
         if advancedExpanded {
             Section {
                 if !hasJourney {
@@ -610,7 +610,7 @@ struct RoutePlannerSheet: View {
                     }.disabled(route == nil)
                 }
                 routeFiles
-            }.shiftSettingsRows().modifier(RouteNestedOptions()).buttonStyle(.borderless).disabled(planner.isLoading)
+            }.elsepinSettingsRows().modifier(RouteNestedOptions()).buttonStyle(.borderless).disabled(planner.isLoading)
         }
     }
 
@@ -814,7 +814,7 @@ struct RoutePlannerSheet: View {
                     Label(planner.isLoading ? "Finding route…" : nextRouteMode ? "Use this route" : planner.savesToLibraryOnCompletion ? "Save route & preview" : "Show route", systemImage: "map")
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(ShiftActionStyle(compact: true))
+                .buttonStyle(ElsepinActionStyle(compact: true))
                 .disabled(!canShowRoute)
                 Text(readiness.guidance(nextRoute: nextRouteMode, cyclingUnavailable: planner.cyclingUnavailable))
                     .font(.caption).foregroundStyle(.secondary)
@@ -955,13 +955,13 @@ struct RoutePlannerSheet: View {
 }
 
 private struct PlannerMapControlStyle: ButtonStyle {
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.subheadline.weight(.semibold))
             .padding(.horizontal, 10).frame(minWidth: 44, minHeight: 44)
             .foregroundStyle(ElsepinTheme.accent)
-            .background(ShiftPalette.color(.surface, style: style), in: Capsule())
+            .background(ElsepinPalette.color(.surface, style: style), in: Capsule())
             .overlay(Capsule().strokeBorder(ElsepinTheme.accent.opacity(0.65), lineWidth: 1))
             .contentShape(Capsule())
             .opacity(enabled ? (configuration.isPressed ? 0.7 : 1) : 0.45)
@@ -983,7 +983,7 @@ private struct GPXRouteDocument: FileDocument {
 /// A narrow inset/rail makes disclosed settings read as children, retaining
 /// native row sizing, separators and accessibility instead of shrinking text.
 private struct RouteNestedOptions: ViewModifier {
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
     func body(content: Content) -> some View {
         content.listRowInsets(EdgeInsets(top: 10, leading: 32, bottom: 10, trailing: 16))
             .listRowBackground(
@@ -991,7 +991,7 @@ private struct RouteNestedOptions: ViewModifier {
                     Rectangle().fill(ElsepinTheme.accent.opacity(0.4)).frame(width: 2)
                     Color.clear
                 }.padding(.leading, 12)
-                    .background(ShiftPalette.color(style == .porcelain ? .canvas : .surface, style: style))
+                    .background(ElsepinPalette.color(style == .porcelain ? .canvas : .surface, style: style))
             )
     }
 }

@@ -36,7 +36,7 @@ struct TripEditHistoryView: View {
                 } else { Text("This trip is no longer in Saved.") }
                 if let error = library.error { Text(error).font(.footnote).foregroundStyle(ElsepinTheme.statusWarn) }
             }
-            .shiftScreen().loggedNavigationTitle("Edit history").navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle("Edit history").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .loggedConfirmationDialog("Delete this trip’s earlier versions?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Delete earlier versions", role: .destructive) { _ = library.clearHistory(for: tripID) }
@@ -89,7 +89,7 @@ private struct TripRevisionPreview: View {
                      : "Replaces this saved trip’s path, stops, names and travel settings. It won’t teleport or start moving. You can restore the version you replace from Edit history.")
             }
         }
-        .shiftScreen().loggedNavigationTitle("Earlier version").navigationBarTitleDisplayMode(.inline)
+        .elsepinScreen().loggedNavigationTitle("Earlier version").navigationBarTitleDisplayMode(.inline)
         .onAppear { if expected == nil { expected = library.trips.first { $0.id == revision.trip.id } } }
         .loggedConfirmationDialog("Restore this saved version?", isPresented: $confirmRestore, titleVisibility: .visible) {
             Button("Restore version") {

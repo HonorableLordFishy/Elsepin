@@ -59,10 +59,10 @@ struct AppearanceOverrides: Codable, Equatable, Sendable {
     static let defaultsKey = "shift.appearanceOverrides.v1"
     var material = AppearanceMaterial.solid
 
-    func material(for style: ShiftVisualStyle) -> AppearanceMaterial { material }
+    func material(for style: ElsepinVisualStyle) -> AppearanceMaterial { material }
 }
 
-extension ShiftVisualStyle {
+extension ElsepinVisualStyle {
     /// A theme selection sets the whole palette, not just a tint. Explicit user
     /// overrides are resolved separately and survive switching themes.
     var defaultAppearance: String {

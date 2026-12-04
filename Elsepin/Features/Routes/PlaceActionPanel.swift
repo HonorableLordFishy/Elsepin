@@ -20,7 +20,7 @@ struct PlaceActionPanel: View {
     var routeAllowsStop: Bool? = nil
     let onChoose: (PlaceAction) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
     @Environment(\.interfaceScale) private var scale
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var contentHeight: CGFloat = 150
@@ -30,8 +30,8 @@ struct PlaceActionPanel: View {
             VStack(alignment: .leading, spacing: 8 + scale.extraTextSpacing) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 3 + scale.extraTextSpacing) {
-                        Text(name).shiftTitle(.headline).accessibilityAddTraits(.isHeader)
-                        if !address.isEmpty { Text(address).shiftSupportingText(.footnote) }
+                        Text(name).elsepinTitle(.headline).accessibilityAddTraits(.isHeader)
+                        if !address.isEmpty { Text(address).elsepinSupportingText(.footnote) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Button { dismiss() } label: {
@@ -55,11 +55,11 @@ struct PlaceActionPanel: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .buttonStyle(.plain)
-        .foregroundStyle(ShiftPalette.color(.text, style: style))
+        .foregroundStyle(ElsepinPalette.color(.text, style: style))
         .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(contentHeight)])
         .presentationDragIndicator(.hidden)
         .presentationBackground {
-            Color.clear.elsepinGlass(.regular, tint: ShiftPalette.color(.surface, style: style).opacity(0.35), in: Rectangle())
+            Color.clear.elsepinGlass(.regular, tint: ElsepinPalette.color(.surface, style: style).opacity(0.35), in: Rectangle())
         }
     }
 
@@ -76,7 +76,7 @@ struct PlaceActionPanel: View {
                 let layout = horizontal ? AnyLayout(VStackLayout(spacing: 5)) : AnyLayout(HStackLayout(spacing: 12))
                 layout {
                     Image(systemName: action.symbol).font(.body.weight(.medium))
-                        .foregroundStyle(ShiftPalette.color(.accent, style: style)).accessibilityHidden(true)
+                        .foregroundStyle(ElsepinPalette.color(.accent, style: style)).accessibilityHidden(true)
                     Text(title(for: action)).font(.subheadline.weight(.semibold))
                         .fixedSize(horizontal: horizontal, vertical: true)
                 }

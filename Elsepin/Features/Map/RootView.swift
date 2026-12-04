@@ -13,7 +13,7 @@ struct RootView: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.shiftVisualStyle) private var visualStyle
+    @Environment(\.elsepinVisualStyle) private var visualStyle
     @StateObject private var planner = RoutePlanner()
     @StateObject private var tripLibrary: TripLibrary
     private enum RootTab: String { case map, library, settings }
@@ -70,10 +70,10 @@ struct RootView: View {
     }
 
     private var navigationTabs: some View {
-        tabs.modifier(ShiftTabBarBehavior())
+        tabs.modifier(ElsepinTabBarBehavior())
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(ShiftCanvas())
-            .tint(ShiftPalette.color(.accent, style: visualStyle))
+            .background(ElsepinCanvas())
+            .tint(ElsepinPalette.color(.accent, style: visualStyle))
             .environmentObject(planner)
             .environmentObject(tripLibrary)
     }
@@ -90,7 +90,7 @@ struct RootView: View {
             }
         }) {
             RoutePlannerSheet(onDraw: { drawAfterPlanner = true }).environmentObject(planner).environmentObject(tripLibrary)
-                .environment(\.shiftEditorEmbedded, true)
+                .environment(\.elsepinEditorEmbedded, true)
         }
         .onAppear { DeveloperLogStore.shared.record("screen_opened", ["screen": "Map"]); publishWidgets(); openShortcutIfAllowed() }
         .task { await tripLibrary.loadIfNeeded() }
@@ -296,7 +296,7 @@ private struct MapTabContent: View {
     }
 }
 
-private struct ShiftTabBarBehavior: ViewModifier {
+private struct ElsepinTabBarBehavior: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             // Map gestures must never collapse or move the navigation targets.
@@ -309,7 +309,7 @@ private struct ShiftTabBarBehavior: ViewModifier {
 
 private struct LegacyTabBarSurface: ViewModifier {
     let isSolid: Bool
-    @Environment(\.shiftVisualStyle) private var visualStyle
+    @Environment(\.elsepinVisualStyle) private var visualStyle
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
@@ -317,7 +317,7 @@ private struct LegacyTabBarSurface: ViewModifier {
             content
         } else {
             content
-                .toolbarBackground(isSolid ? AnyShapeStyle(ShiftPalette.color(.surface, style: visualStyle)) : AnyShapeStyle(.bar),
+                .toolbarBackground(isSolid ? AnyShapeStyle(ElsepinPalette.color(.surface, style: visualStyle)) : AnyShapeStyle(.bar),
                                    for: .tabBar)
                 .toolbarBackground(isSolid ? .visible : .automatic, for: .tabBar)
         }
@@ -650,7 +650,7 @@ struct BottomControlsView: View {
                 if showsDestination || !typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 2 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                         if showsDestination {
-                            Text(route.destination.name).shiftTitle(.headline, fallbackWeight: .semibold)
+                            Text(route.destination.name).elsepinTitle(.headline, fallbackWeight: .semibold)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
                                 .multilineTextAlignment(.leading)
                         }
@@ -754,12 +754,12 @@ struct BottomControlsView: View {
                     Button { showRecovery = true } label: {
                         recoveryActionLabel("Resume route", icon: "play.fill")
                     }
-                    .buttonStyle(ShiftActionStyle(immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
+                    .buttonStyle(ElsepinActionStyle(immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
                     .accessibilityLabel("Resume route")
                     Button { session.stopRoute() } label: {
                         recoveryActionLabel("Cancel recovery", icon: "xmark")
                     }
-                    .buttonStyle(ShiftActionStyle(kind: .secondary, immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
+                    .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, cornerRadius: activeActionRadius)).frame(minHeight: 44)
                     .accessibilityLabel("Cancel recovery")
                 }
                 if session.routeActive && !session.routeStopping {
@@ -777,7 +777,7 @@ struct BottomControlsView: View {
                         }
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                     }
-                    .buttonStyle(ShiftActionStyle(immediatePress: true, cornerRadius: activeActionRadius))
+                    .buttonStyle(ElsepinActionStyle(immediatePress: true, cornerRadius: activeActionRadius))
                     .disabled(!session.canEditRouteMovement || trip.state == .pausing || (session.routePaused && session.effectivePhase != .active))
                     .accessibilityLabel(title)
                     .accessibilityIdentifier("session.pause")
@@ -948,7 +948,7 @@ struct BottomControlsView: View {
             Button { showRecovery = true } label: {
                 Label("Resume interrupted trip…", systemImage: "arrow.counterclockwise")
                     .frame(maxWidth: .infinity)
-            }.buttonStyle(ShiftActionStyle(kind: .secondary, immediatePress: true))
+            }.buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true))
         }
         if session.journey == nil && planner.preparedRoute == nil && session.pin != nil && (session.pinIsPreview || !session.hasSession) {
             if session.hasSession {
@@ -1009,7 +1009,7 @@ struct BottomControlsView: View {
                 .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(ShiftActionStyle(immediatePress: true, compact: true))
+        .buttonStyle(ElsepinActionStyle(immediatePress: true, compact: true))
         .disabled(session.pin == nil || session.isBusy)
     }
 
@@ -1045,7 +1045,7 @@ struct BottomControlsView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(ShiftActionStyle(kind: .destructive, immediatePress: true,
+        .buttonStyle(ElsepinActionStyle(kind: .destructive, immediatePress: true,
             compact: cornerRadius == nil, cornerRadius: cornerRadius))
         .disabled(session.isStopping)
         .accessibilityLabel(session.stopButtonTitle)
@@ -1119,7 +1119,7 @@ private struct PreparedRouteControls: View {
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(ShiftActionStyle(immediatePress: true, compact: compact))
+                .buttonStyle(ElsepinActionStyle(immediatePress: true, compact: compact))
                 .disabled(session.isBusy || session.routeActive || session.status == .stopping)
                 Button { planner.discardPreparedRoute() } label: {
                     Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
@@ -1134,7 +1134,7 @@ private struct PreparedRouteControls: View {
 }
 
 private struct ControlPanelStyle: ViewModifier {
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
     var cornerRadius: CGFloat? = nil
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius ?? style.cornerRadius + 6, style: .continuous)

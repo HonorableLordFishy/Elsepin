@@ -1,14 +1,14 @@
 import SwiftUI
 
 enum ElsepinTheme {
-    static let accent = ShiftPalette.accent
-    static let onAccent = ShiftPalette.onAccent
-    static let accentSecondary = ShiftPalette.secondary
-    static let danger = ShiftPalette.danger
+    static let accent = ElsepinPalette.accent
+    static let onAccent = ElsepinPalette.onAccent
+    static let accentSecondary = ElsepinPalette.secondary
+    static let danger = ElsepinPalette.danger
     static let panelStroke = Color.primary.opacity(0.12)
-    static let statusGood = ShiftPalette.good
-    static let statusWarn = ShiftPalette.warning
-    static let statusBad = ShiftPalette.danger
+    static let statusGood = ElsepinPalette.good
+    static let statusWarn = ElsepinPalette.warning
+    static let statusBad = ElsepinPalette.danger
 }
 
 enum ElsepinGlassStyle {
@@ -38,9 +38,9 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
     func body(content: Content) -> some View {
         if !SurfaceMaterialPolicy.usesGlass(selected: preferences.glassPanel, reduceTransparency: reduceTransparency,
                 increasedContrast: contrast == .increased, lowPower: session.lowPower, allowInLowPower: allowInLowPower) {
-            let outline = ShiftPalette.color(.muted, style: preferences.visualStyle)
+            let outline = ElsepinPalette.color(.muted, style: preferences.visualStyle)
             content
-                .background(shape.fill(ShiftPalette.color(.surface, style: preferences.visualStyle)))
+                .background(shape.fill(ElsepinPalette.color(.surface, style: preferences.visualStyle)))
                 .overlay {
                     shape.stroke(outline.opacity(contrast == .increased ? 0.85 : 0.42), lineWidth: 1)
                         .allowsHitTesting(false)

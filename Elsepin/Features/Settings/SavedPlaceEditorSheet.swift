@@ -53,7 +53,7 @@ struct SavedPlaceEditorSheet: View {
                         SavedPlaceBadge(symbol: symbol, tint: tint)
                         TextField("Place name", text: $name).accessibilityLabel("Place name")
                     }.frame(minHeight: 52)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 Section("Icon") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 52), spacing: 8)], spacing: 8) {
                         ForEach(SavedPlaceSymbol.allCases) { item in
@@ -68,7 +68,7 @@ struct SavedPlaceEditorSheet: View {
                                 .accessibilityAddTraits(item == symbol ? .isSelected : [])
                         }
                     }.padding(.vertical, 4)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 Section("Color") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 10)], spacing: 10) {
                         ForEach(SavedPlaceTint.allCases) { item in
@@ -80,10 +80,10 @@ struct SavedPlaceEditorSheet: View {
                                 .accessibilityAddTraits(item == tint ? .isSelected : [])
                         }
                     }
-                }.shiftSettingsRows()
-                if let error { Section { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }.shiftSettingsRows() }
+                }.elsepinSettingsRows()
+                if let error { Section { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }.elsepinSettingsRows() }
             }
-            .shiftSettingsScreen().loggedNavigationTitle("Edit place").navigationBarTitleDisplayMode(.inline)
+            .elsepinSettingsScreen().loggedNavigationTitle("Edit place").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

@@ -10,7 +10,7 @@ final class AppResetTests: XCTestCase {
     }
     @MainActor func testSettingsOnlyPreservesLibrarySetupHelpersAndDailyUpdateGate() async throws {
         let defaults = try storage()
-        let kept = Array(AppResetRules.setupKeys) + ["locus.favorites", "locus.recents", "locus.namedAreas", "locus.checkpointAvailable", StableReleaseChecker.defaultsKey, ShiftAppearanceSelection.iconKey, "unrelated.app.setting"]
+        let kept = Array(AppResetRules.setupKeys) + ["locus.favorites", "locus.recents", "locus.namedAreas", "locus.checkpointAvailable", StableReleaseChecker.defaultsKey, ElsepinAppearanceSelection.iconKey, "unrelated.app.setting"]
         for key in kept { defaults.set("keep", forKey: key) }
         for key in AppResetRules.settingKeys { defaults.set("changed", forKey: key) }
         let mapLayerKeys = ["locus.showSavedPinsOnMap", "locus.showNamedAreasOnMap", "locus.mapPinVisibilityMiles", "locus.mapStyle"]
@@ -23,7 +23,7 @@ final class AppResetTests: XCTestCase {
     func testDataWipesPreserveSetupAndIconUntilTheirSeparateFinalStages() throws {
         for scope in [AppResetScope.keepSetup, .full] {
             let defaults = try storage()
-            let kept = Array(AppResetRules.setupKeys) + [ShiftAppearanceSelection.iconKey, "NSAppSleepDisabled", "other.preference"]
+            let kept = Array(AppResetRules.setupKeys) + [ElsepinAppearanceSelection.iconKey, "NSAppSleepDisabled", "other.preference"]
             let erased = ["locus.favorites", "locus.recents", "locus.namedAreas", "locus.unfinishedSession", "shift.updates.stable.v1", "shift.futureSetting"]
             for key in kept + erased { defaults.set("value", forKey: key) }
             AppResetRules.clearPreferences(in: defaults, scope: scope)

@@ -10,15 +10,15 @@ Current display name: **Elsepin**. Say “ELSS-pin”: elsewhere + pin. Primary 
 |---|---|---|
 | Brand inventory | `Brand/product.json` | Build/config/scripts must agree; inventory is not a runtime override |
 | Home Screen name, permission prompts | `Elsepin/Resources/Info.plist`, `ElsepinActivity/Info.plist` | Keep installation IDs and signing entitlements stable for upgrades |
-| Default/alternate icons | `Shared/ShiftAppearance.swift`, `project.yml`, `Brand/AppearanceIcons/manifest.json` | Manifest first item is primary; retain old asset names for installed alternate icons |
-| Theme palette | `Shared/ShiftAppearance.swift` | Contrast tests cover all inks on canvas/surface; website reads these palettes |
+| Default/alternate icons | `Shared/ElsepinAppearance.swift`, `project.yml`, `Brand/AppearanceIcons/manifest.json` | Manifest first item is primary; retain old asset names for installed alternate icons |
+| Theme palette | `Shared/ElsepinAppearance.swift` | Contrast tests cover all inks on canvas/surface; website reads these palettes |
 | Theme defaults | `Shared/AppearancePolicy.swift` | Pure presentation policy; no session, map or route mutation |
 | Overrides / persistence | `SessionPreferences.swift` | User choices survive theme changes; settings reset includes override keys |
-| Font, relative size, navigation chrome | `AppearancePresentation.swift`, `ShiftDesign.swift`, `RootView.swift` | Never recreate the root with an appearance `.id`; preserve Dynamic Type accessibility sizes |
+| Font, relative size, navigation chrome | `AppearancePresentation.swift`, `ElsepinDesign.swift`, `RootView.swift` | Never recreate the root with an appearance `.id`; preserve Dynamic Type accessibility sizes |
 | Glass/solid controls | `Theme.swift`, `RootView.swift` | Solid mode must cover floating controls and tabs, not just the tray; OS alerts remain system-owned |
 | Settings organization | `SettingsView.swift`, `Shared/Personalization.swift` | Update destinations and search aliases together |
 | Manual/automatic updates | `AppUpdateController.swift`, `Shared/StableReleaseUpdates.swift`, `AppUpdateNotice.swift` | Manual skips daily gate only; backoff, one in-flight request, official-only filtering remain |
-| Live Activities / widgets | `ElsepinActivity/`, `Shared/ShiftBrandViews.swift` | Keep widget kind names and the concrete activity attributes type compatible; report provider evidence honestly |
+| Live Activities / widgets | `ElsepinActivity/`, `Shared/ElsepinBrandViews.swift` | Keep widget kind names and the concrete activity attributes type compatible; report provider evidence honestly |
 | Pairing host / notifications | `PairOnDeviceService.swift`, `PairableHostAdvertiser.swift`, `SessionNotifications.swift` | Display host name changes; pairing format and stored credentials do not |
 | Export names / helper packages | `LibraryBackupView.swift`, `scripts/package_helpers.py`, `scripts/build-ipa.sh` | Regenerate archives after any helper/docs/license edits; never include live credentials |
 | Portable appearance backup | `LibraryBackup.swift`, `BackupImportReview.swift`, `SpoofSession.swift` | Optional fields keep older files readable; individual checkboxes must preserve unchecked fields |

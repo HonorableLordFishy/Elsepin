@@ -27,7 +27,7 @@ struct PrivacySettingsView: View {
             recentHistory
             savedLibrary
         }
-        .shiftSettingsScreen()
+        .elsepinSettingsScreen()
         .loggedNavigationTitle(SettingsDestination.privacy.title)
         .navigationBarTitleDisplayMode(.inline)
         .loggedConfirmationDialog(deletion?.title ?? "Clear history?", isPresented: Binding(
@@ -73,7 +73,7 @@ struct PrivacySettingsView: View {
             if preferences.appLockEnabled || preferences.hideInAppSwitcher {
                 Text("Background reliability is still being tested with these options on.")
             }
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
     }
 
     private var recentHistory: some View {
@@ -102,7 +102,7 @@ struct PrivacySettingsView: View {
             Text("Recent history")
         } footer: {
             Text("Clearing recents keeps your saved pins and routes.")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
     }
 
     private var savedLibrary: some View {
@@ -111,7 +111,7 @@ struct PrivacySettingsView: View {
                 .disabled(session.savedPins.isEmpty)
             Button("Delete all saved routes…", role: .destructive) { deletion = .trips }
                 .disabled(library.trips.isEmpty && library.error == nil)
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
     }
 
     private func perform(_ action: Deletion) {

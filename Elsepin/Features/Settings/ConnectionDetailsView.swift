@@ -9,9 +9,9 @@ struct ConnectionDetailsView: View {
             Section("Find My evidence") {
                 FindMyEvidenceSummary(useWindows: computer.enabled)
                 NavigationLink("Find My & Life360 checks") { FindMyChecksView() }
-            }.shiftSettingsRows()
-            Section { NavigationLink("Connection settings") { ConnectionSettingsView() } }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("Connection details").navigationBarTitleDisplayMode(.inline)
+            }.elsepinSettingsRows()
+            Section { NavigationLink("Connection settings") { ConnectionSettingsView() } }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("Connection details").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -25,25 +25,25 @@ struct ExperimentalFeaturesView: View {
                 NavigationLink { ServiceChecksView() } label: {
                     experiment("Find My & Life360", detail: "Uses a Windows computer on the same Wi-Fi", icon: "laptopcomputer")
                 }
-            } header: { Text("Service checks") } footer: { Text("Optional tests. Reports can be delayed or unavailable.") }.shiftSettingsRows()
+            } header: { Text("Service checks") } footer: { Text("Optional tests. Reports can be delayed or unavailable.") }.elsepinSettingsRows()
             DevModeSection()
             Section {
                 NavigationLink { iPhoneLocationCheckView() } label: { Label("Check iPhone location", systemImage: "location.magnifyingglass") }
                 NavigationLink { ReliabilityTestView() } label: { Label("Test a session", systemImage: "waveform.path.ecg") }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 SettingsHelp(lines: [
                     "These tools double-check a session. You do not need them to spoof.",
                     "A match applies to the report's time. It is not proof of what someone sees right now.",
                     "Find My checks Devices only. They do not check the People tab."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             AppResetSection()
-        }.shiftSettingsScreen().loggedNavigationTitle("Advanced & experimental").navigationBarTitleDisplayMode(.inline)
+        }.elsepinSettingsScreen().loggedNavigationTitle("Advanced & experimental").navigationBarTitleDisplayMode(.inline)
     }
     private func experiment(_ title: String, detail: String, icon: String) -> some View {
         HStack(spacing: 13) {
-            ShiftSettingsIcon(symbol: icon, color: .purple)
+            ElsepinSettingsIcon(symbol: icon, color: .purple)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body.weight(.medium))
                 Text(detail).font(.caption).foregroundStyle(.secondary)
@@ -72,8 +72,8 @@ private struct iPhoneLocationEvidenceView: View {
                 Button("Check now") { check.check() }.frame(minHeight: 44)
                     .disabled(session.effectivePhase != .active || scenePhase != .active)
                 if session.effectivePhase != .active { Text("Start a spoofing session first.").font(.footnote).foregroundStyle(.secondary) }
-            } footer: { Text("Checks what this iPhone reports to Elsepin. It cannot check another app.") }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("iPhone location check").navigationBarTitleDisplayMode(.inline)
+            } footer: { Text("Checks what this iPhone reports to Elsepin. It cannot check another app.") }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("iPhone location check").navigationBarTitleDisplayMode(.inline)
         .onDisappear { check.cancel() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { check.cancel() } }
     }
@@ -97,18 +97,18 @@ struct ServiceChecksView: View {
                     if let message = companion.message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
                     Button(companion.fetching ? "Connecting…" : "Test connection") { Task { await companion.refresh() } }
                         .frame(minHeight: 44).disabled(companion.fetching || !canCheck)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 Section("Latest reports") {
                     let reports = companion.reports.filter { $0.provider != "findmy-person" }
                     if reports.isEmpty && !companion.fetching {
                         Text("No reports yet. Open the helper on your computer, then tap Refresh reports.")
-                            .shiftSupportingText()
+                            .elsepinSupportingText()
                     }
                     ForegroundTimeline { timeline in
                         ForEach(reports) { report in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(report.providerName).font(.headline)
-                                Text(report.target).shiftSupportingText(.footnote)
+                                Text(report.target).elsepinSupportingText(.footnote)
                                 CheckEvidenceRow(result: VerificationResult.evaluate(report, history: session.verification.history,
                                     now: timeline, active: session.effectivePhase == .active))
                                 if let timestamp = report.locatedAt {
@@ -120,21 +120,21 @@ struct ServiceChecksView: View {
                     Button(companion.fetching ? "Checking…" : "Refresh reports") { Task { await companion.refresh() } }
                         .frame(minHeight: 44).disabled(companion.fetching || !canCheck)
                     Button("Disconnect computer", role: .destructive) { companion.unpair() }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             Section {
                 NavigationLink(companion.paired ? "Setup & help" : "Set up computer checks") { CompanionSetupView() }
             } footer: {
                 Text("Keep your computer awake and on the same Wi-Fi as this iPhone.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 SettingsHelp(lines: [
                     "When enabled, checks refresh about once a minute during a location session while iOS lets Elsepin run. Reports also appear in the Live Activity.",
                     "A match means the reported location agreed with what Elsepin sent at that time. An old report does not confirm your current location.",
                     "Find My checks Devices, not People. These service connections are unofficial and may stop working."
                 ])
-            }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("Windows helper").navigationBarTitleDisplayMode(.inline)
+            }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("Windows helper").navigationBarTitleDisplayMode(.inline)
         .onAppear { visible = true }
         .onDisappear { visible = false; if !companion.enabled { companion.cancel() } }
         .onChange(of: scenePhase) { _, phase in if phase != .active && !companion.enabled { companion.cancel() } }
@@ -169,13 +169,13 @@ private struct CompanionSetupView: View {
                     ShareLink(item: file) { Label("Save Windows helper", systemImage: "square.and.arrow.up").frame(minHeight: 44) }
                 }
                 Text("Extract the ZIP, open Start Companion.cmd, then sign in and choose your iPhone.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section("On this iPhone") {
                 Button { showImport = true } label: {
                     Label("Import setup file", systemImage: "square.and.arrow.down").frame(minHeight: 44)
                 }
                 Text("Transfer ElsepinCompanionPairing.json from your laptop. Keep it private.").font(.footnote).foregroundStyle(.secondary)
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 SettingsHelp(title: "Connection help", lines: [
                     "Leave the helper open and both devices on the same Wi-Fi. After importing, tap Test connection, then enable Use Windows helper.",
@@ -189,8 +189,8 @@ private struct CompanionSetupView: View {
                     "Life360 is optional. Use a separate consenting viewer account that can already see you in your Circle; using this iPhone’s account may sign it out."
                 ])
                 Link("Get Python", destination: URL(string: "https://www.python.org/downloads/windows/")!)
-            }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("Connect Windows helper").navigationBarTitleDisplayMode(.inline)
+            }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("Connect Windows helper").navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $showImport, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
             do {
                 guard let url = try result.get().first else { return }

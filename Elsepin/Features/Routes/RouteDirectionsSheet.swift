@@ -57,12 +57,12 @@ struct RouteDirectionsSheet: View {
                             if voiceOver { focusedStep = current }
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background { ShiftSettingsCanvas() }
+                        .background { ElsepinSettingsCanvas() }
                         .accessibilityIdentifier("directions.backToCurrent")
                     }
                 }
             }
-            .background { ShiftSettingsCanvas() }
+            .background { ElsepinSettingsCanvas() }
             .tint(ElsepinTheme.accent)
             .modifier(AppearanceNavigationSurface())
             .navigationTitle(route.instructions.isEmpty ? "Route details" : "Directions")
@@ -170,7 +170,7 @@ private struct ManeuverJumpReview: View {
                     Text("This point is no longer available. Choose another step or lead time.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 Button("Jump \(lead) seconds before this step") {
                     guard canConfirm, let selected,
@@ -181,9 +181,9 @@ private struct ManeuverJumpReview: View {
                 }
                 .disabled(!canConfirm || !session.canEditRouteMovement || !session.isSpoofing || !pairing.hasPairingFile)
                 .accessibilityIdentifier("directions.confirmJump")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
-        .shiftSettingsScreen()
+        .elsepinSettingsScreen()
         .navigationTitle("Jump before step")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: lead) {

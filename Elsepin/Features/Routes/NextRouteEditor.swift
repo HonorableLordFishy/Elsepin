@@ -41,7 +41,7 @@ struct NextRouteEditor: View {
                 }
                 if let error { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }
             }
-            .shiftSettingsScreen().navigationTitle("Next route").navigationBarTitleDisplayMode(.inline)
+            .elsepinSettingsScreen().navigationTitle("Next route").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(chosen == nil) }

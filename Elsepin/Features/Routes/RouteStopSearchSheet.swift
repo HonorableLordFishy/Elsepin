@@ -57,7 +57,7 @@ private struct PreparedRouteStopSearch<Content: View>: View {
                         waitingFocused = false
                     }
                 }
-                .shiftSettingsScreen()
+                .elsepinSettingsScreen()
                 .loggedNavigationTitle(title).navigationBarTitleDisplayMode(.inline)
                 .task(id: route.id) {
                     showsProgress = false
@@ -123,20 +123,20 @@ private struct RouteStopSearchContent: View {
             Section {
                 resultMap
                 if let result = model.results.first(where: { $0.id == selectedID }) { resultRow(result) }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             if model.query.isEmpty {
                 Section("Find a stop") {
                     ForEach(["Fast food", "Coffee", "Groceries", "Parks", "Fuel"], id: \.self) { category in
                         Button(category) { model.query = category; submit() }.frame(minHeight: 44)
                     }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 if !nearbySaved.isEmpty {
                     Section("Saved places") {
                         ForEach(nearbySaved) { place in
                             Button(place.displayName) { choose(model.choice(for: RoutePlace(name: place.displayName, coordinate: place.coordinate))) }
                                 .frame(minHeight: 44)
                         }
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 }
                 if !nearbyRecents.isEmpty {
                     Section("Recent places") {
@@ -144,7 +144,7 @@ private struct RouteStopSearchContent: View {
                             Button(place.displayName) { choose(model.choice(for: RoutePlace(name: place.displayName, coordinate: place.coordinate))) }
                                 .frame(minHeight: 44)
                         }
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 }
             }
             if model.isSearching {
@@ -154,7 +154,7 @@ private struct RouteStopSearchContent: View {
                         Spacer()
                         Button("Cancel") { model.cancel() }.buttonStyle(.borderless)
                     }.frame(minHeight: 44)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if !model.results.isEmpty {
                 Section {
@@ -162,14 +162,14 @@ private struct RouteStopSearchContent: View {
                     RouteShowMoreResults(model: model)
                 } header: {
                     Text("Stops along your route").accessibilityIdentifier("routeSearch.resultsHeader")
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if model.feedback != nil || model.moreLabel != nil {
-                Section { RouteStopSearchStatus(model: model) }.shiftSettingsRows()
+                Section { RouteStopSearchStatus(model: model) }.elsepinSettingsRows()
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .shiftSettingsScreen().loggedNavigationTitle(browsing ? "Along your route" : "Find a stop")
+        .elsepinSettingsScreen().loggedNavigationTitle(browsing ? "Along your route" : "Find a stop")
         .navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .top, spacing: 0) {
             RouteSearchField(query: $model.query, focused: $searchFocused,
@@ -338,8 +338,8 @@ private struct RouteStopMapPicker: View {
                 Button(buttonTitle) {
                     guard let pin else { return }
                     model.cancel(); onChoose(pin); dismiss()
-                }.buttonStyle(ShiftActionStyle(compact: true)).disabled(pin == nil)
-            }.padding(12).background { ShiftSettingsCanvas() }
+                }.buttonStyle(ElsepinActionStyle(compact: true)).disabled(pin == nil)
+            }.padding(12).background { ElsepinSettingsCanvas() }
         }
         .onAppear { model.prepareLine() }
         .onDisappear { searchFocused = false; model.cancel() }
@@ -361,7 +361,7 @@ private struct RouteStopMapPicker: View {
                     RouteShowMoreResults(model: model)
                     RouteStopSearchStatus(model: model)
                 }.padding(.horizontal, 12)
-            }.frame(maxHeight: 180).background { ShiftSettingsCanvas() }
+            }.frame(maxHeight: 180).background { ElsepinSettingsCanvas() }
         }
     }
 
@@ -410,7 +410,7 @@ private struct RouteStopSearchStatus: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let feedback = model.feedback {
-                Text(feedback).shiftSupportingText()
+                Text(feedback).elsepinSupportingText()
                     .accessibilityIdentifier(model.results.isEmpty ? "routeSearch.empty" : "routeSearch.note")
             }
             if let more = model.moreLabel {

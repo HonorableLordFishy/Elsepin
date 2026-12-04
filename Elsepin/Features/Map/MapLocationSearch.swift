@@ -40,7 +40,7 @@ struct MapLocationSearch: View {
                         Label(results[index].name, systemImage: "mappin").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     }
                 }
-                if let error { Text(error).shiftSupportingText() }
+                if let error { Text(error).elsepinSupportingText() }
             }
         }.onChange(of: query) { _, _ in cancel(); results = []; error = nil }
             .onDisappear { cancel() }

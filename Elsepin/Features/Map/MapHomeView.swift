@@ -234,7 +234,7 @@ struct MapHomeView: View {
                 Annotation("", coordinate: pin.coordinate, anchor: .center) {
                     SavedPinMapIcon(pin: pin, selected: selectedSavedPin == pin.id,
                         pinSize: preferences.mapPinSize,
-                        labelBackground: ShiftPalette.color(.surface, style: preferences.visualStyle),
+                        labelBackground: ElsepinPalette.color(.surface, style: preferences.visualStyle),
                         preparesLocation: canPlacePin) {
                         // The annotation's SwiftUI button can deliver its tap
                         // after the native hold finishes. Do not reselect the old
@@ -1013,11 +1013,11 @@ struct MapHomeView: View {
             if session.journey == nil && !planner.isDrawing {
                 Button { showSearch = true } label: {
                     HStack(spacing: 10) {
-                        ShiftAppMark().foregroundStyle(ElsepinTheme.accent)
+                        ElsepinAppMark().foregroundStyle(ElsepinTheme.accent)
                             .frame(width: compactControls ? 18 : 22, height: compactControls ? 18 : 22)
                             .accessibilityHidden(true)
                         Text("Where do you want to go?")
-                            .shiftTitle(typeSize.isAccessibilitySize ? .caption2 : .headline, fallbackWeight: .semibold)
+                            .elsepinTitle(typeSize.isAccessibilitySize ? .caption2 : .headline, fallbackWeight: .semibold)
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1328,7 +1328,7 @@ struct MapHomeView: View {
                     else { session.lastError = planner.error }
                 } label: {
                     Text("Review route").frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }.buttonStyle(ShiftActionStyle(immediatePress: true))
+                }.buttonStyle(ElsepinActionStyle(immediatePress: true))
                     .disabled(drawing.points.count < 2 || !sketchReady)
             }.buttonStyle(.plain)
             if drawing.points.count >= RouteDrawing.pointLimit {
@@ -1501,7 +1501,7 @@ private struct RouteDirectionsCard: View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 4 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                 Text(instruction)
-                    .shiftTitle(typeSize.isAccessibilitySize || compact ? .subheadline : showsInstruction ? .title3 : .headline,
+                    .elsepinTitle(typeSize.isAccessibilitySize || compact ? .subheadline : showsInstruction ? .title3 : .headline,
                         fallbackWeight: .semibold)
                     .lineLimit(typeSize.isAccessibilitySize || compact || !showsInstruction ? 2 : 3)
                 if showsInstruction {

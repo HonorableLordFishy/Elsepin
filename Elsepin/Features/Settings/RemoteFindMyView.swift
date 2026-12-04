@@ -21,7 +21,7 @@ struct RemoteFindMyView: View {
                     if remote.life360Enabled && remote.supportsLife360 == false {
                         Text("Update your helper to enable Life360.").font(.footnote).foregroundStyle(.secondary)
                     }
-                } footer: { Text("Find My uses Devices. People is not connected.") }.shiftSettingsRows()
+                } footer: { Text("Find My uses Devices. People is not connected.") }.elsepinSettingsRows()
                 Section("Latest checks") {
                     if remote.findMyEnabled { FindMyEvidenceSummary() }
                     if remote.life360Enabled { FindMyEvidenceSummary(life360: true) }
@@ -30,7 +30,7 @@ struct RemoteFindMyView: View {
                         Label(remote.checking ? "Checking…" : "Check now", systemImage: "arrow.clockwise").frame(minHeight: 44)
                     }.disabled(!remote.enabled || !session.isSpoofing || remote.checking)
                     if !session.isSpoofing { Text("Start a location session to compare reports.").font(.footnote).foregroundStyle(.secondary) }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 Section("Notifications & Live Activity") {
                     Toggle("Warn me if checks fail", isOn: $remote.alerts)
                         .onChange(of: remote.alerts) { _, value in
@@ -38,16 +38,16 @@ struct RemoteFindMyView: View {
                         }
                     Toggle("Show Find My iPhone status", isOn: $preferences.showFindMyStatus)
                     Toggle("Show Life360 status", isOn: $preferences.showLife360Status)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 if let website = remote.helperWebsite, remote.supportsNearby == true {
                     Section {
                         Link(destination: website.appendingPathComponent("nearby")) {
                             Label("Nearby alerts", systemImage: "bell.badge").frame(minHeight: 44)
                         }
-                    } footer: { Text("Managed on your website. Pause nearby alerts there.") }.shiftSettingsRows()
+                    } footer: { Text("Managed on your website. Pause nearby alerts there.") }.elsepinSettingsRows()
                 }
             } else {
-                Section { Text("Connect your helper to check Find My Devices or Life360.").foregroundStyle(.secondary) }.shiftSettingsRows()
+                Section { Text("Connect your helper to check Find My Devices or Life360.").foregroundStyle(.secondary) }.elsepinSettingsRows()
             }
             Section("Advanced") {
                 NavigationLink(remote.paired ? "Connection settings" : "Connect your helper") { RemoteFindMySetupView() }
@@ -66,8 +66,8 @@ struct RemoteFindMyView: View {
                 }
                 Link(destination: CloudHelp.guide) { Label("Setup guide on GitHub", systemImage: "book.closed").frame(minHeight: 44) }
                 if remote.paired { Button("Disconnect helper", role: .destructive) { confirmDisconnect = true }.frame(minHeight: 44) }
-            }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("Cloud helper").navigationBarTitleDisplayMode(.inline)
+            }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("Cloud helper").navigationBarTitleDisplayMode(.inline)
         .loggedConfirmationDialog("Disconnect cloud checks?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
             Button("Disconnect helper", role: .destructive) { remote.unpair() }
         } message: { Text("Website Nearby alerts stay separate. Pause them on your helper website.") }
@@ -129,12 +129,12 @@ private struct RemoteFindMySetupView: View {
                 }.frame(minHeight: 44).disabled(endpoint.isEmpty || helperKey.isEmpty)
             } header: { Text("Connect Render") } footer: {
                 Text("Use your helper key, not your Apple or Life360 password.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 Button { showImport = true } label: {
                     Label("Import setup file instead", systemImage: "square.and.arrow.down").frame(minHeight: 44)
                 }
-            } footer: { Text("Choose your helper’s pairing file.") }.shiftSettingsRows()
+            } footer: { Text("Choose your helper’s pairing file.") }.elsepinSettingsRows()
             Section("Need a helper?") {
                 if let file = Bundle.main.url(forResource: "Elsepin-FindMy-Cloud", withExtension: "zip") {
                     ShareLink(item: file) { Label("Download helper files", systemImage: "square.and.arrow.up").frame(minHeight: 44) }
@@ -142,8 +142,8 @@ private struct RemoteFindMySetupView: View {
                 Link(destination: CloudHelp.guide) {
                     Label("Setup guide on GitHub", systemImage: "book.closed").frame(minHeight: 44)
                 }
-            }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("Connect cloud helper").navigationBarTitleDisplayMode(.inline)
+            }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("Connect cloud helper").navigationBarTitleDisplayMode(.inline)
         .onDisappear { helperKey = "" }
         .fileImporter(isPresented: $showImport, allowedContentTypes: [.json]) { result in
             do {

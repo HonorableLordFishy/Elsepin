@@ -37,7 +37,7 @@ struct AppearancePresentation: ViewModifier {
         content.fontDesign(.rounded)
             .dynamicTypeSize(preferences.interfaceScale.textSize(relativeTo: systemSize))
             .environment(\.interfaceScale, preferences.interfaceScale)
-            .foregroundStyle(ShiftPalette.color(.text, style: preferences.visualStyle))
+            .foregroundStyle(ElsepinPalette.color(.text, style: preferences.visualStyle))
     }
 }
 
@@ -49,7 +49,7 @@ struct AppearanceNavigationSurface: ViewModifier {
         let usesGlass = SurfaceMaterialPolicy.usesGlass(selected: preferences.glassPanel,
             reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased)
         return content
-            .toolbarBackground(ShiftPalette.color(.surface, style: preferences.visualStyle), for: .navigationBar)
+            .toolbarBackground(ElsepinPalette.color(.surface, style: preferences.visualStyle), for: .navigationBar)
             .toolbarBackground(usesGlass ? .automatic : .visible, for: .navigationBar)
     }
 }

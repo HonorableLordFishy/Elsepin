@@ -24,12 +24,12 @@ struct LibraryBackupView: View {
     var body: some View {
         List {
             if !library.isReady || !library.isCurrentWorkspace {
-                Section { TripLibraryLoadStatus() }.shiftSettingsRows()
+                Section { TripLibraryLoadStatus() }.elsepinSettingsRows()
             }
             Section {
                 Button { message = nil; input.chooseFile() } label: {
                     HStack(spacing: 12) {
-                        if !typeSize.isAccessibilitySize { ShiftSettingsIcon(symbol: "doc") }
+                        if !typeSize.isAccessibilitySize { ElsepinSettingsIcon(symbol: "doc") }
                         Text("Choose backup file").foregroundStyle(.primary)
                     }.frame(minHeight: 44)
                 }.disabled(inputUnavailable)
@@ -37,7 +37,7 @@ struct LibraryBackupView: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
                     : AnyLayout(HStackLayout(spacing: 12))
                 pasteLayout {
-                    if !typeSize.isAccessibilitySize { ShiftSettingsIcon(symbol: "doc.on.clipboard") }
+                    if !typeSize.isAccessibilitySize { ElsepinSettingsIcon(symbol: "doc.on.clipboard") }
                     Text("Paste backup text")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityHidden(true)
@@ -61,12 +61,12 @@ struct LibraryBackupView: View {
                         showingJSONSite = true
                         return .handled
                     })
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             if session.savedPinRecoveryCount > 0 || session.recentPinRecoveryCount > 0 {
                 Section {
                     NavigationLink { SavedPlaceRecoveryView() } label: {
                         HStack(spacing: 12) {
-                            ShiftSettingsIcon(symbol: "clock.arrow.circlepath")
+                            ElsepinSettingsIcon(symbol: "clock.arrow.circlepath")
                             Text("Review recovery copy").foregroundStyle(.primary)
                             Spacer(minLength: 4)
                             Text("\(session.savedPinRecoveryCount + session.recentPinRecoveryCount)")
@@ -75,14 +75,14 @@ struct LibraryBackupView: View {
                     }
                 } header: { Text("Unreadable saved-place data") } footer: {
                     Text("The original saved-place data is preserved instead of being erased. Review it, then restore or discard it.")
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if let notice = message ?? input.state.message {
                 Section {
-                    Text(notice).shiftSupportingText().textSelection(.enabled)
+                    Text(notice).elsepinSupportingText().textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.vertical, 4)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             Section {
                 Picker("Backup contents", selection: $exportScope) {
@@ -90,14 +90,14 @@ struct LibraryBackupView: View {
                 }
                 Button { confirmExport = true } label: {
                     HStack(spacing: 12) {
-                        if !typeSize.isAccessibilitySize { ShiftSettingsIcon(symbol: "square.and.arrow.up") }
+                        if !typeSize.isAccessibilitySize { ElsepinSettingsIcon(symbol: "square.and.arrow.up") }
                         Text("Export backup").foregroundStyle(.primary)
                     }.frame(minHeight: 44)
                 }.disabled(inputUnavailable || !library.isCurrentWorkspace)
                 if preparingExport != nil { ProgressView("Preparing backup…") }
             } header: { Text("Export a backup") } footer: {
                 Text("Save everything together, or choose settings or your saved library.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 SettingsHelp(title: "What's in a backup?", lines: [
                     "Routes, pins and named areas can be selected individually. Existing items keep their current versions.",
@@ -105,13 +105,13 @@ struct LibraryBackupView: View {
                     "Pairing, helper access keys, tunnel address, app lock, recent history entries and recovery points stay on this phone.",
                     "The file is readable and can contain saved locations. Nothing is uploaded automatically."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section("Other files") {
                 NavigationLink { ConnectionSettingsView() } label: { Label("iPhone pairing file", systemImage: "iphone") }
                 NavigationLink { FindMyChecksView() } label: { Label("Find My helper setup", systemImage: "icloud") }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Import & export").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Import & export").navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $reviewing) {
             if let preview = input.state.preview {
                 BackupImportReviewView(backup: preview.backup, finished: { result in

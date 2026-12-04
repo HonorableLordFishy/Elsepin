@@ -23,15 +23,15 @@ struct BackupImportReviewView: View {
                 reviewContent
             } else {
                 List {
-                    Section { TripLibraryLoadStatus() }.shiftSettingsRows()
+                    Section { TripLibraryLoadStatus() }.elsepinSettingsRows()
                     Section {
                         Button("Cancel import", role: .cancel) { finished("Import canceled. Nothing was changed.") }
                             .frame(minHeight: 44)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 }
             }
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Review import").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Review import").navigationBarTitleDisplayMode(.inline)
     }
 
     private var reviewContent: some View {
@@ -53,7 +53,7 @@ struct BackupImportReviewView: View {
                 }
             } header: {
                 Text("Selected for import")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
 
             if !settings.isEmpty {
                 let count = selection.settings.intersection(changedSettings).count
@@ -83,7 +83,7 @@ struct BackupImportReviewView: View {
                             }
                         }
                     }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if !backup.trips.isEmpty || !backup.places.isEmpty || !(backup.areas ?? []).isEmpty {
                 Section {
@@ -120,7 +120,7 @@ struct BackupImportReviewView: View {
                             }
                         }.badge(selection.areas.intersection(available.areas).count)
                     }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             Section {
                 if let plan, plan.settingKeys.contains(.recentHistoryRetention),
@@ -148,8 +148,8 @@ struct BackupImportReviewView: View {
                 if plan?.needsStoppedSession(hasSession: session.hasSession, isBusy: session.isBusy) == true {
                     Text("Stop spoofing before applying settings, or import library items only.")
                 }
-            }.shiftSettingsRows()
-            if let message { Section { Text(message).font(.footnote) }.shiftSettingsRows() }
+            }.elsepinSettingsRows()
+            if let message { Section { Text(message).font(.footnote) }.elsepinSettingsRows() }
         }
     }
 

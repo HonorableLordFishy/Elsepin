@@ -69,7 +69,7 @@ struct AppUpdateStatusSection: View {
         } header: { Text("Software updates") } footer: {
             Text("Checks official releases daily while Elsepin is open. You choose when to download.")
         }
-        .shiftSettingsRows()
+        .elsepinSettingsRows()
     }
 }
 
@@ -77,6 +77,6 @@ struct AppUpdateStatusSection: View {
     List {
         Section {
             AppUpdateNotice(release: StableRelease(id: 1, tag: "v2.6.0", url: URL(string: "https://github.com/N3moStudio/Elsepin-Releases/releases/tag/v2.6.0")!), dismiss: {})
-        }.shiftSettingsRows()
-    }.shiftSettingsScreen()
+        }.elsepinSettingsRows()
+    }.elsepinSettingsScreen()
 }

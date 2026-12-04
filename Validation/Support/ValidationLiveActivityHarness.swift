@@ -48,7 +48,7 @@ struct ValidationLiveActivityHarness: View {
         stopRouteUpdates()
         if pairing {
             controller.beginPairing(owner: owner, state: PairingActivity(stage: .waiting, now: now),
-                                    style: ShiftVisualStyle.bloom.rawValue, icon: ShiftIconSelection().design.rawValue)
+                                    style: ElsepinVisualStyle.bloom.rawValue, icon: ElsepinIconSelection().design.rawValue)
             controller.updatePairing(owner: owner, state: PairingActivity(stage: .code, code: "001234", now: now))
         } else {
             startRouteUpdates(startedAt: now)
@@ -81,7 +81,7 @@ struct ValidationLiveActivityHarness: View {
             let journey = JourneyActivity(state: .moving, progress: 0.42, remainingMetres: 960, estimatedArrival: nil)
             let snapshot = SessionSnapshot(phase: .active, startedAt: startedAt, lastConfirmedAt: now,
                 expiresAt: now.addingTimeInterval(SessionTiming.evidenceLifetime(checkSeconds: 15)), lowPower: false,
-                journey: journey, connectionCheckSeconds: 15, visualStyle: ShiftVisualStyle.ion.rawValue)
+                journey: journey, connectionCheckSeconds: 15, visualStyle: ElsepinVisualStyle.ion.rawValue)
             SessionActivityController.shared.sync(id: id, snapshot: snapshot)
         }
         confirm()

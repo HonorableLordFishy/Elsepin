@@ -18,50 +18,50 @@ struct SettingsView: View {
                 if search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     if let release = updates.notice {
                         Section { AppUpdateNotice(release: release) { updates.dismiss(release) } }
-                            .shiftSettingsRows()
+                            .elsepinSettingsRows()
                     }
                     if demo.enabled {
                         Section {
                             NavigationLink { ExperimentalFeaturesView() } label: {
                                 Label("Dev Mode · Demo data", systemImage: "hammer")
                             }
-                        }.shiftSettingsRows()
+                        }.elsepinSettingsRows()
                     }
                     settingsIdentity
                     Section("Connectivity") {
                         NavigationLink { ConnectionSettingsView() } label: { SettingsConnectionSummary() }
                         setting(.remoteFindMy)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                     Section("Display & alerts") {
                         setting(.activity, value: preferences.liveActivities ? "On" : "Off")
                         setting(.widgets)
                         setting(.notifications)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                     Section("Movement") {
                         setting(.speeds)
                         setting(.shortcuts)
                         setting(.recovery)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                     Section("Data & privacy") {
                         setting(.privacy)
                         setting(.backup)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                     Section("Troubleshooting") {
                         setting(.report)
                         setting(.diagnostics)
                         setting(.experimental)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                     Section("Elsepin") {
                         setting(.updates, value: updates.availableUpdate == nil ? nil : "New")
                         setting(.about)
-                    }.shiftSettingsRows()
+                    }.elsepinSettingsRows()
                 } else {
                     let matches = SettingsDestination.results(for: search)
                     if matches.isEmpty { ContentUnavailableView.search(text: search).listRowBackground(Color.clear) }
-                    else { Section("Results") { ForEach(matches) { setting($0) } }.shiftSettingsRows() }
+                    else { Section("Results") { ForEach(matches) { setting($0) } }.elsepinSettingsRows() }
                 }
             }
-            .shiftSettingsScreen().loggedNavigationTitle("Settings")
+            .elsepinSettingsScreen().loggedNavigationTitle("Settings")
             // Keep the title compact, while the native drawer still reveals search
             // on scroll. Reserve content spacing instead of overlaying a search bar.
             .navigationBarTitleDisplayMode(.inline)
@@ -84,30 +84,30 @@ struct SettingsView: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                     : AnyLayout(HStackLayout(spacing: 16))
                 layout {
-                    ShiftAppIconPreview(selection: preferences.iconSelection, size: 70)
+                    ElsepinAppIconPreview(selection: preferences.iconSelection, size: 70)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
-                        Text("Appearance").shiftTitle().foregroundStyle(.primary)
+                        Text("Appearance").elsepinTitle().foregroundStyle(.primary)
                         Text(preferences.visualStyle.title + " · " + (preferences.glassPanel ? "Glass" : "Solid"))
-                            .shiftSupportingText()
+                            .elsepinSupportingText()
                     }.fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 16)
             }.accessibilityIdentifier("settings.appearance")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
     }
 
     private func setting(_ item: SettingsDestination, value: String? = nil) -> some View {
         NavigationLink { destination(for: item) } label: {
             HStack(spacing: 12) {
-                ShiftSettingsIcon(symbol: item.symbol)
+                ElsepinSettingsIcon(symbol: item.symbol)
                 VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                     Text(item.title).foregroundStyle(.primary)
                     if item == .report {
-                        Text("Automatic details omit locations").shiftSupportingText()
+                        Text("Automatic details omit locations").elsepinSupportingText()
                     } else if item == .diagnostics {
-                        Text("Developer logs include exact locations").shiftSupportingText()
+                        Text("Developer logs include exact locations").elsepinSupportingText()
                     }
                     if typeSize.isAccessibilitySize, let value {
                         Text(value).font(.subheadline).foregroundStyle(.secondary)
@@ -126,12 +126,12 @@ struct SettingsView: View {
     @ViewBuilder private func destination(for item: SettingsDestination) -> some View {
         switch item {
         case .updates:
-            List { AppUpdateStatusSection() }.shiftSettingsScreen().loggedNavigationTitle("Software updates").navigationBarTitleDisplayMode(.inline)
+            List { AppUpdateStatusSection() }.elsepinSettingsScreen().loggedNavigationTitle("Software updates").navigationBarTitleDisplayMode(.inline)
         case .connection: ConnectionSettingsView()
         case .appearance: AppearanceSettingsView()
         case .activity, .notifications:
             List { SessionSettingsSections(category: item == .activity ? .activity : .warnings) }
-                .shiftSettingsScreen().loggedNavigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
+                .elsepinSettingsScreen().loggedNavigationTitle(item.title).navigationBarTitleDisplayMode(.inline)
         case .privacy: PrivacySettingsView()
         case .speeds: UsualSpeedsSettingsView()
         case .shortcuts: PanelShortcutsView()
@@ -141,7 +141,7 @@ struct SettingsView: View {
         case .remoteFindMy: FindMyChecksView()
         case .report: ProblemReportView()
         case .diagnostics:
-            List { DeveloperLogExportSection() }.shiftSettingsScreen()
+            List { DeveloperLogExportSection() }.elsepinSettingsScreen()
                 .loggedNavigationTitle("Diagnostics").navigationBarTitleDisplayMode(.inline)
         case .about: ElsepinAboutSettingsView()
         case .backup: LibraryBackupView()
@@ -156,7 +156,7 @@ private struct SettingsConnectionSummary: View {
     var body: some View {
         ForegroundTimeline { _ in
             HStack(spacing: 12) {
-                ShiftSettingsIcon(symbol: "antenna.radiowaves.left.and.right")
+                ElsepinSettingsIcon(symbol: "antenna.radiowaves.left.and.right")
                 VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                     Text("Connection").font(.body).foregroundStyle(.primary)
                     Text(session.effectivePhase.title).font(.subheadline).foregroundStyle(session.effectivePhase.color)
@@ -208,7 +208,7 @@ struct ConnectionSettingsView: View {
                 Button { showSetupChecklist = true } label: { Label("Review setup checklist", systemImage: "checklist").frame(minHeight: 44) }
                     .disabled(session.hasSession || session.isBusy)
                 if session.hasSession { Text("Stop spoofing before running a setup check.").font(.footnote).foregroundStyle(.secondary) }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section("iPhone pairing") {
                 Label(pairing.hasPairingFile ? "Pairing file ready" : "Pairing needed",
                       systemImage: pairing.hasPairingFile ? "checkmark.circle" : "exclamationmark.circle")
@@ -239,7 +239,7 @@ struct ConnectionSettingsView: View {
                         : "Create an RPPairing file with idevice_pair on a computer, then import it here.",
                     "Choose the pairing file from Files, or paste its contents when file selection is unavailable."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 Button(localDevVPNInstalled ? "Open LocalDevVPN" : "Get LocalDevVPN") {
                     if localDevVPNInstalled { LocalDevVPN.openInstalled() }
@@ -259,9 +259,9 @@ struct ConnectionSettingsView: View {
                     Text("Default: 10.7.0.1. Only change this if your VPN setup needs it.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-            } footer: { Text("Start on Wi-Fi with LocalDevVPN on. An existing connection may keep working on cellular.") }.shiftSettingsRows()
+            } footer: { Text("Start on Wi-Fi with LocalDevVPN on. An existing connection may keep working on cellular.") }.elsepinSettingsRows()
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Connection").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Connection").navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showImporter) {
             PairingDocumentPicker(onPick: { url in
                 showImporter = false
@@ -314,21 +314,21 @@ private struct ElsepinAboutSettingsView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 18) {
-                    ShiftAppMark().foregroundStyle(ElsepinTheme.accent.gradient).frame(width: 72, height: 72).accessibilityHidden(true)
+                    ElsepinAppMark().foregroundStyle(ElsepinTheme.accent.gradient).frame(width: 72, height: 72).accessibilityHidden(true)
                     Text("Elsepin").font(.system(size: titleSize, weight: .bold)).tracking(-2)
-                    ShiftSignature()
+                    ElsepinSignature()
                 }.padding(.vertical, 24).frame(maxWidth: .infinity, alignment: .leading)
                     .listRowBackground(Color.clear)
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 LabeledContent("Version", value: appVersion)
                 LabeledContent("Engine", value: "idevice DVT location simulation")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             AppUpdateStatusSection()
             Section("Built on open source") {
-                NavigationLink { ShiftAcknowledgmentsView() } label: { Label("Licenses & acknowledgments", systemImage: "text.document") }
-            }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("About Elsepin").navigationBarTitleDisplayMode(.inline)
+                NavigationLink { ElsepinAcknowledgmentsView() } label: { Label("Licenses & acknowledgments", systemImage: "text.document") }
+            }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("About Elsepin").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -358,7 +358,7 @@ struct PlacesView: View {
             searchableContent
                 .listRowSpacing(0)
                 .listSectionSpacing(24 + scale.extraTextSpacing)
-                .shiftScreen()
+                .elsepinScreen()
                 .loggedNavigationTitle("Library")
                 .toolbar { if !isRoot { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
                 .fullScreenCover(item: $pinEditor) { draft in PinEditor(draft: draft) }
@@ -403,7 +403,7 @@ struct PlacesView: View {
                         Text("All saved items").tag(String?.none)
                         ForEach(visibleFolders, id: \.self) { Text($0).tag(Optional($0)) }
                     }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if category == .favorites || category == .pins {
                 Section {
@@ -423,13 +423,13 @@ struct PlacesView: View {
                              : !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No pins match this search."
                              : selectedFolder != nil ? "No pins in this folder."
                              : "Name pins on the map, or add one here.")
-                            .shiftSupportingText()
+                            .elsepinSupportingText()
                             .padding(.vertical, 4)
                     }
                     ForEach(pins) { place in pinRow(place) }
                 } header: {
                     if category == .favorites { Text("Pins") }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if category == .favorites || category == .routes {
                 SavedTripsSection(onChoose: onTrip, favoritesOnly: category == .favorites,
@@ -443,7 +443,7 @@ struct PlacesView: View {
             }
             Section {
                 NavigationLink { RecentlyDeletedView() } label: { Label("Recently Deleted", systemImage: "trash") }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
     }
     private var categoryPicker: some View {

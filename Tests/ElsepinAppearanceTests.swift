@@ -1,10 +1,10 @@
 import XCTest
 @testable import SessionPresentation
 
-final class ShiftAppearanceTests: XCTestCase {
+final class ElsepinAppearanceTests: XCTestCase {
     func testIconCompletionReconcilesLateSystemReadAndTransientError() {
-        let alternate = ShiftIconSelection(design: .glacier)
-        let primary = ShiftIconSelection()
+        let alternate = ElsepinIconSelection(design: .glacier)
+        let primary = ElsepinIconSelection()
         XCTAssertTrue(alternate.changeSucceeded(reportedError: false, installedName: nil))
         XCTAssertTrue(alternate.changeSucceeded(reportedError: true, installedName: alternate.assetName))
         XCTAssertFalse(alternate.changeSucceeded(reportedError: true, installedName: nil))
@@ -13,30 +13,30 @@ final class ShiftAppearanceTests: XCTestCase {
     }
 
     func testEveryIconResolvesFromItsInstalledName() {
-        XCTAssertEqual(ShiftIconSelection.all.count, 13)
-        XCTAssertEqual(Set(ShiftIconSelection.all.map(\.assetName)).count, 13)
-        XCTAssertEqual(ShiftIconSelection.all.filter { $0.alternateName == nil }, [ShiftIconSelection()])
-        for choice in ShiftIconSelection.all {
-            XCTAssertEqual(ShiftIconSelection.installed(named: choice.alternateName), choice)
+        XCTAssertEqual(ElsepinIconSelection.all.count, 13)
+        XCTAssertEqual(Set(ElsepinIconSelection.all.map(\.assetName)).count, 13)
+        XCTAssertEqual(ElsepinIconSelection.all.filter { $0.alternateName == nil }, [ElsepinIconSelection()])
+        for choice in ElsepinIconSelection.all {
+            XCTAssertEqual(ElsepinIconSelection.installed(named: choice.alternateName), choice)
         }
-        XCTAssertNil(ShiftIconSelection.installed(named: "unknown"))
+        XCTAssertNil(ElsepinIconSelection.installed(named: "unknown"))
     }
     func testChangingStyleAndIconRemainIndependentAcrossReloads() {
         let suite = "appearance-test-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set("porcelain.dark", forKey: ShiftAppearanceSelection.iconKey)
-        for style in ShiftVisualStyle.allCases {
-            defaults.set(style.rawValue, forKey: ShiftAppearanceSelection.styleKey)
-            let value = ShiftAppearanceSelection(defaults: defaults)
+        defaults.set("porcelain.dark", forKey: ElsepinAppearanceSelection.iconKey)
+        for style in ElsepinVisualStyle.allCases {
+            defaults.set(style.rawValue, forKey: ElsepinAppearanceSelection.styleKey)
+            let value = ElsepinAppearanceSelection(defaults: defaults)
             XCTAssertEqual(value.style, style)
             XCTAssertEqual(value.icon, .init(design: .porcelain, finish: .dark))
         }
-        for choice in ShiftIconSelection.all {
-            defaults.set(choice.id, forKey: ShiftAppearanceSelection.iconKey)
-            let value = ShiftAppearanceSelection(defaults: defaults)
+        for choice in ElsepinIconSelection.all {
+            defaults.set(choice.id, forKey: ElsepinAppearanceSelection.iconKey)
+            let value = ElsepinAppearanceSelection(defaults: defaults)
             XCTAssertEqual(value.icon, choice)
-            XCTAssertEqual(value.style, ShiftVisualStyle.allCases.last)
+            XCTAssertEqual(value.style, ElsepinVisualStyle.allCases.last)
         }
     }
     func testMissingOrInvalidChoicesRecoverWithoutChangingOtherPreferences() {
@@ -44,36 +44,36 @@ final class ShiftAppearanceTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set(3, forKey: "shift.connectionCheckSeconds")
-        defaults.set("missing-style", forKey: ShiftAppearanceSelection.styleKey)
-        defaults.set("missing-icon", forKey: ShiftAppearanceSelection.iconKey)
-        XCTAssertEqual(ShiftAppearanceSelection(defaults: defaults), ShiftAppearanceSelection())
+        defaults.set("missing-style", forKey: ElsepinAppearanceSelection.styleKey)
+        defaults.set("missing-icon", forKey: ElsepinAppearanceSelection.iconKey)
+        XCTAssertEqual(ElsepinAppearanceSelection(defaults: defaults), ElsepinAppearanceSelection())
         XCTAssertEqual(defaults.integer(forKey: "shift.connectionCheckSeconds"), 3)
     }
     func testWidgetSnapshotPreservesMixedChoice() throws {
-        for style in ShiftVisualStyle.allCases {
-            for icon in ShiftIconSelection.all {
-                let value = ShiftAppearanceSelection(style: style, icon: icon)
-                XCTAssertEqual(try JSONDecoder().decode(ShiftAppearanceSelection.self, from: JSONEncoder().encode(value)), value)
+        for style in ElsepinVisualStyle.allCases {
+            for icon in ElsepinIconSelection.all {
+                let value = ElsepinAppearanceSelection(style: style, icon: icon)
+                XCTAssertEqual(try JSONDecoder().decode(ElsepinAppearanceSelection.self, from: JSONEncoder().encode(value)), value)
             }
         }
     }
     func testExistingSelectionsRetainTheirStorageAndInstalledNames() {
-        XCTAssertEqual(ShiftAppearanceSelection.styleKey, "shift.visualStyle")
-        XCTAssertEqual(ShiftAppearanceSelection.iconKey, "shift.appIcon")
-        XCTAssertEqual(ShiftAppearanceSelection().style, .bloom)
-        XCTAssertEqual(ShiftIconSelection().design, .prismJumpgate)
+        XCTAssertEqual(ElsepinAppearanceSelection.styleKey, "shift.visualStyle")
+        XCTAssertEqual(ElsepinAppearanceSelection.iconKey, "shift.appIcon")
+        XCTAssertEqual(ElsepinAppearanceSelection().style, .bloom)
+        XCTAssertEqual(ElsepinIconSelection().design, .prismJumpgate)
         let names = ["AppIcon", "AppIconGlacierDark", "AppIconGlacierTinted",
                      "AppIconAfterhours", "AppIconAfterhoursDark", "AppIconAfterhoursTinted",
                      "AppIconPorcelain", "AppIconPorcelainDark", "AppIconPorcelainTinted"]
-        XCTAssertEqual(Array(ShiftIconSelection.all.prefix(9)).map(\.assetName), names)
-        XCTAssertEqual(Array(ShiftVisualStyle.allCases.prefix(3)), [.glacier, .afterhours, .porcelain])
+        XCTAssertEqual(Array(ElsepinIconSelection.all.prefix(9)).map(\.assetName), names)
+        XCTAssertEqual(Array(ElsepinVisualStyle.allCases.prefix(3)), [.glacier, .afterhours, .porcelain])
     }
     func testNewChoicesDoNotExposeUnbundledFinishCombinations() {
-        XCTAssertEqual(ShiftVisualStyle.allCases.count, 8)
-        for design in ShiftIconDesign.additions {
+        XCTAssertEqual(ElsepinVisualStyle.allCases.count, 8)
+        for design in ElsepinIconDesign.additions {
             XCTAssertEqual(design.finishes, [.standard])
-            XCTAssertNil(ShiftIconSelection.installed(named: "AppIcon" + design.assetStem + "Dark"))
-            XCTAssertNil(ShiftIconSelection.installed(named: "AppIcon" + design.assetStem + "Tinted"))
+            XCTAssertNil(ElsepinIconSelection.installed(named: "AppIcon" + design.assetStem + "Dark"))
+            XCTAssertNil(ElsepinIconSelection.installed(named: "AppIcon" + design.assetStem + "Tinted"))
         }
     }
     func testOlderActivityStillDecodesAndUsesBloomFallback() throws {
@@ -85,14 +85,14 @@ final class ShiftAppearanceTests: XCTestCase {
         let decoded = try JSONDecoder().decode(SessionSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertNil(decoded.visualStyle)
         XCTAssertNil(decoded.iconDesign)
-        XCTAssertEqual(ShiftVisualStyle(storedValue: decoded.visualStyle), .bloom)
+        XCTAssertEqual(ElsepinVisualStyle(storedValue: decoded.visualStyle), .bloom)
         XCTAssertEqual(decoded.phase, .active)
     }
     func testTextAndActionsMeetContrastInEveryPalette() {
-        for style in ShiftVisualStyle.allCases {
+        for style in ElsepinVisualStyle.allCases {
             for dark in [false, true] {
-                for background in [ShiftVisualStyle.Ink.canvas, .surface] {
-                    for foreground in [ShiftVisualStyle.Ink.text, .muted, .accent, .secondary] {
+                for background in [ElsepinVisualStyle.Ink.canvas, .surface] {
+                    for foreground in [ElsepinVisualStyle.Ink.text, .muted, .accent, .secondary] {
                         XCTAssertGreaterThanOrEqual(contrast(style.hex(foreground, dark: dark), style.hex(background, dark: dark)), 4.5, "\(style) \(dark) \(foreground) on \(background)")
                     }
                 }

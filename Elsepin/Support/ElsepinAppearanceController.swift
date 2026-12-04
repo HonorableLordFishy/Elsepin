@@ -3,33 +3,33 @@ import UIKit
 import WidgetKit
 
 /// A trait change updates dynamic colors without replacing the map or its state.
-struct ShiftAppearanceAnchor: UIViewRepresentable {
-    let style: ShiftVisualStyle
+struct ElsepinAppearanceAnchor: UIViewRepresentable {
+    let style: ElsepinVisualStyle
     func makeUIView(context: Context) -> Anchor { Anchor(style: style) }
     func updateUIView(_ view: Anchor, context: Context) { view.style = style; view.apply() }
     final class Anchor: UIView {
-        var style: ShiftVisualStyle
-        init(style: ShiftVisualStyle) { self.style = style; super.init(frame: .zero); isUserInteractionEnabled = false }
+        var style: ElsepinVisualStyle
+        init(style: ElsepinVisualStyle) { self.style = style; super.init(frame: .zero); isUserInteractionEnabled = false }
         required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
         override func didMoveToWindow() { super.didMoveToWindow(); apply() }
         func apply() {
             // traitCollection includes the inherited/default style. Reading an
             // unset traitOverrides entry raises an Objective-C exception on first launch.
-            guard let window, window.traitCollection[ShiftStyleTrait.self] != style.rawValue else { return }
-            window.traitOverrides[ShiftStyleTrait.self] = style.rawValue
+            guard let window, window.traitCollection[ElsepinStyleTrait.self] != style.rawValue else { return }
+            window.traitOverrides[ElsepinStyleTrait.self] = style.rawValue
         }
     }
 }
 
 @MainActor
-final class ShiftIconController: ObservableObject {
-    static let shared = ShiftIconController()
-    @Published private(set) var selected = ShiftIconSelection()
-    @Published private(set) var pending: ShiftIconSelection?
+final class ElsepinIconController: ObservableObject {
+    static let shared = ElsepinIconController()
+    @Published private(set) var selected = ElsepinIconSelection()
+    @Published private(set) var pending: ElsepinIconSelection?
     @Published var error: String?
     private var completionReceived = false
     private var completionFailed = false
-    private var lastFailedChoice: ShiftIconSelection?
+    private var lastFailedChoice: ElsepinIconSelection?
     private var failureDescription: String?
     private var resetCompletion: CheckedContinuation<Void, Error>?
     var changing: Bool { pending != nil }
@@ -40,7 +40,7 @@ final class ShiftIconController: ObservableObject {
         // Keep global appearance/navigation stable until that transition ends.
         guard UIApplication.shared.applicationState == .active else { return }
         let name = UIApplication.shared.alternateIconName
-        var observed = ShiftIconSelection.installed(named: name)
+        var observed = ElsepinIconSelection.installed(named: name)
         if let requested = pending {
             guard completionReceived else { return }
             let failed = !requested.changeSucceeded(reportedError: completionFailed, installedName: name)
@@ -69,7 +69,7 @@ final class ShiftIconController: ObservableObject {
         SessionPreferences.shared.confirmIcon(actual)
     }
 
-    func choose(_ choice: ShiftIconSelection) {
+    func choose(_ choice: ElsepinIconSelection) {
         guard !changing else { return }
         guard supported else { error = "This installation does not support changing the Home Screen icon."; return }
         guard UIApplication.shared.alternateIconName != choice.alternateName else { refresh(); return }
@@ -114,7 +114,7 @@ final class ShiftIconController: ObservableObject {
     }
 
     func restoreDefaultForReset() async throws {
-        let choice = ShiftIconSelection()
+        let choice = ElsepinIconSelection()
         guard !changing else { throw IconResetError.unavailable }
         if UIApplication.shared.alternateIconName == choice.alternateName { refresh(); return }
         guard supported, UIApplication.shared.applicationState == .active else { throw IconResetError.unavailable }
@@ -126,14 +126,14 @@ final class ShiftIconController: ObservableObject {
     private enum IconResetError: Error { case unavailable }
 }
 
-struct ShiftAppIconPreview: View {
-    let selection: ShiftIconSelection
+struct ElsepinAppIconPreview: View {
+    let selection: ElsepinIconSelection
     var size: CGFloat = 64
     var body: some View {
         Group {
             if let image = UIImage(named: selection.previewName) {
                 Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
-            } else { ShiftMark(design: selection.design).fill(ElsepinTheme.accent).padding(10) }
+            } else { ElsepinMark(design: selection.design).fill(ElsepinTheme.accent).padding(10) }
         }
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.235, style: .continuous))

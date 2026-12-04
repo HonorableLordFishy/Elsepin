@@ -21,7 +21,7 @@ struct DevModeSection: View {
             .accessibilityIdentifier("settings.devMode")
         } header: { Text("Testing tools") } footer: {
             Text("Turn off Dev Mode to return to your library and preferences. Each new demo starts fresh. Pairing, accounts, security and the app icon are shared.")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
         .loggedAlert("Use demo data?", isPresented: $confirm) {
             Button("Cancel", role: .cancel) { }
             Button("Enable Dev Mode") { switchMode(true) }

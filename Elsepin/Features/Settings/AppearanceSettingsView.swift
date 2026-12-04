@@ -9,13 +9,13 @@ struct AppearanceSettingsView: View {
         List {
             layoutSection
             Section {
-                ForEach(ShiftVisualStyle.allCases) { style in
+                ForEach(ElsepinVisualStyle.allCases) { style in
                     Button { preferences.visualStyle = style } label: {
                         HStack(spacing: 12) {
                             if !typeSize.isAccessibilitySize { StyleSwatch(style: style) }
                             VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
                                 Text(style.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                                Text(style.detail).shiftSupportingText()
+                                Text(style.detail).elsepinSupportingText()
                             }.fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 4)
                             if preferences.visualStyle == style { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(ElsepinTheme.accent) }
@@ -26,7 +26,7 @@ struct AppearanceSettingsView: View {
                     .accessibilityLabel(style.title + ", " + style.detail)
                     .accessibilityAddTraits(preferences.visualStyle == style ? [.isSelected] : [])
                 }
-            } header: { Text("Themes") }.shiftSettingsRows()
+            } header: { Text("Themes") }.elsepinSettingsRows()
             Section {
                 Picker("Surfaces", selection: $preferences.appearanceOverrides.material) {
                     Text("Solid").tag(AppearanceMaterial.solid)
@@ -43,16 +43,16 @@ struct AppearanceSettingsView: View {
                     AppIconSettingsView()
                 } label: {
                     HStack(spacing: 12) {
-                        if !typeSize.isAccessibilitySize { ShiftAppIconPreview(selection: preferences.iconSelection, size: 40) }
+                        if !typeSize.isAccessibilitySize { ElsepinAppIconPreview(selection: preferences.iconSelection, size: 40) }
                         VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
                             Text("Choose App Icon").foregroundStyle(.primary)
-                            Text(preferences.iconSelection.title).shiftSupportingText()
+                            Text(preferences.iconSelection.title).elsepinSupportingText()
                         }.fixedSize(horizontal: false, vertical: true)
                     }.padding(.vertical, 5)
                 }
             } header: { Text("Surfaces & icon") } footer: {
                 Text("Surfaces change floating map controls, trays and place actions. The map scale uses Solid in Low Power Mode.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 HStack {
                     Text("Size")
@@ -77,10 +77,10 @@ struct AppearanceSettingsView: View {
                 }
             } header: { Text("Map pins") } footer: {
                 Text("Saved pins hide when the full map is wider than this range. The scale bar shows the distance of the short line it draws.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
 
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Appearance").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Appearance").navigationBarTitleDisplayMode(.inline)
     }
 
     private func sizeStep(_ offset: Int, symbol: String, label: String) -> some View {
@@ -131,7 +131,7 @@ struct AppearanceSettingsView: View {
             VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
                 Text("Riverside Walk").font(.headline)
                     .accessibilityIdentifier("appearance.previewTitle")
-                Text("Walking route · 1.2 mi").shiftSupportingText()
+                Text("Walking route · 1.2 mi").elsepinSupportingText()
                     .accessibilityIdentifier("appearance.previewDetail")
             }
             .padding(.vertical, 6)
@@ -145,12 +145,12 @@ struct AppearanceSettingsView: View {
             Text(typeSize.isAccessibilitySize
                 ? "Your iPhone’s accessibility text size takes priority. You can still adjust spacing."
                 : "Smaller sizes leave more space between labels.")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
     }
 }
 
 private struct SurfacePreview: View {
-    let style: ShiftVisualStyle
+    let style: ElsepinVisualStyle
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
@@ -163,8 +163,8 @@ private struct SurfacePreview: View {
             .frame(maxWidth: .infinity)
             .background {
                 LinearGradient(colors: [
-                    ShiftPalette.color(.canvas, style: style),
-                    ShiftPalette.color(.accent, style: style).opacity(0.36)
+                    ElsepinPalette.color(.canvas, style: style),
+                    ElsepinPalette.color(.accent, style: style).opacity(0.36)
                 ], startPoint: .topLeading, endPoint: .bottomTrailing)
                 .clipShape(shape)
             }
@@ -175,24 +175,24 @@ private struct SurfacePreview: View {
 }
 
 private struct StyleSwatch: View {
-    let style: ShiftVisualStyle
+    let style: ElsepinVisualStyle
     private var dark: Bool { style.defaultAppearance == "dark" }
     private var radius: CGFloat { style.cornerRadius * 0.5 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Capsule().fill(ShiftPalette.color(.accent, style: style, dark: dark)).frame(width: 16, height: 4)
+            Capsule().fill(ElsepinPalette.color(.accent, style: style, dark: dark)).frame(width: 16, height: 4)
             RoundedRectangle(cornerRadius: max(4, radius - 6), style: .continuous)
-                .fill(ShiftPalette.color(.surface, style: style, dark: dark)).frame(height: 12)
+                .fill(ElsepinPalette.color(.surface, style: style, dark: dark)).frame(height: 12)
         }.padding(6).frame(width: 40, height: 40)
-            .background(ShiftPalette.color(.canvas, style: style, dark: dark), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .background(ElsepinPalette.color(.canvas, style: style, dark: dark), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Color.primary.opacity(0.14)) }
             .accessibilityHidden(true)
     }
 }
 
 struct AppIconSettingsView: View {
-    @StateObject private var icons = ShiftIconController.shared
+    @StateObject private var icons = ElsepinIconController.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
@@ -202,35 +202,35 @@ struct AppIconSettingsView: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
                     : AnyLayout(HStackLayout(spacing: 16))
                 layout {
-                    ShiftAppIconPreview(selection: icons.selected, size: 64)
+                    ElsepinAppIconPreview(selection: icons.selected, size: 64)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(icons.changing ? "Changing icon…" : "Current icon").font(.headline)
-                        Text(icons.selected.title).shiftSupportingText()
+                        Text(icons.selected.title).elsepinSupportingText()
                     }.fixedSize(horizontal: false, vertical: true)
                     if icons.changing { ProgressView().accessibilityHidden(true) }
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-            } footer: { Text("Your Home Screen appearance can tint the icon you choose here.") }.shiftSettingsRows()
+            } footer: { Text("Your Home Screen appearance can tint the icon you choose here.") }.elsepinSettingsRows()
             Section("Alternate designs") {
                 LazyVGrid(columns: iconColumns, spacing: 16) {
-                    ForEach(ShiftIconDesign.additions) { design in
-                        iconButton(ShiftIconSelection(design: design), label: design.title)
+                    ForEach(ElsepinIconDesign.additions) { design in
+                        iconButton(ElsepinIconSelection(design: design), label: design.title)
                     }
                 }.padding(.vertical, 4)
-            }.shiftSettingsRows()
-            ForEach(ShiftIconDesign.originals) { design in
+            }.elsepinSettingsRows()
+            ForEach(ElsepinIconDesign.originals) { design in
                 Section(design.title) {
                     LazyVGrid(columns: iconColumns, spacing: 16) {
                         ForEach(design.finishes) { finish in
-                            iconButton(ShiftIconSelection(design: design, finish: finish), label: finish.title)
+                            iconButton(ElsepinIconSelection(design: design, finish: finish), label: finish.title)
                         }
                     }.padding(.vertical, 4)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if !icons.supported {
-                Section { Text("This installation doesn’t support changing the Home Screen icon.").font(.subheadline).foregroundStyle(.secondary) }.shiftSettingsRows()
+                Section { Text("This installation doesn’t support changing the Home Screen icon.").font(.subheadline).foregroundStyle(.secondary) }.elsepinSettingsRows()
             }
         }
-        .shiftSettingsScreen().loggedNavigationTitle("App Icon").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("App Icon").navigationBarTitleDisplayMode(.inline)
         .onAppear { icons.refresh() }
         .alert("Couldn’t change the app icon", isPresented: Binding(get: { icons.error != nil }, set: { if !$0 { icons.error = nil } })) {
             Button("OK", role: .cancel) { icons.error = nil }
@@ -239,10 +239,10 @@ struct AppIconSettingsView: View {
     private var iconColumns: [GridItem] {
         [GridItem(typeSize.isAccessibilitySize ? .flexible() : .adaptive(minimum: 100), spacing: 12, alignment: .top)]
     }
-    private func iconButton(_ choice: ShiftIconSelection, label: String) -> some View {
+    private func iconButton(_ choice: ElsepinIconSelection, label: String) -> some View {
         Button { icons.choose(choice) } label: {
             VStack(spacing: 8) {
-                ShiftAppIconPreview(selection: choice)
+                ElsepinAppIconPreview(selection: choice)
                     .padding(4)
                     .overlay { RoundedRectangle(cornerRadius: 19, style: .continuous).strokeBorder(choice == icons.selected ? ElsepinTheme.accent : .clear, lineWidth: 2) }
                 Text(label).font(.subheadline).foregroundStyle(.primary)

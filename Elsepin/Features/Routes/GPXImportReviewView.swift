@@ -13,9 +13,9 @@ struct GPXImportReviewView: View {
                     Section {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Couldn’t read this GPX")
-                                .shiftTitle(.headline, fallbackWeight: .semibold)
+                                .elsepinTitle(.headline, fallbackWeight: .semibold)
                                 .accessibilityAddTraits(.isHeader)
-                            Text(error).shiftSupportingText()
+                            Text(error).elsepinSupportingText()
                                 .accessibilityIdentifier("gpx.error")
                         }
                         .padding(.vertical, 4)
@@ -60,7 +60,7 @@ struct GPXImportReviewView: View {
                     }
                 }
             }
-            .shiftSettingsScreen()
+            .elsepinSettingsScreen()
             .navigationTitle("Import GPX")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) {

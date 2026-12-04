@@ -76,7 +76,7 @@ struct PathEditorSheet: View {
                 if let error { Text(error).font(.footnote).foregroundStyle(ElsepinTheme.statusWarn).padding(.horizontal) }
             }.padding(.vertical)
             }
-            .shiftScreen().loggedNavigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .loggedAlert("Edit coordinates", isPresented: $editCoordinates) {
                 TextField("Latitude", text: $latitude).keyboardType(.numbersAndPunctuation)
                 TextField("Longitude", text: $longitude).keyboardType(.numbersAndPunctuation)

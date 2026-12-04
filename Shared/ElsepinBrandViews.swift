@@ -1,34 +1,34 @@
 import SwiftUI
 import UIKit
 
-struct ShiftStyleTrait: UITraitDefinition {
-    static let defaultValue = ShiftVisualStyle.defaultStyle.rawValue
+struct ElsepinStyleTrait: UITraitDefinition {
+    static let defaultValue = ElsepinVisualStyle.defaultStyle.rawValue
     static let affectsColorAppearance = true
 }
-private struct ShiftVisualStyleKey: EnvironmentKey { static let defaultValue = ShiftVisualStyle.defaultStyle }
-extension ShiftVisualStyleKey: UITraitBridgedEnvironmentKey {
-    static func read(from traits: UITraitCollection) -> ShiftVisualStyle {
-        ShiftVisualStyle(storedValue: traits[ShiftStyleTrait.self])
+private struct ElsepinVisualStyleKey: EnvironmentKey { static let defaultValue = ElsepinVisualStyle.defaultStyle }
+extension ElsepinVisualStyleKey: UITraitBridgedEnvironmentKey {
+    static func read(from traits: UITraitCollection) -> ElsepinVisualStyle {
+        ElsepinVisualStyle(storedValue: traits[ElsepinStyleTrait.self])
     }
-    static func write(to traits: inout UIMutableTraits, value: ShiftVisualStyle) {
-        traits[ShiftStyleTrait.self] = value.rawValue
+    static func write(to traits: inout UIMutableTraits, value: ElsepinVisualStyle) {
+        traits[ElsepinStyleTrait.self] = value.rawValue
     }
 }
-private struct ShiftIconDesignKey: EnvironmentKey { static let defaultValue = ShiftIconDesign.glacier }
+private struct ElsepinIconDesignKey: EnvironmentKey { static let defaultValue = ElsepinIconDesign.glacier }
 extension EnvironmentValues {
-    var shiftVisualStyle: ShiftVisualStyle {
-        get { self[ShiftVisualStyleKey.self] }
-        set { self[ShiftVisualStyleKey.self] = newValue }
+    var elsepinVisualStyle: ElsepinVisualStyle {
+        get { self[ElsepinVisualStyleKey.self] }
+        set { self[ElsepinVisualStyleKey.self] = newValue }
     }
-    var shiftIconDesign: ShiftIconDesign {
-        get { self[ShiftIconDesignKey.self] }
-        set { self[ShiftIconDesignKey.self] = newValue }
+    var elsepinIconDesign: ElsepinIconDesign {
+        get { self[ElsepinIconDesignKey.self] }
+        set { self[ElsepinIconDesignKey.self] = newValue }
     }
 }
 
 /// Monochrome counterparts of the independently selectable app icons.
-struct ShiftMark: Shape {
-    var design: ShiftIconDesign?
+struct ElsepinMark: Shape {
+    var design: ElsepinIconDesign?
     func path(in rect: CGRect) -> Path {
         var p = Path()
         let selected = design ?? .glacier
@@ -58,7 +58,7 @@ struct ShiftMark: Shape {
             p = p.strokedPath(StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
             p.addEllipse(in: CGRect(x: 18, y: 2, width: 4, height: 4))
         }
-        if ShiftIconDesign.originals.contains(selected) {
+        if ElsepinIconDesign.originals.contains(selected) {
             p = p.strokedPath(StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
         }
         let scale = min(rect.width, rect.height) / 26
@@ -68,14 +68,14 @@ struct ShiftMark: Shape {
 }
 
 /// Resolve environment values in an installed View, never in Shape.path(in:).
-struct ShiftAppMark: View {
-    @Environment(\.shiftIconDesign) private var inheritedDesign
-    var design: ShiftIconDesign?
-    var body: some View { ShiftMark(design: design ?? inheritedDesign).fill(.foreground) }
+struct ElsepinAppMark: View {
+    @Environment(\.elsepinIconDesign) private var inheritedDesign
+    var design: ElsepinIconDesign?
+    var body: some View { ElsepinMark(design: design ?? inheritedDesign).fill(.foreground) }
 }
 
 /// Native dynamic colors follow the window trait without recreating the map.
-enum ShiftPalette {
+enum ElsepinPalette {
     static let accent = color(.accent)
     static let onAccent = color(.onAccent)
     static let secondary = color(.secondary)
@@ -84,9 +84,9 @@ enum ShiftPalette {
     static let good = adaptive(0x237447, 0x83D7A2)
     static let warning = adaptive(0x8D5100, 0xF5C36B)
     static let danger = adaptive(0xB52243, 0xFF9AAD)
-    static func color(_ ink: ShiftVisualStyle.Ink, style: ShiftVisualStyle? = nil, dark: Bool? = nil) -> Color {
+    static func color(_ ink: ElsepinVisualStyle.Ink, style: ElsepinVisualStyle? = nil, dark: Bool? = nil) -> Color {
         Color(uiColor: UIColor { traits in
-            let selected = style ?? ShiftVisualStyle(storedValue: traits[ShiftStyleTrait.self])
+            let selected = style ?? ElsepinVisualStyle(storedValue: traits[ElsepinStyleTrait.self])
             return uiColor(selected.hex(ink, dark: dark ?? (traits.userInterfaceStyle == .dark)))
         })
     }
@@ -99,27 +99,27 @@ enum ShiftPalette {
     }
 }
 
-struct ShiftSignature: View {
+struct ElsepinSignature: View {
     var body: some View {
         Text("ELSEPIN").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
             .accessibilityLabel("Elsepin")
     }
 }
-struct ShiftWidgetBrand: View {
-    var design: ShiftIconDesign?
+struct ElsepinWidgetBrand: View {
+    var design: ElsepinIconDesign?
     var body: some View {
         HStack(spacing: 7) {
-            ShiftAppMark(design: design).foregroundStyle(.primary).frame(width: 18, height: 18).accessibilityHidden(true)
+            ElsepinAppMark(design: design).foregroundStyle(.primary).frame(width: 18, height: 18).accessibilityHidden(true)
             Text("Elsepin").font(.subheadline.weight(.semibold))
         }.accessibilityElement(children: .combine)
     }
 }
-enum ShiftWidgetAppearance {
-    static func read() -> ShiftAppearanceSelection {
+enum ElsepinWidgetAppearance {
+    static func read() -> ElsepinAppearanceSelection {
         guard let folder = WidgetLibrary.containerURL,
               let data = try? Data(contentsOf: folder.appendingPathComponent("ShiftAppearance.json")), data.count <= 4096,
-              let appearance = try? JSONDecoder().decode(ShiftAppearanceSelection.self, from: data) else {
-            return ShiftAppearanceSelection()
+              let appearance = try? JSONDecoder().decode(ElsepinAppearanceSelection.self, from: data) else {
+            return ElsepinAppearanceSelection()
         }
         return appearance
     }

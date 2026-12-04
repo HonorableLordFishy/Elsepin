@@ -7,7 +7,7 @@ let package = Package(
     name: "ElsepinReliability",
     platforms: [.macOS(.v13)],
     targets: [
-        .target(name: "SessionPresentation", path: "Shared", exclude: ["ElsepinActivityAttributes.swift", "ShiftBrandViews.swift"]),
+        .target(name: "SessionPresentation", path: "Shared", exclude: ["ElsepinActivityAttributes.swift", "ElsepinBrandViews.swift"]),
         .testTarget(name: "SessionPresentationTests", dependencies: ["SessionPresentation"], path: "Tests")
     ]
 )

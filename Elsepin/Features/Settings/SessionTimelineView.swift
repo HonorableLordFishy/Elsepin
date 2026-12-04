@@ -36,7 +36,7 @@ struct ProblemMomentSheet: View {
                     if !marked, let error { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }
                 } footer: {
                     Text("The timestamp stays in your local log. You choose whether to export it in Diagnostics.")
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
                 if marked {
                     Section {
                         TextField("What happened? (optional)", text: $note, axis: .vertical)
@@ -57,10 +57,10 @@ struct ProblemMomentSheet: View {
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                         }.disabled(saving || note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         if let error { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }
-                    } footer: { Text("Developer exports include any note you add.") }.shiftSettingsRows()
+                    } footer: { Text("Developer exports include any note you add.") }.elsepinSettingsRows()
                 }
             }
-            .shiftSettingsScreen().loggedNavigationTitle("Something went wrong").navigationBarTitleDisplayMode(.inline)
+            .elsepinSettingsScreen().loggedNavigationTitle("Something went wrong").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.disabled(saving) } }
             .interactiveDismissDisabled(saving)
             .task {
@@ -87,7 +87,7 @@ struct SessionTimelineView: View {
             Section {
                 ProblemMomentButton()
                 if preparing { ProgressView("Preparing incident log…") }
-                if let exportMessage { Text(exportMessage).shiftSupportingText(.footnote) }
+                if let exportMessage { Text(exportMessage).elsepinSupportingText(.footnote) }
                 if let snapshot {
                     if !snapshot.recording { Text("Recording is off. Existing moments stay until this batch resets.").foregroundStyle(ElsepinTheme.statusWarn) }
                     if snapshot.incomplete { Text("Some events may be missing because the log is full or storage was unavailable.").foregroundStyle(ElsepinTheme.statusWarn) }
@@ -96,7 +96,7 @@ struct SessionTimelineView: View {
                 }
             } footer: {
                 Text("Each batch covers 48 hours. Successful updates are grouped here. The full export has more detail. Gaps can occur when Elsepin can’t run. Their cause may be unknown.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             if let snapshot {
                 Section("Latest first") {
                     if snapshot.entries.isEmpty { Text("No recorded highlights yet.").foregroundStyle(.secondary) }
@@ -109,7 +109,7 @@ struct SessionTimelineView: View {
                                 Text("\(entry.count) updates · last at \(entry.lastAt.formatted(date: .omitted, time: .standard))")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
-                            if !entry.detail.isEmpty { Text(entry.detail).shiftSupportingText(.footnote) }
+                            if !entry.detail.isEmpty { Text(entry.detail).elsepinSupportingText(.footnote) }
                             if entry.kind == "problem_moment", entry.marker != nil {
                                 Button {
                                     selectedIncident = entry; confirmExport = true
@@ -121,10 +121,10 @@ struct SessionTimelineView: View {
                         }.padding(.vertical, 3)
                     }
                     if snapshot.trimmed { Text("Showing the latest 1,000 highlights. Earlier detail may still be in this batch’s developer export.").font(.footnote).foregroundStyle(.secondary) }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             } else { ProgressView("Loading timeline…") }
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Session timeline").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Session timeline").navigationBarTitleDisplayMode(.inline)
         .loggedConfirmationDialog("Export this incident?", isPresented: $confirmExport, titleVisibility: .visible) {
             Button("Prepare incident log") {
                 guard let marker = selectedIncident?.marker else { return }

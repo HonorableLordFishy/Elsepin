@@ -13,17 +13,17 @@ struct NamedAreasSection: View {
                 .disabled(session.namedAreas.count >= 100)
             if session.namedAreas.isEmpty {
                 Text("Draw a boundary to name your sent location while it’s inside.")
-                    .shiftSupportingText()
+                    .elsepinSupportingText()
                     .padding(.vertical, 4)
             } else if shownAreas.isEmpty {
                 Text("No areas match this search.")
-                    .shiftSupportingText()
+                    .elsepinSupportingText()
                     .padding(.vertical, 4)
             }
             ForEach(shownAreas) { area in
                 Button { onEdit(area) } label: {
                     HStack(spacing: 12) {
-                        if !typeSize.isAccessibilitySize { ShiftRowIcon(symbol: "square.dashed").frame(width: 40) }
+                        if !typeSize.isAccessibilitySize { ElsepinRowIcon(symbol: "square.dashed").frame(width: 40) }
                         VStack(alignment: .leading, spacing: 4) {
                             Text(area.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
                             Text("\(area.points.count) corners").font(.footnote).foregroundStyle(.secondary)
@@ -41,7 +41,7 @@ struct NamedAreasSection: View {
             }
         } footer: {
             Text("Area names appear in Elsepin and its Live Activity. Find My uses its own place labels.")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
     }
 }
 
@@ -103,7 +103,7 @@ struct NamedAreaEditor: View {
                 .overlay(alignment: .bottomTrailing) {
                     Button { cameraRequest = nil; expandedMap = true } label: {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .frame(width: 44, height: 44).background(ShiftCanvas()).clipShape(Circle())
+                            .frame(width: 44, height: 44).background(ElsepinCanvas()).clipShape(Circle())
                     }.accessibilityLabel("Expand area map").padding(10)
                 }.padding(.horizontal)
                 Text("Saved areas are outlined in gray. Separate areas may use the same name; borders can touch without overlapping.")
@@ -131,14 +131,14 @@ struct NamedAreaEditor: View {
                         .safeAreaInset(edge: .top, spacing: 0) {
                             MapLocationSearch(center: draft.viewport.camera?.centerCoordinate ?? draft.center) { coordinate in
                                 cameraRequest = SketchCameraRequest(center: coordinate)
-                            }.padding(12).background(ShiftCanvas())
+                            }.padding(12).background(ElsepinCanvas())
                         }
                         .safeAreaInset(edge: .bottom, spacing: 0) {
                             VStack(spacing: 0) {
                                 Text("Tap to add a corner · Two fingers to move or zoom")
                                     .font(.caption).foregroundStyle(.secondary).padding(.top, 8)
                                 cornerControls
-                            }.background(ShiftCanvas())
+                            }.background(ElsepinCanvas())
                         }
                         .loggedNavigationTitle("Draw area").navigationBarTitleDisplayMode(.inline)
                         .toolbar {
@@ -146,10 +146,10 @@ struct NamedAreaEditor: View {
                                 Button("Done") { cameraRequest = nil; expandedMap = false }
                             }
                         }
-                        .shiftScreen()
+                        .elsepinScreen()
                 }
             }
-            .shiftScreen().loggedNavigationTitle("Name an area").navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle("Name an area").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { if draft.points.isEmpty && draft.name.isEmpty { dismiss() } else { confirmDiscard = true } }

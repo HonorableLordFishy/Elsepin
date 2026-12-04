@@ -24,7 +24,7 @@ struct PairOnDeviceView: View {
             if mode == .sheet {
                 NavigationStack {
                     scrollContent
-                        .shiftScreen().loggedNavigationTitle("Pair on this iPhone")
+                        .elsepinScreen().loggedNavigationTitle("Pair on this iPhone")
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
@@ -81,7 +81,7 @@ struct PairOnDeviceView: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).shiftSupportingText()
+                Text(detail).elsepinSupportingText()
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -186,7 +186,7 @@ struct PairOnDeviceView: View {
                 Text(host.phase == .idle ? "Start pairing" : "Try again")
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
-            .buttonStyle(ShiftActionStyle())
+            .buttonStyle(ElsepinActionStyle())
             .disabled(session.hasSession || session.isBusy)
         case .succeeded:
             Button {
@@ -199,7 +199,7 @@ struct PairOnDeviceView: View {
                 Text(mode == .embedded ? "Continue" : "Done")
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
-            .buttonStyle(ShiftActionStyle())
+            .buttonStyle(ElsepinActionStyle())
         case .stopping, .advertising, .deviceConnected, .awaitingPIN:
             Button("Stop pairing") { host.resetToIdle() }
                 .frame(maxWidth: .infinity, minHeight: 44)

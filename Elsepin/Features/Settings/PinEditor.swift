@@ -111,7 +111,7 @@ struct PinEditor: View {
                     Section { TripLibraryLoadStatus() }
                 }
                 if let error { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }
-            }.shiftSettingsScreen().loggedNavigationTitle(draft.existing == nil ? "Save pin" : "Edit pin")
+            }.elsepinSettingsScreen().loggedNavigationTitle(draft.existing == nil ? "Save pin" : "Edit pin")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -127,7 +127,7 @@ struct PinEditor: View {
                             .safeAreaInset(edge: .top, spacing: 0) {
                                 Button("Search for a location", systemImage: "magnifyingglass") { search = true }
                                     .buttonStyle(.plain)
-                                    .frame(maxWidth: .infinity, minHeight: 44).background(ShiftCanvas())
+                                    .frame(maxWidth: .infinity, minHeight: 44).background(ElsepinCanvas())
                             }
                             .navigationTitle("Place pin").navigationBarTitleDisplayMode(.inline)
                             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { preserveCamera(); expanded = false } } }

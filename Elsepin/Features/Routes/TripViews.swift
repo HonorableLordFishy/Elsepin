@@ -89,7 +89,7 @@ struct SavedTripsSection: View {
                      : folder != nil ? "No routes in this folder."
                      : favoritesOnly ? "Star a saved route to find it here."
                      : "Create a route here, or save one from the map.")
-                    .shiftSupportingText()
+                    .elsepinSupportingText()
                     .padding(.vertical, 4)
             }
             if library.isReady, let onCreate, !favoritesOnly {
@@ -104,7 +104,7 @@ struct SavedTripsSection: View {
                     Button { onChoose(trip) } label: {
                         HStack(spacing: 12) {
                             if !typeSize.isAccessibilitySize {
-                                ShiftRowIcon(symbol: trip.mode.icon).frame(width: 40)
+                                ElsepinRowIcon(symbol: trip.mode.icon).frame(width: 40)
                             }
                             VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                                 Text(trip.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
@@ -151,7 +151,7 @@ struct SavedTripsSection: View {
         } footer: {
             if session.journey != nil { Text("Stop your current route before opening another.") }
         }
-        .shiftSettingsRows()
+        .elsepinSettingsRows()
         .sheet(item: $historyTrip) { trip in TripEditHistoryView(tripID: trip.id) }
         .sheet(item: $editingPath) { trip in
             PathEditorSheet(title: "Edit path", points: trip.points, hasStops: !trip.stops.isEmpty || !(trip.travelSections ?? []).isEmpty) { points in
@@ -214,7 +214,7 @@ struct AddPathStopSheet: View {
     let onAdd: (String, Double, Double, SimulatedTrafficLight?) -> String?
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.shiftEditorEmbedded) private var embedded
+    @Environment(\.elsepinEditorEmbedded) private var embedded
     @State private var fraction = 0.5
     @State private var name = ""
     @State private var waitSeconds = 60.0
@@ -223,7 +223,7 @@ struct AddPathStopSheet: View {
     @State private var fullMap = false
     @State private var initialized = false
     var body: some View {
-        ShiftEditorContainer {
+        ElsepinEditorContainer {
             Form {
                 Section {
                     PreparedRouteMap(route: route) { line in
@@ -255,7 +255,7 @@ struct AddPathStopSheet: View {
                     ? "The route keeps moving. Choose a point ahead; if you pass it before tapping Add, choose a later point. Your current pause and progress stay intact."
                     : "Adds a pause on this exact path. Use the slider to choose its position.") }
             }
-            .shiftScreen().loggedNavigationTitle("Pause along path").navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle("Pause along path").navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $fullMap) {
                 RouteStopMapSelection(route: route, fromMetres: liveRoute ? session.journey?.travelledMetres ?? 0 : 0) { place, metres in
                     fraction = min(1, max(0, metres / route.track.length))

@@ -33,7 +33,7 @@ struct ElsepinApp: App {
                 if phase == .inactive { session.becameInactive() }
                 if phase == .active {
                     DeveloperLogObserver.shared.snapshot(session: session)
-                    ShiftIconController.shared.refresh()
+                    ElsepinIconController.shared.refresh()
                     guard !reset.isResetting, !demo.switching else { return }
                     session.becameActive(pairing: pairing)
                     session.updateAutomaticRecovery(pairing: pairing, allowed: privacy.canOpenContent && showMap)
@@ -106,7 +106,7 @@ struct ElsepinApp: App {
                 } else { queueIncoming(url) }
             }
             .onAppear {
-                ShiftIconController.shared.refresh()
+                ElsepinIconController.shared.refresh()
                 preferences.publishAppearance()
                 UIDevice.current.isBatteryMonitoringEnabled = true
                 SessionDiagnostics.shared.observe(session: session, pairing: pairing)
@@ -141,7 +141,7 @@ struct ElsepinApp: App {
             if reset.isResetting || demo.switching {
                 ZStack {
                     Color.black.opacity(0.12).ignoresSafeArea().contentShape(Rectangle())
-                    ProgressView(demo.switching ? "Switching data…" : "Resetting Elsepin…").padding(24).background(ShiftPalette.surface, in: RoundedRectangle(cornerRadius: 16))
+                    ProgressView(demo.switching ? "Switching data…" : "Resetting Elsepin…").padding(24).background(ElsepinPalette.surface, in: RoundedRectangle(cornerRadius: 16))
                 }.accessibilityAddTraits(.isModal)
             }
         }
@@ -169,11 +169,11 @@ struct ElsepinApp: App {
         .background(PrivacyWindowAnchor(controller: privacy).frame(width: 0, height: 0))
         .background(DeveloperTouchAnchor().frame(width: 0, height: 0))
         .privacySensitive()
-        .environment(\.shiftVisualStyle, preferences.visualStyle)
-        .environment(\.shiftIconDesign, preferences.iconSelection.design)
-        .background(ShiftAppearanceAnchor(style: preferences.visualStyle).frame(width: 0, height: 0))
+        .environment(\.elsepinVisualStyle, preferences.visualStyle)
+        .environment(\.elsepinIconDesign, preferences.iconSelection.design)
+        .background(ElsepinAppearanceAnchor(style: preferences.visualStyle).frame(width: 0, height: 0))
         .preferredColorScheme(preferences.colorScheme)
-        .tint(ShiftPalette.color(.accent, style: preferences.visualStyle))
+        .tint(ElsepinPalette.color(.accent, style: preferences.visualStyle))
     }
 
     private func finishInitialSetup(verified: Bool) {

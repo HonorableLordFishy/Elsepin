@@ -32,7 +32,7 @@ struct BackupPreferences: Codable, Equatable {
     var shortcuts: [PanelShortcut]
     var display: BackupDisplayPreferences? = nil
     var speedUnit: SpeedUnit? = nil
-    var visualStyle: ShiftVisualStyle? = nil
+    var visualStyle: ElsepinVisualStyle? = nil
     var material: AppearanceMaterial? = nil
     var font: AppearanceFont? = nil
     var textSize: AppearanceTextSize? = nil

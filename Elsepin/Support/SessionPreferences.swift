@@ -82,22 +82,22 @@ final class SessionPreferences: ObservableObject {
             save(normalized.map(\.rawValue), "panelShortcuts")
         }
     }
-    @Published var visualStyle: ShiftVisualStyle {
+    @Published var visualStyle: ElsepinVisualStyle {
         didSet {
             guard visualStyle != oldValue else { return }
-            defaults.set(visualStyle.rawValue, forKey: ShiftAppearanceSelection.styleKey)
+            defaults.set(visualStyle.rawValue, forKey: ElsepinAppearanceSelection.styleKey)
             publishAppearance()
         }
     }
-    @Published private(set) var iconSelection: ShiftIconSelection
+    @Published private(set) var iconSelection: ElsepinIconSelection
     private let injectedDefaults: UserDefaults?
     private var defaults: UserDefaults { injectedDefaults ?? AppDataWorkspace.defaults }
     private var deviceDefaults: UserDefaults { injectedDefaults ?? .standard }
 
-    func confirmIcon(_ selection: ShiftIconSelection) {
+    func confirmIcon(_ selection: ElsepinIconSelection) {
         guard iconSelection != selection else { return }
         iconSelection = selection
-        deviceDefaults.set(selection.id, forKey: ShiftAppearanceSelection.iconKey)
+        deviceDefaults.set(selection.id, forKey: ElsepinAppearanceSelection.iconKey)
         publishAppearance()
     }
 
@@ -106,7 +106,7 @@ final class SessionPreferences: ObservableObject {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         guard let container = WidgetLibrary.containerURL,
-              let data = try? encoder.encode(ShiftAppearanceSelection(style: visualStyle, icon: iconSelection)) else { return }
+              let data = try? encoder.encode(ElsepinAppearanceSelection(style: visualStyle, icon: iconSelection)) else { return }
         let destination = container.appendingPathComponent("ShiftAppearance.json")
         guard (try? Data(contentsOf: destination)) != data else { return }
         do {
@@ -121,9 +121,9 @@ final class SessionPreferences: ObservableObject {
         let device = suppliedDefaults ?? UserDefaults.standard
         speedUnit = SpeedUnit(rawValue: defaults.string(forKey: "shift.speedUnit") ?? "") ?? .mph
         turnJumpLeadSeconds = TurnJumpLead.stored(in: defaults)
-        let branding = ShiftAppearanceSelection(defaults: defaults)
+        let branding = ElsepinAppearanceSelection(defaults: defaults)
         visualStyle = branding.style
-        iconSelection = ShiftAppearanceSelection(defaults: device).icon
+        iconSelection = ElsepinAppearanceSelection(defaults: device).icon
         appearanceOverrides = defaults.data(forKey: AppearanceOverrides.defaultsKey)
             .flatMap { try? JSONDecoder().decode(AppearanceOverrides.self, from: $0) } ?? AppearanceOverrides()
         interfaceScale = InterfaceScale.stored(in: defaults)

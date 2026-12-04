@@ -502,12 +502,12 @@ private struct ValidationHost: View {
             .environmentObject(preferences).environmentObject(privacy)
             .environmentObject(updates).environmentObject(reset)
             .environmentObject(library)
-            .environment(\.shiftVisualStyle, preferences.visualStyle)
-            .environment(\.shiftIconDesign, preferences.iconSelection.design)
+            .environment(\.elsepinVisualStyle, preferences.visualStyle)
+            .environment(\.elsepinIconDesign, preferences.iconSelection.design)
             .environment(\.stopNetworkPathOverride, ValidationFixture.stopNetworkPath)
             .environment(\.dynamicTypeSize, ValidationFixture.largeText ? .accessibility5 : .large)
             .preferredColorScheme(ValidationFixture.dark ? .dark : .light)
-            .tint(ShiftPalette.color(.accent, style: preferences.visualStyle))
+            .tint(ElsepinPalette.color(.accent, style: preferences.visualStyle))
             .onReceive(NotificationCenter.default.publisher(for: ValidationFixture.routeReplacementRequest)) { _ in
                 Task { await replaceRoute() }
             }

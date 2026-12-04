@@ -4,13 +4,13 @@ import SwiftUI
 /// The Island is always black. Resolve the theme to RGB before WidgetKit archives
 /// the views, so their foreground colors need no app window or custom trait.
 struct ActivityPalette {
-    let style: ShiftVisualStyle
+    let style: ElsepinVisualStyle
 
     init(_ state: SessionSnapshot) {
-        style = ShiftVisualStyle(storedValue: state.visualStyle)
+        style = ElsepinVisualStyle(storedValue: state.visualStyle)
     }
 
-    func color(_ ink: ShiftVisualStyle.Ink) -> Color {
+    func color(_ ink: ElsepinVisualStyle.Ink) -> Color {
         let hex = style.hex(ink, dark: true)
         return Color(.sRGB, red: Double((hex >> 16) & 255) / 255,
                      green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
@@ -31,7 +31,7 @@ struct ActivityBrand: View {
     var body: some View {
         let palette = ActivityPalette(state)
         HStack(spacing: 5) {
-            ShiftMark(design: ShiftIconDesign(rawValue: state.iconDesign ?? "") ?? ShiftIconSelection().design)
+            ElsepinMark(design: ElsepinIconDesign(rawValue: state.iconDesign ?? "") ?? ElsepinIconSelection().design)
                 .fill(palette.color(.accent)).frame(width: 17, height: 17).accessibilityHidden(true)
             Text("Elsepin").font(.subheadline.weight(.semibold)).foregroundStyle(palette.color(.text))
         }

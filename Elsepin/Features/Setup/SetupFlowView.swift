@@ -5,7 +5,7 @@ import SwiftUI
 struct SetupFlowView: View {
     typealias Step = SetupStage
     @EnvironmentObject private var preferences: SessionPreferences
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.scenePhase) private var scenePhase
@@ -67,7 +67,7 @@ struct SetupFlowView: View {
                     connectionRow("iPhone pairing", status: pairing.hasPairingFile ? "Saved" : "Not paired",
                                   symbol: "iphone", complete: pairing.hasPairingFile)
                 }
-                .background(ShiftPalette.color(.surface, style: style),
+                .background(ElsepinPalette.color(.surface, style: style),
                             in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
 
                 if setupBlocked { issueCard(.activeSession) }
@@ -99,7 +99,7 @@ struct SetupFlowView: View {
             }
             .padding(24).frame(maxWidth: 560).frame(maxWidth: .infinity)
         }
-        .background { ShiftCanvas() }.tint(ElsepinTheme.accent)
+        .background { ElsepinCanvas() }.tint(ElsepinTheme.accent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 4) {
                 footerAction.disabled(setupBlocked)
@@ -111,7 +111,7 @@ struct SetupFlowView: View {
             }
             .padding(.horizontal, 24).padding(.top, 12).padding(.bottom, 8)
             .frame(maxWidth: 560).frame(maxWidth: .infinity)
-            .background(ShiftPalette.canvas)
+            .background(ElsepinPalette.canvas)
         }
         .onAppear {
             if !SetupGate.isComplete { SetupGate.markInProgress() }
@@ -149,20 +149,20 @@ struct SetupFlowView: View {
     @ViewBuilder private var setupHeading: some View {
         if style == .afterhours {
             VStack(spacing: 18) {
-                ShiftAppIconPreview(selection: preferences.iconSelection, size: 88)
+                ElsepinAppIconPreview(selection: preferences.iconSelection, size: 88)
                 setupTitle.multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 16)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                if style == .glacier { ShiftAppIconPreview(selection: preferences.iconSelection, size: 72) }
+                if style == .glacier { ElsepinAppIconPreview(selection: preferences.iconSelection, size: 72) }
                 setupTitle
-                if style == .porcelain { ShiftAppIconPreview(selection: preferences.iconSelection, size: 58) }
+                if style == .porcelain { ElsepinAppIconPreview(selection: preferences.iconSelection, size: 58) }
             }.padding(.vertical, 12)
         }
     }
     private var setupTitle: some View {
         Text(verified ? "Connection verified" : "Connect your iPhone")
-            .shiftTitle(.largeTitle).fixedSize(horizontal: false, vertical: true)
+            .elsepinTitle(.largeTitle).fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
     }
     // Row leading inset + icon width + label gap aligns each rule with the text.
@@ -171,10 +171,10 @@ struct SetupFlowView: View {
     private func connectionRow(_ title: String, status: String, symbol: String,
                                complete: Bool, opensApp: Bool = false) -> some View {
         HStack(spacing: 12) {
-            ShiftRowIcon(symbol: symbol)
+            ElsepinRowIcon(symbol: symbol)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(status).shiftSupportingText()
+                Text(status).elsepinSupportingText()
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             if complete {
@@ -200,7 +200,7 @@ struct SetupFlowView: View {
             VStack(alignment: .leading, spacing: 10) {
                 ProgressView("Waiting for iPhone Settings")
                 Text("In Settings, go to Privacy & Security → Developer Mode → Pair with Elsepin. Tap Pair, then enter your iPhone passcode.")
-                    .shiftSupportingText()
+                    .elsepinSupportingText()
                 Text("Touch and hold Elsepin in the Dynamic Island for the code. If Live Activities are off, check the notification or return here.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -252,7 +252,7 @@ struct SetupFlowView: View {
     private func primaryButton(_ title: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle())
-        }.buttonStyle(ShiftActionStyle()).disabled(!enabled)
+        }.buttonStyle(ElsepinActionStyle()).disabled(!enabled)
     }
 
     private func issueCard(_ issue: SetupIssue) -> some View {
@@ -261,7 +261,7 @@ struct SetupFlowView: View {
                 .font(.headline).foregroundStyle(ElsepinTheme.statusWarn)
             Text(issue == .cancelled && connection.nativeCheckOutstanding
                  ? SetupIssue.previousCheckRunning.setupAction : issue.setupAction)
-                .shiftSupportingText()
+                .elsepinSupportingText()
         }.fixedSize(horizontal: false, vertical: true)
     }
 }

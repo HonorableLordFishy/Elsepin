@@ -16,17 +16,17 @@ struct FindMyChecksView: View {
                 }
             } header: { Text("Choose your helper") } footer: {
                 Text("Use one helper at a time. You can keep both setups saved and switch here.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section("Advanced") {
                 Link(destination: CloudHelp.guide) {
                     Label("Setup guide on GitHub", systemImage: "book.closed").frame(minHeight: 44)
                 }
-            }.shiftSettingsRows()
-        }.shiftSettingsScreen().loggedNavigationTitle("Find My & Life360").navigationBarTitleDisplayMode(.inline)
+            }.elsepinSettingsRows()
+        }.elsepinSettingsScreen().loggedNavigationTitle("Find My & Life360").navigationBarTitleDisplayMode(.inline)
     }
     private func helper(_ title: String, detail: String, icon: String, status: String) -> some View {
         HStack(spacing: 12) {
-            ShiftSettingsIcon(symbol: icon, color: .purple)
+            ElsepinSettingsIcon(symbol: icon, color: .purple)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)

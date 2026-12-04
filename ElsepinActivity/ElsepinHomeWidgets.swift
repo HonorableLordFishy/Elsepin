@@ -6,7 +6,7 @@ private struct LibraryEntry: TimelineEntry {
     let date: Date
     let library: WidgetLibrary
     let available: Bool
-    var appearance: ShiftAppearanceSelection = ShiftWidgetAppearance.read()
+    var appearance: ElsepinAppearanceSelection = ElsepinWidgetAppearance.read()
 }
 private struct LibraryProvider: TimelineProvider {
     func placeholder(in context: Context) -> LibraryEntry {
@@ -63,7 +63,7 @@ private struct LocationWidgetEntry: TimelineEntry {
     let date: Date
     let destination: WidgetPinDestination?
     let wasConfigured: Bool
-    var appearance = ShiftWidgetAppearance.read()
+    var appearance = ElsepinWidgetAppearance.read()
 }
 private struct LocationWidgetProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> LocationWidgetEntry {
@@ -80,7 +80,7 @@ private struct LocationWidgetProvider: AppIntentTimelineProvider {
     }
 }
 
-struct ShiftLocationWidget: Widget {
+struct ElsepinLocationWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "ShiftLocation", intent: LocationWidgetConfiguration.self, provider: LocationWidgetProvider()) { entry in
             VStack(alignment: .leading, spacing: 10) {
@@ -92,7 +92,7 @@ struct ShiftLocationWidget: Widget {
                 Text(entry.destination == nil ? "Hold this widget → Edit Widget" : "Set pin · Start manually in Elsepin")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, alignment: .leading)
-                .containerBackground(for: .widget) { ShiftWidgetBackground(style: entry.appearance.style) }
+                .containerBackground(for: .widget) { ElsepinWidgetBackground(style: entry.appearance.style) }
                 .widgetURL(entry.destination?.url)
         }
         .configurationDisplayName("Location shortcut")
@@ -104,12 +104,12 @@ struct ElsepinFavoriteWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "LocusFavorite", provider: LibraryProvider()) { entry in
             VStack(alignment: .leading, spacing: 12) {
-                ShiftWidgetBrand(design: entry.appearance.icon.design).foregroundStyle(.primary)
+                ElsepinWidgetBrand(design: entry.appearance.icon.design).foregroundStyle(.primary)
                 Spacer(minLength: 0)
                 Text(entry.library.primary?.title ?? "Open Elsepin").font(.system(.title3, design: .rounded, weight: .bold)).lineLimit(3)
                 Text(entry.library.primary?.kind == "trip" ? "Review trip" : "Choose your pin").font(.caption).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            .containerBackground(for: .widget) { ShiftWidgetBackground(style: entry.appearance.style) }
+            .containerBackground(for: .widget) { ElsepinWidgetBackground(style: entry.appearance.style) }
             .widgetURL(entry.library.primary?.url ?? URL(string: "shift://session")!)
         }.configurationDisplayName("Favorite shortcut").description("Open a place or trip. You choose when to start.")
             .supportedFamilies([.systemSmall])
@@ -118,7 +118,7 @@ struct ElsepinFavoriteWidget: Widget {
 struct ElsepinLibraryWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "LocusLibrary", provider: LibraryProvider()) { entry in
-            LibraryWidgetView(entry: entry).containerBackground(for: .widget) { ShiftWidgetBackground(style: entry.appearance.style) }
+            LibraryWidgetView(entry: entry).containerBackground(for: .widget) { ElsepinWidgetBackground(style: entry.appearance.style) }
         }.configurationDisplayName("Saved shortcuts").description("Your selected places and trips, ready to open.")
             .supportedFamilies([.systemMedium, .systemLarge])
     }
@@ -128,7 +128,7 @@ private struct LibraryWidgetView: View {
     @Environment(\.widgetFamily) private var family
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ShiftWidgetBrand(design: entry.appearance.icon.design).foregroundStyle(.primary)
+            ElsepinWidgetBrand(design: entry.appearance.icon.design).foregroundStyle(.primary)
             if entry.library.items.isEmpty {
                 Link(destination: URL(string: "shift://session")!) {
                     VStack(alignment: .leading) {
@@ -153,11 +153,11 @@ private struct LibraryWidgetView: View {
     }
 }
 
-private struct ShiftWidgetBackground: View {
-    let style: ShiftVisualStyle
+private struct ElsepinWidgetBackground: View {
+    let style: ElsepinVisualStyle
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        ShiftPalette.color(.canvas, style: style)
-            .overlay(alignment: .top) { Rectangle().fill(ShiftPalette.color(.accent, style: style)).frame(height: 3) }
+        ElsepinPalette.color(.canvas, style: style)
+            .overlay(alignment: .top) { Rectangle().fill(ElsepinPalette.color(.accent, style: style)).frame(height: 3) }
     }
 }

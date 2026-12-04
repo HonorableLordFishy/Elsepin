@@ -17,14 +17,14 @@ struct TripRecoveryView: View {
                     .onChange(of: recovery.enabled) { _, enabled in if !enabled { session.discardRecovery() } }
             } footer: {
                 Text("Resuming after Elsepin closes needs Wi-Fi and LocalDevVPN. Cellular alone cannot restart the connection.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 SettingsHelp(lines: [
                     "Keeps one recovery point on this phone, about every 10 seconds and when you leave the app.",
                     "A sudden close can leave the saved point slightly behind. A remembered running trip tries to reconnect once when you reopen with Wi-Fi. Paused trips, older checkpoints and failed reconnects wait for Resume.",
                     "Keep LocalDevVPN on. Turning off Remember interrupted trips or choosing Stop/End route cancels automatic recovery."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             if session.recoveryAvailable, let saved = recovery.checkpoint {
                 Section("Interrupted trip") {
                     Text(saved.trip.name).font(.headline)
@@ -46,21 +46,21 @@ struct TripRecoveryView: View {
                     }.buttonStyle(.borderedProminent)
                         .disabled(connection.wifiAvailable != true || !pairing.hasPairingFile || session.isBusy || scenePhase != .active)
                     Button("Discard recovery point", role: .destructive) { confirmDiscard = true }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             } else {
                 Section {
                     Text(session.journey == nil ? "No interrupted trip to resume." : "Your current trip is running in this app. Use the map to pause or continue it.")
                         .foregroundStyle(.secondary)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if let error = recovery.error {
                 Section {
                     Text(error).foregroundStyle(ElsepinTheme.statusWarn)
                     Button("Clear recovery data", role: .destructive) { confirmDiscard = true }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Trip recovery").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Trip recovery").navigationBarTitleDisplayMode(.inline)
         .onAppear { connection.startMonitoring() }
         .onDisappear { connection.stopMonitoring() }
         .onChange(of: scenePhase) { _, phase in
@@ -111,7 +111,7 @@ struct ReliabilityTestView: View {
             Section {
                 Text("Compare sessions of similar length and phone use. Battery readings cover your whole iPhone.")
                     .foregroundStyle(.secondary)
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             if let run = recorder.run {
                 Section(run.running ? "Test running" : "Last test") {
                     ReliabilityResultRows(run: run)
@@ -120,7 +120,7 @@ struct ReliabilityTestView: View {
                     } else {
                         Button("Delete result", role: .destructive) { recorder.clear() }.frame(minHeight: 44)
                     }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if !recorder.running {
                 Section {
@@ -132,7 +132,7 @@ struct ReliabilityTestView: View {
                             .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                     }.buttonStyle(.borderedProminent).disabled(!session.isSpoofing)
                     if !session.isSpoofing { Text("Start a location session first.").font(.caption).foregroundStyle(.secondary) }
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if let run = recorder.run, let previous = baseline {
                 Section("Compare with a previous test") {
@@ -142,14 +142,14 @@ struct ReliabilityTestView: View {
                         }
                     }.pickerStyle(.menu)
                     ReliabilityComparisonRows(current: run, previous: previous)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             if !olderResults.isEmpty {
                 Section {
                     ForEach(olderResults) { result in
                         NavigationLink {
-                            List { Section { ReliabilityResultRows(run: result) }.shiftSettingsRows() }
-                                .shiftSettingsScreen().loggedNavigationTitle("Test result").navigationBarTitleDisplayMode(.inline)
+                            List { Section { ReliabilityResultRows(run: result) }.elsepinSettingsRows() }
+                                .elsepinSettingsScreen().loggedNavigationTitle("Test result").navigationBarTitleDisplayMode(.inline)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(result.startedAt.formatted(date: .abbreviated, time: .shortened))
@@ -162,7 +162,7 @@ struct ReliabilityTestView: View {
                         for index in offsets { recorder.removeResult(id: ids[index]) }
                     }
                 } header: { Text("Saved tests") } footer: { Text("The last eight completed tests stay on this iPhone.") }
-                    .shiftSettingsRows()
+                    .elsepinSettingsRows()
             }
             Section {
                 SettingsHelp(title: "Understanding the result", lines: [
@@ -172,9 +172,9 @@ struct ReliabilityTestView: View {
                     "Compare tests lasting at least 20 minutes under similar conditions. Other apps, brightness and signal strength affect battery change; it cannot be attributed to Elsepin alone.",
                     "Results stay here and contain no locations. Charging makes battery drops unsuitable for comparison. Stop spoofing also ends the test."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Battery & reliability").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Battery & reliability").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if !olderResults.isEmpty { ToolbarItem(placement: .topBarTrailing) { EditButton() } }
         }
@@ -264,18 +264,18 @@ struct PanelShortcutsView: View {
                 }
             } header: { Text("On your panel") } footer: {
                 Text("Choose up to 3. Drag to reorder. Other controls stay in More.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section("Add a shortcut") {
                 ForEach(PanelShortcut.allCases.filter { !preferences.panelShortcuts.contains($0) }) { item in
                     Button { preferences.panelShortcuts.append(item) } label: {
                         Label(item.title, systemImage: item.icon).frame(minHeight: 44)
                     }.disabled(preferences.panelShortcuts.count >= 3)
                 }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Button("Reset shortcuts") { preferences.panelShortcuts = PanelShortcut.defaults }
         }
         .environment(\.editMode, .constant(.active))
-        .shiftSettingsScreen().loggedNavigationTitle("Panel shortcuts").navigationBarTitleDisplayMode(.inline)
+        .elsepinSettingsScreen().loggedNavigationTitle("Panel shortcuts").navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -301,7 +301,7 @@ struct LibraryFolderSheet: View {
                         }
                     }
                 }
-            }.shiftScreen().loggedNavigationTitle("Choose folder").navigationBarTitleDisplayMode(.inline)
+            }.elsepinScreen().loggedNavigationTitle("Choose folder").navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }

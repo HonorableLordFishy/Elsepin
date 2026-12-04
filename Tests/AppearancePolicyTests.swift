@@ -3,16 +3,16 @@ import XCTest
 
 final class AppearancePolicyTests: XCTestCase {
     func testIonStartsDarkAndSolidWithTheReferencePalette() {
-        XCTAssertEqual(ShiftVisualStyle.ion.defaultAppearance, "dark")
+        XCTAssertEqual(ElsepinVisualStyle.ion.defaultAppearance, "dark")
         XCTAssertEqual(AppearanceOverrides().material(for: .ion), .solid)
-        XCTAssertEqual(ShiftVisualStyle.ion.hex(.canvas, dark: true), 0x10170D)
-        XCTAssertEqual(ShiftVisualStyle.ion.hex(.surface, dark: true), 0x20291C)
-        XCTAssertEqual(ShiftVisualStyle.ion.hex(.accent, dark: true), 0xD7FF4F)
+        XCTAssertEqual(ElsepinVisualStyle.ion.hex(.canvas, dark: true), 0x10170D)
+        XCTAssertEqual(ElsepinVisualStyle.ion.hex(.surface, dark: true), 0x20291C)
+        XCTAssertEqual(ElsepinVisualStyle.ion.hex(.accent, dark: true), 0xD7FF4F)
     }
     func testSurfaceOverrideSurvivesThemeChangesAndSerialization() throws {
         let chosen = AppearanceOverrides(material: .glass)
         let restored = try JSONDecoder().decode(AppearanceOverrides.self, from: JSONEncoder().encode(chosen))
-        for style in ShiftVisualStyle.allCases {
+        for style in ElsepinVisualStyle.allCases {
             XCTAssertEqual(restored.material(for: style), .glass)
         }
     }
@@ -26,7 +26,7 @@ final class AppearancePolicyTests: XCTestCase {
         XCTAssertEqual(decoded, AppearanceOverrides(material: .glass))
     }
     func testDefaultThemeIsBloomWithSolidSurface() {
-        XCTAssertEqual(ShiftAppearanceSelection().style, .bloom)
+        XCTAssertEqual(ElsepinAppearanceSelection().style, .bloom)
         XCTAssertEqual(AppearanceOverrides().material, .solid)
         XCTAssertEqual(AppearanceOverrides().material(for: .bloom), .solid)
     }
@@ -37,7 +37,7 @@ final class AppearancePolicyTests: XCTestCase {
         let legacy = Data(#"{"material":"theme","font":"serif","textSize":"large"}"#.utf8)
         let restored = try JSONDecoder().decode(AppearanceOverrides.self, from: legacy)
         XCTAssertEqual(restored.material, .solid)
-        for style in ShiftVisualStyle.allCases {
+        for style in ElsepinVisualStyle.allCases {
             XCTAssertEqual(restored.material(for: style), .solid)
         }
         let encoded = try JSONEncoder().encode(restored)
@@ -51,10 +51,10 @@ final class AppearancePolicyTests: XCTestCase {
         }
     }
     func testRetiredAbyssThemeLoadsAsBloom() throws {
-        XCTAssertEqual(ShiftVisualStyle(storedValue: "abyss"), .bloom)
-        XCTAssertEqual(try JSONDecoder().decode(ShiftVisualStyle.self, from: Data("\"abyss\"".utf8)), .bloom)
-        XCTAssertThrowsError(try JSONDecoder().decode(ShiftVisualStyle.self, from: Data("\"unknown\"".utf8)))
-        XCTAssertNil(ShiftVisualStyle.allCases.first { $0.rawValue == "abyss" })
+        XCTAssertEqual(ElsepinVisualStyle(storedValue: "abyss"), .bloom)
+        XCTAssertEqual(try JSONDecoder().decode(ElsepinVisualStyle.self, from: Data("\"abyss\"".utf8)), .bloom)
+        XCTAssertThrowsError(try JSONDecoder().decode(ElsepinVisualStyle.self, from: Data("\"unknown\"".utf8)))
+        XCTAssertNil(ElsepinVisualStyle.allCases.first { $0.rawValue == "abyss" })
     }
     func testResetIncludesOverridesWithoutClearingNetworkBackoff() {
         XCTAssertTrue(AppResetRules.settingKeys.contains(AppearanceOverrides.defaultsKey))

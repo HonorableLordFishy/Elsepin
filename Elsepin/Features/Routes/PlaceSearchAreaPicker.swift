@@ -25,16 +25,16 @@ struct PlaceSearchAreaPicker: View {
                 MapLocationSearch(center: nil) { coordinate in
                     let selected = MKCoordinateRegion(center: coordinate, latitudinalMeters: 12_000, longitudinalMeters: 12_000)
                     region = selected; position = .region(selected)
-                }.padding(12).background(ShiftCanvas())
+                }.padding(12).background(ElsepinCanvas())
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     Text("Move or zoom the map to set the search area.")
-                        .shiftSupportingText()
+                        .elsepinSupportingText()
                         .multilineTextAlignment(.center)
                     Button("Use this area") { onChoose(region); dismiss() }
-                        .buttonStyle(ShiftActionStyle(compact: true)).disabled(!region.searchBounds.isValid)
-                }.padding(.horizontal, 16).padding(.vertical, 10).background(ShiftCanvas())
+                        .buttonStyle(ElsepinActionStyle(compact: true)).disabled(!region.searchBounds.isValid)
+                }.padding(.horizontal, 16).padding(.vertical, 10).background(ElsepinCanvas())
             }
             .navigationTitle("Search area").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }

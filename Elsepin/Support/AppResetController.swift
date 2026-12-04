@@ -14,7 +14,7 @@ final class AppResetController: ObservableObject {
         AppResetRules.canReset(hasSession: session.hasSession,
             busy: session.isBusy || session.reliability.running,
             setupWorkerRunning: LocationEngine.setupCheckIsRunning || PairOnDeviceService.nativeWorkOutstanding,
-            iconChanging: ShiftIconController.shared.changing)
+            iconChanging: ElsepinIconController.shared.changing)
     }
 
     func perform(_ scope: AppResetScope, session: SpoofSession, pairing: PairingStore,
@@ -70,7 +70,7 @@ final class AppResetController: ObservableObject {
                     UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
                     UNUserNotificationCenter.current().removeAllDeliveredNotifications()
                 }
-            case .icon: try await ShiftIconController.shared.restoreDefaultForReset()
+            case .icon: try await ElsepinIconController.shared.restoreDefaultForReset()
             case .pairingAndSetup:
                 try pairing.removePairing()
                 for key in AppResetRules.setupKeys { UserDefaults.standard.removeObject(forKey: key) }

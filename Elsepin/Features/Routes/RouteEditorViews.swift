@@ -39,13 +39,13 @@ struct RoutePracticeSheet: View {
     private var shouldPlay: Bool { scenePhase == .active && preview.isPlaying }
 
     var body: some View {
-        ShiftEditorContainer {
+        ElsepinEditorContainer {
             ScrollView {
             VStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("Preview only", systemImage: "eye").font(.headline)
                     Text("The orange dot follows the route. Previewing leaves your location unchanged.")
-                        .shiftSupportingText(.footnote)
+                        .elsepinSupportingText(.footnote)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal)
@@ -72,7 +72,7 @@ struct RoutePracticeSheet: View {
             }
             .padding(.bottom)
             }
-            .shiftScreen().loggedNavigationTitle("Route preview")
+            .elsepinScreen().loggedNavigationTitle("Route preview")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task(id: shouldPlay) {
@@ -147,7 +147,7 @@ struct RoutePracticeSheet: View {
                 }.buttonStyle(.plain)
             }
             Text("The preview includes planned stops and leg settings. It skips connection delays and movement smoothing.")
-                .shiftSupportingText(.footnote)
+                .elsepinSupportingText(.footnote)
         }
     }
 }
@@ -156,7 +156,7 @@ struct RouteWaypointEditor: View {
     let route: PlannedRoute
     let onSave: (RoutePoint, RoutePoint, [TripWaypoint]) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.shiftEditorEmbedded) private var embedded
+    @Environment(\.elsepinEditorEmbedded) private var embedded
     @State private var start: RoutePoint
     @State private var finish: RoutePoint
     @State private var stops: [TripWaypoint]
@@ -183,13 +183,13 @@ struct RouteWaypointEditor: View {
         + [Handle(id: Self.endID, label: "F", point: finish)]
     }
     var body: some View {
-        ShiftEditorContainer {
+        ElsepinEditorContainer {
             VStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(addingStop ? "Tap the map to add a stop" : "Drag the start, finish, or a numbered stop")
                         .font(.subheadline.weight(.semibold))
                     if !addingStop {
-                        Text("Tap Done to update the directions.").shiftSupportingText(.footnote)
+                        Text("Tap Done to update the directions.").elsepinSupportingText(.footnote)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -234,7 +234,7 @@ struct RouteWaypointEditor: View {
                 Text("The orange dashed line shows stop order. Reorder or remove stops in the timeline after saving.")
                     .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
             }.padding(.bottom)
-            .shiftScreen().loggedNavigationTitle("Edit route on map").navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle("Edit route on map").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -284,7 +284,7 @@ struct RouteWaypointEditor: View {
 struct RouteSectionChoiceSheet: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
-    @Environment(\.shiftEditorEmbedded) private var embedded
+    @Environment(\.elsepinEditorEmbedded) private var embedded
     @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let original: RouteLegChoice
@@ -313,7 +313,7 @@ struct RouteSectionChoiceSheet: View {
         _mode = State(initialValue: choice.mode); _speed = State(initialValue: choice.speedMPH)
     }
     var body: some View {
-        ShiftEditorContainer {
+        ElsepinEditorContainer {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(title).font(.subheadline).foregroundStyle(.secondary)
@@ -353,7 +353,7 @@ struct RouteSectionChoiceSheet: View {
                     SpeedSlider(mph: $speed, mode: mode)
                 }.padding(20).frame(maxWidth: 600).frame(maxWidth: .infinity)
             }
-            .shiftScreen().loggedNavigationTitle("Leg movement").navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle("Leg movement").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {

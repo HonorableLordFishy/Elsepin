@@ -11,7 +11,7 @@ struct RoutePlaceSearchSheet: View {
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.shiftEditorEmbedded) private var embedded
+    @Environment(\.elsepinEditorEmbedded) private var embedded
     @StateObject private var completer = PlaceSearchCompleter()
     @State private var query = ""
     @State private var resolvingSuggestion: PlaceSearchSuggestion.ID?
@@ -50,7 +50,7 @@ struct RoutePlaceSearchSheet: View {
     }
 
     var body: some View {
-        ShiftEditorContainer {
+        ElsepinEditorContainer {
             List {
                 if query.isEmpty {
                     if allowsDeviceOrigin || session.defaultRouteOrigin != nil || session.pin != nil {
@@ -132,11 +132,11 @@ struct RoutePlaceSearchSheet: View {
                             .accessibilityIdentifier("placeSearch.suggestion")
                         }
                     }
-                    if let resultNote, searchResults?.isEmpty == false { Text(resultNote).shiftSupportingText() }
+                    if let resultNote, searchResults?.isEmpty == false { Text(resultNote).elsepinSupportingText() }
                     Button("Search for “\(query)”", action: searchAll)
                         .disabled(isResolving || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                if let error { Text(error).shiftSupportingText() }
+                if let error { Text(error).elsepinSupportingText() }
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .top, spacing: 0) {
@@ -144,7 +144,7 @@ struct RoutePlaceSearchSheet: View {
                     RouteSearchField(query: $query, focused: $searchFocused,
                                      prompt: "Saved name, address, or place", submit: searchAll)
                     areaControls
-                }.background(ShiftCanvas())
+                }.background(ElsepinCanvas())
             }
             .onAppear {
                 completer.setRegion(searchArea ?? nearbyRegion, required: searchArea != nil)
@@ -161,7 +161,7 @@ struct RoutePlaceSearchSheet: View {
                 resultNote = nil
                 error = nil
             }
-            .shiftSettingsScreen().loggedNavigationTitle(title)
+            .elsepinSettingsScreen().loggedNavigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancelSearch(); dismiss() } } } }
             .sheet(item: $selectedPlace, onDismiss: finishPlaceAction) { result in
@@ -275,7 +275,7 @@ struct RoutePlaceSearchSheet: View {
                         }
                     }
                 }
-                if places.count > 20 { Text("Find more pins in Library.").shiftSupportingText() }
+                if places.count > 20 { Text("Find more pins in Library.").elsepinSupportingText() }
             }
         }
         if onChooseTrip != nil, !library.isReady {
@@ -549,7 +549,7 @@ private struct DeviceOriginSheet: View {
                     Text(session.hasSession
                          ? "Use the location saved before spoofing. Your session stays active."
                          : "Use your iPhone’s latest location.")
-                        .shiftSupportingText()
+                        .elsepinSupportingText()
                     ForegroundTimeline { context in
                         if let fix = session.deviceLocationFix,
                            session.hasSession || context.timeIntervalSince(fix.timestamp) < 30 {
@@ -579,7 +579,7 @@ private struct DeviceOriginSheet: View {
                     }
                 }
             }
-            .shiftScreen().loggedNavigationTitle("Device location").navigationBarTitleDisplayMode(.inline)
+            .elsepinScreen().loggedNavigationTitle("Device location").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task(id: scenePhase) {
                 guard scenePhase == .active else { session.cancelDeviceLocationRefresh(); return }

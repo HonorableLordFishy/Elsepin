@@ -9,7 +9,7 @@ struct SessionSettingsSections: View {
     @EnvironmentObject private var preferences: SessionPreferences
     var body: some View {
         if category == .activity {
-            Section("Preview") { ShiftActivityPreview() }.listRowBackground(Color.clear)
+            Section("Preview") { ElsepinActivityPreview() }.listRowBackground(Color.clear)
             Section {
                 Toggle(isOn: $preferences.liveActivities) {
                     Label("Enable Live Activities", systemImage: "platter.filled.top.iphone")
@@ -19,29 +19,29 @@ struct SessionSettingsSections: View {
                 if !preferences.liveActivities {
                     Text("Turn on Live Activities to customize the Lock Screen and Dynamic Island.")
                 }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section("Lock Screen") {
                 Toggle("Hide location name", isOn: $preferences.hideLocation)
                 Toggle("Show route progress", isOn: $preferences.lockScreenProgress)
-            }.shiftSettingsRows().disabled(!preferences.liveActivities)
+            }.elsepinSettingsRows().disabled(!preferences.liveActivities)
             Section("Dynamic Island") {
                 Toggle("Hide location name", isOn: $preferences.hideIslandLocation)
                 Toggle("Show route progress", isOn: $preferences.islandProgress)
                 Toggle("Show update timer", isOn: $preferences.islandTimer)
-            }.shiftSettingsRows().disabled(!preferences.liveActivities)
+            }.elsepinSettingsRows().disabled(!preferences.liveActivities)
             Section {
                 Toggle("Show Find My iPhone status", isOn: $preferences.showFindMyStatus)
                 Toggle("Show Life360 status", isOn: $preferences.showLife360Status)
             } header: { Text("Service status") } footer: {
                 Text("Hiding a status keeps its checks running. Manage checks in Find My & Life360.")
-            }.shiftSettingsRows().disabled(!preferences.liveActivities)
+            }.elsepinSettingsRows().disabled(!preferences.liveActivities)
             Section {
                 SettingsHelp(lines: [
                     "Touch and hold the Dynamic Island for details. iOS decides where the activity appears.",
                     "Use the map’s tag button to name a spot within about 5 meters. For a larger place, open Areas in the Library.",
                     "These names appear only in Elsepin."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
         if category == .warnings {
             Section {
@@ -63,7 +63,7 @@ struct SessionSettingsSections: View {
                     "Elsepin warns you when it detects a connection problem. It can only check while iOS lets it run.",
                     "Focus or notification settings can silence warnings. A reminder never stops your session."
                 ])
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
         if category == .connection {
             Section("Connection checks") {
@@ -72,7 +72,7 @@ struct SessionSettingsSections: View {
                 }.frame(minHeight: 44)
                 Text("Updates Elsepin’s connection status, Live Activity, and Dynamic Island. Shorter intervals use more battery. Apple’s Find My refresh timing is separate.")
                     .font(.footnote).foregroundStyle(.secondary)
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section("Status") {
                 ForegroundTimeline { _ in
                     LabeledContent("Connection") {
@@ -96,13 +96,13 @@ struct SessionSettingsSections: View {
                             Link("Open LocalDevVPN", destination: LocalDevVPN.enableURL)
                         } footer: {
                             Text("To reconnect, join Wi-Fi or a hotspot and enable LocalDevVPN. Return to Elsepin to retry or stop.")
-                        }.shiftSettingsRows()
+                        }.elsepinSettingsRows()
                     }
-                    .shiftSettingsScreen()
+                    .elsepinSettingsScreen()
                     .navigationTitle("Connection help")
                     .navigationBarTitleDisplayMode(.inline)
                 }
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
     }
 
@@ -121,7 +121,7 @@ struct ActivityAvailabilityRow: View {
 }
 
 /// Static samples respond to preferences without starting an activity or timer.
-private struct ShiftActivityPreview: View {
+private struct ElsepinActivityPreview: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @State private var onIsland = false
 

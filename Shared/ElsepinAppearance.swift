@@ -1,11 +1,11 @@
 import Foundation
 
 /// Interface style and Home Screen artwork deliberately have separate storage.
-enum ShiftVisualStyle: String, CaseIterable, Identifiable, Sendable {
+enum ElsepinVisualStyle: String, CaseIterable, Identifiable, Sendable {
     case glacier, afterhours, porcelain, ion, ember, bloom, blueprint, titanium
-    static let defaultStyle = ShiftVisualStyle.bloom
+    static let defaultStyle = ElsepinVisualStyle.bloom
     /// Retired themes map to the current default so old backups and saved choices still load.
-    static let retiredStyles: [String: ShiftVisualStyle] = ["abyss": .bloom]
+    static let retiredStyles: [String: ElsepinVisualStyle] = ["abyss": .bloom]
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
     var detail: String {
@@ -62,7 +62,7 @@ enum ShiftVisualStyle: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Lenient on read so backups and widget snapshots from retired themes still load.
-extension ShiftVisualStyle: Codable {
+extension ElsepinVisualStyle: Codable {
     init(from decoder: Decoder) throws {
         let raw = try decoder.singleValueContainer().decode(String.self)
         guard let style = Self.resolve(raw) else {
@@ -76,7 +76,7 @@ extension ShiftVisualStyle: Codable {
     }
 }
 
-enum ShiftIconDesign: String, CaseIterable, Codable, Identifiable, Sendable {
+enum ElsepinIconDesign: String, CaseIterable, Codable, Identifiable, Sendable {
     case glacier, afterhours, porcelain
     case ionJumpgate, titaniumJumpgate, prismJumpgate, emberSwitchpath
     var id: String { rawValue }
@@ -91,9 +91,9 @@ enum ShiftIconDesign: String, CaseIterable, Codable, Identifiable, Sendable {
     }
     // Asset identifiers must not depend on a localized display title.
     var assetStem: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
-    var finishes: [ShiftIconFinish] {
+    var finishes: [ElsepinIconFinish] {
         switch self {
-        case .glacier, .afterhours, .porcelain: return ShiftIconFinish.allCases
+        case .glacier, .afterhours, .porcelain: return ElsepinIconFinish.allCases
         case .ionJumpgate, .titaniumJumpgate, .prismJumpgate, .emberSwitchpath: return [.standard]
         }
     }
@@ -101,15 +101,15 @@ enum ShiftIconDesign: String, CaseIterable, Codable, Identifiable, Sendable {
     static let additions: [Self] = [.ionJumpgate, .titaniumJumpgate, .prismJumpgate, .emberSwitchpath]
 }
 
-enum ShiftIconFinish: String, CaseIterable, Codable, Identifiable, Sendable {
+enum ElsepinIconFinish: String, CaseIterable, Codable, Identifiable, Sendable {
     case standard, dark, tinted
     var id: String { rawValue }
     var title: String { self == .standard ? "Default" : rawValue.capitalized }
 }
 
-struct ShiftIconSelection: Codable, Equatable, Hashable, Identifiable, Sendable {
-    var design: ShiftIconDesign = .prismJumpgate
-    var finish: ShiftIconFinish = .standard
+struct ElsepinIconSelection: Codable, Equatable, Hashable, Identifiable, Sendable {
+    var design: ElsepinIconDesign = .prismJumpgate
+    var finish: ElsepinIconFinish = .standard
     var id: String { design.rawValue + "." + finish.rawValue }
     var assetName: String {
         if design == .glacier && finish == .standard { return "AppIcon" }
@@ -119,7 +119,7 @@ struct ShiftIconSelection: Codable, Equatable, Hashable, Identifiable, Sendable 
     var previewName: String { "ShiftIcon-" + design.assetStem + "-" + finish.title }
     var title: String { design.finishes.count == 1 ? design.title : design.title + " · " + finish.title }
     static var all: [Self] {
-        ShiftIconDesign.allCases.flatMap { design in design.finishes.map { Self(design: design, finish: $0) } }
+        ElsepinIconDesign.allCases.flatMap { design in design.finishes.map { Self(design: design, finish: $0) } }
     }
     // UIKit's completion and SpringBoard's installed-name read can arrive in either order.
     func changeSucceeded(reportedError: Bool, installedName: String?) -> Bool {
@@ -132,16 +132,16 @@ struct ShiftIconSelection: Codable, Equatable, Hashable, Identifiable, Sendable 
     }
 }
 
-struct ShiftAppearanceSelection: Codable, Equatable, Sendable {
-    var style: ShiftVisualStyle = ShiftVisualStyle.defaultStyle
-    var icon: ShiftIconSelection = .init()
+struct ElsepinAppearanceSelection: Codable, Equatable, Sendable {
+    var style: ElsepinVisualStyle = ElsepinVisualStyle.defaultStyle
+    var icon: ElsepinIconSelection = .init()
     static let styleKey = "shift.visualStyle"
     static let iconKey = "shift.appIcon"
-    init(style: ShiftVisualStyle = ShiftVisualStyle.defaultStyle, icon: ShiftIconSelection = .init()) {
+    init(style: ElsepinVisualStyle = ElsepinVisualStyle.defaultStyle, icon: ElsepinIconSelection = .init()) {
         self.style = style; self.icon = icon
     }
     init(defaults: UserDefaults) {
-        style = ShiftVisualStyle(storedValue: defaults.string(forKey: Self.styleKey))
-        icon = defaults.string(forKey: Self.iconKey).flatMap { value in ShiftIconSelection.all.first { $0.id == value } } ?? .init()
+        style = ElsepinVisualStyle(storedValue: defaults.string(forKey: Self.styleKey))
+        icon = defaults.string(forKey: Self.iconKey).flatMap { value in ElsepinIconSelection.all.first { $0.id == value } } ?? .init()
     }
 }

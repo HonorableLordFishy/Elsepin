@@ -14,7 +14,7 @@ struct DeveloperLogExportSection: View {
     var body: some View {
         Section {
             Text("Developer logs include exact locations. Record one when you need to investigate a specific problem.")
-                .shiftSupportingText()
+                .elsepinSupportingText()
             Toggle("Record developer log", isOn: $recording)
                 .onChange(of: recording) { _, value in
                     DeveloperLogStore.shared.setEnabled(value)
@@ -60,7 +60,7 @@ struct DeveloperLogExportSection: View {
             ])
         } header: { Text("Developer log") } footer: {
             Text("Logs stay on this iPhone and reset every 48 hours. Export a copy to share it.")
-        }.shiftSettingsRows()
+        }.elsepinSettingsRows()
         .task { summary = await DeveloperLogStore.shared.summary() }
         .loggedConfirmationDialog("Export a developer log?", isPresented: $confirmExport, titleVisibility: .visible) {
             Button("Prepare log") {

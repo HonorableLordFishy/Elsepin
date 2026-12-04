@@ -12,7 +12,7 @@ struct JourneyCard: View {
             ForegroundTimeline { context in
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
-                        ShiftRowIcon(symbol: session.travelMode.icon)
+                        ElsepinRowIcon(symbol: session.travelMode.icon)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(route.destination.name).font(.system(.title3, design: .rounded, weight: .bold)).lineLimit(2)
                             Text(trip.state.title).font(.caption).foregroundStyle(.secondary)
@@ -98,7 +98,7 @@ struct RoutePlaybackControls: View {
                             .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
                     }
-                    .buttonStyle(ShiftActionStyle())
+                    .buttonStyle(ElsepinActionStyle())
                     .disabled(!session.canEditRouteMovement || session.journey?.state == .pausing || (session.routePaused && session.effectivePhase != .active))
                 }
                 Button {
@@ -109,7 +109,7 @@ struct RoutePlaybackControls: View {
                         .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
                 }
-                .buttonStyle(ShiftActionStyle(kind: .secondary))
+                .buttonStyle(ElsepinActionStyle(kind: .secondary))
                 .disabled(session.isBusy || session.routeStopping)
                 if includeStopSpoofing && session.hasSession {
                     StopSpoofingButton {
@@ -126,7 +126,7 @@ struct RoutePlaybackControls: View {
                     Text("**End route** holds the last location.")
                     Text("**Stop spoofing** asks iOS to restore your real location.")
                 }
-                .shiftSupportingText(.footnote)
+                .elsepinSupportingText(.footnote)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !compact && session.routeStopping {

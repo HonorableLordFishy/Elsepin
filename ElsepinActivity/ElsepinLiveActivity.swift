@@ -6,7 +6,7 @@ import WidgetKit
 struct ElsepinActivityBundle: WidgetBundle {
     var body: some Widget {
         ElsepinLiveActivity()
-        ShiftLocationWidget()
+        ElsepinLocationWidget()
         ElsepinFavoriteWidget()
         ElsepinLibraryWidget()
     }
@@ -115,7 +115,7 @@ private struct ActivityHeaderStatus: View {
                     pairing: PairingActivity(stage: .code, code: "001234", now: .now))
     SessionSnapshot(phase: .active, startedAt: .now, lastConfirmedAt: .now, lowPower: false,
                     journey: JourneyActivity(state: .moving, progress: 0.42, remainingMetres: 960, estimatedArrival: nil),
-                    visualStyle: ShiftVisualStyle.ion.rawValue)
+                    visualStyle: ElsepinVisualStyle.ion.rawValue)
     SessionSnapshot(phase: .unverified, startedAt: .now, lowPower: false)
 }
 #endif

@@ -13,10 +13,10 @@ struct UsualSpeedsSettingsView: View {
                 }
             } footer: {
                 Text("Applies throughout Elsepin. Switching units keeps your actual speed and saved trips unchanged.")
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             Section {
                 Text("Your presets set the speed for new routes and the joystick. Saved routes keep their speeds.").font(.footnote).foregroundStyle(.secondary)
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
             ForEach(TravelMode.allCases) { mode in
                 Section {
                     HStack {
@@ -29,15 +29,15 @@ struct UsualSpeedsSettingsView: View {
                                              set: { session.setUsualSpeedMPH($0, for: mode) }), mode: mode)
                     Text("Allowed range: \(preferences.speedUnit.rangeLabel(for: mode))")
                         .font(.caption).foregroundStyle(.secondary)
-                }.shiftSettingsRows()
+                }.elsepinSettingsRows()
             }
             Section {
                 Button("Restore starting presets") { restorePresets = true }
             } footer: {
                 Text(TravelMode.allCases.map { "\($0.title) \(preferences.speedUnit.formatted(mph: UsualSpeedRules.value(for: $0, stored: [:])))" }.joined(separator: " · "))
-            }.shiftSettingsRows()
+            }.elsepinSettingsRows()
         }
-        .shiftSettingsScreen().loggedNavigationTitle("Usual speeds")
+        .elsepinSettingsScreen().loggedNavigationTitle("Usual speeds")
         .navigationBarTitleDisplayMode(.inline)
         .loggedConfirmationDialog("Restore starting speed presets?", isPresented: $restorePresets, titleVisibility: .visible) {
             Button("Restore presets") { session.restoreStartingUsualSpeeds() }

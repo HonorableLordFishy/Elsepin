@@ -1,16 +1,16 @@
 import SwiftUI
 
-struct ShiftCanvas: View {
-    @Environment(\.shiftVisualStyle) private var style
-    var body: some View { ShiftPalette.color(.canvas, style: style).ignoresSafeArea() }
+struct ElsepinCanvas: View {
+    @Environment(\.elsepinVisualStyle) private var style
+    var body: some View { ElsepinPalette.color(.canvas, style: style).ignoresSafeArea() }
 }
 
-struct ShiftScreen: ViewModifier {
+struct ElsepinScreen: ViewModifier {
     @Environment(\.interfaceScale) private var scale
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .background { ShiftCanvas() }
+            .background { ElsepinCanvas() }
             .listStyle(.insetGrouped)
             .listRowSpacing(8)
             .listSectionSpacing(20 + scale.extraTextSpacing)
@@ -19,8 +19,8 @@ struct ShiftScreen: ViewModifier {
     }
 }
 
-private struct ShiftTitle: ViewModifier {
-    @Environment(\.shiftVisualStyle) private var style
+private struct ElsepinTitle: ViewModifier {
+    @Environment(\.elsepinVisualStyle) private var style
     let role: Font.TextStyle
     let fallbackWeight: Font.Weight
 
@@ -35,27 +35,27 @@ private struct ShiftTitle: ViewModifier {
     }
 }
 
-private struct ShiftSupportingText: ViewModifier {
+private struct ElsepinSupportingText: ViewModifier {
     let font: Font
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
 
     @ViewBuilder func body(content: Content) -> some View {
         content.font(font)
             .lineSpacing(style == .bloom ? 2 : 0)
-            .foregroundStyle(ShiftPalette.color(.muted, style: style))
+            .foregroundStyle(ElsepinPalette.color(.muted, style: style))
     }
 }
 
 extension View {
-    func shiftTitle(_ role: Font.TextStyle = .title2, fallbackWeight: Font.Weight = .bold) -> some View {
-        modifier(ShiftTitle(role: role, fallbackWeight: fallbackWeight))
+    func elsepinTitle(_ role: Font.TextStyle = .title2, fallbackWeight: Font.Weight = .bold) -> some View {
+        modifier(ElsepinTitle(role: role, fallbackWeight: fallbackWeight))
     }
-    func shiftSupportingText(_ font: Font = .subheadline) -> some View {
-        modifier(ShiftSupportingText(font: font))
+    func elsepinSupportingText(_ font: Font = .subheadline) -> some View {
+        modifier(ElsepinSupportingText(font: font))
     }
 }
 
-struct ShiftRowIcon: View {
+struct ElsepinRowIcon: View {
     let symbol: String
     var body: some View {
         Image(systemName: symbol).font(.body.weight(.medium))
@@ -66,8 +66,8 @@ struct ShiftRowIcon: View {
     }
 }
 
-struct ShiftActionStyle: ButtonStyle {
-    @Environment(\.shiftVisualStyle) private var style
+struct ElsepinActionStyle: ButtonStyle {
+    @Environment(\.elsepinVisualStyle) private var style
     enum Kind: Equatable { case primary, secondary, destructive }
     var kind: Kind = .primary
     // Pilot on the map's action buttons before extending this behavior elsewhere.
@@ -114,21 +114,21 @@ struct ShiftActionStyle: ButtonStyle {
 }
 
 extension View {
-    func shiftScreen() -> some View { modifier(ShiftScreen()) }
+    func elsepinScreen() -> some View { modifier(ElsepinScreen()) }
 }
 
 // Content uses opaque surfaces; glass is reserved for floating map controls.
-struct ShiftSettingsCanvas: View {
-    var body: some View { ShiftCanvas().allowsHitTesting(false).accessibilityHidden(true) }
+struct ElsepinSettingsCanvas: View {
+    var body: some View { ElsepinCanvas().allowsHitTesting(false).accessibilityHidden(true) }
 }
 
-struct ShiftSettingsScreen: ViewModifier {
+struct ElsepinSettingsScreen: ViewModifier {
     @Environment(\.interfaceScale) private var scale
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
     func body(content: Content) -> some View {
         content
             .scrollContentBackground(.hidden)
-            .background { ShiftSettingsCanvas() }
+            .background { ElsepinSettingsCanvas() }
             .listStyle(.insetGrouped)
             .listRowSpacing(style == .afterhours ? 6 : 0)
             .listSectionSpacing((style == .porcelain ? 28 : 24) + scale.extraTextSpacing)
@@ -138,32 +138,32 @@ struct ShiftSettingsScreen: ViewModifier {
     }
 }
 
-private struct ShiftSettingsRowSurface: View {
-    @Environment(\.shiftVisualStyle) private var style
-    var body: some View { ShiftPalette.color(style == .porcelain ? .canvas : .surface, style: style) }
+private struct ElsepinSettingsRowSurface: View {
+    @Environment(\.elsepinVisualStyle) private var style
+    var body: some View { ElsepinPalette.color(style == .porcelain ? .canvas : .surface, style: style) }
 }
 
 extension View {
-    func shiftSettingsScreen() -> some View { modifier(ShiftSettingsScreen()) }
-    func shiftSettingsRows() -> some View {
-        listRowBackground(ShiftSettingsRowSurface())
+    func elsepinSettingsScreen() -> some View { modifier(ElsepinSettingsScreen()) }
+    func elsepinSettingsRows() -> some View {
+        listRowBackground(ElsepinSettingsRowSurface())
             .listRowSeparatorTint(Color.primary.opacity(0.10))
     }
 }
 
-struct ShiftSettingsCard<Content: View>: View {
-    @Environment(\.shiftVisualStyle) private var style
+struct ElsepinSettingsCard<Content: View>: View {
+    @Environment(\.elsepinVisualStyle) private var style
     private let content: Content
     init(@ViewBuilder content: () -> Content) { self.content = content() }
     var body: some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(ShiftPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
+            .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous))
     }
 }
 
-struct ShiftSettingsIcon: View {
-    @Environment(\.shiftVisualStyle) private var style
+struct ElsepinSettingsIcon: View {
+    @Environment(\.elsepinVisualStyle) private var style
     let symbol: String
     var color: Color = ElsepinTheme.accent
     var body: some View {
@@ -177,7 +177,7 @@ struct ShiftSettingsIcon: View {
     }
 }
 
-struct ShiftSettingsPressStyle: ButtonStyle {
+struct ElsepinSettingsPressStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -186,7 +186,7 @@ struct ShiftSettingsPressStyle: ButtonStyle {
     }
 }
 
-struct ShiftAcknowledgmentsView: View {
+struct ElsepinAcknowledgmentsView: View {
     private var notices: String {
         guard let url = Bundle.main.url(forResource: "OpenSourceNotices", withExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8) else {
@@ -197,30 +197,30 @@ struct ShiftAcknowledgmentsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                ShiftSignature()
+                ElsepinSignature()
                 Text("Built on open source").font(.title2.weight(.bold))
                 Text(notices).font(.footnote).textSelection(.enabled)
             }.frame(maxWidth: 700, alignment: .leading).padding(24).frame(maxWidth: .infinity)
-        }.background { ShiftCanvas() }
+        }.background { ElsepinCanvas() }
             .loggedNavigationTitle("Acknowledgments").navigationBarTitleDisplayMode(.inline)
     }
 }
 
-private struct ShiftEditorEmbeddedKey: EnvironmentKey { static let defaultValue = false }
+private struct ElsepinEditorEmbeddedKey: EnvironmentKey { static let defaultValue = false }
 extension EnvironmentValues {
-    var shiftEditorEmbedded: Bool {
-        get { self[ShiftEditorEmbeddedKey.self] }
-        set { self[ShiftEditorEmbeddedKey.self] = newValue }
+    var elsepinEditorEmbedded: Bool {
+        get { self[ElsepinEditorEmbeddedKey.self] }
+        set { self[ElsepinEditorEmbeddedKey.self] = newValue }
     }
 }
 
 /// Editors can be pushed in a route workflow or opened independently in Library.
-struct ShiftEditorContainer<Content: View>: View {
-    @Environment(\.shiftEditorEmbedded) private var embedded
+struct ElsepinEditorContainer<Content: View>: View {
+    @Environment(\.elsepinEditorEmbedded) private var embedded
     @ViewBuilder var content: () -> Content
     var body: some View {
         // Native Back also owns interactive edge-pop. Never hide it in a pushed editor.
         if embedded { content() }
-        else { NavigationStack { content().environment(\.shiftEditorEmbedded, true) } }
+        else { NavigationStack { content().environment(\.elsepinEditorEmbedded, true) } }
     }
 }

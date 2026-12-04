@@ -17,7 +17,7 @@ struct RecentlyDeletedView: View {
         List {
             Section {
                 if visibleItems.isEmpty {
-                    Text("Nothing recently deleted").shiftSupportingText()
+                    Text("Nothing recently deleted").elsepinSupportingText()
                 }
                 ForEach(visibleItems) { item in
                     if selecting {
@@ -55,7 +55,7 @@ struct RecentlyDeletedView: View {
 #endif
         }
         .onDisappear { sweep = nil; rowFrames = [:] }
-        .shiftScreen().loggedNavigationTitle("Recently Deleted").navigationBarTitleDisplayMode(.inline)
+        .elsepinScreen().loggedNavigationTitle("Recently Deleted").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(selecting ? "Done" : "Select") {
@@ -82,7 +82,7 @@ struct RecentlyDeletedView: View {
                     }.frame(minHeight: 44).disabled(!bin.canEdit)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                     .font(.subheadline.weight(.semibold)).padding(.horizontal, 20)
-                    .background(ShiftCanvas())
+                    .background(ElsepinCanvas())
             }
         }
         .onAppear { bin.prune() }

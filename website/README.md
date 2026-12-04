@@ -24,7 +24,7 @@ contains unexpected files, move that export aside for inspection and rebuild.
 
 ## Product truth
 
-- `Shared/ShiftAppearance.swift`: theme colors and default (Bloom).
+- `Shared/ElsepinAppearance.swift`: theme colors and default (Bloom).
 - `Shared/AppearancePolicy.swift`: theme-owned light/dark mode, Glacier following
   the device, and solid/glass material. Native typography is fixed; the old website
   font picker was inaccurate and is removed.

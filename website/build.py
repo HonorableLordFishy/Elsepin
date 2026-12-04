@@ -30,7 +30,7 @@ PUBLIC_FILES = ['index.html', 'styles.css', 'app.js', 'guide.html', 'privacy.htm
 
 
 def catalog():
-    source = (ROOT / 'Shared/ShiftAppearance.swift').read_text(encoding='utf-8')
+    source = (ROOT / 'Shared/ElsepinAppearance.swift').read_text(encoding='utf-8')
     palettes = re.findall(r'case \.(\w+):\s*light = \[([^]]+)\]\s*night = \[([^]]+)\]', source)
     assert len(palettes) == 8, 'Update the catalog parser when the palette format changes.'
     themes = []
@@ -52,7 +52,7 @@ def catalog():
         title = re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', entry['design'])
         if entry['finish'] != 'Default': title += ' · ' + entry['finish']
         icons.append(dict(id=entry['preview'].replace('ShiftIcon-', 'ElsepinIcon-'), title=title))
-    default = re.search(r'static let defaultStyle = ShiftVisualStyle\.(\w+)', source).group(1)
+    default = re.search(r'static let defaultStyle = ElsepinVisualStyle\.(\w+)', source).group(1)
     product = json.loads((ROOT / 'Brand/product.json').read_text(encoding='utf-8'))
     assert product['defaultTheme'] == default, 'Brand inventory must match the native theme default.'
     return dict(themes=themes, icons=icons, defaults=dict(theme=default, icon=icons[0]['id'], material='solid'))

@@ -35,7 +35,7 @@ def check(project_path=None):
     assert entries[0]['asset'] == 'AppIconPrismJumpgate'
     settings = (ROOT / 'project.yml').read_text(encoding='utf-8')
     project = project_path.read_text(encoding='utf-8') if project_path else None
-    source = (ROOT / 'Shared/ShiftAppearance.swift').read_text(encoding='utf-8')
+    source = (ROOT / 'Shared/ElsepinAppearance.swift').read_text(encoding='utf-8')
     automatic_assets = {'AppIconIonJumpgate', 'AppIconTitaniumJumpgate', 'AppIconPrismJumpgate', 'AppIconEmberSwitchpath'}
     rendition_count = 0
     for entry in entries:

@@ -217,8 +217,8 @@ private struct PrivacyCoverView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
-                ShiftAppMark()
-                    .environment(\.shiftIconDesign, preferences.iconSelection.design)
+                ElsepinAppMark()
+                    .environment(\.elsepinIconDesign, preferences.iconSelection.design)
                     .foregroundStyle(ink(.accent))
                     .frame(width: 64, height: 64)
                     .accessibilityHidden(true)
@@ -264,8 +264,8 @@ private struct PrivacyCoverView: View {
         .background { ink(.canvas).ignoresSafeArea() }
     }
 
-    private func ink(_ role: ShiftVisualStyle.Ink) -> Color {
-        ShiftPalette.color(role, style: preferences.visualStyle, dark: true)
+    private func ink(_ role: ElsepinVisualStyle.Ink) -> Color {
+        ElsepinPalette.color(role, style: preferences.visualStyle, dark: true)
     }
 }
 

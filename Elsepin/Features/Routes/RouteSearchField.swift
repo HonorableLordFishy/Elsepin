@@ -7,7 +7,7 @@ struct RouteSearchField: View {
     @FocusState.Binding var focused: Bool
     let prompt: String
     let submit: () -> Void
-    @Environment(\.shiftVisualStyle) private var style
+    @Environment(\.elsepinVisualStyle) private var style
 
     var body: some View {
         HStack(spacing: 10) {
@@ -26,8 +26,8 @@ struct RouteSearchField: View {
         }
         .padding(.leading, 12).padding(.trailing, query.isEmpty ? 12 : 0)
         .frame(minHeight: 44)
-        .background(ShiftPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 14))
+        .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 14))
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(ShiftCanvas())
+        .background(ElsepinCanvas())
     }
 }

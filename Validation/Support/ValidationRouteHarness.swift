@@ -511,7 +511,7 @@ struct ValidationRouteHarness: View {
                 refreshSnapshot()
             }) {
                 RoutePlannerSheet().environmentObject(driver.planner)
-                    .environment(\.shiftEditorEmbedded, true)
+                    .environment(\.elsepinEditorEmbedded, true)
                     .environment(\.dynamicTypeSize, ValidationFixture.largeText ? .accessibility5 : typeSize)
             }
             .task {
