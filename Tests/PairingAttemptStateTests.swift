@@ -74,6 +74,41 @@ final class PairingAttemptStateTests: XCTestCase {
         XCTAssertEqual(retry.cancel(), 5678)
     }
 
+    func testClassifiesNativeSRPAuthenticationErrorWithoutMatchingLogs() {
+        XCTAssertTrue(PairingAttemptState.isSRPAuthenticationFailure(
+            code: 103, subCode: 6, message: "Unknown pairing error"))
+        XCTAssertTrue(PairingAttemptState.isSRPAuthenticationFailure(
+            code: 0, subCode: 0, message: "RemotePairing(SrpAuthFailed)"))
+        XCTAssertFalse(PairingAttemptState.isSRPAuthenticationFailure(
+            code: 103, subCode: 5, message: "Pair verify failed"))
+        XCTAssertFalse(PairingAttemptState.isSRPAuthenticationFailure(
+            code: 1, subCode: 0, message: "SRP client proof verification failed (wrong PIN?)"))
+    }
+
+    func testRejectedPINQueuesOnlyOneFreshHandshakeAfterWorkerCleanup() {
+        let revision = UUID()
+        var attempt = PairingAttemptState()
+        XCTAssertTrue(attempt.queueSRPRetry())
+        XCTAssertFalse(attempt.queueSRPRetry())
+        XCTAssertFalse(attempt.canRestartAfterCleanup(startingRevision: revision, currentRevision: revision))
+        XCTAssertFalse(attempt.canInstall(startingRevision: revision, currentRevision: revision))
+        attempt.finish()
+        XCTAssertTrue(attempt.canRestartAfterCleanup(startingRevision: revision, currentRevision: revision))
+        XCTAssertFalse(attempt.canRestartAfterCleanup(startingRevision: revision, currentRevision: UUID()))
+
+        var replacement = PairingAttemptState(allowsSRPRetry: false)
+        XCTAssertFalse(replacement.queueSRPRetry())
+    }
+
+    func testCancellingWhileClosingPreventsTheFreshHandshake() {
+        let revision = UUID()
+        var attempt = PairingAttemptState()
+        XCTAssertTrue(attempt.queueSRPRetry())
+        _ = attempt.cancel()
+        attempt.finish()
+        XCTAssertFalse(attempt.canRestartAfterCleanup(startingRevision: revision, currentRevision: revision))
+    }
+
     func testZeroPortCannotStartCancellationConnection() {
         var attempt = PairingAttemptState()
         _ = attempt.cancel()

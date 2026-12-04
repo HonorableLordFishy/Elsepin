@@ -28,8 +28,29 @@ struct PairingAttemptState {
     private(set) var finished = false
     private var listeningPort: UInt16?
     private var wakeRequested = false
+    private let allowsSRPRetry: Bool
+    private var queuedSRPRetry = false
 
-    var acceptsCallbacks: Bool { !cancelled && !finished }
+    init(allowsSRPRetry: Bool = true) {
+        self.allowsSRPRetry = allowsSRPRetry
+    }
+
+    var acceptsCallbacks: Bool { !cancelled && !finished && !queuedSRPRetry }
+
+    static func isSRPAuthenticationFailure(code: Int32, subCode: Int32, message: String) -> Bool {
+        // idevice's FFI reports RemotePairing / SrpAuthFailed as 103 / 6.
+        (code == 103 && subCode == 6) || message == "RemotePairing(SrpAuthFailed)"
+    }
+
+    mutating func queueSRPRetry() -> Bool {
+        guard acceptsCallbacks, allowsSRPRetry else { return false }
+        queuedSRPRetry = true
+        return true
+    }
+
+    func canRestartAfterCleanup(startingRevision: UUID, currentRevision: UUID) -> Bool {
+        queuedSRPRetry && finished && !cancelled && startingRevision == currentRevision
+    }
 
     mutating func listening(on port: UInt16) -> UInt16? {
         guard !finished, port != 0 else { return nil }

@@ -63,6 +63,10 @@ final class PairOnDeviceService: ObservableObject {
     }
 
     func start(pairingStore: PairingStore, preferences: SessionPreferences) {
+        start(pairingStore: pairingStore, preferences: preferences, allowsSRPRetry: true)
+    }
+
+    private func start(pairingStore: PairingStore, preferences: SessionPreferences, allowsSRPRetry: Bool) {
         guard !isBusy else { return }
         DeveloperLogStore.shared.record("pairing_start_requested")
         // A pairing file can be imported from another screen or via Open In.
@@ -81,7 +85,7 @@ final class PairOnDeviceService: ObservableObject {
                     if !Self.workerGate.isBusy {
                         self.restartTask = nil
                         self.phase = .idle
-                        self.start(pairingStore: pairingStore, preferences: preferences)
+                        self.start(pairingStore: pairingStore, preferences: preferences, allowsSRPRetry: allowsSRPRetry)
                         return
                     }
                 }
@@ -97,7 +101,8 @@ final class PairOnDeviceService: ObservableObject {
         debugPort = nil
         // A distinct box per attempt prevents a late native callback from an old
         // attempt attaching itself to a new attempt after Cancel/Retry.
-        let box = PairCallbackBox(pairingStore: pairingStore)
+        let box = PairCallbackBox(pairingStore: pairingStore, preferences: preferences,
+                                  allowsSRPRetry: allowsSRPRetry)
         box.owner = self
         callbackBox = box
 
@@ -126,8 +131,11 @@ final class PairOnDeviceService: ObservableObject {
         worker = Thread {
             defer {
                 box.nativeWork.end()
-                Self.workerGate.end()
-                DispatchQueue.main.async { box.workerFinished() }
+                DispatchQueue.main.async {
+                    box.workerFinished()
+                    Self.workerGate.end()
+                    box.owner?.nativeWorkerFinished(box)
+                }
             }
             autoreleasepool {
                 Self.runBlockingAccept(outputPath: outputPath, box: box)
@@ -231,6 +239,41 @@ final class PairOnDeviceService: ObservableObject {
             title: "Elsepin paired",
             body: "RPPairing is ready. Connect LocalDevVPN, then teleport."
         )
+    }
+
+    private func handleNativeFailure(_ message: String, srpAuthenticationFailed: Bool, box: PairCallbackBox) {
+        guard callbackBox === box, box.state.acceptsCallbacks else { return }
+        if srpAuthenticationFailed, case .awaitingPIN = phase, box.state.queueSRPRetry() {
+            phase = .stopping
+            pin = nil
+            debugPort = nil
+            finishActivity()
+            clearPINNotification()
+            advertiser.stop()
+            endKeepAlive()
+            DeveloperLogStore.shared.record("pairing_fresh_handshake_requested")
+            return
+        }
+        if srpAuthenticationFailed {
+            handleFailure("Settings did not accept the pairing code. Start again and enter the new six-digit code in the second prompt.")
+        } else {
+            handleFailure(message)
+        }
+    }
+
+    private func nativeWorkerFinished(_ box: PairCallbackBox) {
+        guard callbackBox === box else { return }
+        worker = nil
+        guard case .stopping = phase else { return }
+        guard let store = box.pairingStore, let preferences = box.preferences,
+              box.state.canRestartAfterCleanup(startingRevision: box.startingRevision,
+                                               currentRevision: store.revision) else {
+            handleFailure("The pairing attempt changed while it was closing. Return to Elsepin and start again.")
+            return
+        }
+        teardown()
+        phase = .idle
+        start(pairingStore: store, preferences: preferences, allowsSRPRetry: false)
     }
 
     fileprivate func handleFailure(_ message: String) {
@@ -342,8 +385,12 @@ final class PairOnDeviceService: ObservableObject {
             } else {
                 message = "Unknown pairing error (\(err.pointee.code))"
             }
+            let srpAuthenticationFailed = PairingAttemptState.isSRPAuthenticationFailure(
+                code: err.pointee.code, subCode: err.pointee.sub_code, message: message)
             idevice_error_free(err)
-            DispatchQueue.main.async { box.owner?.handleFailure(message) }
+            DispatchQueue.main.async {
+                box.owner?.handleNativeFailure(message, srpAuthenticationFailed: srpAuthenticationFailed, box: box)
+            }
             return
         }
 
@@ -385,14 +432,17 @@ final class PairOnDeviceService: ObservableObject {
 final class PairCallbackBox {
     weak var owner: PairOnDeviceService?
     weak var pairingStore: PairingStore?
+    weak var preferences: SessionPreferences?
     let startingRevision: UUID
     let stagedURL: URL
     nonisolated let nativeWork = AppResetWorkGate()
-    var state = PairingAttemptState()
+    var state: PairingAttemptState
     private var wakeup: NWConnection?
 
-    init(pairingStore: PairingStore) {
+    init(pairingStore: PairingStore, preferences: SessionPreferences, allowsSRPRetry: Bool) {
         self.pairingStore = pairingStore
+        self.preferences = preferences
+        state = PairingAttemptState(allowsSRPRetry: allowsSRPRetry)
         startingRevision = pairingStore.revision
         stagedURL = PairingFileImport.StagingSource.onDevice.stagedURL(
             in: pairingStore.pairingURL.deletingLastPathComponent())
