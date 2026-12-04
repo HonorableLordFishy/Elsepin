@@ -13,7 +13,11 @@ struct DraftPathAlternative {
     let fallback: RouteLegChoice
     var movementEdits: [UUID: RouteLegChoice]
 
-    var actionTitle: String { isPrevious ? "Restore previous path" : "Use recalculated path" }
+    func actionTitle(for leg: UUID) -> String? {
+        guard let selected = routes.first(where: { $0.id == selectedID }) else { return nil }
+        let family = selected.pathFamily(to: leg)
+        return isPrevious ? "Restore previous \(family)" : "Use recalculated \(family)"
+    }
 }
 
 struct PreparedRoute: Identifiable {

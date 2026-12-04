@@ -37,6 +37,30 @@ final class LibraryBackupTests: XCTestCase {
         invalid.trips[0].travelSections?[0].speedMPH = 200.01
         XCTAssertThrowsError(try LibraryBackup.decode(JSONEncoder().encode(invalid)))
     }
+    func testFavoriteTripRoundTripsPathFamiliesIndependentlyOfMovement() throws {
+        var backup = fixture()
+        let track = try XCTUnwrap(RouteTrack(backup.trips[0].points))
+        let middle = track.length / 2
+        backup.trips[0].favorite = true
+        backup.trips[0].source = .mixedModes
+        backup.trips[0].pathSpans = [
+            .init(startMetres: 0, endMetres: middle, source: .walkingForCycling(fallback: true)),
+            .init(startMetres: middle, endMetres: track.length, source: .apple(.driving))
+        ]
+        let trip = try XCTUnwrap(LibraryBackup.decode(backup.encoded()).trips.first)
+        let spans = try XCTUnwrap(trip.pathSpans)
+        XCTAssertTrue(trip.isFavorite)
+        XCTAssertEqual(trip.mode, .eBike)
+        XCTAssertEqual(trip.stops, backup.trips[0].stops)
+        XCTAssertEqual(trip.points, backup.trips[0].points)
+        XCTAssertEqual(RoutePathSpan.familyTitle(in: spans, for: 0...middle, fallback: trip.source), "Walk/Run path")
+        XCTAssertEqual(RoutePathSpan.familyTitle(in: spans, for: middle...track.length, fallback: trip.source), "Drive path")
+        XCTAssertEqual(RoutePathSpan.familyTitle(in: spans, for: 0...track.length, fallback: trip.source), "Mixed path")
+        backup.trips[0].pathSpans = nil
+        let legacy = try LibraryBackup.decode(backup.encoded()).trips[0]
+        XCTAssertNil(legacy.pathSpans)
+        XCTAssertEqual(legacy.source.familyTitle, "Mixed path")
+    }
     func testLegacySettingsShortcutImportsWithoutRestoringRetiredButton() throws {
         var backup = fixture()
         backup.preferences?.shortcuts = [.saved, .settings, .joystick]

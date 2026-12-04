@@ -309,6 +309,7 @@ struct SavedTrip: Identifiable, Codable, Equatable {
     var folder: String? = nil
     var arrival: ArrivalChoice? = nil
     var favorite: Bool? = nil
+    var pathSpans: [RoutePathSpan]? = nil
     var isFavorite: Bool { favorite ?? false }
 
     func duplicated(existingNames: Set<String>, now: Date = Date()) -> Self {
@@ -341,6 +342,7 @@ struct SavedTrip: Identifiable, Codable, Equatable {
               Set(instructions.map(\.id)).count == instructions.count,
               instructions.allSatisfy({ $0.endDistance.isFinite && $0.endDistance >= 0 && $0.endDistance <= track.length + 1 }) else { return nil }
         if let travelSections, !RouteTravelSection.valid(travelSections, length: track.length) { return nil }
+        if let pathSpans, !RoutePathSpan.valid(pathSpans, length: track.length) { return nil }
         return track
     }
 }

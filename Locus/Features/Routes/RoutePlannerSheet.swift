@@ -233,6 +233,7 @@ struct RoutePlannerSheet: View {
             .navigationDestination(item: $editingSection) { item in
                 RouteSectionChoiceSheet(title: item.title, choice: item.choice,
                                         keepsExactPath: route?.source.isAutomatic == false,
+                                        pathFamily: planner.selectedRoute?.pathFamily(to: item.id),
                                         alternatePathTitle: alternatePathTitle(for: item)) { choice, path, switchPath in
                     pendingSectionChoice = (item, choice, path, switchPath)
                 }
@@ -265,8 +266,11 @@ struct RoutePlannerSheet: View {
                 TextField("Trip name", text: $tripName)
                 Button("Cancel", role: .cancel) { }
                 Button("Save") {
-                    if let route, library.save(route: route, name: tripName, mode: displayMode,
-                        speed: displaySpeed, smooth: displaySmooth, arrival: hasJourney ? session.arrivalChoice : planner.draftArrival, replacingID: hasJourney ? session.activeSavedTripID : planner.editingTripID) {
+                    if let route, library.save(route: route, name: tripName,
+                        mode: hasJourney ? route.travelSections.first?.mode ?? displayMode : displayMode,
+                        speed: hasJourney ? route.travelSections.first?.speedMPH ?? displaySpeed : displaySpeed,
+                        smooth: displaySmooth, arrival: hasJourney ? session.arrivalChoice : planner.draftArrival,
+                        favorite: true, replacingID: hasJourney ? session.activeSavedTripID : planner.editingTripID) {
                         if let id = library.lastSavedID {
                             if hasJourney { session.rememberSavedTrip(id, routeID: route.id) }
                             else { planner.editingTripID = id; planner.renameRoute(tripName) }
@@ -428,13 +432,6 @@ struct RoutePlannerSheet: View {
                     Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel("Stop and route options")
             }
-            if !hasJourney, let alternate = planner.pathAlternative {
-                Button(alternate.actionTitle, systemImage: alternate.isPrevious ? "arrow.uturn.backward" : "arrow.uturn.forward") {
-                    planner.switchDraftPath()
-                }.frame(minHeight: 44)
-                    .accessibilityHint("Switches the route geometry and keeps your movement settings.")
-                    .accessibilityIdentifier("planner.switchPath")
-            }
         } header: { Text("Stops") }
         .buttonStyle(.borderless)
         .disabled(!hasJourney && planner.isLoading)
@@ -528,7 +525,7 @@ struct RoutePlannerSheet: View {
     private func alternatePathTitle(for item: SectionEdit) -> String? {
         guard item.routeID == planner.selectedID, let alternate = planner.pathAlternative,
               alternate.legID == nil || alternate.legID == item.id else { return nil }
-        return alternate.actionTitle
+        return alternate.actionTitle(for: item.id)
     }
 
     private func timelineLegChoices(to place: TimelinePlace, previousMetres: Double?) -> [RouteLegChoice] {
@@ -879,7 +876,7 @@ struct RoutePlannerSheet: View {
         if planner.savesToLibraryOnCompletion, let route {
             guard library.save(route: route, name: route.name, mode: displayMode,
                 speed: displaySpeed, smooth: displaySmooth, arrival: planner.draftArrival,
-                favorite: false, replacingID: planner.editingTripID) else {
+                favorite: true, replacingID: planner.editingTripID) else {
                 planner.error = library.error
                 planner.discardPreparedRoute()
                 return

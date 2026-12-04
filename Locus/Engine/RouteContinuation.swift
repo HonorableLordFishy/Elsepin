@@ -44,6 +44,17 @@ enum RouteContinuation {
         let instructions = RouteInstruction.forRepeat(original: original.instructions, source: original.source,
             connector: connector.map { ($0.instructions, $0.source) }, initialGap: initialGap,
             offset: offset, totalDistance: track.length)
+        let sourceSpans = original.pathSpans.isEmpty
+            ? [RoutePathSpan(startMetres: 0, endMetres: original.track.length, source: original.source)]
+            : original.pathSpans
+        var pathSpans = sourceSpans.map {
+            RoutePathSpan(startMetres: $0.startMetres + offset, endMetres: $0.endMetres + offset, source: $0.source)
+        }
+        if offset > 0 {
+            pathSpans.insert(RoutePathSpan(startMetres: 0, endMetres: offset,
+                                           source: connector?.source ?? .drawn), at: 0)
+        }
+        pathSpans[pathSpans.count - 1].endMetres = track.length
         return PlannedRoute(name: "Repeat \(original.name)", origin: start, destination: original.destination,
             coordinates: track.points.map(\.coordinate), track: track,
             source: connector.map { $0.source == original.source ? original.source : .mixedModes } ?? original.source, distance: track.length,
@@ -51,7 +62,8 @@ enum RouteContinuation {
                 ? "First follows new directions to the start, then repeats the saved path. Review the full connecting path before Start route."
                 : "Repeats the exact path from its start."],
             appleTravelTime: nil, instructions: instructions, calculatedAt: Date(), stops: stops,
-            storedMode: mode, travelSections: sections)
+            storedMode: mode, travelSections: sections,
+            pathSpans: RoutePathSpan.valid(pathSpans, length: track.length) ? pathSpans : [])
     }
     enum ContinuationError: LocalizedError {
         case noPath, alreadyAtStart, tooManySections

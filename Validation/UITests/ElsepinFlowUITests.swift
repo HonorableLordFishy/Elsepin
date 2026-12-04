@@ -619,14 +619,22 @@ final class ElsepinFlowUITests: XCTestCase {
         openCafeLeg("Reopen recalculated leg")
         let choice = app.switches["leg.switchPath"]
         XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(choice.label, "Restore previous Walk/Run path")
+        XCTAssertEqual(app.staticTexts["leg.pathFamily"].label, "Drive path")
         routeControl(choice).tap()
         app.buttons["Done"].tap()
-        XCTAssertEqual(routeControl(app.buttons["planner.switchPath"]).label, "Use recalculated path")
+        XCTAssertFalse(app.buttons["planner.switchPath"].exists)
+        openCafeLeg("Open restored leg")
+        XCTAssertEqual(app.switches["leg.switchPath"].label, "Use recalculated Drive path")
+        XCTAssertEqual(app.staticTexts["leg.pathFamily"].label, "Walk/Run path")
+        app.buttons["Done"].tap()
         saveRouteChanges()
         closeRoute()
 
         let result = try savedSnapshot()
         let saved = try XCTUnwrap(result["saved"] as? [String: Any])
+        XCTAssertEqual(saved["favorite"] as? Bool, true)
+        XCTAssertEqual(result["count"] as? Int, original["count"] as? Int)
         XCTAssertEqual(result["directionsRequests"] as? Int, requests + 1)
         XCTAssertEqual(try XCTUnwrap(saved["points"] as? NSArray), points)
         let legs = try XCTUnwrap(saved["travelSections"] as? [[String: Any]])
@@ -1761,9 +1769,9 @@ final class ElsepinFlowUITests: XCTestCase {
 
         relaunchWithEverydayData()
         openLibrary()
-        let routes = app.buttons["Routes"].firstMatch
-        XCTAssertTrue(routes.waitForExistence(timeout: 10))
-        routes.tap()
+        let favorites = app.buttons["Favorites"].firstMatch
+        XCTAssertTrue(favorites.waitForExistence(timeout: 10))
+        favorites.tap()
         let saved = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Drawn path")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 10))
         XCTAssertTrue(saved.isHittable)
@@ -2258,19 +2266,35 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(instruction.waitForExistence(timeout: 10))
         app.buttons["session.pause"].tap()
         instruction.tap()
-        let future = app.buttons["directions.review.2"]
+        let future = app.buttons["directions.step.2"]
         XCTAssertTrue(future.waitForExistence(timeout: 5))
         future.tap()
         XCTAssertTrue(app.steppers["directions.leadTime"].exists)
         let confirm = app.buttons["directions.confirmJump"]
-        XCTAssertTrue(confirm.isEnabled)
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: confirm)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        XCTAssertEqual(confirm.label, "Jump 4 seconds before this step")
         confirm.tap()
         XCTAssertTrue(instruction.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Undo last route jump"].waitForExistence(timeout: 8))
         XCTAssertEqual(instruction.label, "Turn right onto Observatory Path")
         instruction.tap()
-        XCTAssertTrue(app.staticTexts["directions.step.0"].exists)
-        XCTAssertEqual(app.staticTexts["map.fullRouteInstruction"].label, "Turn right onto Observatory Path")
+        let earlier = app.buttons["map.fullRouteInstruction"]
+        XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+        XCTAssertEqual(earlier.label, "Turn right onto Observatory Path")
+        earlier.tap()
+        XCTAssertTrue(app.staticTexts["Earlier on the route"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["directions.jumpPosition"].exists)
+        app.navigationBars["Jump before step"].buttons["Directions"].tap()
+        XCTAssertTrue(earlier.waitForExistence(timeout: 5))
+        XCTAssertEqual(earlier.label, "Turn right onto Observatory Path")
+        earlier.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [
+            XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: confirm)
+        ], timeout: 5), .completed)
+        confirm.tap()
+        XCTAssertTrue(instruction.waitForExistence(timeout: 10))
+        XCTAssertEqual(instruction.label, "Turn left onto Riverside Walk")
     }
 
     func testDarkAccessibilityFallbackPaused() {

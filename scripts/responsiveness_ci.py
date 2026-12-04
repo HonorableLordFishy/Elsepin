@@ -46,6 +46,11 @@ FOCUSES = {
         FLOW + "testSavedLegModeAndCustomSpeedsSurviveReopening",
         FLOW + "testDrawnRouteAndCustomLegSurviveRelaunch",
     ],
+    "route-editing-directions": [
+        FLOW + "testRestorePreviousPathAfterReopeningKeepsNewSpeed",
+        FLOW + "testTurnByTurnPreviewAndStepDistanceAtLargestText",
+        FLOW + "testReviewAndJumpBeforeUpcomingTurn",
+    ],
     "regressions": [
         FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",
         FLOW + "testMovingPauseResumeAndStop",

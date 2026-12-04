@@ -9,6 +9,7 @@ enum DrawnPathEdit {
         let scale = new.length / old.length
         var result = original
         result.points = new.points
+        result.pathSpans = nil
         result.stops = original.stops.map { stop in
             var copy = stop; copy.metres = min(new.length, stop.metres * scale); return copy
         }

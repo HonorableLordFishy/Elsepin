@@ -197,6 +197,9 @@ private final class ValidationRouteDriver: ObservableObject {
             let choice = choices[id] ?? .init(mode: mode, speedMPH: speed)
             return RouteTravelSection(id: id, startMetres: boundaries[index], endMetres: boundaries[index + 1], mode: choice.mode, speedMPH: choice.speedMPH)
         }
+        result.pathSpans = result.travelSections.map {
+            RoutePathSpan(startMetres: $0.startMetres, endMetres: $0.endMetres, source: .apple($0.mode.routeNetwork))
+        }
         return [result]
     }
     let trip: SavedTrip
@@ -205,7 +208,9 @@ private final class ValidationRouteDriver: ObservableObject {
         var route = ValidationFixture.route
         route.stops = [RouteStop(name: "Test cafe", metres: route.track.length / 3, waitSeconds: 90),
                        RouteStop(name: "Test pond", metres: route.track.length * 2 / 3, waitSeconds: 30)]
-        trip = route.savedTrip(name: "Test saved walk", mode: .walk, speed: 1.4, smooth: true, arrival: .stay)
+        var saved = route.savedTrip(name: "Test saved walk", mode: .walk, speed: 1.4, smooth: true, arrival: .stay)
+        saved.source = .apple(.walking)
+        trip = saved
     }
 
     func savedTripWithMixedFirstLeg() -> SavedTrip {
@@ -271,6 +276,9 @@ private final class ValidationRouteDriver: ObservableObject {
               "Saved leg did not request the chosen directions", failures: &failures)
         if let recalculated = planner.selectedRoute {
             let cafeID = stops[0].id
+            check(recalculated.pathFamily(to: cafeID) == "Drive path"
+                    && planner.pathAlternative?.actionTitle(for: cafeID) == "Restore previous Walk/Run path",
+                  "Mixed itinerary labeled the leg by movement or route-wide source", failures: &failures)
             check(recalculated.track.points != trip.points && planner.pathAlternative?.legID == cafeID,
                   "Leg recalculation did not preserve an identifiable earlier path", failures: &failures)
             planner.setWait(cafeID, seconds: 110, signal: nil)
@@ -293,6 +301,9 @@ private final class ValidationRouteDriver: ObservableObject {
             planner.discardDraft()
             planner.editPreparedRoute()
             check(planner.pathAlternative?.isPrevious == false, "Reopening discarded the recalculated path", failures: &failures)
+            check(planner.selectedRoute?.pathFamily(to: cafeID) == "Walk/Run path"
+                    && planner.pathAlternative?.actionTitle(for: cafeID) == "Use recalculated Drive path",
+                  "Restoring geometry lost the path family", failures: &failures)
             planner.switchDraftPath()
             check(planner.selectedID == recalculated.id && planner.selectedRoute?.track.points == recalculated.track.points
                     && planner.selectedRoute?.instructions == recalculated.instructions && planner.selectedRoute?.source == recalculated.source

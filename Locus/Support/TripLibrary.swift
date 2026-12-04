@@ -136,7 +136,8 @@ final class TripLibrary: ObservableObject {
             mode: mode, speedMPH: mode.clampedSpeedMPH(speed), smoothMovement: smooth,
             originName: route.origin.name, destinationName: route.destination.name, points: route.track.points,
             source: route.source, instructions: route.instructions, stops: route.stops, calculatedAt: route.calculatedAt,
-            travelSections: route.travelSections.isEmpty ? nil : route.travelSections, arrival: arrival)
+            travelSections: route.travelSections.isEmpty ? nil : route.travelSections, arrival: arrival,
+            pathSpans: route.pathSpans.isEmpty ? nil : route.pathSpans)
         guard trip.isValid else { error = "This trip could not be saved. Check the route and stops."; return false }
         if let replacingIndex {
             trip.id = trips[replacingIndex].id
@@ -336,7 +337,7 @@ extension SavedTrip {
             track: track, source: source, distance: track.length,
             notices: ["Saved path. Directions are not recalculated when you open this trip."],
             appleTravelTime: nil, instructions: instructions, calculatedAt: calculatedAt, stops: stops, storedMode: mode,
-            travelSections: travelSections ?? [])
+            travelSections: travelSections ?? [], pathSpans: pathSpans ?? [])
     }
 }
 
@@ -345,6 +346,7 @@ extension PlannedRoute {
         SavedTrip(name: String(name.prefix(120)), mode: mode, speedMPH: mode.clampedSpeedMPH(speed),
             smoothMovement: smooth, originName: origin.name, destinationName: destination.name,
             points: track.points, source: source, instructions: instructions, stops: stops,
-            calculatedAt: calculatedAt, travelSections: travelSections.isEmpty ? nil : travelSections, arrival: arrival)
+            calculatedAt: calculatedAt, travelSections: travelSections.isEmpty ? nil : travelSections, arrival: arrival,
+            pathSpans: pathSpans.isEmpty ? nil : pathSpans)
     }
 }

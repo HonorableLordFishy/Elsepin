@@ -939,7 +939,7 @@ final class SpoofSession: ObservableObject {
                         journey?.state = RouteRefreshPolicy.stateAfterPause(paused: routePaused, writeInFlight: false,
                                                                            waitingAtStop: stopProgress.currentID != nil)
                         seek.trace.record("rejected", ["reason": "approach_already_passed"])
-                        lastError = "You've passed this jump point. Choose another upcoming step."
+                        lastError = "Your route position changed. Review the jump again."
                         publishActivity(force: true)
                         continue
                     }
@@ -1195,35 +1195,39 @@ final class SpoofSession: ObservableObject {
 
     func maneuverJumpTarget(routeID: UUID, generation: Int, stepIndex: Int, leadSeconds: Int) -> Double? {
         guard generation == commandGeneration, let route = activeRoute, route.id == routeID,
-              let journey, route.instructions.indices.contains(stepIndex),
+              journey != nil, route.instructions.indices.contains(stepIndex),
               let anchor = route.instructions[stepIndex].jumpAnchor(on: route.track, source: route.source,
-                  previousEnd: stepIndex == 0 ? 0 : route.instructions[stepIndex - 1].endDistance),
-              anchor.metres > journey.travelledMetres else { return nil }
+                  previousEnd: stepIndex == 0 ? 0 : route.instructions[stepIndex - 1].endDistance) else { return nil }
         // An accepted seek resets signal decisions. Use the route's stops and
         // active section speeds, including any speed overrides made during travel.
         let profile = route.jumpTimingCache.profile(routeID: route.id, track: route.track, mode: travelMode,
             speed: cruiseSpeed(for: travelMode), smooth: currentSmoothMovement, stops: route.stops, sections: route.travelSections)
-        guard let target = profile.metres(before: anchor.metres, leadSeconds: leadSeconds),
-              target > max(journey.travelledMetres, pendingRouteTarget ?? 0) else { return nil }
-        return target
+        return profile.metres(before: anchor.metres, leadSeconds: leadSeconds)
+    }
+
+    func canReviewManeuverJump(to target: Double, direction: RouteSeekDirection) -> Bool {
+        guard let travelled = journey?.travelledMetres,
+              direction.allows(target: target, from: travelled) else { return false }
+        return pendingRouteTarget.map { direction.allows(target: target, from: $0) } ?? true
     }
 
     func jumpBeforeManeuver(routeID: UUID, generation: Int, stepIndex: Int, leadSeconds: Int,
-                            reviewedMetres: Double, pairing: PairingStore) -> Bool {
+                            reviewedMetres: Double, direction: RouteSeekDirection, pairing: PairingStore) -> Bool {
         guard let target = maneuverJumpTarget(routeID: routeID, generation: generation,
-            stepIndex: stepIndex, leadSeconds: leadSeconds), abs(reviewedMetres - target) < 0.01 else { return false }
+            stepIndex: stepIndex, leadSeconds: leadSeconds), abs(reviewedMetres - target) < 0.01,
+              canReviewManeuverJump(to: target, direction: direction) else { return false }
         return seekRoute(RouteSeek(routeID: routeID, metres: target, expiresAt: Date().addingTimeInterval(30)),
-                         pairing: pairing, forwardOnly: true)
+                         pairing: pairing, direction: direction)
     }
 
     @discardableResult
     func seekRoute(_ selection: RouteSeek, pairing: PairingStore, trace suppliedTrace: RouteDiagnosticAttempt? = nil,
-                   forwardOnly: Bool = false) -> Bool {
+                   direction: RouteSeekDirection? = nil) -> Bool {
         let trace = suppliedTrace ?? RouteDiagnosticAttempt(kind: .marker, routeID: selection.routeID)
         trace.record("requested", ["metres": String(selection.metres), "epoch": String(epoch)])
         DeveloperLogStore.shared.record("route_jump_tapped", ["route": selection.routeID.uuidString, "metres": String(selection.metres)])
         guard let plan = activeRoute,
-              let accepted = AcceptedRouteSeek(selection, routeID: plan.id, now: Date(), forwardOnly: forwardOnly) else {
+              let accepted = AcceptedRouteSeek(selection, routeID: plan.id, now: Date(), direction: direction) else {
             trace.record("rejected", ["reason": "marker_expired_invalid_or_route_changed"])
             lastError = "This route marker expired. Hold the route again to choose a point."
             return false

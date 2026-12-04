@@ -290,6 +290,7 @@ struct RouteSectionChoiceSheet: View {
     let original: RouteLegChoice
     let onSave: (RouteLegChoice, RouteLegPathChoice, Bool) -> Void
     let keepsExactPath: Bool
+    let pathFamily: String?
     let alternatePathTitle: String?
     @Environment(\.dismiss) private var dismiss
     @State private var mode: TravelMode
@@ -302,10 +303,12 @@ struct RouteSectionChoiceSheet: View {
         RouteLegPathPolicy.needsChoice(from: original.mode, to: mode, exactPath: keepsExactPath)
     }
 
-    init(title: String, choice: RouteLegChoice, keepsExactPath: Bool = false, alternatePathTitle: String? = nil,
+    init(title: String, choice: RouteLegChoice, keepsExactPath: Bool = false,
+         pathFamily: String? = nil, alternatePathTitle: String? = nil,
          onSave: @escaping (RouteLegChoice, RouteLegPathChoice, Bool) -> Void) {
         self.title = title; original = choice; self.onSave = onSave
         self.keepsExactPath = keepsExactPath
+        self.pathFamily = pathFamily
         self.alternatePathTitle = alternatePathTitle
         _mode = State(initialValue: choice.mode); _speed = State(initialValue: choice.speedMPH)
     }
@@ -314,6 +317,11 @@ struct RouteSectionChoiceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(title).font(.subheadline).foregroundStyle(.secondary)
+                    if let pathFamily {
+                        Label(pathFamily, systemImage: "point.topleft.down.to.point.bottomright.curvepath")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("leg.pathFamily")
+                    }
                     VStack(spacing: 0) {
                         ForEach(TravelMode.allCases) { item in
                             Button { selectMode(item) } label: {
@@ -328,11 +336,7 @@ struct RouteSectionChoiceSheet: View {
                     if let alternatePathTitle {
                         Divider()
                         Toggle(isOn: $switchPath) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(alternatePathTitle).font(.subheadline.weight(.semibold))
-                                Text("Use this path with your selected mode and speed.")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
+                            Text(alternatePathTitle).font(.subheadline.weight(.semibold))
                         }.frame(minHeight: 44).tint(LocusTheme.accent)
                             .accessibilityIdentifier("leg.switchPath")
                     }

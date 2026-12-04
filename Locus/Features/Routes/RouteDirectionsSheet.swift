@@ -9,7 +9,7 @@ struct RouteDirectionsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @AccessibilityFocusState private var focusedStep: Int?
-    @State private var reviewingStep: Int?
+    @State private var reviewingStep: DirectionStepReview?
     @State private var openedAtCurrent = false
     @State private var visibleSteps: [Int] = []
 
@@ -72,8 +72,8 @@ struct RouteDirectionsSheet: View {
                     Button("Done") { dismiss() }.accessibilityIdentifier("map.closeRouteInstruction")
                 }
             }
-            .navigationDestination(item: $reviewingStep) { index in
-                ManeuverJumpReview(route: route, generation: generation, stepIndex: index, didJump: didJump)
+            .navigationDestination(item: $reviewingStep) { review in
+                ManeuverJumpReview(route: route, generation: generation, review: review, didJump: didJump)
             }
         }
     }
@@ -82,16 +82,35 @@ struct RouteDirectionsSheet: View {
         let step = route.instructions[index]
         let isCurrent = index == current
         let status = isCurrent ? "Current" : index < current ? "Past" : "Upcoming"
+        let identifier = isCurrent ? "map.fullRouteInstruction" : "directions.step.\(index)"
         let previousEnd = index == 0 ? 0 : route.instructions[index - 1].endDistance
+        let canReview = step.jumpAnchor(on: route.track, source: route.source, previousEnd: previousEnd) != nil
         return VStack(alignment: .leading, spacing: 6 + scale.extraTextSpacing) {
             Text(status).font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityHidden(true)
-            Text(step.text)
-                .font(isCurrent ? .title3.bold() : .body)
-                .foregroundStyle(index < current ? Color.secondary : .primary)
-                .fixedSize(horizontal: false, vertical: true)
+            if canReview {
+                Button {
+                    reviewingStep = DirectionStepReview(index: index, fromMetres: journey.travelledMetres)
+                } label: {
+                    HStack(spacing: 12) {
+                        stepTitle(step.text, current: isCurrent)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold))
+                            .accessibilityHidden(true)
+                    }.frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(step.text))
                 .accessibilityValue(Text(status))
+                .accessibilityHint("Review a jump before this step")
                 .accessibilityFocused($focusedStep, equals: index)
-                .accessibilityIdentifier(isCurrent ? "map.fullRouteInstruction" : "directions.step.\(index)")
+                .accessibilityIdentifier(identifier)
+            } else {
+                stepTitle(step.text, current: isCurrent)
+                    .foregroundStyle(index < current ? Color.secondary : .primary)
+                    .accessibilityValue(Text(status))
+                    .accessibilityFocused($focusedStep, equals: index)
+                    .accessibilityIdentifier(identifier)
+            }
             if isCurrent {
                 let hasDistance = step.usesStepDistance(routeSource: route.source)
                 let metres = hasDistance ? max(0, step.endDistance - journey.travelledMetres) : journey.remainingMetres
@@ -99,66 +118,78 @@ struct RouteDirectionsSheet: View {
                     .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                     .accessibilityIdentifier("map.fullRouteInstructionDistance")
             }
-            if index >= current,
-               let anchor = step.jumpAnchor(on: route.track, source: route.source, previousEnd: previousEnd),
-               anchor.metres > journey.travelledMetres {
-                Button {
-                    reviewingStep = index
-                } label: {
-                    Label("Jump before this step", systemImage: "arrow.up.forward")
-                        .font(.subheadline).frame(minHeight: 44)
-                }
-                .accessibilityHint(Text(step.text))
-                .accessibilityIdentifier("directions.review.\(index)")
-            }
         }
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private func stepTitle(_ title: String, current: Bool) -> some View {
+        Text(title).font(current ? .title3.bold() : .body)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.leading)
+    }
+}
+
+private struct DirectionStepReview: Hashable {
+    let index: Int
+    let fromMetres: Double
 }
 
 private struct ManeuverJumpReview: View {
     let route: PlannedRoute
     let generation: Int
-    let stepIndex: Int
+    let review: DirectionStepReview
     let didJump: () -> Void
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var pairing: PairingStore
+    @State private var selected: (lead: Int, metres: Double, direction: RouteSeekDirection)?
 
     var body: some View {
         let lead = preferences.turnJumpLeadSeconds
-        let target = session.maneuverJumpTarget(routeID: route.id, generation: generation, stepIndex: stepIndex, leadSeconds: lead)
+        let target = session.maneuverJumpTarget(routeID: route.id, generation: generation,
+                                                stepIndex: review.index, leadSeconds: lead)
+        let canConfirm = selected.map { selection in
+            selection.lead == lead && target.map { abs($0 - selection.metres) < 0.01 } == true &&
+                session.canReviewManeuverJump(to: selection.metres, direction: selection.direction)
+        } ?? false
         Form {
             Section {
-                Text(route.instructions[stepIndex].text).font(.headline)
+                Text(route.instructions[review.index].text).font(.headline)
                 Stepper(value: $preferences.turnJumpLeadSeconds, in: TurnJumpLead.range) {
                     LabeledContent("Lead time", value: "\(lead) seconds")
                 }
                 .accessibilityIdentifier("directions.leadTime")
-                if let target {
-                    Text("\(JourneyText.distance(target)) from the route start")
+                if let selected, selected.lead == lead {
+                    Text("\(JourneyText.distance(selected.metres)) from the route start")
                         .monospacedDigit()
                         .accessibilityIdentifier("directions.jumpPosition")
-                } else {
-                    Text("The jump point must be ahead of your current position.")
+                    if selected.direction == .backward { Text("Earlier on the route").font(.subheadline) }
+                }
+                if !canConfirm {
+                    Text("This point is no longer available. Choose another step or lead time.")
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
-            } footer: {
-                Text("Lead time estimates travel in motion. Speed changes and stop waits can affect when you reach the step.")
             }.shiftSettingsRows()
             Section {
-                Button("Jump here") {
-                    guard let target, session.jumpBeforeManeuver(routeID: route.id, generation: generation,
-                        stepIndex: stepIndex, leadSeconds: lead, reviewedMetres: target, pairing: pairing) else { return }
+                Button("Jump \(lead) seconds before this step") {
+                    guard canConfirm, let selected,
+                          session.jumpBeforeManeuver(routeID: route.id, generation: generation, stepIndex: review.index,
+                            leadSeconds: lead, reviewedMetres: selected.metres, direction: selected.direction,
+                            pairing: pairing) else { return }
                     didJump()
                 }
-                .disabled(target == nil || !session.canEditRouteMovement || !session.isSpoofing || !pairing.hasPairingFile)
+                .disabled(!canConfirm || !session.canEditRouteMovement || !session.isSpoofing || !pairing.hasPairingFile)
                 .accessibilityIdentifier("directions.confirmJump")
             }.shiftSettingsRows()
         }
         .shiftSettingsScreen()
         .navigationTitle("Jump before step")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: lead) {
+            selected = nil
+            guard let target, let direction = RouteSeekDirection(target: target, reviewedFrom: review.fromMetres) else { return }
+            selected = (lead, target, direction)
+        }
     }
 }

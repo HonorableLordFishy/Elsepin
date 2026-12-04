@@ -27,6 +27,7 @@ struct PlannedRoute: Identifiable {
     var stops: [RouteStop] = []
     var storedMode: TravelMode? = nil
     var travelSections: [RouteTravelSection] = []
+    var pathSpans: [RoutePathSpan] = []
     let geometry = PlannedRouteGeometry()
     let timingCache = RouteTimingCache()
     // A seek rerolls traffic lights. Reviewing an approach must not evict the
@@ -71,6 +72,12 @@ struct PlannedRoute: Identifiable {
     func supports(_ mode: TravelMode) -> Bool {
         if !travelSections.isEmpty { return RouteTravelSection.valid(travelSections, length: track.length) }
         return source.supports(mode) || storedMode == mode
+    }
+    func pathFamily(to stopID: UUID) -> String {
+        guard let range = RouteLegEditing.range(to: stopID, stops: stops, length: track.length) else {
+            return source.familyTitle
+        }
+        return RoutePathSpan.familyTitle(in: pathSpans, for: range, fallback: source)
     }
     func movingEstimate(mode: TravelMode, speed: Double, smooth: Bool, from metres: Double = 0, progress: RouteStopProgress? = nil) -> Double {
         timingCache.profile(routeID: id, track: track, mode: mode, speed: speed,
@@ -230,6 +237,7 @@ enum RouteBuilder {
         var points: [CLLocationCoordinate2D] = [], pauses: [RouteStop] = [], instructions: [RouteInstruction] = []
         var distance = 0.0
         var sections: [RouteTravelSection] = []
+        var pathSpans: [RoutePathSpan] = []
         var hasConnector = false
         for (index, candidate) in legs.enumerated() {
             guard let leg = candidate else {
@@ -252,6 +260,7 @@ enum RouteBuilder {
                     limit: distance + leg.track.length, from: leg.source))
             }
             distance += leg.track.length
+            pathSpans.append(RoutePathSpan(startMetres: sectionStart, endMetres: distance, source: leg.source))
             if !legChoices.isEmpty {
                 let choice = legChoices[ids[index]] ?? RouteLegChoice(mode: mode, speedMPH: mode.clampedSpeedMPH(defaultSpeedMPH ?? mode.defaultSpeedMPH))
                 sections.append(RouteTravelSection(id: ids[index], startMetres: sectionStart, endMetres: distance,
@@ -268,13 +277,15 @@ enum RouteBuilder {
         let source: RoutePathSource = actualLegs.allSatisfy({ $0.source == firstLeg.source }) ? firstLeg.source
             : (sections.contains(where: { $0.mode == .drive }) ? .mixedModes : .mixedCyclingWalking)
         if !sections.isEmpty { sections[sections.count - 1].endMetres = track.length }
+        pathSpans[pathSpans.count - 1].endMetres = track.length
         let boundedStops = pauses.map { RouteStop(id: $0.id, name: $0.name, metres: min(track.length, $0.metres), waitSeconds: $0.waitSeconds, signal: $0.signal) }
         var notices = Array(Set(actualLegs.flatMap(\.notices))).sorted()
         if !sections.isEmpty { notices.append("Optional section settings are on. Each section uses its own travel mode, speed, and matching directions.") }
         if hasConnector { notices.append("Short links of at most 25 metres join directions at stops.") }
         return [PlannedRoute(name: stops.isEmpty ? end.name : "\(stops.count) stops to \(end.name)", origin: start, destination: end,
             coordinates: track.points.map(\.coordinate), track: track, source: source, distance: track.length,
-            notices: notices, appleTravelTime: nil, instructions: instructions, calculatedAt: Date(), stops: boundedStops, travelSections: sections)]
+            notices: notices, appleTravelTime: nil, instructions: instructions, calculatedAt: Date(), stops: boundedStops,
+            travelSections: sections, pathSpans: pathSpans)]
     }
 
     static func mapRoutes(

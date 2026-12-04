@@ -281,3 +281,14 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus drive-speed --directory "$RUNNER_TEMP/drive-speed"
+      - name: Check route provenance and direction jumps
+        id: route_editing_directions
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus route-editing-directions --directory "$RUNNER_TEMP/route-editing-directions"
+      - name: Report bounded route editing and directions evidence
+        if: ${{ !cancelled() && steps.route_editing_directions.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus route-editing-directions --directory "$RUNNER_TEMP/route-editing-directions"

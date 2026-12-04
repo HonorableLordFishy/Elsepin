@@ -28,6 +28,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("regressions", "180", "240", 1200),
             ("selective-backup", "180", "900", 1200),
             ("drive-speed", "180", "240", 1200),
+            ("route-editing-directions", "180", "240", 1200),
         ):
             with self.subTest(focus=focus), tempfile.TemporaryDirectory() as temp:
                 with (patch.dict(os.environ, {"VALIDATION_SIMULATOR": "disposable-device"}),
@@ -60,6 +61,11 @@ class ResponsivenessRunTests(unittest.TestCase):
             ci.FLOW + "testJoystickUsesUsualSpeedsBetweenEditsAndRestarts",
             ci.FLOW + "testSavedLegModeAndCustomSpeedsSurviveReopening",
             ci.FLOW + "testDrawnRouteAndCustomLegSurviveRelaunch",
+        ])
+        self.assertEqual(selected_by_focus["route-editing-directions"], [
+            ci.FLOW + "testRestorePreviousPathAfterReopeningKeepsNewSpeed",
+            ci.FLOW + "testTurnByTurnPreviewAndStepDistanceAtLargestText",
+            ci.FLOW + "testReviewAndJumpBeforeUpcomingTurn",
         ])
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])

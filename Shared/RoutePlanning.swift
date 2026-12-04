@@ -114,6 +114,19 @@ enum RoutePathSource: Equatable, Codable {
         case .drawn, .gpx, .mixedCyclingWalking, .mixedModes: return nil
         }
     }
+    var familyTitle: String {
+        switch pathNetwork {
+        case .walking: return "Walk/Run path"
+        case .cycling: return "Cycle/E-bike path"
+        case .driving: return "Drive path"
+        case nil:
+            switch self {
+            case .drawn: return "Drawn path"
+            case .gpx: return "Imported path"
+            default: return "Mixed path"
+            }
+        }
+    }
     func playbackNote(mode: TravelMode) -> String? {
         if self == .mixedModes { return "This path includes sections with different travel modes." }
         if self == .mixedCyclingWalking { return "Some legs use walking paths. These may include steps or bike restrictions." }
@@ -124,6 +137,32 @@ enum RoutePathSource: Equatable, Codable {
             return "Keeping the \(network.title.lowercased()) at \(mode.title.lowercased()) speed."
         }
         return nil
+    }
+}
+
+/// Provider geometry spans are independent of movement edits and stop names.
+struct RoutePathSpan: Codable, Equatable {
+    let startMetres: Double
+    var endMetres: Double
+    let source: RoutePathSource
+
+    static func valid(_ spans: [Self], length: Double) -> Bool {
+        guard (1...22).contains(spans.count), length.isFinite, length > 0 else { return false }
+        var cursor = 0.0
+        for span in spans {
+            guard span.startMetres.isFinite, span.endMetres.isFinite,
+                  abs(span.startMetres - cursor) <= 0.05, span.endMetres > span.startMetres,
+                  span.endMetres <= length + 0.05 else { return false }
+            cursor = span.endMetres
+        }
+        return abs(cursor - length) <= 0.05
+    }
+
+    static func familyTitle(in spans: [Self], for range: ClosedRange<Double>, fallback: RoutePathSource) -> String {
+        let families = spans.filter { $0.startMetres < range.upperBound && $0.endMetres > range.lowerBound }
+            .map { $0.source.familyTitle }
+        guard let first = families.first else { return fallback.familyTitle }
+        return families.allSatisfy { $0 == first } ? first : "Mixed path"
     }
 }
 
@@ -143,19 +182,35 @@ enum RouteMovement {
 struct AcceptedRouteSeek: Equatable {
     let routeID: UUID
     let metres: Double
-    let forwardOnly: Bool
+    let direction: RouteSeekDirection?
 
-    init?(_ preview: RouteSeek, routeID: UUID?, now: Date, forwardOnly: Bool = false) {
+    init?(_ preview: RouteSeek, routeID: UUID?, now: Date, direction: RouteSeekDirection? = nil) {
         guard preview.isValid(routeID: routeID, now: now) else { return nil }
         self.routeID = preview.routeID
         metres = preview.metres
-        self.forwardOnly = forwardOnly
+        self.direction = direction
     }
 
     func belongs(to routeID: UUID?) -> Bool { self.routeID == routeID }
 
     func canDispatch(from travelledMetres: Double) -> Bool {
-        !forwardOnly || metres > travelledMetres
+        direction?.allows(target: metres, from: travelledMetres) ?? true
+    }
+}
+
+/// A direction-step review commits to the side of the route cursor the user chose.
+enum RouteSeekDirection: Equatable {
+    case forward, backward
+
+    init?(target: Double, reviewedFrom: Double) {
+        if RouteSeekDirection.forward.allows(target: target, from: reviewedFrom) { self = .forward }
+        else if RouteSeekDirection.backward.allows(target: target, from: reviewedFrom) { self = .backward }
+        else { return nil }
+    }
+
+    func allows(target: Double, from cursor: Double) -> Bool {
+        guard target.isFinite, cursor.isFinite, target >= 0, cursor >= 0 else { return false }
+        return self == .forward ? target > cursor + 0.01 : target < cursor - 0.01
     }
 }
 

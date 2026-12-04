@@ -50,15 +50,66 @@ final class RouteManeuverTests: XCTestCase {
         XCTAssertEqual(repeatSteps.last?.maneuver?.point, b)
     }
 
-    func testOnlyManeuverJumpRejectsAWriteOvertakingItsTarget() throws {
+    func testManeuverJumpDispatchKeepsTheReviewedDirection() throws {
         let id = UUID(), now = Date()
         let target = RouteSeek(routeID: id, metres: 98, expiresAt: now.addingTimeInterval(30))
-        let forward = try XCTUnwrap(AcceptedRouteSeek(target, routeID: id, now: now, forwardOnly: true))
+        let forward = try XCTUnwrap(AcceptedRouteSeek(target, routeID: id, now: now, direction: .forward))
         XCTAssertTrue(forward.canDispatch(from: 96))
         XCTAssertFalse(forward.canDispatch(from: 98))
         XCTAssertFalse(forward.canDispatch(from: 100))
         XCTAssertFalse(forward.belongs(to: UUID()))
+        let backward = try XCTUnwrap(AcceptedRouteSeek(target, routeID: id, now: now, direction: .backward))
+        XCTAssertTrue(backward.canDispatch(from: 100))
+        XCTAssertFalse(backward.canDispatch(from: 98))
+        XCTAssertFalse(backward.canDispatch(from: 96))
+        XCTAssertEqual(RouteSeekDirection(target: 98, reviewedFrom: 96), .forward)
+        XCTAssertEqual(RouteSeekDirection(target: 98, reviewedFrom: 100), .backward)
+        XCTAssertNil(RouteSeekDirection(target: 98, reviewedFrom: 98))
+        XCTAssertNil(RouteSeekDirection(target: 98, reviewedFrom: .nan))
         let manual = try XCTUnwrap(AcceptedRouteSeek(target, routeID: id, now: now))
         XCTAssertTrue(manual.canDispatch(from: 100))
+    }
+
+    func testConfirmedRewindRearmsWaitsAndRestoresEarlierInstructionAndSection() throws {
+        let track = try XCTUnwrap(RouteTrack([a, b, c]))
+        let corner = track.cumulative[1]
+        let first = RouteStop(name: "Before the turn", metres: corner - 12, waitSeconds: 30)
+        let signal = RouteStop(name: "Traffic light", metres: corner + 8, waitSeconds: 0, signal: .enabled)
+        let stops = [first, signal]
+        let sections = [
+            RouteTravelSection(id: UUID(), startMetres: 0, endMetres: corner, mode: .walk, speedMPH: 3),
+            RouteTravelSection(id: UUID(), startMetres: corner, endMetres: track.length, mode: .drive, speedMPH: 85)
+        ]
+        let steps = [
+            RouteInstruction(id: 0, text: "Approach", endDistance: corner),
+            RouteInstruction(id: 1, text: "Turn left", endDistance: track.length,
+                             isTurnByTurn: true, maneuver: .init(metres: corner, point: b))
+        ]
+        let timing = RouteTimingProfile(track: track, mode: .walk, speed: sections[0].metresPerSecond,
+                                       smooth: false, stops: stops, sections: sections)
+        let approach = try XCTUnwrap(timing.metres(before: corner, leadSeconds: 4))
+        XCTAssertEqual(corner - approach, 4 * 3 * 0.44704, accuracy: 0.001)
+        var journey = JourneyProgress(totalMetres: track.length)
+        journey.confirmPosition(signal.metres)
+        var progress = RouteStopProgress()
+        progress.seek(to: signal.metres, stops: stops)
+        XCTAssertEqual(progress.nextMovementBoundary(in: stops, sample: { 20 })?.id, signal.id)
+        progress.arrive(signal)
+        progress.tick(2, maximumElapsed: 2)
+        XCTAssertEqual(progress.remainingSeconds, 18)
+
+        journey.confirmPosition(approach)
+        progress.seek(to: approach, stops: stops)
+        XCTAssertEqual(journey.instructionIndex(in: steps), 0)
+        XCTAssertEqual(RouteTravelSection.current(in: sections, at: journey.travelledMetres)?.mode, .walk)
+        XCTAssertEqual(progress.completed, [first.id])
+        XCTAssertNil(progress.currentID)
+        XCTAssertEqual(progress.nextMovementBoundary(in: stops, sample: { 12 })?.id, signal.id)
+        progress.arrive(signal)
+        XCTAssertEqual(progress.remainingSeconds, 12)
+
+        progress.seek(to: first.metres, stops: stops)
+        progress.arrive(first)
+        XCTAssertEqual(progress.remainingSeconds, 30)
     }
 }
