@@ -109,7 +109,7 @@ enum ValidationFixture {
             do { try ValidationNativeGPX.prepare(files) }
             catch { preconditionFailure("Could not seed disposable Files GPX: \(error)") }
         }
-        if firstLaunch || drawnRoute, ProcessInfo.processInfo.arguments.contains("--preserve-everyday-test-data") { return }
+        if firstLaunch || drawnRoute || scenario == "hold-relaunch", ProcessInfo.processInfo.arguments.contains("--preserve-everyday-test-data") { return }
         // The validation bundle has its own sandbox and no App Group entitlement.
         // Each launch resets fixture data, except when a relaunch checks a saved preference.
         if scenario == "backup-settings" {
@@ -395,8 +395,8 @@ private struct ValidationHost: View {
                 }
                 if ValidationFixture.scenario == "home-solid-pin-layout" {
                     HStack {
-                        Button("Select short address") { session.selectPin(ValidationFixture.points[0]) }
-                        Button("Select long address") { session.selectPin(ValidationFixture.points[2]) }
+                        Button("Select short address") { session.selectPin(ValidationFixture.points[0], name: "Oak entrance") }
+                        Button("Select long address") { session.selectPin(ValidationFixture.points[2], name: "Oak entrance") }
                         if ValidationFixture.largeText {
                             Button("Select address only") { session.selectPin(ValidationFixture.addressOnlyPinLayoutPoint) }
                         }
@@ -492,12 +492,9 @@ private struct ValidationHost: View {
                     let destination = ValidationFixture.points[0]
                     let adjacent = CLLocationCoordinate2D(latitude: destination.latitude + 0.00001, longitude: destination.longitude)
                     session.pushNamedRecent(name: "My saved destination", coordinate: destination)
-                    session.selectPin(adjacent)
-                    let namedNeighbor = session.nameSpot("Explicit neighboring label", at: RoutePoint(adjacent),
-                        preview: true, context: session.namingContext)
-                    precondition(namedNeighbor)
+                    session.selectPin(adjacent, name: "Explicit neighboring label")
                     session.selectPin(destination)
-                } else if !sessionScenario && !ValidationFixture.firstLaunch && !ValidationFixture.routeReconnect
+                } else if !sessionScenario && !session.reopenedWithoutConnection && !ValidationFixture.firstLaunch && !ValidationFixture.routeReconnect
                             && !ValidationFixture.routePace && !ValidationFixture.scenario.hasPrefix("home-") {
                     session.selectPin(ValidationFixture.points[0], name: "Test garden entrance")
                 }

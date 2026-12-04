@@ -38,7 +38,8 @@ struct PinLocationDetails {
             .sorted { $0.distance < $1.distance }
         for candidate in nearby {
             if let address = singleLine(candidate.address) {
-                let name = singleLine(candidate.name)
+                let candidateName = singleLine(candidate.name)
+                let name = candidateName == singleLine(candidate.context) ? nil : candidateName
                 return Self(name: String((name ?? address).prefix(120)), address: String(address.prefix(300)),
                             nameUsesAddress: name == nil || name == address)
             }

@@ -292,3 +292,13 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus route-editing-directions --directory "$RUNNER_TEMP/route-editing-directions"
+
+      - name: Check explicit Stop, pin favorites, compact map and native navigation
+        if: "!cancelled() && steps.startup_report.outcome == 'success'"
+        timeout-minutes: 25
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus session-and-map --directory "$RUNNER_TEMP/session-and-map"
+      - name: Report session and map observations
+        if: "!cancelled() && steps.startup_report.outcome == 'success'"
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus session-and-map --directory "$RUNNER_TEMP/session-and-map"

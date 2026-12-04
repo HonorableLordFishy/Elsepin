@@ -734,6 +734,47 @@ final class ElsepinFlowUITests: XCTestCase {
         capture("31-reopened-recalculated-route")
     }
 
+    func testCollapsedRouteTrayReclaimsVisibleMapSpace() {
+        launch("paused", narrow: false)
+        let tray = app.descendants(matching: .any)["route.controlTray"].firstMatch
+        let collapse = app.buttons["Collapse route details"]
+        XCTAssertTrue(collapse.waitForExistence(timeout: 10))
+        XCTAssertTrue(tray.exists)
+        let expanded = tray.frame
+        capture("route-tray-expanded")
+        collapse.tap()
+        XCTAssertTrue(app.buttons["Expand route details"].waitForExistence(timeout: 5))
+        let shrank = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            tray.frame.height < expanded.height - 20
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [shrank], timeout: 5), .completed)
+        XCTAssertEqual(tray.frame.maxY, expanded.maxY, accuracy: 3)
+        reachable("session.pause")
+        reachable("session.stop")
+        capture("route-tray-collapsed")
+    }
+
+    func testSpeedEditorContentDragKeepsScreenAndLeadingEdgeGoesBack() {
+        launchRoutes()
+        app.buttons["Open saved route"].tap()
+        routeControl(app.buttons["Movement to Test cafe"]).tap()
+        let slider = app.sliders.firstMatch
+        XCTAssertTrue(slider.waitForExistence(timeout: 10))
+        let center = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5))
+        let trailing = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        center.press(forDuration: 0.05, thenDragTo: trailing)
+        XCTAssertTrue(slider.isHittable)
+        let frame = app.frame
+        let interior = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: frame.width * 0.35, dy: slider.frame.midY - frame.minY - 8))
+        interior.press(forDuration: 0.05, thenDragTo: trailing)
+        XCTAssertTrue(slider.isHittable)
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.48))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.48))
+        edge.press(forDuration: 0.05, thenDragTo: end)
+        XCTAssertTrue(app.navigationBars["Plan a route"].waitForExistence(timeout: 5))
+    }
+
     func testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated() {
         launch("map-pins", narrow: false)
         reachable("session.pause"); reachable("session.stop")
@@ -904,6 +945,58 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(teleport.exists)
         XCTAssertEqual(app.staticTexts["validation.commandGeneration"].label, generation)
         capture("held-location-marker-star")
+    }
+
+    func testHeldLocationReopensUnverifiedUntilExplicitStop() {
+        launch("hold-relaunch", narrow: false)
+        let teleport = app.buttons["Teleport"]
+        XCTAssertTrue(teleport.waitForExistence(timeout: 10))
+        teleport.tap()
+        XCTAssertTrue(app.staticTexts["Holding location"].waitForExistence(timeout: 10))
+        app.terminate()
+        app.launchArguments.append("--preserve-everyday-test-data")
+        app.launch()
+        let lastKnown = app.descendants(matching: .any)["map.lastKnownLocationMarker"].firstMatch
+        XCTAssertTrue(lastKnown.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Holding location"].exists)
+        let stop = app.buttons["session.stop"]
+        XCTAssertEqual(stop.label, "Stop spoofing")
+        stop.tap()
+        app.alerts["Stop spoofing?"].buttons["Keep spoofing"].tap()
+        XCTAssertTrue(lastKnown.exists)
+        confirmStop()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        XCTAssertFalse(stop.exists)
+        XCTAssertFalse(lastKnown.exists)
+    }
+
+    func testStarSavesFixedPinAndTogglesWithoutRenaming() {
+        launch("home-solid-pin-layout", narrow: false)
+        app.buttons["Select short address"].tap()
+        let star = app.buttons["map.favorite"]
+        XCTAssertTrue(star.waitForExistence(timeout: 10))
+        star.tap()
+        let editor = app.navigationBars["Save pin"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Search for a location"].exists)
+        editor.buttons["Cancel"].tap()
+        XCTAssertEqual(star.value as? String, "Not favorited")
+        star.tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let favorite = app.switches["Add to Favorites"]
+        XCTAssertEqual(favorite.value as? String, "1")
+        favorite.tap()
+        editor.buttons["Save"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(star.value as? String, "Not favorited")
+        star.tap()
+        XCTAssertEqual(star.value as? String, "Favorited")
+        XCTAssertFalse(editor.exists)
+        star.tap()
+        XCTAssertEqual(star.value as? String, "Not favorited")
+        XCTAssertFalse(app.buttons["session.stop"].exists)
     }
 
     func testFailedClearShowsLastKnownLocationMarker() {
@@ -2411,7 +2504,9 @@ final class ElsepinFlowUITests: XCTestCase {
         let editor = app.navigationBars["Save pin"]
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["Pin name"].value as? String, name)
-        let favorite = app.switches["Favorite"]
+        XCTAssertFalse(app.buttons["Search for a location"].exists)
+        XCTAssertFalse(app.buttons["Expand map"].exists)
+        let favorite = app.switches["Add to Favorites"]
         XCTAssertTrue(favorite.isHittable)
         favorite.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         XCTAssertEqual(favorite.value as? String, "1")
@@ -2770,7 +2865,7 @@ extension ElsepinFlowUITests {
 
     private func checkDroppedPinAddressSpacing(large: Bool) {
         launch("home-solid-pin-layout", large: large, narrow: !large)
-        let title = app.staticTexts["Dropped pin"]
+        let title = app.staticTexts["Oak entrance"]
         let teleport = app.buttons["Teleport"]
         let mapTab = app.tabBars.buttons["Map"]
         let shortAddress = app.staticTexts["12 Oak Street"]

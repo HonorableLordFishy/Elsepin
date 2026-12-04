@@ -1,11 +1,12 @@
 import SwiftUI
 import CoreLocation
 
-/// Stars the current route, otherwise the selected pin. Naming is a separate action.
+/// The selected coordinate stays fixed for the lifetime of a naming sheet.
 struct MapFavoriteButton: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var planner: RoutePlanner
     @EnvironmentObject private var library: TripLibrary
+    @State private var pinDraft: PinDraft?
     @State private var saveChoice = false
     @State private var pendingRouteID: UUID?
 
@@ -24,10 +25,12 @@ struct MapFavoriteButton: View {
             Button(action: toggle) {
                 Image(systemName: isFavorite ? "star.fill" : "star")
                     .font(.system(size: 20))
-                    .foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
+                    .foregroundStyle(isFavorite ? LocusTheme.accent : Color.primary).frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .accessibilityLabel((isFavorite ? "Unfavorite " : "Favorite ") + (route == nil ? "pin" : "route"))
+                .accessibilityIdentifier("map.favorite")
                 .accessibilityValue(isFavorite ? "Favorited" : "Not favorited")
+                .sheet(item: $pinDraft) { draft in PinEditor(draft: draft) }
                 .confirmationDialog("Save this route", isPresented: $saveChoice, titleVisibility: .visible) {
                     Button("Save to Library") { saveRoute(favorite: false) }
                     Button("Save & Favorite") { saveRoute(favorite: true) }
@@ -40,7 +43,17 @@ struct MapFavoriteButton: View {
             if let savedRoute { library.toggleFavorite(savedRoute); return }
             pendingRouteID = route.id
             saveChoice = true
-        } else if let coordinate { session.toggleFavorite(at: coordinate) }
+        } else if let coordinate {
+            let saved = session.savedPin(at: coordinate)
+            if let saved, !SpoofSession.isGenericFavoriteName(saved.name) {
+                session.togglePinFavorite(saved)
+                return
+            }
+            let draft = PinDraft(place: saved, center: coordinate, selectedCoordinate: coordinate)
+            draft.name = session.placeName(at: coordinate) ?? ""
+            draft.favorite = true
+            pinDraft = draft
+        }
     }
     private func saveRoute(favorite: Bool) {
         defer { pendingRouteID = nil }

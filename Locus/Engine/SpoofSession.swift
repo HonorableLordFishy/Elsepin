@@ -428,9 +428,6 @@ final class SpoofSession: ObservableObject {
         if stopInFlight { return "Stopping…" }
         return SessionLifetime.shared.stopPending ? "Try clearing location" : "Stop spoofing"
     }
-    var recoveryExplanation: String {
-        "Elsepin kept the last session. Reconnect to check the connection, or choose Stop spoofing to clear the location."
-    }
     var isSpoofing: Bool { sessionRequested && effectivePhase == .active }
     var effectivePhase: SessionPhase {
         if status == .active && !SessionTiming.isFresh(lastConfirmedAt, lifetime: connectionEvidenceLifetime) { return .unverified }
@@ -461,7 +458,7 @@ final class SpoofSession: ObservableObject {
 
     var selectedPinAddress: String? {
         guard let pin else { return nil }
-        return resolvedAddress(at: pin) ?? savedPin(at: pin)?.address
+        return address(at: pin)
     }
 
     var selectedPinUsesAddressAsTitle: Bool {
@@ -474,6 +471,11 @@ final class SpoofSession: ObservableObject {
             return savedName == remembered.updatedSavedName
         }
         return true
+    }
+
+    func address(at coordinate: CLLocationCoordinate2D) -> String? {
+        resolvedAddress(at: coordinate) ?? savedPin(at: coordinate)?.address ??
+            recents.first(where: { RoutePoint($0.coordinate) == RoutePoint(coordinate) })?.address
     }
 
     private func resolvedAddress(at coordinate: CLLocationCoordinate2D) -> String? {
@@ -490,8 +492,10 @@ final class SpoofSession: ObservableObject {
         DeveloperLogStore.shared.record("pin_selected", ["latitude": String(coordinate.latitude), "longitude": String(coordinate.longitude), "name": name ?? ""])
         pin = coordinate
         pinIsPreview = true
-        if let name { rememberPlaceName(name, at: coordinate) }
-        if previewSpotName?.point != RoutePoint(coordinate) { previewSpotName = nil }
+        if let name, !Self.isGenericFavoriteName(name) {
+            rememberPlaceName(name, at: coordinate)
+            previewSpotName = SessionSpotName(name, at: RoutePoint(coordinate))
+        } else { previewSpotName = nil }
         pinSelectionID = UUID()
         resolvedPinAddress = nil
         pinLookupTask?.cancel()
@@ -505,7 +509,9 @@ final class SpoofSession: ObservableObject {
                   AppDataWorkspace.shared.context.generation == workspace else { return }
             let point = RoutePoint(coordinate)
             if let address = details.address { self.resolvedPinAddress = (point, address) }
-            if self.placeName(at: coordinate) == nil {
+            if self.previewSpotName?.point != point,
+               !Self.isGenericFavoriteName(details.name),
+               !self.chosenNames.contains(where: { $0.spot.point == point }) {
                 let savedName = self.savedPin(at: coordinate)?.name
                 let updatesSavedName = details.nameUsesAddress && savedName.map(Self.isGenericFavoriteName) == true
                 self.rememberPlaceName(details.name, at: coordinate, usesAddress: details.nameUsesAddress,
@@ -531,21 +537,6 @@ final class SpoofSession: ObservableObject {
         }
     }
 
-    var namingContext: UUID { pinIsPreview ? pinSelectionID : sessionID }
-
-    @discardableResult
-    func nameSpot(_ text: String, at point: RoutePoint, preview: Bool, context: UUID) -> Bool {
-        if preview {
-            guard pinIsPreview, context == pinSelectionID, let pin, RoutePoint(pin) == point else { return false }
-            previewSpotName = SessionSpotName(text, at: point)
-        } else {
-            guard hasSession, !stopInFlight, context == sessionID else { return false }
-            sessionSpotName = SessionSpotName(text, at: point)
-            publishActivity(force: true)
-        }
-        return true
-    }
-
     var activityPlaceLabel: String? {
         guard let simulated else { return nil }
         if let name = placeName(at: simulated) { return name }
@@ -553,8 +544,7 @@ final class SpoofSession: ObservableObject {
             let destination = Self.isGenericFavoriteName(route.destination.name) ? "selected destination" : route.destination.name
             return journey?.state == .arrived ? destination : "Route to \(destination)"
         }
-        let name = suggestedFavoriteName(for: simulated)
-        return Self.isGenericFavoriteName(name) ? "Selected location" : name
+        return suggestedFavoriteName(for: simulated)
     }
 
     var defaultRouteOrigin: RoutePlace? {
@@ -1504,10 +1494,28 @@ final class SpoofSession: ObservableObject {
         trace?.record("write_requested", ["write": writeID.uuidString, "epoch": String(ticket)])
         DeveloperLogStore.shared.record("location_write_requested", ["id": writeID.uuidString,
             "latitude": String(coordinate.latitude), "longitude": String(coordinate.longitude), "epoch": String(ticket)])
-        let result = await LocationEngine.set(latitude: coordinate.latitude, longitude: coordinate.longitude,
-                                              pairingPath: pairing.pairingPath, deviceIP: TunnelConfig.targetIP,
-                                              writeToken: writeToken, explicit: markRecent || status == .connecting || status == .reconnecting,
-                                              checkInterval: connectionCheckInterval)
+        let explicit = markRecent || status == .connecting || status == .reconnecting
+        let token = writeToken
+        let endpoint = TunnelConfig.targetIP
+        let pairingPath = pairing.pairingPath
+        func send() async -> Result<Void, LocationEngineError> {
+            await LocationEngine.set(latitude: coordinate.latitude, longitude: coordinate.longitude,
+                                     pairingPath: pairingPath, deviceIP: endpoint, writeToken: token,
+                                     explicit: explicit, checkInterval: connectionCheckInterval)
+        }
+        var result = await send()
+        // Retry only a requested bootstrap that failed before sending anything.
+        // A failed native location write is ambiguous and must never be replayed.
+        for delay in [1, 3] {
+            guard explicit, case .failure(let error) = result, error.canRetryOpening,
+                  ticket == epoch, sessionRequested, !stopInFlight, !Task.isCancelled else { break }
+            status = .reconnecting
+            publishActivity(force: true, checkpoint: false)
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return .invalidated }
+            guard ticket == epoch, sessionRequested, !stopInFlight,
+                  SessionLifetime.shared.acceptsWrite(token) else { return .invalidated }
+            result = await send()
+        }
         var details = ["id": writeID.uuidString, "duration_ms": String(Int(Date().timeIntervalSince(commandStart) * 1000)),
                        "current_operation": String(ticket == epoch && sessionRequested)]
         switch result {
@@ -1575,7 +1583,7 @@ final class SpoofSession: ObservableObject {
             monitorTask?.cancel(); monitorTask = nil
             status = .dropped(error.localizedDescription)
             RemoteFindMyController.shared.refreshLifecycle()
-            lastError = requiresClear ? "The update failed. The last location may still be set; Try clearing location sends a clear command. " + error.localizedDescription
+            lastError = requiresClear ? "The connection was lost. Your last location may still be set. Reconnect to retry, or choose Stop spoofing."
                                       : "Spoofing did not start. No location was sent. " + error.localizedDescription
             // A failed final write still ends playback when Stop route was
             // explicitly requested; the session separately reports failure.
@@ -1952,12 +1960,6 @@ final class SpoofSession: ObservableObject {
         savedPins.first { $0.latitude == coordinate.latitude && $0.longitude == coordinate.longitude }
     }
 
-    /// Favoriting never opens an editor or changes a location/session.
-    func toggleFavorite(at coordinate: CLLocationCoordinate2D) {
-        if let existing = savedPin(at: coordinate) { togglePinFavorite(existing) }
-        else { _ = savePin(name: suggestedFavoriteName(for: coordinate), coordinate: coordinate, favorite: true) }
-    }
-
     @discardableResult
     func renameFavorite(_ place: SavedPlace, to name: String, icon: SavedPlaceSymbol? = nil, tint: SavedPlaceTint? = nil) -> Bool {
         let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
@@ -2148,6 +2150,7 @@ final class SpoofSession: ObservableObject {
 
     func placeName(at coordinate: CLLocationCoordinate2D) -> String? {
         let point = RoutePoint(coordinate)
+        if let saved = savedPin(at: coordinate), !Self.isGenericFavoriteName(saved.name) { return saved.name }
         let routeLabels: [(point: RoutePoint, name: String)] = activeRoute.map { route in
             let places = [route.origin, route.destination] + route.stops.map {
                 RoutePlace(name: $0.name, coordinate: route.track.point(at: $0.metres).coordinate)
@@ -2156,15 +2159,14 @@ final class SpoofSession: ObservableObject {
                 Self.isGenericFavoriteName(place.name) ? nil : (RoutePoint(place.coordinate), place.name)
             }
         } ?? []
-        let exactSaved = savedPin(at: coordinate).flatMap { Self.isGenericFavoriteName($0.name) ? nil : $0.name }
-        let exactRemembered = chosenNames.first(where: { $0.spot.point == point })?.spot.name
+        let exactRemembered = chosenNames.first(where: { $0.spot.point == point })?.spot.name ?? address(at: coordinate)
             ?? recents.first(where: { RoutePoint($0.coordinate) == point && !Self.isGenericFavoriteName($0.name) })?.name
         let isSelectedPreview = pinIsPreview && pin.map { RoutePoint($0) == point } == true
         let allowsNearby = !isSelectedPreview && (activeRoute != nil || joystickActive)
         // Moving sessions tolerate minor coordinate changes. A selected or held pin has its own identity.
         if let label = SessionSpotName.preferredPlaceLabel(at: point,
             explicit: [previewSpotName, sessionSpotName].compactMap { $0 }, route: routeLabels,
-            exactSaved: exactSaved, exactRemembered: exactRemembered, allowsNearby: allowsNearby) { return label }
+            exactSaved: nil, exactRemembered: exactRemembered, allowsNearby: allowsNearby) { return label }
         if allowsNearby {
             if let place = savedPins.first(where: { RoutePoint($0.coordinate).distance(to: point) <= 5 && !Self.isGenericFavoriteName($0.name) }) { return place.name }
             if let name = chosenNames.first(where: { $0.spot.point.distance(to: point) <= 5 }) { return name.spot.name }
@@ -2174,7 +2176,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func suggestedFavoriteName(for coordinate: CLLocationCoordinate2D, fallback: String? = nil) -> String {
-        placeName(at: coordinate) ?? fallback ?? "Dropped pin"
+        placeName(at: coordinate) ?? fallback ?? String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
     }
 
     @discardableResult
@@ -2194,7 +2196,7 @@ final class SpoofSession: ObservableObject {
         return true
     }
 
-    private static func isGenericFavoriteName(_ name: String) -> Bool {
+    static func isGenericFavoriteName(_ name: String) -> Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || ["Favorite", "Saved place", "Dropped pin", "Selected place", "Unnamed pin"].contains(trimmed) { return true }
         // Coordinate-looking labels from older teleports.
@@ -2224,9 +2226,9 @@ final class SpoofSession: ObservableObject {
             longitude: coordinate.longitude,
             visitedAt: Date()
         )
-        place.address = resolvedAddress(at: coordinate) ?? savedPin(at: coordinate)?.address
+        place.address = address(at: coordinate)
         recents.removeAll {
-            abs($0.latitude - place.latitude) < 0.00015 && abs($0.longitude - place.longitude) < 0.00015
+            $0.id == place.id
         }
         recents.insert(place, at: 0)
         if recents.count > 20 { recents = Array(recents.prefix(20)) }

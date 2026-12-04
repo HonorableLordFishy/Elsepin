@@ -39,6 +39,16 @@ FOCUSES = {
         "ElsepinBackupUITests/testUnreadableTripsBlockBothTripExportsButAllowSettings",
     ],
     "selective-backup": [SELECTIVE_BACKUP],
+    "session-and-map": [
+        FLOW + "testHeldLocationReopensUnverifiedUntilExplicitStop",
+        FLOW + "testFailedClearShowsLastKnownLocationMarker",
+        FLOW + "testCellularStopFromHeldPinKeepsThenClearsSession",
+        FLOW + "testStarSavesFixedPinAndTogglesWithoutRenaming",
+        FLOW + "testCollapsedRouteTrayReclaimsVisibleMapSpace",
+        FLOW + "testSpeedEditorContentDragKeepsScreenAndLeadingEdgeGoesBack",
+        FLOW + "testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated",
+        FLOW + "testSolidAndGlassChangeRenderedMapControlPreview",
+    ],
     "drive-speed": [
         FLOW + "testConfirmedRoutePlaybackTracksSelectedPaceAndResume",
         FLOW + "testRouteRestartsMovementClockAfterTimedStop",

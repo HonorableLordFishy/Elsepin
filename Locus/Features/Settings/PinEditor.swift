@@ -6,6 +6,7 @@ import UIKit
     let id = UUID()
     let existing: SavedPlace?
     let center: CLLocationCoordinate2D?
+    let hasFixedLocation: Bool
     let workspaceGeneration = AppDataWorkspace.shared.context.generation
     @Published var name: String
     @Published var coordinate: CLLocationCoordinate2D?
@@ -15,6 +16,7 @@ import UIKit
     @Published var emoji: String
     @Published var usesCustomEmoji: Bool
     init(place: SavedPlace?, center: CLLocationCoordinate2D?, selectedCoordinate: CLLocationCoordinate2D? = nil) {
+        hasFixedLocation = selectedCoordinate != nil
         existing = place; self.center = center; name = place?.name ?? ""
         // Merely centering the map must not create a selected pin.
         coordinate = place?.coordinate ?? selectedCoordinate
@@ -62,40 +64,47 @@ struct PinEditor: View {
             Form {
                 Section {
                     TextField("Pin name", text: $draft.name)
-                    Toggle("Favorite", isOn: $draft.favorite)
+                    Toggle("Add to Favorites", isOn: $draft.favorite)
                 }
-                Section {
-                    HStack {
-                        Button("Search for a location", systemImage: "magnifyingglass") { search = true }
-                            .frame(minHeight: 44)
-                        Spacer()
-                        Button("Expand map", systemImage: "arrow.up.left.and.arrow.down.right") {
-                            preserveCamera(); expanded = true
-                        }.labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
+                if draft.hasFixedLocation, let point = draft.coordinate {
+                    Section("Location") {
+                        Text(session.address(at: point) ?? String(format: "%.5f, %.5f", point.latitude, point.longitude))
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.borderless)
-                    Group {
-                        if expanded { Color.clear }
-                        else { pinMap }
-                    }
-                    .frame(height: 380)
-                    .listRowInsets(EdgeInsets())
-                } footer: {
-                    Text("Tap to place or move the pin. Saving never teleports.")
-                }
-                Section("Pin appearance") {
-                    Picker("Symbol", selection: symbolChoice) {
-                        ForEach(SavedPlaceSymbol.allCases) { symbol in
-                            Label(symbol.title, systemImage: symbol.rawValue).tag(Optional(symbol))
+                } else {
+                    Section {
+                        HStack {
+                            Button("Search for a location", systemImage: "magnifyingglass") { search = true }
+                                .frame(minHeight: 44)
+                            Spacer()
+                            Button("Expand map", systemImage: "arrow.up.left.and.arrow.down.right") {
+                                preserveCamera(); expanded = true
+                            }.labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(Rectangle())
                         }
-                        Label("Custom emoji", systemImage: "face.smiling").tag(nil as SavedPlaceSymbol?)
+                        .buttonStyle(.borderless)
+                        Group {
+                            if expanded { Color.clear }
+                            else { pinMap }
+                        }
+                        .frame(height: 380)
+                        .listRowInsets(EdgeInsets())
+                    } footer: {
+                        Text("Tap to place or move the pin. Saving never teleports.")
                     }
-                    if draft.usesCustomEmoji {
-                        SingleEmojiField(text: $draft.emoji)
-                            .frame(minHeight: 44)
-                    }
-                    Picker("Color", selection: $draft.tint) {
-                        ForEach(SavedPlaceTint.allCases) { tint in Text(tint.title).tag(tint) }
+                    Section("Pin appearance") {
+                        Picker("Symbol", selection: symbolChoice) {
+                            ForEach(SavedPlaceSymbol.allCases) { symbol in
+                                Label(symbol.title, systemImage: symbol.rawValue).tag(Optional(symbol))
+                            }
+                            Label("Custom emoji", systemImage: "face.smiling").tag(nil as SavedPlaceSymbol?)
+                        }
+                        if draft.usesCustomEmoji {
+                            SingleEmojiField(text: $draft.emoji)
+                                .frame(minHeight: 44)
+                        }
+                        Picker("Color", selection: $draft.tint) {
+                            ForEach(SavedPlaceTint.allCases) { tint in Text(tint.title).tag(tint) }
+                        }
                     }
                 }
                 if needsLoadedRouteNames && (!library.isReady || !library.isCurrentWorkspace) {
@@ -206,6 +215,10 @@ struct PinEditor: View {
         }
         guard !needsLoadedRouteNames || (library.isReady && library.isCurrentWorkspace) else {
             error = "Wait for saved routes to finish loading before renaming this pin."
+            return
+        }
+        if draft.existing == nil, session.savedPin(at: coordinate) != nil {
+            error = "A pin was saved here while this editor was open. Reopen it from Library."
             return
         }
         if var existing = draft.existing {

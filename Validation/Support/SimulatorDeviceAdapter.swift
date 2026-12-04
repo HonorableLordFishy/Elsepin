@@ -84,6 +84,9 @@ enum LocationEngine {
             recordPlaybackWrite(PlaybackWrite(latitude: latitude, longitude: longitude,
                 startedAt: startedAt, confirmedAt: ProcessInfo.processInfo.systemUptime, requestedLatencyMillis: latency))
         }
+        if ValidationFixture.scenario == "hold-relaunch" {
+            UserDefaults.standard.set(true, forKey: "locus.unfinishedSession")
+        }
         return Result.success(()) // TEST ONLY: UI command acceptance, not device spoofing.
     }
     static func clear(pairingPath: String, deviceIP: String) async -> Result<Void, LocationEngineError> {

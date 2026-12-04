@@ -8,8 +8,11 @@ struct MapHomeView: View {
     @Binding var incomingPlace: RoutePlace?
     @Binding var incomingSearch: Bool
     var onToolsHeightChange: (CGFloat) -> Void = { _ in }
+    var toolsHeight: CGFloat = 0
+    var trayHeight: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.interfaceScale) private var interfaceScale
     @Environment(\.elsepinReducedResources) private var reducedResources
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
@@ -59,10 +62,13 @@ struct MapHomeView: View {
     @State private var courseUp = false
     @State private var orientationFeedback: OrientationFeedback?
     @State private var lastCameraUpdate = Date.distantPast
+    @State private var lastJoystickRecenter = -Double.infinity
     @State private var routeOverview: (detail: MapCameraPosition, followedLocation: Bool)?
     @State private var selection: RouteSeek?
     @State private var didPlaceRouteJumpMarker = false
     // Correlates discrete diagnostic events only; never drives route movement.
+    @State private var joystickMarkerOffset = CGSize.zero
+    @State private var joystickMarkerRevision = 0
     @State private var markerTrace: RouteDiagnosticAttempt?
     @State private var displayedPolyline: (routeID: UUID, line: MKPolyline)?
     @State private var snapIndex: (routeID: UUID, index: RouteSnapIndex)?
@@ -94,6 +100,7 @@ struct MapHomeView: View {
     }
 
     private var orientationTitle: String { courseUp ? "Facing travel" : "North up" }
+    private var compactControls: Bool { interfaceScale == .smallest && !typeSize.isAccessibilitySize }
 
     private struct OrientationFeedback: Identifiable {
         let id = UUID()
@@ -280,6 +287,13 @@ struct MapHomeView: View {
                     heldLocationMarker(at: simulated)
                 case .moving:
                     simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
+                        .keyframeAnimator(initialValue: CGFloat(1), trigger: joystickMarkerRevision) { glyph, progress in
+                            glyph.offset(x: joystickMarkerOffset.width * (1 - progress),
+                                         y: joystickMarkerOffset.height * (1 - progress))
+                        } keyframes: { _ in
+                            MoveKeyframe(CGFloat.zero)
+                            LinearKeyframe(CGFloat(1), duration: MovementPlaybackClock.joystickInterval * 0.8)
+                        }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(session.journey?.state == .paused ? "Paused route location marker" : "Moving location marker")
                         .accessibilityIdentifier("map.movingLocationMarker")
@@ -391,6 +405,22 @@ struct MapHomeView: View {
             // as the gestures and coordinate conversion.
             .overlay(alignment: .topLeading) { interactionOverlay(proxy) }
             .coordinateSpace(name: "routeMap")
+            .onChange(of: session.joystickActive ? session.simulated.map { RoutePoint($0) } : nil) { previous, point in
+                joystickMarkerOffset = .zero
+                guard let point, visualUpdatesEnabled else { return }
+                if let previous, !reduceMotion, !session.lowPower, session.isSpoofing,
+                   let from = proxy.convert(previous.coordinate, to: .named("routeMap")),
+                   let to = proxy.convert(point.coordinate, to: .named("routeMap")) {
+                    let dx = from.x - to.x, dy = from.y - to.y
+                    // Animate only small on-screen displacement between two
+                    // acknowledged points. A teleport snaps directly to its pin.
+                    if hypot(dx, dy) < 150 {
+                        joystickMarkerOffset = CGSize(width: dx, height: dy)
+                        joystickMarkerRevision &+= 1
+                    }
+                }
+                followJoystick(point.coordinate, proxy: proxy)
+            }
             .onChange(of: selection) { (_: RouteSeek?, value: RouteSeek?) in
                 routeSelectionChanged(value, proxy: proxy)
             }
@@ -453,6 +483,36 @@ struct MapHomeView: View {
         updateMarkerProjection(proxy)
         sketchViewport.camera = MKMapCamera(lookingAtCenter: camera.centerCoordinate,
             fromDistance: camera.distance, pitch: camera.pitch, heading: camera.heading)
+    }
+
+    private func followJoystick(_ coordinate: CLLocationCoordinate2D, proxy: MapProxy) {
+        guard visualUpdatesEnabled, followMovement, !pinAdjusting,
+              !position.positionedByUser,
+              let camera = sketchViewport.camera,
+              let point = proxy.convert(coordinate, to: .named("routeMap")),
+              point.x.isFinite, point.y.isFinite else { return }
+        let safeTop = toolsHeight + 28
+        let safeBottom = mapSize.height - trayHeight - 58
+        guard mapSize.width > 96, safeBottom - safeTop > 50,
+              point.x < 44 || point.x > mapSize.width - 44 || point.y < safeTop || point.y > safeBottom
+        else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let interval = session.lowPower || thermallyLimited || reducedResources ? 0.75 : 0.30
+        guard now - lastJoystickRecenter >= interval else { return }
+        lastJoystickRecenter = now
+        // Position the confirmed marker in the center of the unobscured map.
+        // Shifting in screen coordinates keeps the offset correct when rotated.
+        let mapCenterY = mapSize.height / 2
+        let visibleCenterY = (safeTop + safeBottom) / 2
+        let target = CGPoint(x: point.x, y: point.y + mapCenterY - visibleCenterY)
+        let center = proxy.convert(target, from: .named("routeMap")) ?? coordinate
+        centerJoystick(on: CLLocationCoordinate2DIsValid(center) ? center : coordinate, camera: camera)
+    }
+
+    private func centerJoystick(on coordinate: CLLocationCoordinate2D, camera: MKMapCamera) {
+        let next = MapCamera(centerCoordinate: coordinate, distance: camera.centerCoordinateDistance,
+                             heading: camera.heading, pitch: camera.pitch)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { position = .camera(next) }
     }
 
     private func updateSavedPinViewport(_ context: MapCameraUpdateContext, proxy: MapProxy) {
@@ -893,11 +953,11 @@ struct MapHomeView: View {
                             matchedMetres: edit.matchedMetres)
     }
 
-    private var toolbarSpacing: CGFloat { typeSize.isAccessibilitySize ? 6 : 8 }
-    private var toolbarCapsulePadding: CGFloat { typeSize.isAccessibilitySize ? 2 : 4 }
+    private var toolbarSpacing: CGFloat { typeSize.isAccessibilitySize || compactControls ? 6 : 8 }
+    private var toolbarCapsulePadding: CGFloat { typeSize.isAccessibilitySize || compactControls ? 2 : 4 }
 
     private var mapTools: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: compactControls ? 6 : 10) {
             if session.hasSession || session.status.isDropped { StatusBarView(isVisible: visualUpdatesEnabled) }
             if let route = session.activeRoute, let journey = session.journey, !planner.isDrawing {
                 let step = session.currentRouteInstruction
@@ -920,7 +980,8 @@ struct MapHomeView: View {
                 Button { showSearch = true } label: {
                     HStack(spacing: 10) {
                         ShiftAppMark().foregroundStyle(LocusTheme.accent)
-                            .frame(width: 22, height: 22).accessibilityHidden(true)
+                            .frame(width: compactControls ? 18 : 22, height: compactControls ? 18 : 22)
+                            .accessibilityHidden(true)
                         Text("Where do you want to go?")
                             .shiftTitle(typeSize.isAccessibilitySize ? .caption2 : .headline, fallbackWeight: .semibold)
                             .foregroundStyle(.primary)
@@ -930,8 +991,8 @@ struct MapHomeView: View {
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    .frame(minHeight: 50)
+                    .padding(.horizontal, compactControls ? 10 : 14).padding(.vertical, compactControls ? 5 : 10)
+                    .frame(minHeight: compactControls ? 44 : 50)
                     .locusGlass(.regular, in: RoundedRectangle(cornerRadius: 17))
                 }.buttonStyle(.plain)
             }
@@ -977,7 +1038,7 @@ struct MapHomeView: View {
                 .allowsHitTesting(false)
                 if canSnapRouteMarker, selection == nil, !didPlaceRouteJumpMarker,
                    !typeSize.isAccessibilitySize, !voiceOverEnabled {
-                    Text("Hold the route to place a jump marker")
+                    Text(compactControls ? "Hold route to jump" : "Hold the route to place a jump marker")
                         .font(.footnote).padding(.horizontal, 12).padding(.vertical, 6)
                         .locusGlass(.regular, in: Capsule()).allowsHitTesting(false)
                         .accessibilityIdentifier("map.routeJumpHint")
@@ -1006,11 +1067,6 @@ struct MapHomeView: View {
                 mapButton("pencil.tip", label: "Draw a route") { beginDrawing() }
             }
             MapFavoriteButton()
-            if planner.preparedRoute == nil &&
-                (session.pinIsPreview || (session.hasSession && session.simulated != nil &&
-                    (session.journey == nil || session.routePaused || session.journey?.state == .waiting))) {
-                SessionSpotNameButton()
-            }
         }.padding(toolbarCapsulePadding).locusGlass(.regular, in: Capsule())
     }
 
@@ -1052,8 +1108,8 @@ struct MapHomeView: View {
             }
         } label: {
             Image(systemName: facingTravel ? "location.north.line.fill" : (followMovement ? "location.fill" : "location"))
-                .font(.system(size: 20))
-                .frame(width: 46, height: 46)
+                .font(.system(size: compactControls ? 17 : 20))
+                .frame(width: compactControls ? 44 : 46, height: compactControls ? 44 : 46)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1329,6 +1385,10 @@ struct MapHomeView: View {
     }
     private func centerOnLocation(userInitiated: Bool = false) {
         guard visualUpdatesEnabled else { return }
+        if session.joystickActive, let coordinate = session.simulated, let camera = sketchViewport.camera {
+            centerJoystick(on: coordinate, camera: camera)
+            return
+        }
         let coordinate: CLLocationCoordinate2D
         if let route = session.activeRoute, let journey = session.journey {
             // The previous location can still be un-cleared while the first
@@ -1405,16 +1465,17 @@ private struct RouteDirectionsCard: View {
     @State private var page: Page? = .directions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    private var compact: Bool { scale == .smallest && !typeSize.isAccessibilitySize }
 
     private var instructionPreview: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 4 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                 Text(instruction)
-                    .shiftTitle(typeSize.isAccessibilitySize ? .subheadline : showsInstruction ? .title3 : .headline,
+                    .shiftTitle(typeSize.isAccessibilitySize || compact ? .subheadline : showsInstruction ? .title3 : .headline,
                         fallbackWeight: .semibold)
-                    .lineLimit(typeSize.isAccessibilitySize || !showsInstruction ? 2 : 3)
+                    .lineLimit(typeSize.isAccessibilitySize || compact || !showsInstruction ? 2 : 3)
                 if showsInstruction {
-                    Text(typeSize.isAccessibilitySize ? (compactStepDistance ?? remaining) : remaining)
+                    Text(typeSize.isAccessibilitySize || compact ? (compactStepDistance ?? remaining) : remaining)
                         .font(typeSize.isAccessibilitySize ? .caption2 : .footnote.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)

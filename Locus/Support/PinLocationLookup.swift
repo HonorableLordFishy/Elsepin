@@ -4,7 +4,27 @@ import MapKit
 /// Runs only for a selected pin, never movement ticks or map panning. Each
 /// request has a deadline and cancellation; callers must reject obsolete results.
 @MainActor enum PinLocationLookup {
+    private struct CachedResult {
+        let point: RoutePoint
+        let includeNearbyName: Bool
+        let date: Date
+        let details: PinLocationDetails
+    }
+    private static var cache: [CachedResult] = []
+
     static func resolve(_ coordinate: CLLocationCoordinate2D, includeNearbyName: Bool = true) async -> PinLocationDetails? {
+        let point = RoutePoint(coordinate)
+        if let hit = cache.last(where: {
+            $0.point == point && $0.includeNearbyName == includeNearbyName && Date().timeIntervalSince($0.date) < 300
+        }) { return hit.details }
+        guard let details = await lookup(coordinate, includeNearbyName: includeNearbyName), !Task.isCancelled else { return nil }
+        cache.removeAll { $0.point == point && $0.includeNearbyName == includeNearbyName }
+        if cache.count >= 32 { cache.removeFirst() }
+        cache.append(.init(point: point, includeNearbyName: includeNearbyName, date: Date(), details: details))
+        return details
+    }
+
+    private static func lookup(_ coordinate: CLLocationCoordinate2D, includeNearbyName: Bool) async -> PinLocationDetails? {
         guard CLLocationCoordinate2DIsValid(coordinate), !Task.isCancelled else { return nil }
 #if ELSEPIN_UI_TESTING
         if ValidationFixture.scenario == "pin-address-refresh", RoutePoint(coordinate) == RoutePoint(ValidationFixture.points[0]) {

@@ -266,10 +266,12 @@ private struct MapTabContent: View {
     let isDrawing: Bool
     let showNotice: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var trayHeight: CGFloat = 0
 
     var body: some View {
         MapHomeView(isVisible: isVisible, incomingPlace: $incomingPlace,
-                    incomingSearch: $incomingSearch, onToolsHeightChange: { toolsHeight = $0 })
+                    incomingSearch: $incomingSearch, onToolsHeightChange: { toolsHeight = $0 },
+                    toolsHeight: toolsHeight, trayHeight: trayHeight)
         // Preserve a fixed map viewport while the overlay's content changes.
         .overlay(alignment: .bottom) {
             if !isDrawing {
@@ -279,6 +281,7 @@ private struct MapTabContent: View {
                         BottomControlsView(showPlaces: $showPlaces, showNotice: showNotice,
                             controlsEnabled: isVisible,
                             availableHeight: max(0, geometry.size.height - toolsHeight - 38))
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { trayHeight = $0 }
                     }
                     .padding(.horizontal, 16)
                     // Preserve the map attribution/legal strip below the tray.
@@ -475,7 +478,8 @@ struct BottomControlsView: View {
     @State private var handleDrag = ControlTrayDrag()
     @GestureState private var handleTouchActive = false
     @State private var detailHeight: CGFloat = 0
-    private let activeTrayInset: CGFloat = 14
+    private var compactMapTray: Bool { scale == .smallest && !typeSize.isAccessibilitySize }
+    private var activeTrayInset: CGFloat { compactMapTray ? 10 : 14 }
     private let activeTrayRadius: CGFloat = 27
     private var activeActionRadius: CGFloat { activeTrayRadius - activeTrayInset }
     private var compactJourneyControls: Bool { typeSize == .accessibility5 }
@@ -499,13 +503,12 @@ struct BottomControlsView: View {
 
     var body: some View {
         let address = previewAddress
-        VStack(spacing: 10) {
+        VStack(spacing: compactMapTray ? 4 : 10) {
             if session.journey != nil {
                 compactJourneyPanel
             } else {
             if session.joystickActive && collapsed {
-                JoystickPad(radius: 34, inputEnabled: joystickInputEnabled) { session.updateJoystick(vector: $0) }
-                    .frame(width: 104, height: 104)
+                JoystickPad(radius: 27, inputEnabled: joystickInputEnabled) { session.updateJoystick(vector: $0) }
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             VStack(spacing: 0) {
@@ -525,7 +528,7 @@ struct BottomControlsView: View {
                 } else {
                     collapsibleDetails
                 }
-                VStack(spacing: 10) {
+                VStack(spacing: compactMapTray ? 4 : 10) {
                     primaryActions
                     if session.effectivePhase == .disconnected || session.effectivePhase == .unverified {
                         SessionRetryButton().font(.caption.weight(.semibold))
@@ -539,7 +542,7 @@ struct BottomControlsView: View {
                 .fixedSize(horizontal: false, vertical: address != nil)
                 .layoutPriority(address == nil ? 0 : 1)
             }
-            .padding(.horizontal, 14).padding(.top, 12)
+            .padding(.horizontal, compactMapTray ? 10 : 14).padding(.top, compactMapTray ? 6 : 12)
             .frame(maxHeight: address == nil ? nil : availableHeight)
             .fixedSize(horizontal: false, vertical: address != nil)
             .modifier(ControlPanelStyle())
@@ -610,7 +613,11 @@ struct BottomControlsView: View {
                     .layoutPriority(1)
                 }
                 // The summary and movement actions keep their space when details scroll.
-                ViewThatFits(in: .vertical) {
+                if routeDetailsCollapsed {
+                    journeyDetails(route: route, trip: trip, status: status, remaining: remaining)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ViewThatFits(in: .vertical) {
                     journeyDetails(route: route, trip: trip, status: status, remaining: remaining)
                         .fixedSize(horizontal: false, vertical: true)
                     ScrollView {
@@ -618,11 +625,12 @@ struct BottomControlsView: View {
                     }.scrollBounceBehavior(.basedOnSize)
                         .frame(minHeight: 44)
                         .accessibilityIdentifier("route.detailsScroll")
+                    }
                 }
                 journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(2)
             }
             .padding(.horizontal, activeTrayInset)
-            .padding(.vertical, typeSize.isAccessibilitySize ? 8 : 14)
+            .padding(.vertical, routeDetailsCollapsed || compactMapTray || typeSize.isAccessibilitySize ? 8 : 14)
             .frame(maxHeight: availableHeight, alignment: .bottom)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(ControlPanelStyle(cornerRadius: preferences.visualStyle == .bloom ? activeTrayRadius : nil))
@@ -1129,60 +1137,6 @@ private struct ControlPanelStyle: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius ?? style.cornerRadius + 6, style: .continuous)
         content.locusGlass(.regular, in: shape)
-    }
-}
-
-struct SessionSpotNameButton: View {
-    @EnvironmentObject private var session: SpoofSession
-    @State private var showEditor = false
-    @State private var text = ""
-    @State private var target: NameTarget?
-
-    private struct NameTarget {
-        let point: RoutePoint
-        let preview: Bool
-        let context: UUID
-    }
-
-    private var spotTitle: String {
-        if session.pinIsPreview { return session.pin.flatMap { session.placeName(at: $0) } ?? "Name this pin" }
-        return session.simulated.flatMap { session.placeName(at: $0) } ?? "Name this location"
-    }
-
-    var body: some View {
-        Button {
-            let preview = session.pinIsPreview
-            guard let coordinate = preview ? session.pin : session.simulated else { return }
-            let point = RoutePoint(coordinate)
-            target = NameTarget(point: point, preview: preview, context: session.namingContext)
-            text = session.placeName(at: coordinate) ?? ""
-            showEditor = true
-        } label: {
-            Image(systemName: "tag")
-                .font(.system(size: 20, weight: .medium)).frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain).foregroundStyle(.primary)
-        .disabled(session.isBusy || session.status == .stopping || session.routeJumping)
-        .accessibilityLabel("Name this spot")
-        .accessibilityValue(spotTitle)
-        .loggedAlert("Name this spot", isPresented: $showEditor) {
-            TextField("Home, work, coffee shop…", text: $text)
-            Button("Save") { saveName(text) }
-            Button("Remove name", role: .destructive) { saveName("") }
-            Button("Cancel", role: .cancel) { target = nil }
-        } message: {
-            Text("A name saves this pin to Library. Favoriting is optional. Removing the session label does not delete a saved pin.")
-        }
-    }
-
-    private func saveName(_ value: String) {
-        guard let target else { return }
-        if !session.nameSpot(value, at: target.point, preview: target.preview, context: target.context) {
-            session.lastError = "That spot or session changed. Choose Name again."
-        } else if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            _ = session.savePin(name: value, coordinate: target.point.coordinate)
-        }
-        self.target = nil
     }
 }
 

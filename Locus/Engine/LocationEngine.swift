@@ -30,6 +30,13 @@ enum LocationEngineError: LocalizedError {
     case tunnelUnreachable
     case evidenceStorage
 
+    var canRetryOpening: Bool {
+        switch self {
+        case .tunnelCreate, .remoteServer, .tunnelUnreachable: return true
+        default: return false
+        }
+    }
+
     var failedBeforeWrite: Bool {
         switch self {
         case .invalidIP, .pairingRead, .tunnelCreate, .remoteServer, .simulationCreate, .notActive, .tunnelUnreachable, .evidenceStorage: return true

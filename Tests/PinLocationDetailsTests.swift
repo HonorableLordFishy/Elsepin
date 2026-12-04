@@ -2,6 +2,14 @@ import XCTest
 @testable import SessionPresentation
 
 final class PinLocationDetailsTests: XCTestCase {
+    func testCityLabelYieldsToAnAddressAtTheSameCoordinate() {
+        let details = PinLocationDetails.reverseGeocoded([
+            .init(name: "Irvine, CA", address: "12 Main Street, Irvine, CA", distance: 1, context: "Irvine, CA")
+        ])
+        XCTAssertEqual(details?.name, "12 Main Street, Irvine, CA")
+        XCTAssertEqual(details?.nameUsesAddress, true)
+    }
+
     func testClosestAddressBeatsNameOnlyAndUnsortedReverseGeocoderResults() {
         let details = PinLocationDetails.reverseGeocoded([
             .init(name: "Different building", address: "80 Main Street", distance: 40),
