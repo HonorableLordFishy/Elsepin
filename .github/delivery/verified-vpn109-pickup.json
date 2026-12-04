@@ -1,0 +1,12 @@
+{
+  "source": "e7ffc8ecaae70087ba94271e89f2ccec5beabb86",
+  "version": "2.6.1",
+  "build": "109",
+  "bytes": 20492585,
+  "sha256": "94a996f235be8ca777c59da443a592fafbde7b096dd428501e03c5035e6dc5d7",
+  "run": "47407604004",
+  "head": "c6915e7d5afd0f4f1fe5318d8801f191c6aedf7b",
+  "artifact_id": 15881226549,
+  "artifact_digest": "sha256:9b5c255d03cdb5bd32f72ebcd9ef7db516cafdd7a7df66041b99f5e3c4894273",
+  "verified_locally": true
+}
