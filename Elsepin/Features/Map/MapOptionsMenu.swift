@@ -1,5 +1,6 @@
 import MapKit
 import SwiftUI
+import UIKit
 
 /// Filter unrelated parent updates before constructing the sheet's contents.
 struct MapOptionsMenu: View, Equatable {
@@ -68,7 +69,8 @@ private struct MapOptionsSheet: View {
                     if textSize.isAccessibilitySize {
                         usagePicker.pickerStyle(.menu)
                     } else {
-                        usagePicker.pickerStyle(.segmented)
+                        MarkerUsageSegments(selection: $usage)
+                            .frame(maxWidth: .infinity)
                     }
                     HStack(spacing: 14) {
                         LocationMarkerBadge(icon: selection.icon(travelMode: mode), style: preferences.visualStyle)
@@ -189,5 +191,50 @@ struct SavedMapArea: Identifiable {
         id = area.id
         let coordinates = area.points.map(\.coordinate)
         polygon = MKPolygon(coordinates: coordinates, count: coordinates.count)
+    }
+}
+
+/// Keep the native tracking control alive while the underlying route updates.
+private struct MarkerUsageSegments: UIViewRepresentable {
+    @Binding var selection: MapLocationSymbol.Usage
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var selection: Binding<MapLocationSymbol.Usage>
+
+        init(selection: Binding<MapLocationSymbol.Usage>) {
+            self.selection = selection
+        }
+
+        @objc func selectUsage(_ control: UISegmentedControl) {
+            switch control.selectedSegmentIndex {
+            case 0: selection.wrappedValue = .held
+            case 1: selection.wrappedValue = .moving
+            default: break
+            }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+
+    func makeUIView(context: Context) -> UISegmentedControl {
+        let control = UISegmentedControl(items: [String(localized: "When stopped"), String(localized: "While moving")])
+        control.accessibilityLabel = String(localized: "Location icon")
+        control.addTarget(context.coordinator, action: #selector(Coordinator.selectUsage(_:)), for: .valueChanged)
+        control.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return control
+    }
+
+    func updateUIView(_ control: UISegmentedControl, context: Context) {
+        context.coordinator.selection = $selection
+        let index = selection == .held ? 0 : 1
+        if control.selectedSegmentIndex != index {
+            control.selectedSegmentIndex = index
+        }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UISegmentedControl, context: Context) -> CGSize? {
+        let size = uiView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? size.width, height: max(44, size.height))
     }
 }

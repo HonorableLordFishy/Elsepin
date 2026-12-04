@@ -16,7 +16,7 @@ JOYSTICK_FIELDS = {
 }
 LAYOUT = {
     "ElsepinFlowUITests/testHeldLocationReopensUnverifiedUntilExplicitStop": {
-        "connection-details-single-help", "connection-help-retained-location",
+        "connection-details-single-help", "connection-help-retained-location", "held-place-label",
     },
     "ElsepinFlowUITests/testStarSavesFixedPinAndTogglesWithoutRenaming": {
         "star-fixed-pin-keyboard",
@@ -37,7 +37,13 @@ LAYOUT = {
         "joystick-tray-expanded", "joystick-tray-collapsed",
     },
     "ElsepinFlowUITests/testSolidAndGlassChangeRenderedMapControlPreview": {
-        "preview-solid", "preview-glass", "home-map-solid", "home-map-glass",
+        "preview-solid", "preview-glass", "home-map-solid", "home-map-glass", "saved-pin-visibility-settings",
+    },
+    "ElsepinFlowUITests/testRestorePreviousPathAfterReopeningKeepsNewSpeed": {
+        "route-planner-after-path-restore", "route-leg-recalculated-drive", "route-leg-restored-walk",
+    },
+    "ElsepinFlowUITests/testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated": {
+        "moving-route-close", "moving-route-wide",
     },
     "ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText": {
         "turn-by-turn-step-largest-text",

@@ -83,6 +83,7 @@ struct RoutePlaceSearchSheet: View {
                                         }
                                     }
                                 }
+                                .accessibilityIdentifier("placeSearch.recentPin")
                             }
                         }
                     }

@@ -162,10 +162,12 @@ final class ElsepinFlowUITests: XCTestCase {
             start.tap()
         }
     }
-    private func capture(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+    private func capture(_ name: String, layoutEvidence: String? = nil) {
+        let screenshot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name; attachment.lifetime = .keepAlways
         add(attachment)
+        if let layoutEvidence { captureLayout(layoutEvidence, screenshot) }
         let tree = XCTAttachment(string: app.debugDescription)
         tree.name = name + "-accessibility-tree"; tree.lifetime = .keepAlways; add(tree)
     }
@@ -641,12 +643,18 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(choice.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertEqual(choice.label, "Restore previous Walk/Run path")
         XCTAssertEqual(app.staticTexts["leg.pathFamily"].label, "Drive path")
-        routeControl(choice).tap()
+        let restore = routeControl(choice)
+        captureLayout("route-leg-recalculated-drive", app.screenshot())
+        restore.tap()
         app.buttons["Done"].tap()
         XCTAssertFalse(app.buttons["planner.switchPath"].exists)
+        if plannerBar.exists { captureLayout("route-planner-after-path-restore", app.screenshot()) }
         openCafeLeg("Open restored leg")
         XCTAssertEqual(app.switches["leg.switchPath"].label, "Use recalculated Drive path")
         XCTAssertEqual(app.staticTexts["leg.pathFamily"].label, "Walk/Run path")
+        if app.switches["leg.switchPath"].isHittable {
+            captureLayout("route-leg-restored-walk", app.screenshot())
+        }
         app.buttons["Done"].tap()
         saveRouteChanges()
         closeRoute()
@@ -940,7 +948,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(legend.waitForExistence(timeout: 5))
         let nearLabel = legend.value as? String
         XCTAssertFalse(nearLabel?.isEmpty ?? true)
-        capture("18-pins-near-active-route")
+        capture("18-pins-near-active-route", layoutEvidence: "moving-route-close")
         let pinchArea = app.otherElements["validation.pinchSurface"]
         XCTAssertLessThan(pinchArea.frame.maxY, app.buttons["Expand route details"].frame.minY - 16,
                           "Both pinch fingers must stay above the route tray")
@@ -954,7 +962,7 @@ final class ElsepinFlowUITests: XCTestCase {
             return label != nearLabel && !label.isEmpty
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [scaleChanged], timeout: 5), .completed)
-        capture("19-pins-hidden-after-live-crossing")
+        capture("19-pins-hidden-after-live-crossing", layoutEvidence: "moving-route-wide")
         let shows = value("validation.pinLiveShows")
         pinchArea.pinch(withScale: 5, velocity: 0.5)
         expectPins(true)
@@ -1116,6 +1124,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(teleport.waitForExistence(timeout: 10))
         teleport.tap()
         XCTAssertTrue(app.staticTexts["Holding location"].waitForExistence(timeout: 10))
+        captureLayout("held-place-label", app.screenshot())
         app.terminate()
         app.launchArguments.append("--preserve-everyday-test-data")
         app.launch()
@@ -1236,8 +1245,11 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["session.stop"].exists)
         search.tap()
         XCTAssertTrue(app.staticTexts["Recent pins"].waitForExistence(timeout: 5))
-        XCTAssertTrue(result.isHittable)
-        result.tap()
+        // The recent list exposes a single button for its name and address.
+        let recent = app.buttons.matching(identifier: "placeSearch.recentPin")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        revealLayoutElement(recent).tap()
         let savePin = app.buttons["Save pin"].firstMatch
         XCTAssertTrue(savePin.waitForExistence(timeout: 5))
         savePin.tap()
@@ -1564,15 +1576,16 @@ final class ElsepinFlowUITests: XCTestCase {
             // stops moving. Tap its actual center once the frame is stable.
             var previousFrame: CGRect?
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                guard usage.button.exists && usage.button.isHittable else { return false }
-                let frame = usage.button.frame
+                guard usagePicker.isHittable, usage.button.exists, usage.button.isHittable else { return false }
+                let frame = usagePicker.frame.integral
                 defer { previousFrame = frame }
                 return !frame.isEmpty && previousFrame == frame
             }, object: nil)
             let readyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 5)
             XCTAssertEqual(readyResult, .completed)
             diagnosticPhase("\(usage.phase)_tap_requested")
-            usage.button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let leftHalf = usage.button.frame.midX < usagePicker.frame.midX
+            usagePicker.coordinate(withNormalizedOffset: CGVector(dx: leftHalf ? 0.25 : 0.75, dy: 0.5)).tap()
             diagnosticPhase("\(usage.phase)_tap_returned")
             let observation = MarkerPredicateObservation()
             let matchingState = XCTNSPredicateExpectation(
@@ -3158,6 +3171,7 @@ extension ElsepinFlowUITests {
             app.buttons[material].tap()
             let previewImage = revealLayoutElement(preview).screenshot()
             captureLayout("preview-" + name, previewImage)
+            if name == "glass" { capturePinVisibilitySettingsIfVisible() }
             let map = app.tabBars.buttons["Map"]
             map.tap()
             XCTAssertTrue(app.buttons["map.follow"].waitForExistence(timeout: 10))
@@ -3167,6 +3181,18 @@ extension ElsepinFlowUITests {
         let solid = previewImage(afterChoosing: "Solid", name: "solid")
         let glass = previewImage(afterChoosing: "Liquid Glass", name: "glass")
         XCTAssertFalse(solid == glass, "The map-control preview should visibly change material")
+    }
+
+    private func capturePinVisibilitySettingsIfVisible() {
+        let range = app.sliders["Pin visibility range"]
+        let list = app.collectionViews.firstMatch
+        guard list.exists, list.isHittable else { return }
+        for _ in 0..<2 where !range.isHittable {
+            list.swipeUp()
+        }
+        if range.isHittable {
+            captureLayout("saved-pin-visibility-settings", app.screenshot())
+        }
     }
 
     private func openInterfaceScale() {

@@ -164,10 +164,12 @@ enum ValidationFixture {
         UserDefaults.standard.set(false, forKey: "locus.connectionAlerts")
         if mapZoomWorkload == "pins" {
             let center = mapZoomCenter
+            // Put all 18 columns and 10 rows in the wide portrait viewport.
+            // Offset them north so their symbols stay out of the sampled center crop.
             let pins = (0..<180).map { index in
                 SavedPlace(name: "Fixture pin \(index)",
-                    latitude: center.latitude + 0.035 + Double(index / 18) * 0.001,
-                    longitude: center.longitude - 0.045 + Double(index % 18) * 0.005)
+                    latitude: center.latitude + 0.022 + Double(index / 18) * 0.00065,
+                    longitude: center.longitude + (Double(index % 18) - 8.5) * 0.002)
             }
             SavedPlace.save(pins, key: "locus.favorites")
             UserDefaults.standard.set(SavedPinVisibility.rangeMiles.upperBound, forKey: "locus.mapPinVisibilityMiles")

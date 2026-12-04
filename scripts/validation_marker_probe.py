@@ -1,10 +1,7 @@
 """Opt into a generated simulator probe; normal validation uses production sources."""
 from pathlib import Path
 
-ANCHOR = '''        Picker("Location icon", selection: $usage) {
-            Text("When stopped").tag(MapLocationSymbol.Usage.held)
-            Text("While moving").tag(MapLocationSymbol.Usage.moving)
-        }'''
+ANCHOR = "                        MarkerUsageSegments(selection: $usage)"
 BACKGROUND = '''
         .background(ValidationMarkerPickerProbe(usage: usage, selection: $usage)
             .allowsHitTesting(false).accessibilityHidden(true))'''
