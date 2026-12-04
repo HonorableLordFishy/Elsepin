@@ -1,5 +1,11 @@
 # Current work
 
+## Build 108 verification handoff · 3 December 2026
+
+Continue from `codex/build108-phone-feedback` at `d4afdcb7079926c0afd0f260e143075b4ac79c99`. The previous full candidate passed 34 of 37 UI methods. Its two marker failures came from a readiness check on the native segmented control. Six direct user taps now pass on the marker confirmation branch. An independent XCTest method for each map workload retains the first and repeat results within the original time limit. All three still run in full verification. [Earlier full result](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47264128853) · [Focused result](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47273246446) · [Current full run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274934273).
+
+The joystick now uses the native acknowledgement time for elapsed movement and discards timing debt after a stall. With the real map open and a synthetic adapter, the two post-fix 200 mph observations were 199.72 and 198.83 mph. Both recorded 11 updates against a minimum of 12. Preserve this failure in the performance handoff. Signed-iPhone cadence, apparent motion, heat, force-quit and network transitions still require the phone checks. [Timing fix trial](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47271725124) · [Render cleanup trial](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274300548).
+
 ## Build 108 native checkpoint · 3 December 2026
 
 Continue from `codex/build108-phone-feedback`. Source `6ecbcf5be24ff4926ee924714a76041d452cd94c` passed production verification. Its iOS 26.2 functional job reported marker and map-zoom failures after successful startup. Independently, the launch/tab benchmark and selective settings backup passed. Compare the failing assertions with the passive control-event and zoom diagnostics before changing either control. The local screenshot-coverage commit `6376644` adds synthetic evidence for the held label, width setting, restored route and active map at two zoom levels. The working build 107 IPA and empty encrypted-pickup binding remain available. [Full run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47255364137) · [Focused diagnostic](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47260463219).
