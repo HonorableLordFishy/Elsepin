@@ -1245,8 +1245,11 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["session.stop"].exists)
         search.tap()
         XCTAssertTrue(app.staticTexts["Recent pins"].waitForExistence(timeout: 5))
-        XCTAssertTrue(result.isHittable)
-        result.tap()
+        // The recent list exposes a single button for its name and address.
+        let recent = app.buttons.matching(identifier: "placeSearch.recentPin")
+            .matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        revealLayoutElement(recent).tap()
         let savePin = app.buttons["Save pin"].firstMatch
         XCTAssertTrue(savePin.waitForExistence(timeout: 5))
         savePin.tap()
@@ -1573,15 +1576,16 @@ final class ElsepinFlowUITests: XCTestCase {
             // stops moving. Tap its actual center once the frame is stable.
             var previousFrame: CGRect?
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                guard usage.button.exists && usage.button.isHittable else { return false }
-                let frame = usage.button.frame
+                guard usagePicker.isHittable, usage.button.exists, usage.button.isHittable else { return false }
+                let frame = usagePicker.frame.integral
                 defer { previousFrame = frame }
                 return !frame.isEmpty && previousFrame == frame
             }, object: nil)
             let readyResult = await XCTWaiter.fulfillment(of: [ready], timeout: 5)
             XCTAssertEqual(readyResult, .completed)
             diagnosticPhase("\(usage.phase)_tap_requested")
-            usage.button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            let leftHalf = usage.button.frame.midX < usagePicker.frame.midX
+            usagePicker.coordinate(withNormalizedOffset: CGVector(dx: leftHalf ? 0.25 : 0.75, dy: 0.5)).tap()
             diagnosticPhase("\(usage.phase)_tap_returned")
             let observation = MarkerPredicateObservation()
             let matchingState = XCTNSPredicateExpectation(
