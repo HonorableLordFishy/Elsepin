@@ -74,6 +74,7 @@ jobs:
         run: |
           git diff --check HEAD^ HEAD
           python3 -m unittest discover -s scripts/tests -v
+          python3 -m unittest discover -s website/tests -v
           python3 scripts/check_app_identity.py
           python3 scripts/check_appearance.py
           swift_status=0
@@ -117,7 +118,7 @@ jobs:
           # Runtime registrations can outlive an image during host cleanup.
           python3 scripts/wait_validation_runtime.py
           VALIDATION_DEVICE_MODEL="iPhone 17" python3 scripts/prepare_validation_simulator.py
-      # This workflow checks all 16 UI methods on the supported iOS 26.2
+      # The baseline and build 108 cases run on the supported iOS 26.2
       # simulator. The existing SDK-26 generator uses the app's legacy
       # resource/MetricKit paths; iOS 27 diagnostics are not exercised here.
       # Production app/extension compilation runs in the separate Xcode 27 job

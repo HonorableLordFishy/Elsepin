@@ -34,6 +34,8 @@ Current display name: **Elsepin**. Say “ELSS-pin”: elsewhere + pin. Primary 
 - Legacy `locus://` link parsing, the Application Support `Locus` directory, legacy backup names, notification IDs, and widget kinds `LocusFavorite` and `LocusLibrary`. Vendor APIs, historical release records and the original legal notices keep their original names.
 - Helper protocol fields such as `X-Shift-CSRF`. Renaming HTTP/storage protocol identifiers requires compatible readers and a migration.
 
+The Swift appearance types, view modifiers, widget implementation types and appearance test suite now use Elsepin. Original artwork stems and bundled icon-preview names match the approved asset manifest. The stored widget appearance filename and alternate icon names still identify existing installations.
+
 Visible download/export filenames and pairing host labels use Elsepin. Existing pairing/backup file contents remain accepted independent of filename.
 
 ## Repository boundaries

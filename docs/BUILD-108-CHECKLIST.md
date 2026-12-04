@@ -16,7 +16,7 @@ The packaged baseline is Elsepin 2.6.1 build 107 from `b26d359959ce7f2adda745277
 | Source-confirmed baseline mechanism | Prior source review identified a best-effort clear in `LocationEngine.prepareForTermination()` and lifecycle wiring. Recheck every authorization and reset path on the candidate. |
 | Open hypotheses | Native teardown, iOS restoration, cached external-map readings, camera or map recreation, tile provider latency, stale async results, and the responsible dismissal recognizer each need their own evidence. |
 
-All twelve original iPhone screenshots were reviewed. The collapsed joystick and prepared-route trays each reserve a row solely for a chevron. The route overview in image 8 displays a 0.25 mi legend across a multi-city route. Images 5 and 6 show that the saved-pin threshold measures the full width and the legend only a short segment. The originals remain local. Simulator comparisons use synthetic places.
+All twelve original iPhone screenshots were reviewed. The collapsed joystick and prepared-route trays each reserve a row solely for a chevron. On both original 1320 × 2868 captures, the top edge sits about 169 raster pixels above the primary action (image 4, y 2054–2223; image 8, y 1892–2061). The two simulator regression cases measure the gap in layout points, with a maximum of 17 points and separate 44-point controls. The route overview in image 8 displays a 0.25 mi legend across a multi-city route. Images 5 and 6 show that the saved-pin threshold measures the full width and the legend only a short segment. The originals remain local. Simulator comparisons use synthetic places.
 
 ## Build 108 evidence checkpoint
 

@@ -5,7 +5,7 @@ Updated 3 December 2026. Read [PROJECT_STATUS.md](../PROJECT_STATUS.md) and
 HonorableLordFishy/Elsepin; historical branch and hosting instructions are superseded
 by the current handoff and the owner's instructions.
 
-## Current Rust candidate
+## Build 108 development and verified build 107
 
 Source b26d359959ce7f2adda74527772d6568a53241ad passed
 [native run 47190522031](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47190522031):
@@ -14,12 +14,14 @@ and all 16 UI cases. See [verification and measurements](RUST-APP-VERIFICATION-1
 The previous packaged app and extension are 2.6.1 (107). Package run 47231181809 passed, local receipt was
 verified, and temporary ciphertext was deleted. The current source candidate sets 2.6.1 (108) in both targets.
 
-For this delivery, use the reviewed controls on codex/delivery-closeout-107.
-Only encrypted temporary pickup with deletion afterward was authorized. That pickup
-completed successfully; reuse the verified local IPA before starting another build.
-The controls require the exact successful native source and check package identities,
-embedded helper bytes and live Rust exports before sealing. Do not run the normal
-raw-IPA upload workflow. Building does not authorize a public release or paid billing.
+For build 108, the delivery controls bind an exact source commit to a successful
+run of both the production and iOS 26.2 functional jobs on
+`codex/build108-phone-feedback`. The encrypted pickup branch is
+`codex/build108-encrypted-delivery`. It checks the app and extension identities,
+embedded helper bytes, and production Rust exports before sealing the IPA.
+Verify the local decrypted IPA and receipt before deleting its one temporary
+ciphertext artifact. The previous 107 delivery is recorded on
+`codex/delivery-closeout-107`. Preserve the verified local 107 IPA.
 
 Every newly packaged code revision needs a higher CURRENT_PROJECT_VERSION in both
 targets. An exact-source retry may retain its candidate number. Verify the actual
@@ -39,7 +41,7 @@ python3 scripts/check_app_identity.py
 python3 scripts/check_appearance.py
 python3 scripts/package_helpers.py --check
 bash scripts/build-ipa.sh
-python3 scripts/check-route-index-link.py build/DerivedData/Build/Products/Release-iphoneos/Elsepin.app/Locus
+python3 scripts/check-route-index-link.py build/DerivedData/Build/Products/Release-iphoneos/Elsepin.app/Elsepin
 ```
 
 Install rustup before the native build. The Xcode prebuild phase uses pinned Rust
@@ -49,7 +51,7 @@ Cargo caches intermediate work. Production requires the real C module and cannot
 silently build a Swift-only route-index configuration.
 
 Output is build/Elsepin 2.6.1.ipa. The packaging script checks the Live Activity
-extension, required resources, appearance and ad-hoc signatures. SideStore must
+extension, required resources, appearance and ad-hoc signatures. The owner’s signing tool must
 sign the app and extension for the intended device; no Apple signing credentials
 are included. Keep diagnostic files outside the delivery folder and preserve prior
 packages until the replacement is fully verified.

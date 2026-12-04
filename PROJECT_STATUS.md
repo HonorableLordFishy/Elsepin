@@ -6,6 +6,8 @@ Candidate branch `codex/build108-phone-feedback` starts at `e58154e`. The separa
 
 The first integrated source `7989811b35222eb8365e8de20a96237a37b47531` passed 131 Python checks, app/extension identity, icon and helper archive checks on Windows. [Native verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) is in progress. Do not package from this checkpoint.
 
+All twelve original build 107 screenshots were reviewed. Stage `cf6472d` removed the standalone collapsed chevron row and tied the scale bar to the projected horizontal width. Its production compile passed in [run 47244902446](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47244902446). Stage `14cffcb` renamed the remaining Swift appearance symbols and files. [Mac generation 47245773209](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47245773209) supplied the matching Xcode project. Stage `29f5252` added per-zoom CPU and memory readings to the paired simulator captures. The 131 Python checks, identity and appearance passed locally. Nine website checks passed locally and the symlink test requires a host that permits creating symlinks.
+
 Main stages include explicit Stop and relaunch evidence (`6a1b167`), Drive 200 mph (`0fdbb34`, `9719d9b`), map controls and gestures (`220eed9`), route provenance and jumps (`0c8abb9`), pin favorites, labels and joystick rendering (`56c3e95`), target identity (`405a7af`) and signing/pairing checks (`7989811`). See the [17-part checklist](docs/BUILD-108-CHECKLIST.md). The [transport report](docs/BUILD108-TRANSPORT-SIGNING.md) explains FlareStore Basic and the outstanding signed-device/transport decision.
 
 Updated 3 December 2026 (America/Los_Angeles). Read this, AGENTS.md and
