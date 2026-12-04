@@ -172,6 +172,10 @@ enum ValidationFixture {
             SavedPlace.save(pins, key: "locus.favorites")
             UserDefaults.standard.set(SavedPinVisibility.rangeMiles.upperBound, forKey: "locus.mapPinVisibilityMiles")
         }
+        // Zoom workloads use only their own disposable fixtures. The generic
+        // map demo seed would put a pin on the empty map and replace all 180
+        // benchmark pins. The active route is started after the host appears.
+        if mapZoomWorkload != nil { return }
         if scenario == "deleted-selection" {
             for index in (1...40).reversed() {
                 _ = RecentlyDeletedStore.shared.keep(.place(BackupPlace(name: String(format: "Test deleted pin %02d", index),

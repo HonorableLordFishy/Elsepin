@@ -84,17 +84,23 @@ final class ElsepinPerformanceUITests: XCTestCase {
             let settled = app.staticTexts["validation.mapZoom.settled"]
             let load = app.staticTexts["validation.mapZoom.workload"]
             XCTAssertTrue(near.waitForExistence(timeout: 20))
-            func waitFor(_ element: XCUIElement, matching condition: @escaping (String) -> Bool) {
+            func waitFor(_ element: XCUIElement, expected: String, matching condition: @escaping (String) -> Bool) {
                 let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                     element.exists && condition(element.label)
                 }, object: nil)
-                XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 30), .completed)
+                let outcome = XCTWaiter.wait(for: [ready], timeout: 30)
+                if outcome != .completed {
+                    XCTFail("Map zoom \(workload) expected \(expected), observed \(element.exists ? element.label : "missing")")
+                }
             }
-            waitFor(load) { $0 == (workload == "route" ? "80000" : workload == "pins" ? "180" : "0") }
+            let expectedLoad = workload == "route" ? "80000" : workload == "pins" ? "180" : "0"
+            waitFor(load, expected: "workload count \(expectedLoad)") { $0 == expectedLoad }
             var reports: [ZoomReport] = []
             for phase in ["first", "repeat"] {
                 near.tap()
-                waitFor(settled) { (Double($0) ?? 0) > 400 && (Double($0) ?? 0) < 1_600 }
+                waitFor(settled, expected: "\(phase) near camera distance between 400 and 1,600 m") {
+                    (Double($0) ?? 0) > 400 && (Double($0) ?? 0) < 1_600
+                }
                 let started = ProcessInfo.processInfo.systemUptime
                 wide.tap()
                 let tapReturnedMilliseconds = milliseconds(since: started)
@@ -119,9 +125,13 @@ final class ElsepinPerformanceUITests: XCTestCase {
                     if capturedTo >= 6_000 { break }
                     Thread.sleep(forTimeInterval: 0.4)
                 }
-                waitFor(settled) { (Double($0) ?? 0) > 14_000 && (Double($0) ?? 0) < 22_000 }
+                waitFor(settled, expected: "\(phase) wide camera distance between 14,000 and 22,000 m") {
+                    (Double($0) ?? 0) > 14_000 && (Double($0) ?? 0) < 22_000
+                }
                 let pins = app.staticTexts["validation.mapZoom.visiblePins"]
-                if workload == "pins" { waitFor(pins) { (Int($0) ?? 0) >= 100 } }
+                if workload == "pins" {
+                    waitFor(pins, expected: "\(phase) at least 100 visible pins") { (Int($0) ?? 0) >= 100 }
+                }
                 finish.tap()
                 let sampleReady = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
                     guard let value = finish.value as? String else { return false }
