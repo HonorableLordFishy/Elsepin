@@ -28,6 +28,11 @@ FOCUSES = {
     "performance": [TABS, LAUNCH],
     "map-zoom": [MAP_ZOOM],
     "joystick-map-capture": [FLOW + "testCompactJoystickMapMeasurements"],
+    "joystick-pace-related": [
+        FLOW + "testConfirmedRoutePlaybackTracksSelectedPaceAndResume",
+        FLOW + "testRouteRestartsMovementClockAfterTimedStop",
+        FLOW + "testDarkAccessibilityFallbackPaused",
+    ],
     "map-options-preservation": [MAP_OPTIONS],
     "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
     "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",

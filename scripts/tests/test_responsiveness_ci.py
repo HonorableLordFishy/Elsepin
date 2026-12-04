@@ -22,6 +22,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("navigation", "180", "240", 1200),
             ("performance", "180", "240", 1200),
             ("map-zoom", "180", "240", 1200),
+            ("joystick-pace-related", "180", "240", 1200),
             ("final-recheck", "180", "240", 1200),
             ("marker-recheck", "180", "240", 1200),
             ("map-options-preservation", "180", "240", 1200),
@@ -72,6 +73,11 @@ class ResponsivenessRunTests(unittest.TestCase):
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
         self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
         self.assertEqual(selected_by_focus["map-zoom"], [ci.MAP_ZOOM])
+        self.assertEqual(selected_by_focus["joystick-pace-related"], [
+            ci.FLOW + "testConfirmedRoutePlaybackTracksSelectedPaceAndResume",
+            ci.FLOW + "testRouteRestartsMovementClockAfterTimedStop",
+            ci.FLOW + "testDarkAccessibilityFallbackPaused",
+        ])
         self.assertEqual(selected_by_focus["map-options-preservation"], [ci.MAP_OPTIONS])
         self.assertEqual(selected_by_focus["final-recheck"], [ci.FLOW + "testMovingPauseResumeAndStop", ci.LAUNCH])
         self.assertEqual(selected_by_focus["marker-recheck"], [
