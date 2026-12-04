@@ -39,7 +39,7 @@ outstanding.
 The first native run at `7989811` failed at the named 0.85–0.95 mi fixture-width
 assertion before rotation and at the missing star accessibility element before
 opening Save pin. Current source sets a direct ground span, rotates the settled
-camera, and preserves the toolbar identifier through the control view. The
+camera, and removes a parent toolbar identifier that could obscure the individual buttons. The
 focused recheck is separate from candidate validation and packaging.
 [Native diagnostic 47242770806](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47242770806) · [Focused recheck 47251029370](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47251029370) · [Detailed ledger](CHANGE-LEDGER.md).
 

@@ -1574,6 +1574,16 @@ private struct RouteDirectionsCard: View {
                 .scrollTargetBehavior(.paging)
                 .defaultScrollAnchor(.bottom, for: .initialOffset)
                 .scrollPosition(id: $page, anchor: .center)
+                // On a short card a full swipe can end outside the scroll view.
+                // Keep native tracking, then commit that swipe to its page.
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                    let dy = drag.translation.height
+                    guard abs(dy) >= min(44, proxy.size.height * 0.6),
+                          abs(dy) > abs(drag.translation.width) * 1.5 else { return }
+                    let target: Page = dy > 0 ? .search : .directions
+                    guard page != target else { return }
+                    withAnimation(reduceMotion ? nil : .snappy) { page = target }
+                })
                 .accessibilityIdentifier("map.routePages")
             }
         }
