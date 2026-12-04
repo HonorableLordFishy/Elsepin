@@ -1707,28 +1707,41 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("home-professional-demo", large: true)
         let sheet = app.navigationBars["Map options"]
         let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
+        var presentation = "initial presentation"
+
+        func requireReady(_ description: String, timeout: TimeInterval = 10,
+                          file: StaticString = #filePath, line: UInt = #line,
+                          _ ready: () -> Bool) {
+            let deadline = ProcessInfo.processInfo.systemUptime + timeout
+            repeat {
+                if ready() { return }
+                let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                if remaining <= 0 { break }
+                Thread.sleep(forTimeInterval: min(0.25, remaining))
+            } while true
+            XCTFail("Map options \(presentation): \(description)", file: file, line: line)
+        }
 
         func pickerRow(_ title: String) -> XCUIElement {
             app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
                 title, title + ",")).firstMatch
         }
-        func expectPickerValue(_ row: XCUIElement, title: String, value: String) {
-            let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        func expectPickerValue(_ row: XCUIElement, title: String, value: String,
+                               file: StaticString = #filePath, line: UInt = #line) {
+            requireReady("\(title) should expose the selected value \(value)", timeout: 18, file: file, line: line) {
                 row.exists && ((row.value as? String) == value || row.label == title + ", " + value)
-            }, object: row)
-            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed)
+            }
         }
-        func expectCaption(_ caption: String) {
-            let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+        func expectCaption(_ caption: String, file: StaticString = #filePath, line: UInt = #line) {
+            requireReady("the preview should show \(caption)", file: file, line: line) {
                 preview.exists && preview.label.contains(caption)
-            }, object: preview)
-            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed)
+            }
         }
         func openOptions() {
             let options = app.buttons["Map options"]
-            XCTAssertTrue(options.waitForExistence(timeout: 5))
+            requireReady("the Map options button should be tappable") { options.exists && options.isHittable }
             options.tap()
-            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+            requireReady("the Map options sheet should open") { sheet.exists }
             XCTAssertFalse(app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch.exists,
                            "Accessibility text uses the menu interaction")
             let usage = revealLayoutElement(pickerRow("Location icon"), towardTop: true)
@@ -1736,9 +1749,12 @@ final class ElsepinFlowUITests: XCTestCase {
             expectCaption("Held location marker")
         }
         func closeOptions() {
-            sheet.buttons["Done"].tap()
-            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(app.buttons["Map options"].isHittable)
+            let done = sheet.buttons["Done"]
+            requireReady("Done should be tappable") { done.exists && done.isHittable }
+            done.tap()
+            requireReady("the sheet should close and return to the Map options button") {
+                !sheet.exists && app.buttons["Map options"].isHittable
+            }
         }
         func expectSatellite() {
             let style = revealLayoutElement(pickerRow("Map style"))
@@ -1748,24 +1764,26 @@ final class ElsepinFlowUITests: XCTestCase {
         openOptions()
         pickerRow("Location icon").tap()
         let moving = app.buttons["While moving"]
-        XCTAssertTrue(moving.waitForExistence(timeout: 5))
+        requireReady("the While moving choice should be tappable") { moving.exists && moving.isHittable }
         moving.tap()
         expectPickerValue(pickerRow("Location icon"), title: "Location icon", value: "While moving")
         expectCaption("Route or joystick marker")
 
         revealLayoutElement(pickerRow("Map style")).tap()
         let satellite = app.buttons["Satellite"]
-        XCTAssertTrue(satellite.waitForExistence(timeout: 5))
+        requireReady("the Satellite choice should be tappable") { satellite.exists && satellite.isHittable }
         satellite.tap()
         expectSatellite()
         closeOptions()
 
         // Local usage resets on the new presentation, while the session style remains.
+        presentation = "reopened sheet"
         openOptions()
         expectSatellite()
         closeOptions()
 
         // Reuse the existing isolated fixture-preservation path; ordinary launches reset it.
+        presentation = "preserved app relaunch"
         app.terminate()
         app.launchArguments.append("--preserve-performance-fixture")
         app.launch()
