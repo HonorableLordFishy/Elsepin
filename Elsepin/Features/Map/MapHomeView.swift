@@ -1,3 +1,4 @@
+import Combine
 import MapKit
 import SwiftUI
 import UIKit
@@ -66,9 +67,9 @@ struct MapHomeView: View {
     @State private var routeOverview: (detail: MapCameraPosition, followedLocation: Bool)?
     @State private var selection: RouteSeek?
     @State private var didPlaceRouteJumpMarker = false
-    // Correlates discrete diagnostic events only; never drives route movement.
-    @State private var joystickMarkerOffset = CGSize.zero
-    @State private var joystickMarkerRevision = 0
+    // Only the marker subscribes to presentation updates. Sending the offset
+    // must not trigger a second reconciliation of the Map and its annotations.
+    @State private var joystickMarkerOffsets = PassthroughSubject<CGSize, Never>()
     @State private var markerTrace: RouteDiagnosticAttempt?
     @State private var displayedPolyline: (routeID: UUID, line: MKPolyline)?
     @State private var snapIndex: (routeID: UUID, index: RouteSnapIndex)?
@@ -289,12 +290,7 @@ struct MapHomeView: View {
                     heldLocationMarker(at: simulated)
                 case .moving:
                     simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
-                        .keyframeAnimator(initialValue: CGFloat(1), trigger: joystickMarkerRevision) { [offset = joystickMarkerOffset] glyph, progress in
-                            glyph.offset(x: offset.width * (1 - progress), y: offset.height * (1 - progress))
-                        } keyframes: { _ in
-                            MoveKeyframe(CGFloat.zero)
-                            LinearKeyframe(CGFloat(1), duration: MovementPlaybackClock.joystickInterval * 0.8)
-                        }
+                        .modifier(JoystickMarkerInterpolation(offsets: joystickMarkerOffsets))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(session.journey?.state == .paused ? "Paused route location marker" : "Moving location marker")
                         .accessibilityIdentifier("map.movingLocationMarker")
@@ -417,23 +413,31 @@ struct MapHomeView: View {
             .overlay(alignment: .topLeading) { interactionOverlay(proxy) }
             .coordinateSpace(name: "routeMap")
             .onChange(of: session.joystickActive ? session.simulated.map { RoutePoint($0) } : nil) { previous, point in
-                joystickMarkerOffset = .zero
-                guard let point, visualUpdatesEnabled else { return }
-                let previousPoint = previous.flatMap { proxy.convert($0.coordinate, to: .named("routeMap")) }
-                guard let marker = proxy.convert(point.coordinate, to: .named("routeMap")) else { return }
-                var interpolated = false
+                guard let point, visualUpdatesEnabled else {
+                    joystickMarkerOffsets.send(.zero)
+                    return
+                }
+                func project(_ coordinate: CLLocationCoordinate2D) -> CGPoint? {
+                    savedPinViewport.localPoint(for: coordinate, size: mapSize)
+                        ?? proxy.convert(coordinate, to: .named("routeMap"))
+                }
+                guard let marker = project(point.coordinate) else {
+                    joystickMarkerOffsets.send(.zero)
+                    return
+                }
+                let previousPoint = previous.flatMap { project($0.coordinate) }
+                var offset = CGSize.zero
                 if let previousPoint, !reduceMotion, !session.lowPower, !thermallyLimited,
                    !reducedResources, session.isSpoofing {
                     let dx = previousPoint.x - marker.x, dy = previousPoint.y - marker.y
                     // Animate only small on-screen displacement between two
                     // acknowledged points. A teleport snaps directly to its pin.
                     if hypot(dx, dy) < 150 {
-                        joystickMarkerOffset = CGSize(width: dx, height: dy)
-                        joystickMarkerRevision &+= 1
-                        interpolated = true
+                        offset = CGSize(width: dx, height: dy)
                     }
                 }
-                DeveloperLogObserver.shared.observedJoystickMarker(interpolated: interpolated)
+                joystickMarkerOffsets.send(offset)
+                DeveloperLogObserver.shared.observedJoystickMarker(interpolated: offset != .zero)
                 followJoystick(point.coordinate, marker: marker, previous: previousPoint, proxy: proxy)
             }
             .onChange(of: selection) { (_: RouteSeek?, value: RouteSeek?) in
@@ -533,7 +537,7 @@ struct MapHomeView: View {
 
     private func updateSavedPinViewport(_ context: MapCameraUpdateContext, proxy: MapProxy) {
         savedPinViewport.update(rect: context.rect, size: mapSize,
-            heading: context.camera.heading, latitude: context.camera.centerCoordinate.latitude) {
+            heading: context.camera.heading, latitude: context.camera.centerCoordinate.latitude, pitch: context.camera.pitch) {
             proxy.convert($0, from: .named("routeMap"))
         }
         legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width)
@@ -618,7 +622,8 @@ struct MapHomeView: View {
             if let rect = savedPinViewport.rect {
                 savedPinViewport.update(rect: rect, size: size,
                     heading: sketchViewport.camera?.heading ?? 0,
-                    latitude: sketchViewport.camera?.centerCoordinate.latitude ?? 0) { proxy.convert($0, from: .named("routeMap")) }
+                    latitude: sketchViewport.camera?.centerCoordinate.latitude ?? 0,
+                    pitch: sketchViewport.camera?.pitch ?? 0) { proxy.convert($0, from: .named("routeMap")) }
                 legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: size.width)
                 refreshSavedPins(session.savedPins)
             }
@@ -1935,6 +1940,25 @@ private struct RouteMapPressGesture: UIGestureRecognizerRepresentable {
             super.reset()
             sourceMap = nil
             lastPoint = nil
+        }
+    }
+}
+
+private struct JoystickMarkerInterpolation: ViewModifier {
+    let offsets: PassthroughSubject<CGSize, Never>
+    @State private var offset = CGSize.zero
+    @State private var revision = 0
+
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: CGFloat(1), trigger: revision) { glyph, progress in
+            glyph.offset(x: offset.width * (1 - progress), y: offset.height * (1 - progress))
+        } keyframes: { _ in
+            MoveKeyframe(CGFloat.zero)
+            LinearKeyframe(CGFloat(1), duration: MovementPlaybackClock.joystickInterval * 0.8)
+        }
+        .onReceive(offsets) { next in
+            if next != offset { offset = next }
+            if next != .zero { revision &+= 1 }
         }
     }
 }

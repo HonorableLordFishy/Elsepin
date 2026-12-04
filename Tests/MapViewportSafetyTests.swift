@@ -2,6 +2,21 @@ import XCTest
 @testable import SessionPresentation
 
 final class MapViewportSafetyTests: XCTestCase {
+    func testLocalProjectionUsesMeasuredScaleRotationAndDateLineWrap() throws {
+        let size = CGSize(width: 200, height: 400)
+        let north = try XCTUnwrap(FlatMapViewportProjection(left: CGPoint(x: 990, y: 400),
+            right: CGPoint(x: 10, y: 400), sampleWidth: 10, size: size, worldWidth: 1000))
+        XCTAssertEqual(north.screenPoint(for: CGPoint(x: 0, y: 400)), CGPoint(x: 100, y: 200))
+        XCTAssertEqual(north.screenPoint(for: CGPoint(x: 4, y: 406)), CGPoint(x: 102, y: 203))
+        let rotated = try XCTUnwrap(FlatMapViewportProjection(left: CGPoint(x: 100, y: 390),
+            right: CGPoint(x: 100, y: 410), sampleWidth: 10, size: size, worldWidth: 1000))
+        XCTAssertEqual(rotated.screenPoint(for: CGPoint(x: 94, y: 404)), CGPoint(x: 102, y: 203))
+        XCTAssertNil(rotated.screenPoint(for: CGPoint(x: 100, y: 900)))
+        XCTAssertNil(rotated.screenPoint(for: CGPoint(x: CGFloat.nan, y: 400)))
+        XCTAssertNil(FlatMapViewportProjection(left: .zero, right: .zero,
+            sampleWidth: 10, size: size, worldWidth: 1000))
+    }
+
     func testWorldAndStreetZoomSamplesRemainValid() {
         for distance in [10.0, 1_000, 40_000_000] {
             XCTAssertTrue(MapViewportSafety.validCamera(latitude: 33.7, longitude: -117.8,
