@@ -288,9 +288,8 @@ struct MapHomeView: View {
                     heldLocationMarker(at: simulated)
                 case .moving:
                     simulatedMarker(icon: preferences.movingLocationSymbol.icon(travelMode: session.travelMode))
-                        .keyframeAnimator(initialValue: CGFloat(1), trigger: joystickMarkerRevision) { glyph, progress in
-                            glyph.offset(x: joystickMarkerOffset.width * (1 - progress),
-                                         y: joystickMarkerOffset.height * (1 - progress))
+                        .keyframeAnimator(initialValue: CGFloat(1), trigger: joystickMarkerRevision) { [offset = joystickMarkerOffset] glyph, progress in
+                            glyph.offset(x: offset.width * (1 - progress), y: offset.height * (1 - progress))
                         } keyframes: { _ in
                             MoveKeyframe(CGFloat.zero)
                             LinearKeyframe(CGFloat(1), duration: MovementPlaybackClock.joystickInterval * 0.8)
@@ -413,10 +412,11 @@ struct MapHomeView: View {
             .onChange(of: session.joystickActive ? session.simulated.map { RoutePoint($0) } : nil) { previous, point in
                 joystickMarkerOffset = .zero
                 guard let point, visualUpdatesEnabled else { return }
-                if let previous, !reduceMotion, !session.lowPower, session.isSpoofing,
-                   let from = proxy.convert(previous.coordinate, to: .named("routeMap")),
-                   let to = proxy.convert(point.coordinate, to: .named("routeMap")) {
-                    let dx = from.x - to.x, dy = from.y - to.y
+                let previousPoint = previous.flatMap { proxy.convert($0.coordinate, to: .named("routeMap")) }
+                guard let marker = proxy.convert(point.coordinate, to: .named("routeMap")) else { return }
+                if let previousPoint, !reduceMotion, !session.lowPower, !thermallyLimited,
+                   !reducedResources, session.isSpoofing {
+                    let dx = previousPoint.x - marker.x, dy = previousPoint.y - marker.y
                     // Animate only small on-screen displacement between two
                     // acknowledged points. A teleport snaps directly to its pin.
                     if hypot(dx, dy) < 150 {
@@ -424,7 +424,7 @@ struct MapHomeView: View {
                         joystickMarkerRevision &+= 1
                     }
                 }
-                followJoystick(point.coordinate, proxy: proxy)
+                followJoystick(point.coordinate, marker: marker, previous: previousPoint, proxy: proxy)
             }
             .onChange(of: selection) { (_: RouteSeek?, value: RouteSeek?) in
                 routeSelectionChanged(value, proxy: proxy)
@@ -522,26 +522,16 @@ struct MapHomeView: View {
             fromDistance: camera.distance, pitch: camera.pitch, heading: camera.heading)
     }
 
-    private func followJoystick(_ coordinate: CLLocationCoordinate2D, proxy: MapProxy) {
-        guard visualUpdatesEnabled, followMovement, !pinAdjusting,
-              !position.positionedByUser,
+    private func followJoystick(_ coordinate: CLLocationCoordinate2D, marker: CGPoint,
+                                previous: CGPoint?, proxy: MapProxy) {
+        guard visualUpdatesEnabled, followMovement, !pinAdjusting, !position.positionedByUser,
               let camera = sketchViewport.camera,
-              let point = proxy.convert(coordinate, to: .named("routeMap")),
-              point.x.isFinite, point.y.isFinite else { return }
-        let safeTop = toolsHeight + 28
-        let safeBottom = mapSize.height - trayHeight - 58
-        guard mapSize.width > 96, safeBottom - safeTop > 50,
-              point.x < 44 || point.x > mapSize.width - 44 || point.y < safeTop || point.y > safeBottom
-        else { return }
+              let target = MapViewportSafety.joystickFollowCenter(marker: marker, previous: previous,
+                  size: mapSize, toolbarHeight: toolsHeight, trayHeight: trayHeight) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let interval = session.lowPower || thermallyLimited || reducedResources ? 0.75 : 0.30
         guard now - lastJoystickRecenter >= interval else { return }
         lastJoystickRecenter = now
-        // Position the confirmed marker in the center of the unobscured map.
-        // Shifting in screen coordinates keeps the offset correct when rotated.
-        let mapCenterY = mapSize.height / 2
-        let visibleCenterY = (safeTop + safeBottom) / 2
-        let target = CGPoint(x: point.x, y: point.y + mapCenterY - visibleCenterY)
         let center = proxy.convert(target, from: .named("routeMap")) ?? coordinate
         centerJoystick(on: CLLocationCoordinate2DIsValid(center) ? center : coordinate, camera: camera)
     }
