@@ -10,7 +10,17 @@ The timing JSON includes screenshot request/capture intervals from a monotonic c
 
 Each trial's `appProcessUsage` begins inside the validation app just before requesting the wide camera and ends after the final screenshot and camera/workload checks. The two `getrusage(RUSAGE_SELF)` snapshots give cumulative user plus system CPU in microseconds, with the interval CPU delta and monotonic elapsed time reported separately. Darwin's `ru_maxrss` is the app process's lifetime peak resident size in bytes. An unchanged peak says the trial did not exceed an earlier high-water mark. It cannot show current or per-trial resident memory. The readings include concurrent work in the validation app, such as the active route, and exclude other processes. Use Instruments to attribute work to MapKit or app code, inspect the current footprint, or collect signed-phone results. [Darwin getrusage manual](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man2/getrusage.2).
 
-The iOS 26.2 functional build gate includes the benchmark in its existing performance batch and reports its test result alongside launch and tab metrics. Its `ios26-map-visual-evidence` artifact contains the allowlisted map crops and timing JSON, the expanded and collapsed route tray, Solid and Glass map and preview captures, and the large-text direction step, when those captures are reached. The other native workflow uses `simulator-map-zoom-evidence` for benchmark crops and timing only. Retention is seven days. The build gate does not upload its raw XCTest bundle or full attachment directory.
+The iOS 26.2 functional build gate includes the benchmark in its existing performance batch and reports its test result alongside launch and tab metrics. Its `ios26-map-visual-evidence` artifact contains the allowlisted map crops and timing JSON, the expanded and collapsed route tray, Solid and Glass map and preview captures, and the large-text direction step, when those captures are reached. The other native workflow uses `simulator-map-zoom-evidence` for benchmark crops and timing only.
+
+The functional export also accepts the held tray before relaunch, the pin-width
+slider if reached in Appearance, the planner after restoring the previous path
+and the contextual leg editor on both sides of the switch. Its close and wide
+route images come from the same active-route pinch fixture. The wide image is
+captured once the pins hide above the cutoff and the scale changes. The close
+image is captured when the initial pins are visible. These screenshots document
+visible states in a synthetic fixture. The case can fail at a later assertion,
+and an unreached layout has no exported image. Retention is seven days. The
+build gate does not upload its raw XCTest bundle or full attachment directory.
 
 ## First and repeat zoom
 
