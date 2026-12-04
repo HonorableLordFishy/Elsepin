@@ -702,7 +702,29 @@ final class SketchInputRecognizer: UIGestureRecognizer {
     }
 }
 
-/// Keeps the last viewport without redrawing SwiftUI on every camera frame.
+/// Retain a SwiftUI camera sample without allocating a native drawing camera
+/// on every map frame. Callers that need a native camera share the latest one.
 final class SketchMapViewport {
-    var camera: MKMapCamera?
+    private var sample: MapCamera?
+    private var native: MKMapCamera?
+
+    func record(_ camera: MapCamera) {
+        sample = camera
+        native = nil
+    }
+
+    var camera: MKMapCamera? {
+        get {
+            if let native { return native }
+            guard let sample else { return nil }
+            let converted = MKMapCamera(lookingAtCenter: sample.centerCoordinate,
+                fromDistance: sample.distance, pitch: sample.pitch, heading: sample.heading)
+            native = converted
+            return converted
+        }
+        set {
+            sample = nil
+            native = newValue
+        }
+    }
 }

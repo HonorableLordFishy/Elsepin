@@ -518,19 +518,17 @@ struct MapHomeView: View {
             pitch: camera.pitch, heading: camera.heading) else { return }
         session.updateJoystickMapHeading(camera.heading)
         updateMarkerProjection(proxy)
-        sketchViewport.camera = MKMapCamera(lookingAtCenter: camera.centerCoordinate,
-            fromDistance: camera.distance, pitch: camera.pitch, heading: camera.heading)
+        sketchViewport.record(camera)
     }
 
     private func followJoystick(_ coordinate: CLLocationCoordinate2D, marker: CGPoint,
                                 previous: CGPoint?, proxy: MapProxy) {
         guard visualUpdatesEnabled, followMovement, !pinAdjusting, !position.positionedByUser,
-              let camera = sketchViewport.camera,
               let target = MapViewportSafety.joystickFollowCenter(marker: marker, previous: previous,
                   size: mapSize, toolbarHeight: toolsHeight, trayHeight: trayHeight) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let interval = session.lowPower || thermallyLimited || reducedResources ? 0.75 : 0.30
-        guard now - lastJoystickRecenter >= interval else { return }
+        guard now - lastJoystickRecenter >= interval, let camera = sketchViewport.camera else { return }
         lastJoystickRecenter = now
         let center = proxy.convert(target, from: .named("routeMap")) ?? coordinate
         centerJoystick(on: CLLocationCoordinate2DIsValid(center) ? center : coordinate, camera: camera)
