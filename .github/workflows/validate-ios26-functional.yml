@@ -52,7 +52,12 @@ jobs:
           test -d .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/PlugIns/ElsepinActivity.appex
           python3 scripts/check-route-index-link.py .build/device-validation/Build/Products/Release-iphoneos/Elsepin.app/Elsepin
 
-  functional_ios26:
+  simulator_checks:
+    name: ${{ matrix.suite }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [navigation_and_backup, map_and_session]
     runs-on: macos-15
     # Leave reporting headroom for the bounded UI batches after compilation.
     timeout-minutes: 90
@@ -71,6 +76,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Check source and portable regressions
+        if: matrix.suite == 'navigation_and_backup'
         run: |
           git diff --check HEAD^ HEAD
           python3 -m unittest discover -s scripts/tests -v
@@ -82,6 +88,7 @@ jobs:
           python3 scripts/responsiveness_ci.py swift-log --log "$RUNNER_TEMP/swift-tests.log"
           exit "$swift_status"
       - name: Verify Rust core and production adapter on host
+        if: matrix.suite == 'navigation_and_backup'
         timeout-minutes: 12
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
@@ -189,9 +196,24 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
+      - name: Check selective settings backup through Files and relaunch
+        id: selective_backup
+        if: ${{ matrix.suite == 'navigation_and_backup' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          # Observe the actual Files export; the test reads its private receipt.
+          python3 scripts/stage_validation_backup.py > "$RUNNER_TEMP/selective-backup-observer.log" 2>&1 &
+          observer_pid=$!
+          trap 'kill "$observer_pid" 2>/dev/null || true; wait "$observer_pid" 2>/dev/null || true' EXIT
+          python3 scripts/responsiveness_ci.py run --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
+      - name: Report bounded selective backup evidence
+        if: ${{ !cancelled() && steps.selective_backup.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
       - name: Check large-text Map options and saved style
         id: map_options_preservation
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'navigation_and_backup' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus map-options-preservation --directory "$RUNNER_TEMP/map-options-preservation"
@@ -203,7 +225,7 @@ jobs:
       - name: Qualify marker-only diagnosis after an unidentified startup runner failure
         id: startup_diagnostic
         if: >-
-          ${{ !cancelled() && steps.compile_validation.outcome == 'success' &&
+          ${{ matrix.suite == 'navigation_and_backup' && !cancelled() && steps.compile_validation.outcome == 'success' &&
               steps.simulator_ready.outcome == 'success' &&
               steps.startup.outcome == 'failure' && steps.startup_report.outcome == 'failure' &&
               env.ELSEPIN_MARKER_PICKER_PROBE == '1' }}
@@ -220,7 +242,7 @@ jobs:
         # The exception collects evidence only. Failed startup/report steps
         # remain fatal; this cannot satisfy startup or final acceptance.
         if: >-
-          ${{ !cancelled() && steps.compile_validation.outcome == 'success' &&
+          ${{ matrix.suite == 'navigation_and_backup' && !cancelled() && steps.compile_validation.outcome == 'success' &&
               steps.simulator_ready.outcome == 'success' &&
               ((steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success') ||
                (env.ELSEPIN_MARKER_PICKER_PROBE == '1' && steps.startup.outcome == 'failure' &&
@@ -241,7 +263,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus marker-recheck --directory "$RUNNER_TEMP/marker-regressions"
       - name: Check deferred loading and native navigation
         id: navigation
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'navigation_and_backup' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus navigation --directory "$RUNNER_TEMP/navigation"
@@ -253,7 +275,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus navigation --directory "$RUNNER_TEMP/navigation"
       - name: Check search and saved data regressions
         id: data_regressions
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'navigation_and_backup' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus data-regressions --directory "$RUNNER_TEMP/data-regressions"
@@ -266,7 +288,7 @@ jobs:
       # only the launch call and includes XCTest automation.
       - name: Check warm launch and tab performance
         id: performance_regressions
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'navigation_and_backup' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus performance --directory "$RUNNER_TEMP/performance"
@@ -277,7 +299,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus performance --directory "$RUNNER_TEMP/performance"
       - name: Check first-versus-repeat map zoom
         id: map_zoom
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'map_and_session' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus map-zoom --directory "$RUNNER_TEMP/map-zoom"
@@ -286,24 +308,9 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus map-zoom --directory "$RUNNER_TEMP/map-zoom"
-      - name: Check selective settings backup through Files and relaunch
-        id: selective_backup
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
-        timeout-minutes: 23
-        run: |
-          # Observe the actual Files export; the test reads its private receipt.
-          python3 scripts/stage_validation_backup.py > "$RUNNER_TEMP/selective-backup-observer.log" 2>&1 &
-          observer_pid=$!
-          trap 'kill "$observer_pid" 2>/dev/null || true; wait "$observer_pid" 2>/dev/null || true' EXIT
-          python3 scripts/responsiveness_ci.py run --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
-      - name: Report bounded selective backup evidence
-        if: ${{ !cancelled() && steps.selective_backup.outcome != 'skipped' }}
-        timeout-minutes: 4
-        run: |
-          python3 scripts/responsiveness_ci.py report --focus selective-backup --directory "$RUNNER_TEMP/selective-backup"
       - name: Check 200 mph Drive playback, joystick and saved speed
         id: drive_speed
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'map_and_session' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus drive-speed --directory "$RUNNER_TEMP/drive-speed"
@@ -314,7 +321,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus drive-speed --directory "$RUNNER_TEMP/drive-speed"
       - name: Check route provenance and direction jumps
         id: route_editing_directions
-        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'map_and_session' && !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus route-editing-directions --directory "$RUNNER_TEMP/route-editing-directions"
@@ -325,12 +332,12 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus route-editing-directions --directory "$RUNNER_TEMP/route-editing-directions"
 
       - name: Check explicit Stop, pin favorites, compact map and native navigation
-        if: "!cancelled() && steps.startup_report.outcome == 'success'"
+        if: "matrix.suite == 'map_and_session' && !cancelled() && steps.startup_report.outcome == 'success'"
         timeout-minutes: 25
         run: |
           python3 scripts/responsiveness_ci.py run --focus session-and-map --directory "$RUNNER_TEMP/session-and-map"
       - name: Report session and map observations
-        if: "!cancelled() && steps.startup_report.outcome == 'success'"
+        if: "matrix.suite == 'map_and_session' && !cancelled() && steps.startup_report.outcome == 'success'"
         run: |
           python3 scripts/responsiveness_ci.py report --focus session-and-map --directory "$RUNNER_TEMP/session-and-map"
       - name: Export allowlisted synthetic map zoom evidence
@@ -344,7 +351,7 @@ jobs:
             python3 scripts/export_map_zoom_evidence.py "$attachments" "$RUNNER_TEMP/map-visual-evidence"
           fi
       - name: Export allowlisted layout evidence
-        if: ${{ !cancelled() && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'map_and_session' && !cancelled() && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 4
         run: |
           set -e
@@ -356,7 +363,7 @@ jobs:
             python3 scripts/export_map_zoom_evidence.py "$attachments" "$RUNNER_TEMP/map-visual-evidence" --layout
           done
       - name: Share synthetic map and layout evidence
-        if: ${{ !cancelled() && steps.startup_report.outcome == 'success' }}
+        if: ${{ matrix.suite == 'map_and_session' && !cancelled() && steps.startup_report.outcome == 'success' }}
         uses: actions/upload-artifact@v7
         with:
           name: ios26-map-visual-evidence
@@ -365,3 +372,31 @@ jobs:
             ${{ runner.temp }}/map-visual-evidence/*.json
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Require every assigned test result bundle
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: |
+          case "$SUITE" in
+            navigation_and_backup)
+              batches=(startup selective-backup map-options-preservation marker-regressions navigation data-regressions performance)
+              ;;
+            map_and_session)
+              batches=(startup map-zoom drive-speed route-editing-directions session-and-map)
+              ;;
+            *) exit 1 ;;
+          esac
+          for batch in "${batches[@]}"; do
+            test -s "$RUNNER_TEMP/$batch/tests.xcresult/Info.plist"
+          done
+
+  functional_ios26:
+    name: functional_ios26
+    runs-on: ubuntu-latest
+    needs: simulator_checks
+    if: always()
+    steps:
+      - name: Require all simulator groups
+        env:
+          SIMULATOR_RESULT: ${{ needs.simulator_checks.result }}
+        run: test "$SIMULATOR_RESULT" = success
