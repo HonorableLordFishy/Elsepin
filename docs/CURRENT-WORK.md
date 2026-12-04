@@ -1,5 +1,9 @@
 # Current work
 
+## Build 108 pickup candidate
+
+Continue on `codex/build108-phone-feedback`. The loaded-map joystick check passed with all three target speeds on the implementation at `34a1333`. The candidate retains all native coordinate acknowledgements, updates app-wide joystick status at second resolution, and combines visually subpoint motion until the map marker moves a full screen point. Lock screen, network transitions and physical motion remain signed-phone checks. Require production and the full iOS 26.2 suite on the same source before activating the encrypted delivery binding. [Focused evidence](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677) · [Checklist](BUILD-108-CHECKLIST.md).
+
 ## Build 108 verification handoff · 3 December 2026
 
 Continue from `codex/build108-phone-feedback` at `d4afdcb7079926c0afd0f260e143075b4ac79c99`. The previous full candidate passed 34 of 37 UI methods. Its two marker failures came from a readiness check on the native segmented control. Six direct user taps now pass on the marker confirmation branch. An independent XCTest method for each map workload retains the first and repeat results within the original time limit. All three still run in full verification. [Earlier full result](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47264128853) · [Focused result](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47273246446) · [Current full run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274934273).

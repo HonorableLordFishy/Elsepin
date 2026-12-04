@@ -4,7 +4,13 @@ Use this checklist with [current work](CURRENT-WORK.md), [the change ledger](CHA
 
 The packaged baseline is Elsepin 2.6.1 build 107 from `b26d359959ce7f2adda74527772d6568a53241ad`. Native run 47190522031 passed production app and extension compilation, 747 Swift, 127 Python, seven Rust checks, real Rust adapter checks, and 16 UI methods. [Build 107 evidence](RUST-APP-VERIFICATION-107.md).
 
-## Build 108 native checkpoint
+## Build 108 candidate verification
+
+Source `34a1333` separates full-cadence location evidence from app-wide status updates. The simulator's real compact joystick and map passed all three full-stick holds at 3, 85 and 200 mph, each with at least twelve adapter confirmations and its original pace tolerance. The test retains the exact accepted coordinates and monotonic timestamps. The isolated test transport cannot verify an iPhone GPS command or energy use. The full candidate must pass production and simulator verification before encrypted pickup. [Joystick and route verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677).
+
+The previous full source `d4afdcb` passed 36/39 UI methods, including the marker journeys and all three first/repeat zoom workloads. A texture sample qualified on the 80,000-point route after 6.65 s on the first attempt and 3.50 s on repeat. The updated fixture extends the steady Drive route, preserves the 12 s arrival deadline, and verifies actual iOS accessibility switches across page transitions. [Full candidate history](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274934273).
+
+## Earlier build 108 native checkpoint
 
 `4bffca6ef2ca16336a3b8fffd73c9a90f7b3c39e` passed the Xcode 27.2 production
 app and Live Activity extension build and live Rust linkage. The Xcode 26.3
@@ -17,8 +23,7 @@ app checks, then exceeded the per-test allowance during final teardown.
 
 `20bcafc` timestamps writes at acknowledgement before UI work resumes.
 In the focused timing diagnostic, the 200 mph joystick fixture measured
-199.72 mph with 11 confirmations against a minimum of 12. The cadence check
-remains open. `4c243fe` uses each native accessibility button in the marker
+199.72 mph with 11 confirmations against a minimum of 12. That run missed the cadence requirement. `4c243fe` uses each native accessibility button in the marker
 tests, `af9c189` splits the benchmark workloads, and `7750f2f` reduces duplicate
 map updates and idle diagnostics. These changes still need the final exact-source
 gate. Signed-device acceptance and encrypted pickup remain separate.
@@ -75,12 +80,13 @@ All twelve original iPhone screenshots were reviewed. The collapsed joystick and
 
 - [x] Use matched near/wide cameras in disposable empty, many-pin and large-route fixtures. The 4bff run retained the first/repeat texture and CPU/RSS pairs for empty and many-pin maps. Both wide pin trials had 180 pins visible. The large route reached its app checks, but final teardown timed out and its paired measurements are unavailable. [Map validation](BUILD-108-MAP-VALIDATION.md).
 - [x] Preserve real Rust linkage and portable fallback, and measure the geometry adapter independently from MapKit. The 4bff production executable and host/simulator adapter checks passed.
-- [ ] Complete all three split zoom methods on the exact candidate. Measure the remaining provider and viewport behavior on a signed phone using comparable camera, network and device conditions. The screenshot proxy does not establish tile completion, short blank gaps, or whole-app CPU gains.
+- [x] Run all three split zoom methods with paired results. Source `d4afdcb` passed all three and retained six timed results.
+- [ ] Repeat on the exact pickup source and measure provider and viewport behavior on a signed phone using comparable camera, network and device conditions. The screenshot proxy does not establish tile completion, short blank gaps, or whole-app CPU gains.
 
 ## 8. Movement and following
 
 - [x] Source separates accepted coordinates and write acknowledgements from map presentation. It preserves zoom and heading for automatic follow and anticipates proximity to trays and edges. Later source reduces unnecessary map refresh and diagnostics work.
-- [x] Record adapter-only cadence, latency and pace at 3, 85 and 200 mph separately from rendered frames. The 20bcafc diagnostic remains a partial result as recorded above.
+- [x] Record adapter-only cadence, latency and pace at 3, 85 and 200 mph separately from rendered frames. The earlier 20bcafc observation and the later all-speeds passing loaded-map trial are recorded above.
 - [ ] Measure signed-device writes, camera updates, visual continuity and energy separately. Verify close/wide, rotation, sudden input, hidden/paused states, clipping, manual pan and explicit return to Follow. Compare main-thread and overlay costs with a matched capture.
 
 ## 9. Compact map controls

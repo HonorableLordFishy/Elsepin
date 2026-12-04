@@ -1,5 +1,9 @@
 # Elsepin continuation checkpoint
 
+## Active build 108 verification
+
+The candidate uses the native acknowledgement clock and a cached flat map projection for joystick presentation. On the iPhone 17 simulator running iOS 26.2, source `34a1333` passed the separate loaded-map joystick check at 3, 85 and 200 mph with the original acceptance counts and pace tolerances. Build 107 is the verified install while exact-source verification and pickup are pending. [Joystick check](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677) · [Requirements](docs/BUILD-108-CHECKLIST.md).
+
 ## Build 108 candidate verification · 3 December 2026
 
 The package available for installation is still 2.6.1 build 107. Source `d4afdcb7079926c0afd0f260e143075b4ac79c99` on `codex/build108-phone-feedback` passed the production app and Live Activity build. Its full simulator run is under way. The focused iOS 26.2 marker check passed startup and all three marker journeys, including six native selections with matching previews. The separate full-stick diagnostic reached 198.83 mph at a 200 mph target and missed its minimum confirmation count. The intended signed-phone transport is the existing LocalDevVPN. [Full verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274934273) · [Marker evidence](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47273246446) · [Joystick evidence](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274300548).

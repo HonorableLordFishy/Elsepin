@@ -1,5 +1,11 @@
 # Elsepin Change Ledger
 
+## Loaded map and fixture verification
+
+On `d4afdcb` all three marker methods and all three split zoom workloads passed. Of 39 UI methods, three failed: tapping Pause late on the finite steady-state route, observing Arrived after a timed stop and verifying an iOS accessibility switch. The longer steady-route fixture, timed observation window and fresh Settings read keep the original numerical, dwell and appearance requirements. [Full result](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47274934273).
+
+The profiled static map projection and marker-local animation reduced median synchronous marker handling at 3/85/200 mph from 39.38/64.68/35.42 ms to 0.11/0.10/0.17 ms in matched synthetic trials. Source `34a1333` further limits tab-wide redraws while publishing every acknowledgement to the map and diagnostic subscribers. The original twelve-confirmation check then passed at all three speeds. Physical write timing and power use need a signed iPhone. [Previous profile](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47276426083) · [Projection](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47283566001) · [Passing joystick check](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47286704677).
+
 ## Build 108 marker, joystick and map verification · 3 December 2026
 
 | Source | Change and observed result |
