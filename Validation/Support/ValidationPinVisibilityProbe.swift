@@ -71,35 +71,59 @@ struct ValidationPinVisibilityControls: View {
 
 struct ValidationMapZoomControls: View {
     let settled: String
+    let cameraRequests: Int
     let workloadCount: Int
     let visiblePins: Int
     let move: (Double) -> Void
     @State private var trialStart: ProcessUsage?
     @State private var usageReport = "Not sampled"
+    @State private var sampleRequests = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button("Near") {
-                trialStart = nil
-                usageReport = "Not sampled"
-                move(850)
-            }.accessibilityIdentifier("validation.mapZoom.near")
-            Button("Wide") {
-                usageReport = "Not sampled"
-                trialStart = ProcessUsage.read()
-                move(18_000)
-            }.accessibilityIdentifier("validation.mapZoom.wide")
-            Button("End sample") { finishSample() }
+        VStack(spacing: 2) {
+            HStack(spacing: 8) {
+                Button {
+                    trialStart = nil
+                    usageReport = "Not sampled"
+                    move(850)
+                } label: {
+                    buttonLabel("Near")
+                }.accessibilityIdentifier("validation.mapZoom.near")
+                Button {
+                    usageReport = "Not sampled"
+                    trialStart = ProcessUsage.read()
+                    move(18_000)
+                } label: {
+                    buttonLabel("Wide")
+                }.accessibilityIdentifier("validation.mapZoom.wide")
+                Button {
+                    sampleRequests += 1
+                    finishSample()
+                } label: {
+                    buttonLabel("End sample")
+                }
                 .accessibilityIdentifier("validation.mapZoom.finishSample")
                 .accessibilityValue(usageReport)
-            Text(settled.isEmpty ? "pending" : settled)
-                .accessibilityIdentifier("validation.mapZoom.settled")
-            Text(String(workloadCount)).accessibilityIdentifier("validation.mapZoom.workload")
-            Text(String(visiblePins)).accessibilityIdentifier("validation.mapZoom.visiblePins")
+            }
+            HStack(spacing: 8) {
+                Text(settled.isEmpty ? "pending" : settled)
+                    .accessibilityIdentifier("validation.mapZoom.settled")
+                Text(String(workloadCount)).accessibilityIdentifier("validation.mapZoom.workload")
+                Text(String(visiblePins)).accessibilityIdentifier("validation.mapZoom.visiblePins")
+                Text(String(cameraRequests)).accessibilityIdentifier("validation.mapZoom.cameraRequests")
+                Text(String(sampleRequests)).accessibilityIdentifier("validation.mapZoom.sampleRequests")
+            }.monospacedDigit()
         }
         .font(.caption)
-        .padding(4)
-        .background(.background)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 8).padding(.bottom, 6)
+        .background(.background, in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func buttonLabel(_ title: String) -> some View {
+        Text(title).padding(.horizontal, 8)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
     }
 
     private func finishSample() {

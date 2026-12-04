@@ -89,6 +89,7 @@ struct MapHomeView: View {
     @State private var validationOrientationHistory = ""
     @State private var validationRouteHoldPoints: [CGPoint] = []
     @State private var validationMapZoomSettled = ""
+    @State private var validationMapZoomRequests = 0
 #endif
 
     private var visualUpdatesEnabled: Bool {
@@ -433,17 +434,6 @@ struct MapHomeView: View {
                 routeSelectionChanged(value, proxy: proxy)
             }
 #if ELSEPIN_UI_TESTING
-            .overlay(alignment: .topTrailing) {
-                if let workload = ValidationFixture.mapZoomWorkload {
-                    ValidationMapZoomControls(
-                        settled: validationMapZoomSettled,
-                        workloadCount: workload == "route" ? activePolyline?.pointCount ?? 0 : session.savedPins.count,
-                        visiblePins: visibleSavedPins.count,
-                        move: setValidationMapZoom(distance:)
-                    )
-                    .padding(.top, 160)
-                }
-            }
             .overlay(alignment: .topLeading) {
                 if ValidationFixture.scenario == "pin-adjustment" {
                     ValidationGestureTraceView()
@@ -511,6 +501,7 @@ struct MapHomeView: View {
         followMovement = false
         validationMapZoomSettled = ""
         position = .camera(MapCamera(centerCoordinate: ValidationFixture.mapZoomCenter, distance: distance))
+        validationMapZoomRequests += 1
     }
 #endif
 
@@ -715,6 +706,22 @@ struct MapHomeView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
+#if ELSEPIN_UI_TESTING
+        .overlay(alignment: .top) {
+            if let workload = ValidationFixture.mapZoomWorkload {
+                // Above mapTools in the hit-test order, and above the
+                // screenshot's central map crop and lower session tray.
+                ValidationMapZoomControls(
+                    settled: validationMapZoomSettled,
+                    cameraRequests: validationMapZoomRequests,
+                    workloadCount: workload == "route" ? activePolyline?.pointCount ?? 0 : session.savedPins.count,
+                    visiblePins: visibleSavedPins.count,
+                    move: setValidationMapZoom(distance:)
+                )
+                .padding(.top, 200)
+            }
+        }
+#endif
         .animation(drawingAnimation, value: planner.isDrawing)
     }
 

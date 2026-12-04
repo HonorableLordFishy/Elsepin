@@ -25,7 +25,8 @@ SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAn
 FOCUSES = {
     "startup": [STARTUP],
     "navigation": [NATIVE, LOADING],
-    "performance": [TABS, LAUNCH, MAP_ZOOM],
+    "performance": [TABS, LAUNCH],
+    "map-zoom": [MAP_ZOOM],
     "map-options-preservation": [MAP_OPTIONS],
     "final-recheck": [FLOW + "testMovingPauseResumeAndStop", LAUNCH],
     "marker-recheck": [FLOW + "testMovingPauseResumeAndStop",
@@ -128,6 +129,12 @@ LAUNCH_ISSUE = re.compile(
     r"phase=(fixture|framework|terminate|measureStart|launch|measureStop|verify) "
     r"iteration=([0-9]) type=([0-9]{1,2}) "
     r"category=(app_process|native_launch_event|metric_collection|timeout|other)$"
+)
+MAP_ZOOM_CHECK = re.compile(
+    r"(?<![A-Za-z0-9_])ELSEPIN_MAP_ZOOM workload=(empty|pins|route) phase=(setup|first|repeat) "
+    r"check=(workload|near_target|near_request|near_camera|wide_target|wide_request|wide_camera|"
+    r"visible_pins|finish_target|finish_request|process_sample) "
+    r"min=(\d{1,8}) max=(\d{1,8}) observed=(\d{1,8}|invalid|unavailable) result=(pass|fail)$"
 )
 PREDICATE_KEYS = {"journey", "target", "result", "wait_start_ms", "wait_end_ms", "wait_ms",
                   "started_count", "completed_count", "in_flight", "count_capped", "samples_capped", "samples"}
@@ -294,6 +301,20 @@ def safe_log_records(lines):
             result.append(("UI_LAUNCH_ISSUE", {
                 "phase": phase, "iteration": int(iteration), "issue_type": int(issue_type), "category": category,
             }))
+            continue
+        zoom_check = MAP_ZOOM_CHECK.search(line)
+        if zoom_check:
+            workload, phase, check, minimum, maximum, observed, outcome = zoom_check.groups()
+            bounds = [int(minimum), int(maximum)]
+            if observed.isdecimal():
+                observed = int(observed)
+            if 0 <= bounds[0] <= bounds[1] <= 50_000_000 and (
+                not isinstance(observed, int) or 0 <= observed <= 50_000_000
+            ):
+                result.append(("UI_MAP_ZOOM", {
+                    "workload": workload, "phase": phase, "check": check, "expected": bounds,
+                    "observed": observed, "result": outcome,
+                }))
             continue
         marker_predicate = MARKER_PREDICATE.search(line)
         if marker_predicate:

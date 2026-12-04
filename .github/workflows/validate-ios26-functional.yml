@@ -264,7 +264,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus data-regressions --directory "$RUNNER_TEMP/data-regressions"
       # Measure warm launches of the seeded validation host. The clock covers
       # only the launch call and includes XCTest automation.
-      - name: Check warm launch, tabs and first-versus-repeat map zoom
+      - name: Check warm launch and tab performance
         id: performance_regressions
         if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
@@ -275,6 +275,17 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus performance --directory "$RUNNER_TEMP/performance"
+      - name: Check first-versus-repeat map zoom
+        id: map_zoom
+        if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          python3 scripts/responsiveness_ci.py run --focus map-zoom --directory "$RUNNER_TEMP/map-zoom"
+      - name: Report bounded map zoom evidence
+        if: ${{ !cancelled() && steps.map_zoom.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          python3 scripts/responsiveness_ci.py report --focus map-zoom --directory "$RUNNER_TEMP/map-zoom"
       - name: Check selective settings backup through Files and relaunch
         id: selective_backup
         if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
@@ -322,12 +333,22 @@ jobs:
         if: "!cancelled() && steps.startup_report.outcome == 'success'"
         run: |
           python3 scripts/responsiveness_ci.py report --focus session-and-map --directory "$RUNNER_TEMP/session-and-map"
-      - name: Export allowlisted synthetic map and layout evidence
+      - name: Export allowlisted synthetic map zoom evidence
+        if: ${{ !cancelled() && steps.map_zoom.outcome != 'skipped' }}
+        timeout-minutes: 4
+        run: |
+          bundle="$RUNNER_TEMP/map-zoom/tests.xcresult"
+          if test -f "$bundle/Info.plist"; then
+            attachments="$RUNNER_TEMP/map-zoom/visual-attachments"
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "$attachments"
+            python3 scripts/export_map_zoom_evidence.py "$attachments" "$RUNNER_TEMP/map-visual-evidence"
+          fi
+      - name: Export allowlisted layout evidence
         if: ${{ !cancelled() && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 4
         run: |
           set -e
-          for focus in performance session-and-map route-editing-directions drive-speed; do
+          for focus in session-and-map route-editing-directions drive-speed; do
             bundle="$RUNNER_TEMP/$focus/tests.xcresult"
             test -f "$bundle/Info.plist" || continue
             attachments="$RUNNER_TEMP/$focus/visual-attachments"

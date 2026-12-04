@@ -21,6 +21,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("startup", "240", "240", 480),
             ("navigation", "180", "240", 1200),
             ("performance", "180", "240", 1200),
+            ("map-zoom", "180", "240", 1200),
             ("final-recheck", "180", "240", 1200),
             ("marker-recheck", "180", "240", 1200),
             ("map-options-preservation", "180", "240", 1200),
@@ -69,7 +70,8 @@ class ResponsivenessRunTests(unittest.TestCase):
         ])
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
         self.assertEqual(selected_by_focus["navigation"], [ci.NATIVE, ci.LOADING])
-        self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH, ci.MAP_ZOOM])
+        self.assertEqual(selected_by_focus["performance"], [ci.TABS, ci.LAUNCH])
+        self.assertEqual(selected_by_focus["map-zoom"], [ci.MAP_ZOOM])
         self.assertEqual(selected_by_focus["map-options-preservation"], [ci.MAP_OPTIONS])
         self.assertEqual(selected_by_focus["final-recheck"], [ci.FLOW + "testMovingPauseResumeAndStop", ci.LAUNCH])
         self.assertEqual(selected_by_focus["marker-recheck"], [
@@ -79,7 +81,7 @@ class ResponsivenessRunTests(unittest.TestCase):
         ])
         split_regressions = (
             selected_by_focus["marker-recheck"] + selected_by_focus["data-regressions"]
-            + [test for test in selected_by_focus["performance"] if test != ci.MAP_ZOOM]
+            + selected_by_focus["performance"]
         )
         self.assertEqual(len(selected_by_focus["data-regressions"]), 6)
         self.assertEqual(len(split_regressions), 11)
@@ -105,7 +107,7 @@ class ResponsivenessRunTests(unittest.TestCase):
         )
 
     def test_split_focus_cli_dispatch_preserves_handler_failure(self):
-        for focus in ("marker-recheck", "data-regressions", "performance", "map-options-preservation"):
+        for focus in ("marker-recheck", "data-regressions", "performance", "map-zoom", "map-options-preservation"):
             for mode, handler in (("run", "run_ui"), ("report", "report")):
                 with self.subTest(focus=focus, mode=mode):
                     arguments = [str(SCRIPT), mode, "--focus", focus, "--directory", "result"]
@@ -546,6 +548,22 @@ class ResponsivenessReportTests(unittest.TestCase):
             line.replace("phase=measureStop", "phase=private"),
         ]), [])
 
+    def test_zoom_diagnostics_publish_bounded_numeric_values_without_raw_labels(self):
+        line = ("PRIVATE PREFIX ELSEPIN_MAP_ZOOM workload=empty phase=first "
+                "check=near_camera min=401 max=1599 observed=4200 result=fail")
+        self.assertEqual(ci.safe_log_records([line]), [("UI_MAP_ZOOM", {
+            "workload": "empty", "phase": "first", "check": "near_camera",
+            "expected": [401, 1599], "observed": 4200, "result": "fail",
+        })])
+        self.assertEqual(ci.safe_log_records([line.replace("observed=4200", "observed=unavailable")])[0][1]["observed"],
+                         "unavailable")
+        self.assertEqual(ci.safe_log_records([
+            line + " PRIVATE LABEL",
+            line.replace("observed=4200", "observed=60000000"),
+            line.replace("phase=first", "phase=other"),
+            line.replace("min=401", "min=1600"),
+        ]), [])
+
     def report_fixture(self, passed=2, failed=0, skipped=0, exit_code=0, metrics=None, focus="navigation"):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
@@ -557,7 +575,7 @@ class ResponsivenessReportTests(unittest.TestCase):
 
     def test_split_reports_keep_case_counts_failure_and_metric_requirements(self):
         # Functional batches need all selected cases, but no performance samples.
-        for focus, count in (("marker-recheck", 3), ("data-regressions", 6)):
+        for focus, count in (("marker-recheck", 3), ("data-regressions", 6), ("map-zoom", 1)):
             with self.subTest(focus=focus):
                 self.assertEqual(self.report_fixture(passed=count, focus=focus), 0)
                 self.assertEqual(self.report_fixture(passed=count - 1, focus=focus), 1)
@@ -571,10 +589,10 @@ class ResponsivenessReportTests(unittest.TestCase):
         launch = self.launch_clock()
         for metrics in (None, tabs, launch, tabs + self.metric()):
             with self.subTest(metrics=metrics):
-                self.assertEqual(self.report_fixture(passed=3, metrics=metrics, focus="performance"), 1)
-        self.assertEqual(self.report_fixture(passed=3, metrics=tabs + launch, focus="performance"), 0)
-        self.assertEqual(self.report_fixture(passed=3, metrics=tabs + launch, exit_code=65, focus="performance"), 1)
-        self.assertEqual(self.report_fixture(passed=2, skipped=1, metrics=tabs + launch, focus="performance"), 1)
+                self.assertEqual(self.report_fixture(passed=2, metrics=metrics, focus="performance"), 1)
+        self.assertEqual(self.report_fixture(passed=2, metrics=tabs + launch, focus="performance"), 0)
+        self.assertEqual(self.report_fixture(passed=2, metrics=tabs + launch, exit_code=65, focus="performance"), 1)
+        self.assertEqual(self.report_fixture(passed=1, skipped=1, metrics=tabs + launch, focus="performance"), 1)
 
     def final_recheck_report(self, *metric_payloads):
         with tempfile.TemporaryDirectory() as temp:
