@@ -1,5 +1,9 @@
 # Current work
 
+The opt-in VPN now has a one-minute connection test, native iOS status, cancellation, disconnect and removal in Settings. Signed-device acceptance and developer traffic remain open. Use the [prototype handoff](DEVELOPMENT-TUNNEL.md) for scope and device steps.
+
+## Earlier provider signing check
+
 The separate tunnel branch has an opt-in, unsigned Release build and passing Settings and recovery UI checks at `72c1d01`. The probe changes no traffic routes. The next check requires iOS VPN consent and a provider execution receipt from the owner’s signing method. [Handoff](DEVELOPMENT-TUNNEL.md) · [Native run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47300075527).
 
 ## Development tunnel experiment · 4 December 2026

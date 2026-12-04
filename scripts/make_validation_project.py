@@ -32,6 +32,11 @@ for key in list(base):
 base.update(PRODUCT_BUNDLE_IDENTIFIER="com.n3mostudio.elsepin.validation", PRODUCT_NAME="ElsepinValidation",
             CODE_SIGN_ENTITLEMENTS="", SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) ELSEPIN_UI_TESTING ELSEPIN_REQUIRE_RUST",
             SUPPORTED_PLATFORMS="iphonesimulator", SUPPORTS_MACCATALYST=False)
+tunnel_controls = os.environ.get("ELSEPIN_VALIDATE_TUNNEL_CONTROLS") == "1"
+if tunnel_controls:
+    app["sources"] += [{"path": "DevelopmentTunnelCheck/Host"}, {"path": "DevelopmentTunnelCheck/Shared"}]
+    base["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] += " ELSEPIN_TUNNEL_SIGNING_CHECK"
+
 # Keep the device-only connection engine stubbed, but run actual production
 # geometry through its independently built simulator Rust archive.
 base.update(SWIFT_INCLUDE_PATHS="$(PROJECT_DIR)/Vendor/RouteIndex/include",
@@ -46,6 +51,10 @@ spec["targets"]["ElsepinValidationUITests"] = {
     "settings": {"base": {"PRODUCT_BUNDLE_IDENTIFIER": "com.n3mostudio.elsepin.validation.tests",
                             "GENERATE_INFOPLIST_FILE": True, "TEST_TARGET_NAME": "Elsepin"}}
 }
+if tunnel_controls:
+    spec["targets"]["ElsepinValidationUITests"]["settings"]["base"]["SWIFT_ACTIVE_COMPILATION_CONDITIONS"] = (
+        "$(inherited) ELSEPIN_TUNNEL_SIGNING_CHECK"
+    )
 # Use Release without a debugger for performance measurements. This changes only
 # the disposable validation project, not project.yml or the production scheme.
 # Request automatic screenshots instead of continuous video. Explicit captures,

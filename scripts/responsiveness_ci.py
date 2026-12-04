@@ -26,6 +26,7 @@ SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAn
 FOCUSES = {
     "startup": [STARTUP],
     "development-tunnel-settings": [
+        FLOW + "testBuiltInTunnelConnectRequiresConfirmation",
         FLOW + "testDevelopmentTunnelSettingsHasOneProviderActionAndAdvancedAddress",
         FLOW + "testHeldLocationReopensUnverifiedUntilExplicitStop",
     ],

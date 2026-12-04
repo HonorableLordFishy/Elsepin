@@ -1,6 +1,8 @@
 # Built-in development tunnel feasibility
 
-Status: researched; not implemented or device-validated.
+The opt-in project now includes a working implementation of the configuration and lifecycle test. It still needs a signed iPhone for acceptance. Build 108 uses LocalDevVPN for developer traffic. [Current prototype and device checks](DEVELOPMENT-TUNNEL.md).
+
+## Original feasibility review
 
 Recovered from the preserved context-recovery checkout on 3 December 2026. Current application source a90 still uses the external-app URL below. This document is a feasibility decision, not a feature shipped in build 107.
 

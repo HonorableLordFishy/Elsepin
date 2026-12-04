@@ -284,21 +284,29 @@ private struct DevelopmentTunnelSettingsView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tunnelIP = TunnelConfig.targetIP
     @State private var matchingInterface = LocalDevVPN.hasMatchingInterface
+    #if ELSEPIN_TUNNEL_SIGNING_CHECK
+    @ObservedObject private var builtIn = DevelopmentTunnelController.shared
+    #endif
 
     var body: some View {
         List {
+            #if ELSEPIN_TUNNEL_SIGNING_CHECK
+            DevelopmentTunnelSigningSection(canStart: {
+                session.canChangeTunnelAddress && !matchingInterface
+            }, controller: builtIn)
+            #endif
             Section {
                 LabeledContent("Provider", value: "LocalDevVPN")
                     .accessibilityIdentifier("developmentTunnel.provider")
                 LabeledContent("VPN interface", value: matchingInterface ? "Matching address seen" : "No matching address seen")
                     .accessibilityIdentifier("developmentTunnel.interface")
                 LocalDevVPNControlRow()
+                    #if ELSEPIN_TUNNEL_SIGNING_CHECK
+                    .disabled(builtIn.isInUse)
+                    #endif
             } footer: {
                 Text("LocalDevVPN runs outside Elsepin. The interface check only looks for a matching address. Use the setup checklist to verify the developer connection.")
             }.elsepinSettingsRows()
-            #if ELSEPIN_TUNNEL_SIGNING_CHECK
-            DevelopmentTunnelSigningSection(canStart: session.canChangeTunnelAddress && !matchingInterface)
-            #endif
             Section {
                 DisclosureGroup("Advanced connection settings") {
                     Group {

@@ -1186,6 +1186,29 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(details.waitForNonExistence(timeout: 5))
     }
 
+    #if ELSEPIN_TUNNEL_SIGNING_CHECK
+    func testBuiltInTunnelConnectRequiresConfirmation() {
+        launch("home-solid-pin-layout", narrow: false)
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.connection"]).tap()
+        revealLayoutElement(app.buttons["settings.developmentTunnel"]).tap()
+        let connect = app.buttons["developmentTunnel.connect"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 8))
+        let enabled = NSPredicate(format: "enabled == true")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: enabled, object: connect)],
+                                      timeout: 10), .completed)
+        XCTAssertTrue(app.descendants(matching: .any)["developmentTunnel.systemStatus"].firstMatch.exists)
+        connect.tap()
+        let confirm = app.buttons["Connect test VPN"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(connect.isEnabled)
+        XCTAssertFalse(app.buttons["Disconnect"].exists)
+        XCTAssertFalse(app.buttons["Remove test configuration"].exists)
+    }
+    #endif
+
     func testDevelopmentTunnelSettingsHasOneProviderActionAndAdvancedAddress() {
         launch("hold-relaunch", narrow: false)
         app.tabBars.buttons["Settings"].tap()
@@ -1200,9 +1223,9 @@ final class ElsepinFlowUITests: XCTestCase {
         let actions = app.buttons.matching(identifier: "localDevVPN.openOrInstall")
         XCTAssertEqual(actions.count, 1)
         XCTAssertTrue(["Get LocalDevVPN", "Open LocalDevVPN"].contains(actions.firstMatch.label))
-        XCTAssertTrue(actions.firstMatch.isHittable)
+        XCTAssertTrue(revealLayoutElement(actions.firstMatch).isHittable)
 
-        app.buttons["Advanced connection settings"].tap()
+        revealLayoutElement(app.buttons["Advanced connection settings"]).tap()
         XCTAssertEqual(app.textFields["Device tunnel IP"].value as? String, "10.7.0.1")
         XCTAssertTrue(app.buttons["Save tunnel IP"].isEnabled)
     }
