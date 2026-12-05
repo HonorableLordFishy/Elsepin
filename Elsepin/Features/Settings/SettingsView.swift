@@ -110,52 +110,32 @@ struct SettingsView: View {
 
     private var settingsIdentity: some View {
         Section {
-            HStack(alignment: .top, spacing: 12) {
-                Button { showAppearance = true } label: {
-                    let layout = typeSize.isAccessibilitySize
-                        ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                        : AnyLayout(HStackLayout(spacing: 16))
-                    HStack(spacing: 8) {
-                        layout {
-                            ElsepinAppIconPreview(selection: preferences.iconSelection, size: 70)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
-                                Text("Appearance").elsepinTitle().foregroundStyle(.primary)
-                                Text(preferences.visualStyle.title + " · " + (preferences.glassPanel ? "Glass" : "Solid"))
-                                    .elsepinSupportingText()
-                            }.fixedSize(horizontal: false, vertical: true)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            Button { showAppearance = true } label: {
+                let layout = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(spacing: 16))
+                HStack(spacing: 8) {
+                    layout {
+                        ElsepinAppIconPreview(selection: preferences.iconSelection, size: 70)
                             .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
+                            Text("Appearance").elsepinTitle().foregroundStyle(.primary)
+                            Text(preferences.visualStyle.title)
+                                .elsepinSupportingText()
+                        }.fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("settings.appearance")
-                minimizeCircle
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.vertical, 16)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 16)
+            .buttonStyle(ElsepinActionStyle(kind: .row))
+            .accessibilityIdentifier("settings.appearance")
         }.elsepinSettingsRows()
-    }
-
-    private var minimizeCircle: some View {
-        let enabled = preferences.mapInterface.isMinimized
-        return Button { preferences.mapInterface.isMinimized.toggle() } label: {
-            Image(systemName: enabled ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(enabled ? ElsepinTheme.onAccent : ElsepinTheme.accent)
-                .frame(width: 44, height: 44)
-                .background(enabled ? ElsepinTheme.accent : ElsepinTheme.accent.opacity(0.12), in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Minimize UI")
-        .accessibilityValue(enabled ? "On" : "Off")
-        .accessibilityAddTraits(enabled ? .isSelected : [])
-        .accessibilityIdentifier("settings.minimize.toggle")
     }
 
     @ViewBuilder private func setting(_ item: SettingsDestination, value: String? = nil) -> some View {
@@ -182,7 +162,7 @@ struct SettingsView: View {
             }.frame(minHeight: 44)
         }
         if item == .minimizeMap {
-            link.accessibilityIdentifier("settings.minimize")
+            link.accessibilityValue(value ?? "").accessibilityIdentifier("settings.minimize")
         } else {
             link
         }
@@ -403,7 +383,7 @@ struct DevelopmentTunnelSettingsView: View {
                     TextField("Device tunnel IP", text: $tunnelIP)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onSubmit(saveTunnelAddress)
-                    Button("Save tunnel IP", action: saveTunnelAddress)
+                    Button("Save tunnel IP", action: saveTunnelAddress).elsepinRowAction()
                 }.disabled(!session.canChangeTunnelAddress)
                 if !session.canChangeTunnelAddress {
                     Text("Stop spoofing to change the tunnel IP.")
@@ -433,7 +413,7 @@ struct LocalDevVPNControlRow: View {
 
     var body: some View {
         Button(installed ? "Open LocalDevVPN" : "Get LocalDevVPN", action: LocalDevVPN.openOrInstall)
-            .frame(minHeight: 44)
+            .elsepinRowAction()
             .accessibilityIdentifier("localDevVPN.openOrInstall")
             .accessibilityHint(installed ? "Opens LocalDevVPN." : "Opens the LocalDevVPN download.")
             .onAppear { installed = LocalDevVPN.isInstalled }
@@ -554,7 +534,7 @@ struct PlacesView: View {
                     if category == .pins {
                         Button("Add pin", systemImage: "mappin.and.ellipse") {
                             pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
-                        }.frame(minHeight: 44)
+                        }.elsepinRowAction()
                     }
                     if pins.isEmpty {
                         Text(category == .favorites ? "Star a pin to find it here."

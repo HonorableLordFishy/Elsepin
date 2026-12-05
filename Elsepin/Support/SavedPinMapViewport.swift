@@ -65,10 +65,9 @@ import SwiftUI
 @MainActor final class MapLegendModel: ObservableObject {
     @Published private(set) var segment: MapDistanceLegend?
 
-    func update(widthMeters: Double?, viewportPoints: CGFloat) {
-        let system = Locale.autoupdatingCurrent.measurementSystem
+    func update(widthMeters: Double?, viewportPoints: CGFloat, unit: SpeedUnit) {
         let next = MapDistanceLegend.measure(widthMeters: widthMeters, viewportPoints: viewportPoints,
-                                            metric: system == .metric)
+                                            metric: unit == .kilometersPerHour)
         // Panning at a fixed zoom produces tiny changes in projected ground
         // distance. Keep the glass scale still until its bar visibly changes.
         if let segment, let next, segment.unit == next.unit, segment.value == next.value,
@@ -81,23 +80,29 @@ struct MapGroundScale: View {
     @ObservedObject var model: MapLegendModel
 
     var body: some View {
-        if let segment = model.segment {
-            let label = "\(segment.value.formatted(.number.precision(.fractionLength(0...3)))) \(segment.unit)"
-            VStack(alignment: .leading, spacing: 1) {
-                Text(label).font(.caption2.weight(.semibold)).monospacedDigit()
-                HStack(spacing: 0) {
-                    Rectangle().fill(.primary)
-                    Rectangle().fill(.background)
-                }
-                .frame(width: segment.points, height: 3)
-                .overlay(Rectangle().strokeBorder(.primary, lineWidth: 0.75))
+        if let segment = model.segment { MapScaleLabel(segment: segment) }
+    }
+}
+
+struct MapScaleLabel: View {
+    let segment: MapDistanceLegend
+
+    var body: some View {
+        let label = "\(segment.value.formatted(.number.precision(.fractionLength(0...3)))) \(segment.unit)"
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(.caption2.weight(.semibold)).monospacedDigit()
+            HStack(spacing: 0) {
+                Rectangle().fill(.primary)
+                Rectangle().fill(.background)
             }
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            .elsepinGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 7))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Map scale")
-            .accessibilityValue(label)
-            .accessibilityIdentifier("map.distanceLegend")
+            .frame(width: segment.points, height: 3)
+            .overlay(Rectangle().strokeBorder(.primary, lineWidth: 0.75))
         }
+        .padding(.horizontal, 7).padding(.vertical, 3)
+        .elsepinGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 7))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Map scale")
+        .accessibilityValue(label)
+        .accessibilityIdentifier("map.distanceLegend")
     }
 }

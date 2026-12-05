@@ -14,26 +14,26 @@ struct DevelopmentTunnelSigningSection: View {
             LabeledContent("iOS VPN status", value: controller.statusText)
                 .accessibilityIdentifier("developmentTunnel.systemStatus")
             if let detail = controller.detail {
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
+                DisclosureGroup("Technical details") { Text(detail).font(.footnote).foregroundStyle(.secondary) }
             }
             if controller.activity == .starting {
-                Button("Cancel connection test") { controller.disconnect() }
+                Button("Cancel connection test") { controller.disconnect() }.elsepinRowAction()
             } else if controller.canDisconnect {
-                Button("Disconnect") { controller.disconnect() }
+                Button("Disconnect") { controller.disconnect() }.elsepinRowAction()
             } else {
-                Button("Connect for one minute") { confirmStart = true }
+                Button("Connect for one minute") { confirmStart = true }.elsepinRowAction()
                     .disabled(!canStart() || controller.activity != .idle || controller.isInUse)
                     .accessibilityIdentifier("developmentTunnel.connect")
             }
             if controller.hasConfiguration {
-                Button("Remove test configuration") { controller.removeConfiguration() }
+                Button("Remove test configuration") { controller.removeConfiguration() }.elsepinRowAction(destructive: true)
                     .disabled(controller.activity != .idle || controller.isInUse)
             }
         } header: {
             Text("Extension status")
         } footer: {
             Text(canStart()
-                 ? "Tests signing for one minute. For Teleport, use the direct Wi-Fi check on the previous screen."
+                 ? "Tests VPN signing for one minute. Teleport keeps using the connection selected on the previous screen."
                  : "End your active session and disconnect LocalDevVPN before starting this test.")
         }
         .elsepinSettingsRows()

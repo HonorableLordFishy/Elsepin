@@ -9,7 +9,7 @@ struct NamedAreasSection: View {
     var body: some View {
         let shownAreas = session.namedAreas.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
         Section {
-            Button { onEdit(nil) } label: { Label("Draw a named area", systemImage: "plus").frame(minHeight: 44) }
+            Button { onEdit(nil) } label: { Label("Draw a named area", systemImage: "plus").frame(minHeight: 44) }.elsepinRowAction()
                 .disabled(session.namedAreas.count >= 100)
             if session.namedAreas.isEmpty {
                 Text("Draw a boundary to name your sent location while it’s inside.")

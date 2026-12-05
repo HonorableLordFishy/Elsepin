@@ -108,6 +108,9 @@ enum LocationEngine {
     private static var remoteServer: OpaquePointer?
     private static var locationSimulation: OpaquePointer?
     private static var connectedContext: DeveloperSessionContext?
+    #if ELSEPIN_TUNNEL_SIGNING_CHECK
+    private static var connectedInterface: String?
+    #endif
 
     private static let ok: Int32 = 0
     private static let invalidIP: Int32 = 1
@@ -166,9 +169,9 @@ enum LocationEngine {
         var pairingHandle: OpaquePointer?
         if let error = pairingPath.withCString({ rp_pairing_file_read($0, &pairingHandle) }) {
             idevice_error_free(error)
-            return .pairingRejected
+            return .pairingRequired
         }
-        guard let pairingHandle else { return .pairingRejected }
+        guard let pairingHandle else { return .pairingRequired }
         defer { rp_pairing_file_free(pairingHandle) }
 
         var probeAdapter: OpaquePointer?
@@ -190,7 +193,7 @@ enum LocationEngine {
         }
         if let providerError {
             idevice_error_free(providerError)
-            return .tunnelUnavailable
+            return .pairingRejected
         }
         guard !cancellation.isCancelled else { return .cancelled }
         if let error = remote_server_connect_rsd(probeAdapter, probeHandshake, &probeServer) {
@@ -198,7 +201,16 @@ enum LocationEngine {
             return .serviceUnavailable
         }
         guard !cancellation.isCancelled else { return .cancelled }
-        return probeServer == nil ? .serviceUnavailable : nil
+        guard probeServer != nil else { return .serviceUnavailable }
+        var simulation: OpaquePointer?
+        if let error = location_simulation_new(probeServer, &simulation) {
+            idevice_error_free(error)
+            return .serviceUnavailable
+        }
+        probeServer = nil // The simulation handle owns the remote server.
+        guard let simulation else { return .serviceUnavailable }
+        location_simulation_free(simulation)
+        return nil
     }
 
     static func set(latitude: Double, longitude: Double, pairingPath: String, deviceIP: String,
@@ -210,7 +222,7 @@ enum LocationEngine {
                     return
                 }
                 let result = runCommand(pairingPath: pairingPath, deviceIP: deviceIP, explicit: explicit) {
-                    guard SessionLifetime.shared.acceptsWrite(writeToken) else { return terminating }
+                    guard SessionLifetime.shared.admitWrite(writeToken) else { return terminating }
                     return setLocked(latitude: latitude, longitude: longitude)
                 }
                 // Capture acceptance on the writer queue before resuming the UI.
@@ -219,10 +231,10 @@ enum LocationEngine {
         }
     }
 
-    static func clear(pairingPath: String, deviceIP: String) async -> Result<Void, LocationEngineError> {
+    static func clear(pairingPath: String, deviceIP: String, token: UUID) async -> Result<Bool, LocationEngineError> {
         await withCheckedContinuation { continuation in
             queue.async {
-                guard SessionLifetime.shared.acceptsCommands else {
+                guard SessionLifetime.shared.acceptsClear(token) else {
                     continuation.resume(returning: .failure(.notActive))
                     return
                 }
@@ -232,13 +244,13 @@ enum LocationEngine {
                 guard SessionLifetime.shared.previousLocationMayRemain else {
                     cleanup()
                     DeveloperLogStore.shared.record("clear_not_needed", ["reason": "no_native_write_attempt"])
-                    continuation.resume(returning: .success(())); return
+                    continuation.resume(returning: .success(false)); return
                 }
                 let result = runCommand(pairingPath: pairingPath, deviceIP: deviceIP, explicit: true) {
-                    clearLocked()
+                    guard SessionLifetime.shared.acceptsClear(token) else { return terminating }
+                    return clearLocked()
                 }
-                if case .success = result { SessionLifetime.shared.locationCleared() }
-                continuation.resume(returning: result)
+                continuation.resume(returning: result.map { true })
             }
         }
     }
@@ -251,6 +263,9 @@ enum LocationEngine {
 
     private static func cleanup() {
         connectedContext = nil
+        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+        connectedInterface = nil
+        #endif
         if let locationSimulation {
             location_simulation_free(locationSimulation)
             self.locationSimulation = nil
@@ -284,19 +299,31 @@ enum LocationEngine {
     private static func runCommand(pairingPath: String, deviceIP: String, explicit: Bool,
                                    perform: () -> Int32) -> Result<Void, LocationEngineError> {
         guard SessionLifetime.shared.acceptsCommands else { return .failure(.notActive) }
+        let connected = locationSimulation == nil ? nil : connectedContext
+        var endpoint = deviceIP
         #if ELSEPIN_TUNNEL_SIGNING_CHECK
-        // The address can change while a command waits on the native queue.
-        if UserDefaults.standard.string(forKey: DirectWiFiEndpoint.interfaceKey) != nil,
-           deviceIP.isEmpty || deviceIP != TunnelConfig.targetIP {
-            return .failure(.tunnelUnreachable)
+        let selected = UserDefaults.standard.string(forKey: DirectWiFiEndpoint.interfaceKey)
+        if let selected {
+            if connectedInterface == selected, let connected, connected.pairingPath == pairingPath,
+               TunnelConfig.targetIP.isEmpty {
+                // Losing the bootstrap interface doesn't invalidate a live handle.
+                endpoint = connected.endpoint
+            } else if endpoint.isEmpty || endpoint != TunnelConfig.targetIP {
+                return .failure(.tunnelUnreachable)
+            }
         }
         #endif
-        let requested = DeveloperSessionContext(endpoint: deviceIP, pairingPath: pairingPath)
-        let connected = locationSimulation == nil ? nil : connectedContext
+        let requested = DeveloperSessionContext(endpoint: endpoint, pairingPath: pairingPath)
         return DeveloperSessionCommand.run(requested: requested, connected: connected, discard: cleanup, open: {
             guard let requested else { return .failure(.pairingRead) }
-            guard validateTunnel(deviceIP, explicit: explicit) else { return .failure(.tunnelUnreachable) }
+            guard validateTunnel(endpoint, explicit: explicit) else { return .failure(.tunnelUnreachable) }
+            #if ELSEPIN_TUNNEL_SIGNING_CHECK
+            if selected != nil && endpoint != TunnelConfig.targetIP { return .failure(.tunnelUnreachable) }
+            #endif
             let code = connectLocked(context: requested)
+            #if ELSEPIN_TUNNEL_SIGNING_CHECK
+            if code == ok { connectedInterface = selected }
+            #endif
             return code == ok ? .success(()) : .failure(.from(code: code))
         }, perform: {
             // The process can begin terminating during the handshake.

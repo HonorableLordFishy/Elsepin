@@ -1,5 +1,9 @@
 # Current work
 
+## Private build 112 candidate · 5 December 2026
+
+The codex/build112-session-map branch starts at verified build 111 commit 1abb36a4b0254efc6807688fec12a8630aca4c44. Stop now ends local movement immediately and keeps an unacknowledged clear available in Connection details. Fresh Teleport checks bootstrap availability and expires stale requests. The candidate also changes joystick tracking, preset preview and controls, Appearance migration, and direct Wi-Fi diagnostics. See the [interaction audit](UI-POLISH.md#build-112-interaction-audit). The candidate requires exact-source native verification and encrypted pickup before device acceptance. The one-minute VPN startup test provides signing evidence only.
+
 Build 111 on `codex/build111-route-map` integrates the leg editor, acknowledged route jumps, map presets, compact sizes and experimental VPN visibility. New directions is the default across routing families. Restore is a separate choice while the movement mode is stable. In Settings, the circle on Appearance toggles Minimize UI, and Display & alerts contains its presets. Enable the optional shield under Development VPN (Experimental). Speed is available in Panel shortcuts.
 
 The first build 111 simulator pass confirmed the leg, preset and VPN flows. A follow-up fixes the compact-size and reset interaction checks, waits for sheet dismissal before consuming a jump acknowledgement, and uses per-capture XCTest attachments for turn measurements. At high speeds the visible marker can trace short, verified corners between two acknowledged positions. Native write cadence stays independent of this display animation. Verify the close-turn appearance on a signed phone. The build 108 Files-picker restore journey still needs its own verification. [First candidate run](https://github.com/HonorableLordFishy/Elsepin/actions/runs/47437076048).

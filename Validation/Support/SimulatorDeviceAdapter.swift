@@ -84,7 +84,13 @@ enum LocationEngine {
                                 cancellation: SetupConnectionCancellation) async -> SetupIssue? {
         if ValidationFixture.directWiFiTest {
             // This validation-only adapter uses reserved fixture addresses and opens no sockets.
-            return ValidationFixture.scenario == "direct-wifi-accepted" && deviceIP == "192.0.2.40" ? nil : .serviceUnavailable
+            guard deviceIP == "192.0.2.40" else { return .tunnelUnavailable }
+            switch ValidationFixture.scenario {
+            case "direct-wifi-accepted": return nil
+            case "direct-wifi-no-reply": return .tunnelUnavailable
+            case "direct-wifi-pairing-rejected": return .pairingRejected
+            default: return .serviceUnavailable
+            }
         }
         return .serviceUnavailable
     }
@@ -116,25 +122,24 @@ enum LocationEngine {
         try? await Task.sleep(for: .milliseconds(latency))
         // Fail after one accepted test command so recovery includes a location
         // that may remain, rather than the separate never-started case.
-        guard SessionLifetime.shared.acceptsWrite(writeToken) else { return .failure(.notActive) }
+        guard SessionLifetime.shared.admitWrite(writeToken) else { return .failure(.notActive) }
         if shouldFailWrite(explicit: explicit) { return .failure(.tunnelUnreachable) }
         let acceptedAt = ProcessInfo.processInfo.systemUptime
         if observePlayback {
             recordPlaybackWrite(PlaybackWrite(latitude: latitude, longitude: longitude,
                 startedAt: startedAt, confirmedAt: acceptedAt, requestedLatencyMillis: latency))
         }
-        if ValidationFixture.scenario == "hold-relaunch" {
-            UserDefaults.standard.set(true, forKey: "locus.unfinishedSession")
-        }
+        _ = SessionLifetime.shared.locationMayRemain()
         return Result.success(acceptedAt) // TEST ONLY: UI command acceptance, not device spoofing.
     }
-    static func clear(pairingPath: String, deviceIP: String) async -> Result<Void, LocationEngineError> {
+    static func clear(pairingPath: String, deviceIP: String, token: UUID) async -> Result<Bool, LocationEngineError> {
         guard ValidationFixture.enabled else { return .failure(.notActive) }
         if ValidationFixture.directWiFiTest && deviceIP != "192.0.2.40" { return .failure(.tunnelUnreachable) }
         if ProcessInfo.processInfo.arguments.contains("--fail-clear") {
             return .failure(.tunnelUnreachable)
         }
-        return .success(())
+        guard SessionLifetime.shared.acceptsClear(token) else { return .failure(.notActive) }
+        return .success(SessionLifetime.shared.previousLocationMayRemain)
     }
     static func prepareForTermination() {}
     static func invalidateProbe() {}

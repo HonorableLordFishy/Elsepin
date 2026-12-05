@@ -30,8 +30,19 @@ struct PairedDeveloperConnectionSection: View {
         case .idle: return "Unchecked"
         case .checking: return "Checking…"
         case .verified: return "Paired service reached"
-        case .failed(.tunnelUnavailable): return "iPhone unreachable on direct Wi-Fi"
+        case .failed(.tunnelUnavailable): return "No endpoint reply"
+        case .failed(.pairingRejected): return "Pairing failed"
+        case .failed(.serviceUnavailable): return "Developer service unavailable"
         case .failed(let issue): return issue.title
+        }
+    }
+
+    private func detail(for issue: SetupIssue) -> String {
+        switch issue {
+        case .tunnelUnavailable: return "The direct endpoint on the iPhone did not answer the reachability check."
+        case .pairingRejected: return "The endpoint answered, but the paired tunnel handshake failed."
+        case .serviceUnavailable: return "The paired endpoint answered, but the developer service did not open."
+        default: return issue.detail
         }
     }
 
@@ -43,7 +54,7 @@ struct PairedDeveloperConnectionSection: View {
                 .accessibilityValue(serviceStatus)
                 .accessibilityIdentifier("developmentTunnel.service")
             if connection.checking {
-                Button("Cancel check") { connection.cancelCheck() }
+                Button("Cancel check") { connection.cancelCheck() }.elsepinRowAction()
             } else {
                 Button(selectedInterface == nil ? "Check and use direct Wi-Fi" : "Check direct Wi-Fi again") {
                     guard prerequisite == nil, let interface = connection.wifiInterfaceName else { return }
@@ -53,6 +64,7 @@ struct PairedDeveloperConnectionSection: View {
                         selectedInterface = interface
                     }
                 }
+                .elsepinRowAction()
                 .disabled(prerequisite != nil || connection.nativeCheckOutstanding)
                 .accessibilityIdentifier("developmentTunnel.checkService")
             }
@@ -61,16 +73,23 @@ struct PairedDeveloperConnectionSection: View {
                     guard session.canChangeTunnelAddress else { return }
                     selectedInterface = nil
                     connection.transportDidChange()
-                }.disabled(!session.canChangeTunnelAddress)
+                }.elsepinRowAction().disabled(!session.canChangeTunnelAddress)
+            }
+            if let issue = connection.issue {
+                DisclosureGroup("Technical details") {
+                    Text(detail(for: issue)).font(.footnote).foregroundStyle(.secondary)
+                }
             }
         } header: {
             Text("Teleport connection")
         } footer: {
             if prerequisite == nil {
-                if connection.issue == .tunnelUnavailable || connection.issue == .serviceUnavailable {
-                    Text("Check Developer Mode and pairing. If this iPhone still won’t connect directly, use LocalDevVPN.")
+                if connection.issue == .tunnelUnavailable {
+                    Text("Check the iPhone’s Wi-Fi connection and try again.")
+                } else if connection.issue == .serviceUnavailable {
+                    Text("Check Developer Mode in iPhone Settings.")
                 } else if connection.issue == .pairingRejected {
-                    Text("Pair this iPhone again, then retry.")
+                    Text("Check this iPhone’s saved pairing in Setup.")
                 } else if case .verified = connection.lifecycle.state, selectedInterface != nil {
                     Text("Return to the map and tap Teleport.")
                 } else {

@@ -28,6 +28,7 @@
 		0F8EB1110C222C9E23977F42 /* TripLibraryLoadStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59D06174DC5816875EDD53A1 /* TripLibraryLoadStatus.swift */; };
 		0FAE5F9A7C91037C623125F4 /* ElsepinAppearanceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D226C1F926ACB518F9D11A9 /* ElsepinAppearanceController.swift */; };
 		0FCB348A2A27382BBB4DA7DD /* RoutePlanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 235886BCC837AEE01AC68AC5 /* RoutePlanning.swift */; };
+		1010563BE068E0458FC2FCEC /* MapInterfacePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB23827638758A2BB518EBF3 /* MapInterfacePreferences.swift */; };
 		10D9A421A4D0B98282F732E1 /* SearchAreaBounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEAA082101B8403C10F5D027 /* SearchAreaBounds.swift */; };
 		1216F1EB4D1C789120437431 /* SessionActivityController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398EEB7434B83A1FCDA3CFA9 /* SessionActivityController.swift */; };
 		13895DDB25E3DE4E909DE229 /* ElsepinHomeWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = D079103A65FA8629178001AA /* ElsepinHomeWidgets.swift */; };
@@ -69,6 +70,7 @@
 		2F2F4B02C1247E133D560E6E /* PlaceActionPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EDD83FF7F5334B46BEBD5FE /* PlaceActionPanel.swift */; };
 		3105F1FA17297C52B71BBF3E /* WidgetLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1379A0ACA271FF8651FE558 /* WidgetLibrary.swift */; };
 		314E3DC0609AEE0311077A1A /* SpoofSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBB369A750B3DB8F2EBB8500 /* SpoofSession.swift */; };
+		3259F5CA510A2DF2F3AB5B15 /* MapInterfaceSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 656DA346A822E007C417D43B /* MapInterfaceSettingsView.swift */; };
 		338516873AE8B7E8A73ACABB /* MapViewportSafety.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0D3C948D711997BD9ED8D /* MapViewportSafety.swift */; };
 		343412C29E0E1EDEA8B26F78 /* DevModeSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 409B44F8B4515D984DA215C3 /* DevModeSection.swift */; };
 		371F0785BDBFB3FB32825519 /* SavedPlaceEditorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6BABA05E61DF72726CBB7D8 /* SavedPlaceEditorSheet.swift */; };
@@ -219,6 +221,7 @@
 		AF260C84EA1E8582D0F158C1 /* ProblemReportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC50536AD2B1751735D14967 /* ProblemReportView.swift */; };
 		B0B5916840C2541371A2B645 /* SetupConnectionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A8D37F76FEA3141225FAF93 /* SetupConnectionModel.swift */; };
 		B1B4240F0FDD5D714201B7BC /* ShiftIcon-Afterhours-Dark.png in Resources */ = {isa = PBXBuildFile; fileRef = E691B731DE82AB77E8DA5E28 /* ShiftIcon-Afterhours-Dark.png */; };
+		B2C76E34873FD367C50957CB /* MapInterfacePreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB23827638758A2BB518EBF3 /* MapInterfacePreferences.swift */; };
 		B341135E59169D18440E0639 /* SearchAreaBounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEAA082101B8403C10F5D027 /* SearchAreaBounds.swift */; };
 		B354A5A2E31516572B03C66B /* PinAppearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1AA2372CA4F7054968147FF3 /* PinAppearance.swift */; };
 		B3A0CD5472796CC66CE75C26 /* ConnectionProbePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66F33906C20D86666B57F6A4 /* ConnectionProbePolicy.swift */; };
@@ -417,6 +420,7 @@
 		61B89EB355DFDD2981FA9D97 /* PairingActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingActivity.swift; sourceTree = "<group>"; };
 		63516A06AA6E205E3DB4A68E /* RecentlyDeletedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentlyDeletedStore.swift; sourceTree = "<group>"; };
 		64B01CEF67ABB37A6F843CBE /* CompanionLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionLink.swift; sourceTree = "<group>"; };
+		656DA346A822E007C417D43B /* MapInterfaceSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapInterfaceSettingsView.swift; sourceTree = "<group>"; };
 		663ACDC0CFCCFB259BFB9B1B /* RemoteFindMyView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteFindMyView.swift; sourceTree = "<group>"; };
 		6678A4487EE7A9BA29118A62 /* PathEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathEditorSheet.swift; sourceTree = "<group>"; };
 		669ECE9048597F7CBF28CB4D /* LocalDevVPN.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalDevVPN.swift; sourceTree = "<group>"; };
@@ -512,6 +516,7 @@
 		C9992A4672A62D64093CB2EA /* TripEditHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripEditHistory.swift; sourceTree = "<group>"; };
 		C9CDDACAA4922274E5CDD48E /* AppDataWorkspace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataWorkspace.swift; sourceTree = "<group>"; };
 		CA6AF516D0488F7A95364365 /* RecoverableJSONList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecoverableJSONList.swift; sourceTree = "<group>"; };
+		CB23827638758A2BB518EBF3 /* MapInterfacePreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MapInterfacePreferences.swift; sourceTree = "<group>"; };
 		CBB21A454534346E4C8F1E4A /* TripLibraryLoadGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripLibraryLoadGate.swift; sourceTree = "<group>"; };
 		CBB369A750B3DB8F2EBB8500 /* SpoofSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpoofSession.swift; sourceTree = "<group>"; };
 		CC8BD8EBCD53294B25CD067A /* RoutePlaceSearchSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePlaceSearchSheet.swift; sourceTree = "<group>"; };
@@ -641,6 +646,7 @@
 				F144ADAB20A0D4FBA7C820D8 /* FindMyChecksView.swift */,
 				1FD6D28F89C02102F774CECD /* HomeWidgetsSettingsView.swift */,
 				12243C9628600362182FE04B /* LibraryBackupView.swift */,
+				656DA346A822E007C417D43B /* MapInterfaceSettingsView.swift */,
 				132C7749B24D25FEE6F0456E /* NamedAreasView.swift */,
 				8D0B7FBDE26299980EB72F2B /* PairOnDeviceView.swift */,
 				0D42E532FB1CFC4AEBE7E407 /* PinEditor.swift */,
@@ -737,6 +743,7 @@
 				88B1AA31F0AEFF369696A139 /* ImportFileReadCoordinator.swift */,
 				0DF79ABC9D6CB7D123851063 /* LibraryBackup.swift */,
 				B76EA692E27DA82DC8DACF9B /* LocationVerification.swift */,
+				CB23827638758A2BB518EBF3 /* MapInterfacePreferences.swift */,
 				8F299ABE121EE9E434FD444A /* MapPanProjection.swift */,
 				7E5B3D511F4B5D63E0E6026D /* MapPinHitArea.swift */,
 				4A801311394EA7CE16884821 /* MapPinSize.swift */,
@@ -1155,6 +1162,8 @@
 				ED5774979DCEAB147AF65529 /* LocationVerificationController.swift in Sources */,
 				7E4F29C48738F5D473EF9C11 /* MapFavoriteButton.swift in Sources */,
 				1D2E01DFB6D78EBD0720FCAD /* MapHomeView.swift in Sources */,
+				B2C76E34873FD367C50957CB /* MapInterfacePreferences.swift in Sources */,
+				3259F5CA510A2DF2F3AB5B15 /* MapInterfaceSettingsView.swift in Sources */,
 				49844763EC406D3B3A18C9A7 /* MapLocationSearch.swift in Sources */,
 				DB9598708B845484E4C4F807 /* MapOptionsMenu.swift in Sources */,
 				1B36628A8117397C09FF8810 /* MapPanProjection.swift in Sources */,
@@ -1319,6 +1328,7 @@
 				22073A694B38541073C37954 /* ImportFileReadCoordinator.swift in Sources */,
 				5007E136522FC6FE6189D9CD /* LibraryBackup.swift in Sources */,
 				CDE64AA83B2E2EEF35E0810D /* LocationVerification.swift in Sources */,
+				1010563BE068E0458FC2FCEC /* MapInterfacePreferences.swift in Sources */,
 				F5D159980182700404303707 /* MapPanProjection.swift in Sources */,
 				9D8595D12D5A94097167E094 /* MapPinHitArea.swift in Sources */,
 				682A36CFD1ACE53C5C678172 /* MapPinSize.swift in Sources */,
@@ -1459,7 +1469,7 @@
 				CODE_SIGN_ENTITLEMENTS = Elsepin/Resources/Elsepin.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 108;
+				CURRENT_PROJECT_VERSION = 112;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_BITCODE = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -1517,7 +1527,7 @@
 				CODE_SIGN_ENTITLEMENTS = Elsepin/Resources/Elsepin.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 108;
+				CURRENT_PROJECT_VERSION = 112;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_BITCODE = NO;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
@@ -1572,7 +1582,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ElsepinActivity/ElsepinActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 108;
+				CURRENT_PROJECT_VERSION = 112;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ElsepinActivity/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
@@ -1649,7 +1659,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = ElsepinActivity/ElsepinActivity.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 108;
+				CURRENT_PROJECT_VERSION = 112;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ElsepinActivity/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";

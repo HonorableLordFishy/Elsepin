@@ -79,9 +79,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
     func value(in p: BackupPreferences) -> BackupSettingValue? {
         switch self {
         case .visualStyle: return p.visualStyle.map { .text($0.title) }
-        case .material: return p.material.map { .text($0.rawValue.capitalized) }
+        case .material, .glassPanel: return nil // Retired fields still decode in old backups.
         case .interfaceScale: return p.resolvedInterfaceScale.map { .text($0.title) }
-        case .glassPanel: return p.material == nil ? .boolean(p.glassPanel) : nil
         case .speedUnit: return p.speedUnit.map { .text($0.title) }
         case .smoothMovement: return .boolean(p.smoothMovement)
         case .turnJumpLeadSeconds: return p.turnJumpLeadSeconds.map { .text("\($0) seconds") }
@@ -117,17 +116,11 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .mapPinVisibilityMiles: return p.display?.mapPinVisibilityMiles.map { .number($0) }
         }
     }
-    private func effectiveValue(in p: BackupPreferences) -> BackupSettingValue? {
-        // Old backups use glassPanel; current preferences use material. Compare
-        // the legacy option with the actual surface choice, not a missing field.
-        if self == .glassPanel, let material = p.material { return .boolean(material == .glass) }
-        return value(in: p)
-    }
     func matchesCurrentValue(_ incoming: BackupSettingValue, in p: BackupPreferences) -> Bool {
-        effectiveValue(in: p).map(incoming.matches) ?? false
+        value(in: p).map(incoming.matches) ?? false
     }
     func description(in p: BackupPreferences) -> String {
-        switch effectiveValue(in: p) {
+        switch value(in: p) {
         case .boolean(let flag): return flag ? "On" : "Off"
         case .text(let text): return text
         case .layout(let layout): return "\(layout.isMinimized ? "On" : "Off") · \(layout.selection.name) · \(layout.presets.count) custom"
@@ -142,11 +135,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         guard value(in: incoming) != nil else { return }
         switch self {
         case .visualStyle: current.visualStyle = incoming.visualStyle
-        case .material: current.material = incoming.material
+        case .material, .glassPanel: break
         case .interfaceScale: current.setInterfaceScale(incoming.resolvedInterfaceScale)
-        case .glassPanel:
-            current.glassPanel = incoming.glassPanel
-            if current.material != nil { current.material = incoming.glassPanel ? .glass : .solid }
         case .speedUnit: current.speedUnit = incoming.speedUnit
         case .smoothMovement: current.smoothMovement = incoming.smoothMovement
         case .turnJumpLeadSeconds: current.turnJumpLeadSeconds = incoming.turnJumpLeadSeconds

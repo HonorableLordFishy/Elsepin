@@ -266,12 +266,12 @@ private struct MapTabContent: View {
     let isDrawing: Bool
     let showNotice: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var trayHeight: CGFloat = 0
+    @State private var trayFrame = CGRect.zero
 
     var body: some View {
         MapHomeView(isVisible: isVisible, incomingPlace: $incomingPlace,
                     incomingSearch: $incomingSearch, onToolsHeightChange: { toolsHeight = $0 },
-                    toolsHeight: toolsHeight, trayHeight: trayHeight)
+                    toolsHeight: toolsHeight, trayFrame: trayFrame)
         // Preserve a fixed map viewport while the overlay's content changes.
         .overlay(alignment: .bottom) {
             if !isDrawing {
@@ -281,7 +281,7 @@ private struct MapTabContent: View {
                         BottomControlsView(showPlaces: $showPlaces, showNotice: showNotice,
                             controlsEnabled: isVisible,
                             availableHeight: max(0, geometry.size.height - toolsHeight - 38))
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { trayHeight = $0 }
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { trayFrame = $0 }
                     }
                     .padding(.horizontal, 16)
                     // Preserve the map attribution/legal strip below the tray.
@@ -415,7 +415,7 @@ struct StatusBarView: View {
     @ViewBuilder private var statusText: some View {
         let title = Text(typeSize.isAccessibilitySize ? compactStatusTitle : session.statusTitle)
             .font(typeSize.isAccessibilitySize ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
-        if showsUpdateAge, let last = session.lastConfirmedAt {
+        if session.stopResult == nil, showsUpdateAge, let last = session.lastConfirmedAt {
             let age = typeSize.isAccessibilitySize
                 ? Text(verbatim: last.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
                 : Text("Updated \(last, style: .relative)")
@@ -440,6 +440,7 @@ struct StatusBarView: View {
     }
 
     private var compactStatusTitle: String {
+        if session.status.isDropped && session.hasSession { return "Connection lost" }
         if session.recoveringRoute && session.isBusy { return "Reconnecting route" }
         if session.restoredRouteAwaitingConnection {
             return session.automaticRecoveryPending ? "Waiting to resume" : "Route paused"
@@ -505,6 +506,10 @@ struct BottomControlsView: View {
     var body: some View {
         let address = previewAddress
         VStack(spacing: traySpacing) {
+            if session.clearUnconfirmed && !session.isStopping {
+                Text(SpoofSession.stoppedNote).font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if preferences.mapInterface.isMinimized {
                 minimizedPanel
             } else if session.journey != nil {

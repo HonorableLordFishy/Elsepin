@@ -37,23 +37,34 @@ final class MapViewportSafetyTests: XCTestCase {
     }
     func testJoystickAnticipatesAnEdgeFromConfirmedScreenMotion() {
         let size = CGSize(width: 400, height: 800)
-        func target(_ point: CGPoint, from previous: CGPoint?) -> CGPoint? {
+        let visible = CGRect(x: 0, y: 140, width: 400, height: 460)
+        func target(_ point: CGPoint, from previous: CGPoint?, labelWidth: CGFloat = 80) -> CGPoint? {
             MapViewportSafety.joystickFollowCenter(marker: point, previous: previous,
-                size: size, toolbarHeight: 160, trayHeight: 180)
+                size: size, visibleRect: visible, labelWidth: labelWidth)
         }
-        let point = CGPoint(x: 330, y: 500)
-        XCTAssertNil(target(point, from: CGPoint(x: 328, y: 498)))
-        XCTAssertNotNil(target(point, from: CGPoint(x: 294, y: 500)))
-        XCTAssertNil(target(point, from: CGPoint(x: 354, y: 500)))
-        // The joystick tray begins below the usable space. Advance the camera
-        // before the next accepted point would fall behind it.
-        let lower = CGPoint(x: 200, y: 548)
-        let center = target(lower, from: CGPoint(x: 200, y: 515))
-        XCTAssertEqual(center, CGPoint(x: 200, y: 573))
-        XCTAssertNotNil(target(CGPoint(x: 200, y: 172), from: nil))
+        let point = CGPoint(x: 290, y: 470)
+        XCTAssertNil(target(point, from: CGPoint(x: 288, y: 468)))
+        XCTAssertNotNil(target(point, from: CGPoint(x: 160, y: 300)))
+        XCTAssertNil(target(point, from: CGPoint(x: 330, y: 490)))
+        XCTAssertNotNil(target(CGPoint(x: 200, y: 145), from: nil))
         XCTAssertNil(target(CGPoint(x: CGFloat.infinity, y: 0), from: nil))
-        XCTAssertNil(MapViewportSafety.joystickFollowCenter(marker: lower, previous: nil, size: size,
-            toolbarHeight: 300, trayHeight: 450))
+        XCTAssertNil(MapViewportSafety.joystickFollowCenter(marker: point, previous: nil, size: size,
+            visibleRect: .zero, labelWidth: 80))
+    }
+
+    func testJoystickKeepsWideLabelsInsideAnOffsetVisibleRegion() throws {
+        let size = CGSize(width: 400, height: 800)
+        let visible = CGRect(x: 95, y: 175, width: 280, height: 400)
+        let marker = CGPoint(x: 162, y: 375)
+        XCTAssertNil(MapViewportSafety.joystickFollowCenter(marker: marker, previous: nil,
+            size: size, visibleRect: visible, labelWidth: 48))
+        let wideCenter = try XCTUnwrap(MapViewportSafety.joystickFollowCenter(marker: marker, previous: nil,
+            size: size, visibleRect: visible, labelWidth: 180))
+        let translatedMarker = CGPoint(x: marker.x + size.width / 2 - wideCenter.x,
+                                       y: marker.y + size.height / 2 - wideCenter.y)
+        XCTAssertGreaterThan(translatedMarker.x - 90, visible.minX)
+        XCTAssertLessThan(translatedMarker.x + 90, visible.maxX)
+        XCTAssertTrue(visible.contains(translatedMarker))
     }
 
 }

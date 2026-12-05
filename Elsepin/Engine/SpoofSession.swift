@@ -197,7 +197,14 @@ final class SpoofSession: ObservableObject {
         didSet { if sendInFlight != oldValue { routeConnection.signal() } }
     }
     private var activeWriteID: UUID?
-    private var stopInFlight = false
+    @Published private(set) var stopResult: String?
+    @Published private(set) var clearUnconfirmed = false
+    static let stoppedNote = "Elsepin stopped sending location updates. Check Maps for your current location."
+    @Published private var stopInFlight = false
+    private let bootstrapPath = NWPathMonitor(requiredInterfaceType: .wifi)
+    private var wifiAvailable: Bool?
+    private var openingDeadline: Task<Void, Never>?
+    private var clearDeadline: Task<Void, Never>?
     private var operationStartedAt: Date?
     private var lastAttemptAt = Date.distantPast
     private var lastActivityPublish = Date.distantPast
@@ -213,6 +220,7 @@ final class SpoofSession: ObservableObject {
     private var preparedRouteConfirmation: (id: UUID, didStart: () -> Void)?
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @Published private var joystickSpeedOverride: Double?
+    @Published private(set) var joystickGestureID = 0
     private var joystickVector: CGVector = .zero
     // Camera changes don't publish session/UI updates or start movement.
     private var joystickMapHeading: Double = 0
@@ -247,7 +255,12 @@ final class SpoofSession: ObservableObject {
         recents = SavedPlace.loadRecents(retention: preferences.recentHistoryRetention, saveEnabled: preferences.saveRecentLocations)
         reloadRecentRouteHistory()
         // Never adopt the old app process's green status after a crash/relaunch.
-        if SessionLifetime.shared.previousLocationMayRemain {
+        if SessionLifetime.shared.stopPending {
+            stopResult = "Stopped"
+            clearUnconfirmed = SessionLifetime.shared.previousLocationMayRemain
+            lastConfirmedAt = LastAcceptedLocation.load(from: AppDataWorkspace.defaults)?.acceptedAt
+            recovery.discard()
+        } else if SessionLifetime.shared.previousLocationMayRemain {
             requiresClear = true
             reopenedWithoutConnection = true
             if let accepted = LastAcceptedLocation.load(from: AppDataWorkspace.defaults) {
@@ -271,7 +284,12 @@ final class SpoofSession: ObservableObject {
                 simulated.map { RoutePoint($0) == settledExit } == true &&
                 recovery.resumePolicy.isEligible(saved)
         }
-        locationKeeper.acceptDeviceFixes = !requiresClear
+        bootstrapPath.pathUpdateHandler = { [weak self] path in
+            let available = path.status == .satisfied && path.usesInterfaceType(.wifi)
+            Task { @MainActor in self?.wifiAvailable = available }
+        }
+        bootstrapPath.start(queue: DispatchQueue(label: "com.n3mostudio.shift.bootstrap-wifi"))
+        locationKeeper.acceptDeviceFixes = !requiresClear && !clearUnconfirmed
         locationKeeper.onDeviceLocation = { [weak self] fix in self?.deviceLocationFix = fix }
         SessionNotifications.shared.install()
         RemoteFindMyController.shared.attach(self)
@@ -396,7 +414,7 @@ final class SpoofSession: ObservableObject {
                 showSavedPinsOnMap: preferences.showSavedPinsOnMap, showNamedAreasOnMap: preferences.showNamedAreasOnMap,
                 mapPinSize: preferences.mapPinSize, mapPinVisibilityMiles: preferences.mapPinVisibilityMiles,
                 mapInterface: preferences.mapInterface, showVPNShortcut: preferences.showVPNShortcut), speedUnit: preferences.speedUnit,
-            visualStyle: preferences.visualStyle, material: preferences.appearanceOverrides.material,
+            visualStyle: preferences.visualStyle, material: .glass,
             font: AppearanceFixed.font, textSize: AppearanceFixed.textSize,
             turnJumpLeadSeconds: preferences.turnJumpLeadSeconds)
         backup.setInterfaceScale(preferences.interfaceScale)
@@ -416,8 +434,6 @@ final class SpoofSession: ObservableObject {
                 joystickSpeedOverride = nil
             }
             usualSpeeds = settings.usualSpeeds
-            if let material = settings.material { preferences.appearanceOverrides.material = material }
-            else { preferences.glassPanel = settings.glassPanel }
             if let style = settings.visualStyle { preferences.visualStyle = style }
             if let scale = settings.resolvedInterfaceScale { preferences.interfaceScale = scale }
             if let lead = settings.turnJumpLeadSeconds { preferences.turnJumpLeadSeconds = lead }
@@ -460,13 +476,16 @@ final class SpoofSession: ObservableObject {
 
     private var writeToken = UUID()
 
-    var hasSession: Bool { sessionRequested || requiresClear || stopInFlight }
+    var hasSession: Bool { sessionRequested || requiresClear }
     var isStopping: Bool { stopInFlight }
     var canChangeTunnelAddress: Bool {
         status.phase.allowsTunnelAddressChange(sessionRequested: sessionRequested,
                                               commandPending: isBusy || sendInFlight || stopInFlight)
     }
     var statusTitle: String {
+        if let stopResult { return stopResult }
+        if status.isDropped && hasSession { return "Connection lost" }
+        if openingDeadline != nil && isBusy { return "Checking connection…" }
         if recoveringRoute && isBusy { return "Reconnecting route…" }
         if restoredRouteAwaitingConnection {
             if automaticRecoveryPending { return "Waiting to resume route" }
@@ -671,6 +690,16 @@ final class SpoofSession: ObservableObject {
             lastError = "Pair this iPhone in Settings before starting a session."
             return false
         }
+        let fresh = !isSpoofing
+        #if ELSEPIN_UI_TESTING
+        let wifi: Bool? = !ProcessInfo.processInfo.arguments.contains("--fresh-cellular")
+        #else
+        let wifi = wifiAvailable
+        #endif
+        if fresh && wifi == false {
+            lastError = "Connect to Wi-Fi or a hotspot to start a new Teleport."
+            return false
+        }
         let point = RoutePoint(coordinate)
         let selectedName = pinIsPreview && pin.map({ RoutePoint($0) == point }) == true
             && previewSpotName?.point == point ? previewSpotName : nil
@@ -679,7 +708,7 @@ final class SpoofSession: ObservableObject {
         pin = coordinate
         pinIsPreview = false
         previewSpotName = nil
-        beginSession()
+        beginSession(boundOpening: fresh)
         let ticket = epoch
         Task {
             // One explicit command may wait behind a keep-alive. Advancing the
@@ -694,6 +723,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func retry(pairing: PairingStore) {
+        guard hasSession, !SessionLifetime.shared.stopPending else { return }
         let trace = RouteDiagnosticAttempt(kind: .retry, routeID: activeRoute?.id)
         trace.record("requested", ["reopened": String(reopenedWithoutConnection)])
         DeveloperLogStore.shared.record("retry_tapped", ["reopened": String(reopenedWithoutConnection)])
@@ -727,73 +757,78 @@ final class SpoofSession: ObservableObject {
 
     func stop(pairing: PairingStore) {
         DeveloperLogStore.shared.record("stop_tapped", ["phase": effectivePhase.rawValue, "reopened": String(reopenedWithoutConnection)])
-        guard !stopInFlight else { return }
-        SessionLifetime.shared.requestStop()
-        epoch += 1 // Any late set result now belongs to an obsolete operation.
-        let ticket = epoch
-        verification.reset()
+        guard hasSession, !stopInFlight else { return }
+        let token = SessionLifetime.shared.requestStop()
+        epoch += 1
+        openingDeadline?.cancel()
+        openingDeadline = nil
         sessionRequested = false
-        requiresClear = true
-        RemoteFindMyController.shared.stop()
-        CompanionClient.shared.cancel()
-        stopInFlight = true
+        requiresClear = false
+        stopResult = "Stopped"
+        clearUnconfirmed = true
+        lastError = nil
+        reopenedWithoutConnection = false
+        activeWriteID = nil
+        sendInFlight = false
+        monitorTask?.cancel()
+        monitorTask = nil
+        verification.reset()
         cancelRoute()
         stopJoystick()
-        isBusy = true
-        operationStartedAt = Date()
-        status = .stopping
-        publishActivity(force: true)
-        startMonitor(pairing: pairing)
+        RemoteFindMyController.shared.stop()
+        CompanionClient.shared.cancel()
         SessionNotifications.shared.cancelReminder()
-        Task {
-            // Uses the same serial engine queue: an in-flight set finishes before
-            // clear. No set is permitted to be queued after this stop request.
-            let commandStart = Date()
-            DeveloperLogStore.shared.record("clear_requested", ["operation": String(ticket)])
-            let result = await LocationEngine.clear(pairingPath: pairing.pairingPath, deviceIP: TunnelConfig.targetIP)
-            var details = ["operation": String(ticket), "duration_ms": String(Int(Date().timeIntervalSince(commandStart) * 1000))]
-            switch result {
-            case .success: details["result"] = "accepted"
-            case .failure(let error): details["result"] = "failed"; details["stage"] = String(describing: error)
-            }
-            DeveloperLogStore.shared.record("clear_result", details)
-            DeveloperLogStore.shared.maintenance(flush: true)
-            guard ticket == epoch else { return }
-            sendInFlight = false
-            activeWriteID = nil
+        reliability.finish()
+        operationStartedAt = nil
+        sessionLocationKeepAlive = false
+        updateLocationTracking()
+        endBackground()
+        status = .idle
+        sessionSpotName = nil
+        simulated = nil
+        startedAt = nil
+        if !pinIsPreview { pin = nil }
+        publishActivity(force: true)
+        clearAfterStop(pairing: pairing, token: token)
+    }
+
+    func retryClear(pairing: PairingStore) {
+        guard clearUnconfirmed, !hasSession, !stopInFlight else { return }
+        clearAfterStop(pairing: pairing, token: SessionLifetime.shared.requestStop())
+    }
+
+    private func clearAfterStop(pairing: PairingStore, token: UUID) {
+        let ticket = epoch
+        let path = pairing.pairingPath
+        let endpoint = TunnelConfig.targetIP
+        stopInFlight = true
+        isBusy = true
+        clearDeadline?.cancel()
+        clearDeadline = Task {
+            do { try await Task.sleep(for: .seconds(SessionTiming.operationDeadline)) } catch { return }
+            guard ticket == epoch, SessionLifetime.shared.acceptsClear(token) else { return }
+            SessionLifetime.shared.revokeClear(token)
             stopInFlight = false
             isBusy = false
-            operationStartedAt = nil
-            endBackground()
-            sessionLocationKeepAlive = false
-            updateLocationTracking()
-            monitorTask?.cancel()
-            monitorTask = nil
-            switch result {
-            case .success:
-                reliability.finish()
-                requiresClear = false
-                reopenedWithoutConnection = false
-                sessionSpotName = nil
-                // Do not reuse a fix collected while simulation was active.
-                locationKeeper.acceptDeviceFixes = true
-                locationKeeper.minimumDeviceFixDate = Date()
-                simulated = nil
-                lastConfirmedAt = nil
-                startedAt = nil
-                status = .idle
-                lastError = nil
-                AppDataWorkspace.defaults.removeObject(forKey: LastAcceptedLocation.key)
+            clearDeadline = nil
+            // Subsequent writes still use the same serial native queue.
+        }
+        Task {
+            let result = await LocationEngine.clear(pairingPath: path, deviceIP: endpoint, token: token)
+            guard ticket == epoch, SessionLifetime.shared.acceptsClear(token) else { return }
+            clearDeadline?.cancel()
+            clearDeadline = nil
+            stopInFlight = false
+            isBusy = false
+            if case .success(let acknowledged) = result {
                 SessionLifetime.shared.locationCleared()
-                monitorTask?.cancel()
-                monitorTask = nil
-            case .failure:
-                let message = "Could not confirm Stop. The last location may still be set. Connect to Wi-Fi or a hotspot, reconnect LocalDevVPN, then tap Try clearing location."
-                status = .unverified
-                lastError = message
-                warn(title: "Elsepin could not confirm Stop", message: message)
+                clearUnconfirmed = false
+                stopResult = acknowledged ? "Location cleared" : "Stopped"
+                locationKeeper.minimumDeviceFixDate = Date()
+                locationKeeper.acceptDeviceFixes = true
+                AppDataWorkspace.defaults.removeObject(forKey: LastAcceptedLocation.key)
             }
-            publishActivity(force: true)
+            DeveloperLogStore.shared.record("clear_result", ["confirmed": String(stopResult == "Location cleared")])
         }
     }
 
@@ -823,6 +858,9 @@ final class SpoofSession: ObservableObject {
     func updateJoystick(vector: CGVector) {
         guard joystickActive else { return }
         guard vector.dx.isFinite, vector.dy.isFinite else { updateJoystick(vector: .zero); return }
+        if hypot(vector.dx, vector.dy) > 0.08 && hypot(joystickVector.dx, joystickVector.dy) <= 0.08 {
+            joystickGestureID += 1
+        }
         joystickVector = vector
         if hypot(vector.dx, vector.dy) > 0.08 {
             guard joystickTask == nil, let context = joystickContext else { return }
@@ -1241,7 +1279,8 @@ final class SpoofSession: ObservableObject {
     }
     func setSpeedMPH(_ value: Double, for mode: TravelMode) {
         if joystickActive, mode == travelMode {
-            joystickSpeedOverride = mode.clampedSpeedMPH(value)
+            let speed = mode.clampedSpeedMPH(value)
+            if joystickSpeedOverride != speed { joystickSpeedOverride = speed }
             return
         }
         DeveloperLogStore.shared.record("speed_selected", ["mph": String(value), "mode": mode.rawValue])
@@ -1545,12 +1584,18 @@ final class SpoofSession: ObservableObject {
         }
     }
 
-    private func beginSession() {
+    private func beginSession(boundOpening: Bool = false) {
         // Automatic recovery can start while a pairing sheet is still open.
         // Cancel before a queued native callback can replace this session’s credentials.
         PairOnDeviceService.cancelCurrentAttempt()
-        writeToken = SessionLifetime.shared.beginWrites()
-        locationMayRemainBeforeAttempt = requiresClear || sendInFlight
+        openingDeadline?.cancel()
+        openingDeadline = nil
+        let openingLimit = SessionTiming.operationDeadline
+        writeToken = SessionLifetime.shared.beginWrites(deadline: boundOpening ? ProcessInfo.processInfo.systemUptime + openingLimit : nil)
+        locationMayRemainBeforeAttempt = requiresClear || sendInFlight || clearUnconfirmed
+        clearUnconfirmed = false
+        stopResult = nil
+        lastError = nil
         DeveloperLogStore.shared.record("session_start_requested", ["previous_location_may_remain": String(locationMayRemainBeforeAttempt)])
         // Freeze the pre-spoof fix. Core Location may now echo our simulation.
         locationKeeper.acceptDeviceFixes = false
@@ -1563,6 +1608,32 @@ final class SpoofSession: ObservableObject {
         warnedFailure = false
         warnedUnverified = false
         status = .connecting
+        if boundOpening {
+            let ticket = epoch
+            openingDeadline = Task {
+                do { try await Task.sleep(for: .seconds(openingLimit)) } catch { return }
+                guard ticket == epoch, isBusy, sessionRequested else { return }
+                SessionLifetime.shared.revokeWrites(writeToken)
+                epoch += 1
+                openingDeadline = nil
+                operationStartedAt = nil
+                // A synchronous native set already admitted may still finish. Its
+                // durable marker preserves the option to clear in that case.
+                requiresClear = SessionLifetime.shared.previousLocationMayRemain || locationMayRemainBeforeAttempt
+                sessionRequested = requiresClear
+                isBusy = false
+                activeWriteID = nil
+                sendInFlight = false
+                monitorTask?.cancel()
+                monitorTask = nil
+                status = .dropped("Connection check timed out.")
+                lastError = requiresClear ? nil : "Connection check timed out. Check Wi-Fi or your hotspot and retry."
+                pinIsPreview = pin != nil && !requiresClear
+                locationKeeper.acceptDeviceFixes = !requiresClear
+                endBackground()
+                publishActivity(force: true)
+            }
+        }
         operationStartedAt = Date()
         isBusy = true
         beginBackground()
@@ -1640,6 +1711,8 @@ final class SpoofSession: ObservableObject {
                                           "current_operation": details["current_operation"] ?? "unknown"])
         }
         guard ticket == epoch, sessionRequested else { return .invalidated }
+        openingDeadline?.cancel()
+        openingDeadline = nil
         if recoveringRoute { recoveringRoute = false }
         if isBusy { isBusy = false }
         switch result {
@@ -1697,7 +1770,7 @@ final class SpoofSession: ObservableObject {
             monitorTask?.cancel(); monitorTask = nil
             status = .dropped(error.localizedDescription)
             RemoteFindMyController.shared.refreshLifecycle()
-            lastError = requiresClear ? "The connection was lost. Your last location may still be set. Reconnect to retry, or choose Stop spoofing."
+            lastError = requiresClear ? nil
                                       : "Spoofing did not start. No location was sent. " + error.localizedDescription
             // A failed final write still ends playback when Stop route was
             // explicitly requested; the session separately reports failure.
@@ -1712,7 +1785,7 @@ final class SpoofSession: ObservableObject {
             sessionLocationKeepAlive = false
             updateLocationTracking()
             endBackground()
-            if !warnedFailure {
+            if !warnedFailure && !warnedUnverified {
                 warnedFailure = true
                 warn(title: requiresClear ? "Elsepin connection lost" : "Elsepin couldn't start", message: requiresClear ? "A location update failed. The previous location may still be set." : "The connection failed before a location could be sent.")
             }
@@ -1820,17 +1893,29 @@ final class SpoofSession: ObservableObject {
     }
 
     private func checkEvidence() {
-        guard !terminating else { return }
+        guard !terminating, hasSession else { return }
         reliability.observe(configuration: reliabilityConfiguration)
         updatePowerState()
         let timedOut = operationStartedAt.map { Date().timeIntervalSince($0) >= SessionTiming.operationDeadline } == true
         let stale = status == .active && !SessionTiming.isFresh(lastConfirmedAt, lifetime: connectionEvidenceLifetime)
-        if (timedOut || stale), status != .unverified, !status.isDropped {
-            cancelNextRoute()
-            status = .unverified
+        if openingDeadline == nil, (timedOut || stale), sessionRequested, !status.isDropped {
+            SessionLifetime.shared.revokeWrites(writeToken)
+            epoch += 1
+            activeWriteID = nil
+            sendInFlight = false
+            isBusy = false
+            operationStartedAt = nil
+            cancelRoute(clearJourney: false)
+            stopJoystick()
+            monitorTask?.cancel()
+            monitorTask = nil
+            sessionLocationKeepAlive = false
+            updateLocationTracking()
+            endBackground()
+            status = .dropped("No recent iPhone acknowledgement.")
             if !warnedUnverified {
                 warnedUnverified = true
-                warn(title: "Elsepin status unverified", message: "No recent connection confirmation. Open Elsepin to check; your location may still be simulated.")
+                warn(title: "Elsepin connection lost", message: "Open Elsepin to retry the connection or stop.")
             }
             publishActivity(force: true)
         }

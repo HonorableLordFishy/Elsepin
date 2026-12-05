@@ -20,6 +20,25 @@ enum OptionalMapControl: String, CaseIterable, Identifiable {
         case .details, .progress, .shortcuts: return .panel
         }
     }
+    var help: String {
+        switch self {
+        case .search: return "Opens place search. During travel, search is available in the directions card."
+        case .directions: return "Shows the current step and opens turn directions during a route."
+        case .edit: return "Opens the prepared route editor or the current trip details."
+        case .layers: return "Opens map style, pins and other map options."
+        case .draw: return "Opens the path drawing tools when no route is on the map."
+        case .favorite: return "Saves a selected place or route and manages its favorite status."
+        case .vpn: return "Opens Development VPN when its map shortcut is enabled."
+        case .follow: return "Centers the latest location. While following a route, tap to change orientation."
+        case .overview: return "Fits a prepared or active route. Tap again to return to the previous detail view."
+        case .scale: return "Shows the ground distance represented by the scale at this zoom."
+        case .jump: return "Choose a point on the active route. After a confirmed jump, Undo is available for ten seconds."
+        case .jumpHint: return "Shows how to place the first jump marker when an active route is ready."
+        case .details: return "Shows the route name and its actions during travel."
+        case .progress: return "Shows distance remaining and route progress during travel."
+        case .shortcuts: return "Shows the selected panel shortcuts above the tabs in their saved order."
+        }
+    }
     var title: String {
         switch self {
         case .search: return "Place search"
@@ -95,5 +114,23 @@ struct MapInterfacePreferences: Codable, Equatable {
         presets = decoded.filter { !$0.id.isEmpty && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && ids.insert($0.id).inserted }
         let requested = try? values.decode(String.self, forKey: .selectedID)
         selectedID = requested.flatMap { ids.contains($0) ? $0 : nil } ?? MapLayoutPreset.minimal.id
+    }
+}
+
+enum MapInterfaceContext: String, CaseIterable, Identifiable {
+    case idle = "Idle", prepared = "Prepared", running = "Running", paused = "Paused", recentJump = "Recent jump"
+    var id: Self { self }
+    var onRoute: Bool { self == .running || self == .paused || self == .recentJump }
+    var action: String { self == .paused ? "Resume" : "Pause" }
+    var actionIcon: String { self == .paused ? "play.fill" : "pause.fill" }
+
+    func permits(_ control: OptionalMapControl, vpnShortcut: Bool) -> Bool {
+        switch control {
+        case .edit, .overview: return self != .idle
+        case .draw: return self == .idle
+        case .vpn: return vpnShortcut
+        case .directions, .jump, .jumpHint, .details, .progress: return onRoute
+        default: return true
+        }
     }
 }

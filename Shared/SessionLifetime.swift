@@ -10,6 +10,8 @@ final class SessionLifetime: @unchecked Sendable {
     private let lock = NSLock()
     private var terminating = false
     private var writeToken: UUID?
+    private var clearToken: UUID?
+    private var firstWriteDeadline: TimeInterval?
     private let stopKey = "elsepin.explicitStopPending"
     private let unfinishedKey = "locus.unfinishedSession"
     private let markerURL: URL?
@@ -59,9 +61,11 @@ final class SessionLifetime: @unchecked Sendable {
         return defaults.bool(forKey: stopKey)
     }
 
-    func beginWrites() -> UUID {
+    func beginWrites(deadline: TimeInterval? = nil) -> UUID {
         lock.lock(); defer { lock.unlock() }
         let token = UUID()
+        clearToken = nil
+        firstWriteDeadline = deadline
         writeToken = token
         defaults.removeObject(forKey: stopKey)
         return token
@@ -69,13 +73,41 @@ final class SessionLifetime: @unchecked Sendable {
 
     func acceptsWrite(_ token: UUID) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return !terminating && writeToken == token
+        return !terminating && writeToken == token && (firstWriteDeadline.map { ProcessInfo.processInfo.systemUptime < $0 } ?? true)
     }
 
-    func requestStop() {
+    // Called on the serialized writer immediately before the native set.
+    func admitWrite(_ token: UUID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !terminating, writeToken == token,
+              firstWriteDeadline.map({ ProcessInfo.processInfo.systemUptime < $0 }) ?? true else { return false }
+        firstWriteDeadline = nil
+        return true
+    }
+
+    func revokeWrites(_ token: UUID) {
+        lock.lock(); defer { lock.unlock() }
+        if writeToken == token { writeToken = nil }
+    }
+
+    func acceptsClear(_ token: UUID) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return !terminating && clearToken == token
+    }
+
+    @discardableResult func requestStop() -> UUID {
         lock.lock(); defer { lock.unlock() }
         writeToken = nil
+        let token = UUID()
+        clearToken = token
         defaults.set(true, forKey: stopKey)
+        defaults.synchronize()
+        return token
+    }
+
+    func revokeClear(_ token: UUID) {
+        lock.lock(); defer { lock.unlock() }
+        if clearToken == token { clearToken = nil }
     }
 
     var acceptsCommands: Bool {

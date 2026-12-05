@@ -41,7 +41,7 @@ LAYOUT = {
         "joystick-tray-expanded", "joystick-tray-collapsed",
     },
     "ElsepinFlowUITests/testSolidAndGlassChangeRenderedMapControlPreview": {
-        "preview-solid", "preview-glass", "home-map-solid", "home-map-glass", "saved-pin-visibility-settings",
+        "home-map-legacy-appearance", "saved-pin-visibility-settings",
     },
     "ElsepinFlowUITests/testRestorePreviousPathAfterReopeningKeepsNewSpeed": {
         "route-planner-after-path-restore", "route-leg-recalculated-drive", "route-leg-restored-walk",

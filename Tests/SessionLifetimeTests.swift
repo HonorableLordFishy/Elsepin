@@ -48,6 +48,63 @@ final class SessionLifetimeTests: XCTestCase {
         XCTAssertFalse(lifetime.acceptsWrite(original))
     }
 
+    func testExpiredFirstWriteCannotEnterSerializedWriter() {
+        let lifetime = SessionLifetime(defaults: defaults)
+        let expired = lifetime.beginWrites(deadline: ProcessInfo.processInfo.systemUptime - 1)
+        XCTAssertFalse(lifetime.acceptsWrite(expired))
+        XCTAssertFalse(lifetime.admitWrite(expired))
+
+        let current = lifetime.beginWrites(deadline: ProcessInfo.processInfo.systemUptime + 60)
+        lifetime.revokeWrites(expired)
+        XCTAssertFalse(lifetime.admitWrite(expired))
+        XCTAssertTrue(lifetime.admitWrite(current))
+        XCTAssertTrue(lifetime.acceptsWrite(current))
+        lifetime.revokeWrites(current)
+        XCTAssertFalse(lifetime.admitWrite(current))
+    }
+
+    func testStopRevokesOutstandingWriteAndOnlyNewestClearCanEnterQueue() {
+        let lifetime = SessionLifetime(defaults: defaults)
+        let write = lifetime.beginWrites()
+        XCTAssertTrue(lifetime.admitWrite(write))
+        XCTAssertTrue(lifetime.locationMayRemain())
+
+        let firstStop = lifetime.requestStop()
+        XCTAssertFalse(lifetime.acceptsWrite(write))
+        XCTAssertFalse(lifetime.admitWrite(write))
+        XCTAssertTrue(lifetime.acceptsClear(firstStop))
+
+        let retry = lifetime.requestStop()
+        XCTAssertFalse(lifetime.acceptsClear(firstStop))
+        XCTAssertTrue(lifetime.acceptsClear(retry))
+
+        let fresh = lifetime.beginWrites()
+        XCTAssertFalse(lifetime.acceptsClear(retry))
+        XCTAssertFalse(lifetime.admitWrite(write))
+        XCTAssertTrue(lifetime.admitWrite(fresh))
+        XCTAssertTrue(lifetime.previousLocationMayRemain)
+    }
+
+    func testRelaunchedStoppedSessionRetainsEvidenceWithoutAuthorizingOldTokens() {
+        let original = SessionLifetime(defaults: defaults)
+        let write = original.beginWrites()
+        XCTAssertTrue(original.locationMayRemain())
+        let clear = original.requestStop()
+
+        let relaunched = SessionLifetime(defaults: defaults)
+        XCTAssertTrue(relaunched.stopPending)
+        XCTAssertTrue(relaunched.previousLocationMayRemain)
+        XCTAssertFalse(relaunched.admitWrite(write))
+        XCTAssertFalse(relaunched.acceptsClear(clear))
+
+        let retry = relaunched.requestStop()
+        XCTAssertTrue(relaunched.acceptsClear(retry))
+        relaunched.locationCleared()
+        let afterClear = SessionLifetime(defaults: defaults)
+        XCTAssertFalse(afterClear.stopPending)
+        XCTAssertFalse(afterClear.previousLocationMayRemain)
+    }
+
     func testTerminationPreservesLastAcceptedPointWithoutAuthorizingClear() {
         let lifetime = SessionLifetime(defaults: defaults)
         let token = lifetime.beginWrites()

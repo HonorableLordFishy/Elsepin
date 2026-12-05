@@ -28,17 +28,6 @@ struct AppearanceSettingsView: View {
                 }
             } header: { Text("Themes") }.elsepinSettingsRows()
             Section {
-                Picker("Surfaces", selection: $preferences.appearanceOverrides.material) {
-                    Text("Solid").tag(AppearanceMaterial.solid)
-                    Text("Liquid Glass").tag(AppearanceMaterial.glass)
-                }
-                .accessibilityIdentifier("appearance.surfacePicker")
-                .pickerStyle(.menu)
-                SurfacePreview(style: preferences.visualStyle)
-                if preferences.glassPanel && (reduceTransparency || contrast == .increased) {
-                    Text("Using solid surfaces with your current accessibility settings.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
                 NavigationLink {
                     AppIconSettingsView()
                 } label: {
@@ -50,8 +39,7 @@ struct AppearanceSettingsView: View {
                         }.fixedSize(horizontal: false, vertical: true)
                     }.padding(.vertical, 5)
                 }
-            } header: { Text("Surfaces & icon") } footer: {
-                Text("Surfaces change floating map controls, trays and place actions. The map scale uses Solid in Low Power Mode.")
+            } header: { Text("App icon")
             }.elsepinSettingsRows()
             Section {
                 HStack {
@@ -150,31 +138,6 @@ struct AppearanceSettingsView: View {
                 ? "Your iPhone’s accessibility text size takes priority. You can still adjust spacing."
                 : "Smaller sizes leave more space between labels.")
         }.elsepinSettingsRows()
-    }
-}
-
-private struct SurfacePreview: View {
-    let style: ElsepinVisualStyle
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
-        Label("Map controls", systemImage: "location.viewfinder")
-            .font(.subheadline.weight(.semibold))
-            .padding(.vertical, 10)
-            .padding(.horizontal, 16)
-            .elsepinGlass(.regular, in: Capsule())
-            .padding(12)
-            .frame(maxWidth: .infinity)
-            .background {
-                LinearGradient(colors: [
-                    ElsepinPalette.color(.canvas, style: style),
-                    ElsepinPalette.color(.accent, style: style).opacity(0.36)
-                ], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .clipShape(shape)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Map control preview")
-            .accessibilityIdentifier("appearance.surfacePreview")
     }
 }
 

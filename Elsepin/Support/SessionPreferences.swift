@@ -49,18 +49,8 @@ final class SessionPreferences: ObservableObject {
             defaults.set(value, forKey: "locus.mapPinVisibilityMiles")
         }
     }
-    // Legacy backup field remains writable; all surfaces now use one policy.
-    var glassPanel: Bool {
-        get { appearanceOverrides.material(for: visualStyle) == .glass }
-        set { appearanceOverrides.material = newValue ? .glass : .solid }
-    }
-    @Published var appearanceOverrides: AppearanceOverrides {
-        didSet {
-            if let data = try? JSONEncoder().encode(appearanceOverrides) {
-                defaults.set(data, forKey: AppearanceOverrides.defaultsKey)
-            }
-        }
-    }
+    // Retained in exports for readers of the legacy backup format.
+    let glassPanel = true
     @Published var interfaceScale: InterfaceScale {
         didSet {
             let defaults = self.defaults
@@ -131,8 +121,8 @@ final class SessionPreferences: ObservableObject {
         let branding = ElsepinAppearanceSelection(defaults: defaults)
         visualStyle = branding.style
         iconSelection = ElsepinAppearanceSelection(defaults: device).icon
-        appearanceOverrides = defaults.data(forKey: AppearanceOverrides.defaultsKey)
-            .flatMap { try? JSONDecoder().decode(AppearanceOverrides.self, from: $0) } ?? AppearanceOverrides()
+        defaults.removeObject(forKey: AppearanceOverrides.defaultsKey)
+        defaults.removeObject(forKey: "locus.glassPanel")
         interfaceScale = InterfaceScale.stored(in: defaults)
         connectionCheckSeconds = SessionTiming.checkSeconds(defaults.object(forKey: "shift.connectionCheckSeconds") as? Int ?? SessionTiming.defaultCheckSeconds)
         panelShortcuts = PanelShortcut.normalized((defaults.stringArray(forKey: "locus.panelShortcuts") ?? []).compactMap(PanelShortcut.init(rawValue:)))
@@ -193,7 +183,7 @@ final class SessionPreferences: ObservableObject {
         movingLocationSymbol = fresh.movingLocationSymbol
         mapPinSize = fresh.mapPinSize
         mapPinVisibilityMiles = fresh.mapPinVisibilityMiles
-        appearanceOverrides = fresh.appearanceOverrides; connectionAlerts = fresh.connectionAlerts
+        connectionAlerts = fresh.connectionAlerts
         interfaceScale = fresh.interfaceScale
         mapInterface = fresh.mapInterface
         showVPNShortcut = fresh.showVPNShortcut

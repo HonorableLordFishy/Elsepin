@@ -26,7 +26,7 @@ struct AppUpdateNotice: View {
                 Label("More info", systemImage: "arrow.up.right")
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
             }
-            .buttonStyle(.borderless)
+            .elsepinRowAction()
             .accessibilityHint("Opens this release’s notes and downloads on GitHub.")
         }.padding(.vertical, 4)
     }

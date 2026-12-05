@@ -14,12 +14,15 @@ enum MapViewportSafety {
     /// delivered movement ahead so the camera recenters before a fast marker
     /// reaches the reserved space, including at close zoom.
     static func joystickFollowCenter(marker: CGPoint, previous: CGPoint?, size: CGSize,
-                                     toolbarHeight: CGFloat, trayHeight: CGFloat) -> CGPoint? {
-        let top = toolbarHeight + 28
-        let bottom = size.height - trayHeight - 58
+                                     visibleRect: CGRect, labelWidth: CGFloat) -> CGPoint? {
         guard marker.x.isFinite, marker.y.isFinite, size.width.isFinite, size.height.isFinite,
-              size.width > 96, top.isFinite, bottom.isFinite, bottom - top > 50 else { return nil }
-        let safe = CGRect(x: 44, y: top, width: size.width - 88, height: bottom - top)
+              size.width > 0, size.height > 0, labelWidth.isFinite, !visibleRect.isNull else { return nil }
+        let visible = CGRect(origin: .zero, size: size).intersection(visibleRect)
+        guard visible.width > 48, visible.height > 64 else { return nil }
+        let side = min(max(24, labelWidth / 2 + 12), visible.width * 0.46)
+        // The native annotation title sits below the glyph.
+        let safe = CGRect(x: visible.minX + side, y: visible.minY + 24,
+                          width: visible.width - 2 * side, height: max(1, visible.height - 64))
         var next = marker
         if let previous, previous.x.isFinite, previous.y.isFinite {
             next.x += marker.x - previous.x
@@ -28,7 +31,7 @@ enum MapViewportSafety {
         guard !safe.contains(marker) || !safe.contains(next) else { return nil }
         // Recenter the camera so the *confirmed* marker lands between the
         // overlays. The projected next point is used only to trigger the move.
-        return CGPoint(x: marker.x, y: marker.y + size.height / 2 - safe.midY)
+        return CGPoint(x: marker.x + size.width / 2 - safe.midX, y: marker.y + size.height / 2 - safe.midY)
     }
 
 }

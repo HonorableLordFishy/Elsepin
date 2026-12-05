@@ -68,13 +68,14 @@ struct ElsepinRowIcon: View {
 
 struct ElsepinActionStyle: ButtonStyle {
     @Environment(\.elsepinVisualStyle) private var style
-    enum Kind: Equatable { case primary, secondary, destructive }
+    enum Kind: Equatable { case primary, secondary, destructive, row }
     var kind: Kind = .primary
     // Pilot on the map's action buttons before extending this behavior elsewhere.
     var immediatePress: Bool = false
     var compact: Bool = false
     var cornerRadius: CGFloat? = nil
     var horizontalPadding: CGFloat = 13
+    var fullWidth = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var foreground: Color { kind == .primary ? ElsepinTheme.onAccent : kind == .destructive ? ElsepinTheme.danger : .primary }
@@ -84,11 +85,17 @@ struct ElsepinActionStyle: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let surface = configuration.label
             .font(.subheadline.weight(.semibold))
+            .frame(maxWidth: fullWidth ? .infinity : nil, alignment: fullWidth ? .leading : .center)
             .padding(.horizontal, horizontalPadding).frame(minHeight: compact ? 44 : 48)
             .foregroundStyle(foreground)
             .background(background, in: shape)
             .contentShape(shape)
-        if immediatePress {
+        if kind == .row {
+            configuration.label
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+                .opacity(enabled ? (configuration.isPressed ? 0.62 : 1) : 0.4)
+        } else if immediatePress {
             let pressed = enabled && configuration.isPressed
             surface
                 .opacity(enabled ? 1 : 0.40)
@@ -115,6 +122,11 @@ struct ElsepinActionStyle: ButtonStyle {
 }
 
 extension View {
+    func elsepinRowAction(destructive: Bool = false) -> some View {
+        buttonStyle(ElsepinActionStyle(kind: destructive ? .destructive : .secondary,
+            immediatePress: true, compact: true, fullWidth: true))
+    }
+
     func elsepinScreen() -> some View { modifier(ElsepinScreen()) }
 }
 

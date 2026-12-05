@@ -60,7 +60,7 @@ final class AppearancePolicyTests: XCTestCase {
         XCTAssertTrue(AppResetRules.settingKeys.contains(AppearanceOverrides.defaultsKey))
         XCTAssertFalse(AppResetRules.settingKeys.contains("shift.updates.stable.v1"))
     }
-    func testNewAppearanceFieldsAreOptionalForOldBackupsAndSelectable() throws {
+    func testNewAppearanceFieldsAreOptionalInOldBackups() throws {
         var old = BackupPreferences(usualSpeeds: [:], glassPanel: true, appearance: "system",
                                    smoothMovement: true, preferWalkingPaths: false, shortcuts: PanelShortcut.normalized([]))
         XCTAssertTrue(old.isValid)
@@ -71,8 +71,9 @@ final class AppearancePolicyTests: XCTestCase {
         var incoming = old
         incoming.visualStyle = .ion; incoming.material = .solid
         try BackupSettingKey.material.applying(from: incoming, to: &old)
-        XCTAssertEqual(old.material, .solid)
-        XCTAssertNil(old.visualStyle)
+        XCTAssertNil(old.material)
+        try BackupSettingKey.visualStyle.applying(from: incoming, to: &old)
+        XCTAssertEqual(old.visualStyle, .ion)
         XCTAssertNil(old.textSize)
     }
     func testFontAndTextSizeAreNoLongerUserSettings() {

@@ -93,7 +93,7 @@ struct SavedTripsSection: View {
                     .padding(.vertical, 4)
             }
             if library.isReady, let onCreate, !favoritesOnly {
-                Button("Create a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath", action: onCreate)
+                Button("Create a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath", action: onCreate).elsepinRowAction()
                     .frame(minHeight: 44)
             }
             ForEach(trips) { trip in

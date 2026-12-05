@@ -63,7 +63,7 @@ FOCUSES = {
     "selective-backup": [SELECTIVE_BACKUP],
     "session-and-map": [
         FLOW + "testHeldLocationReopensUnverifiedUntilExplicitStop",
-        FLOW + "testFailedClearShowsLastKnownLocationMarker",
+        FLOW + "testUnconfirmedClearStopsLocallyAndOffersRetryWithoutRepeatAlert",
         FLOW + "testCellularStopFromHeldPinKeepsThenClearsSession",
         FLOW + "testStarSavesFixedPinAndTogglesWithoutRenaming",
         FLOW + "testRecentPinSavesFixedLocationWithKeyboardVisible",
@@ -107,7 +107,7 @@ FOCUSES = {
         FLOW + "testReviewAndJumpBeforeUpcomingTurn",
     ],
     "build111-presets": [
-        FLOW + "testMinimizeCircleCenterAndRimToggleWhileAppearanceTitleNavigates",
+        FLOW + "testMinimizeSwitchComesBeforePresetAndAppearanceCardOpensAtOuterEdge",
         FLOW + "testMinimalMapRetainsActiveRouteStatusPauseAndStopAndRestoresTools",
         FLOW + "testCustomMinimizedMapPresetRetainsSelectedMapOptionsAfterRelaunch",
     ],
@@ -123,6 +123,17 @@ FOCUSES = {
         SEEK + "testTightTurnFixtureRecordsLowerSpeedReference",
         SEEK + "testTightTurnsAt185MPHWithFixedAndFollowingCamera",
         SEEK + "testTightTurnsAt200MPHWithFixedAndFollowingCamera",
+    ],
+    "build112-session-map": [
+        FLOW + "testCloseJoystickCameraFollowsDiagonalSteeringAfterPanInBothTrayStates",
+        FLOW + "testMinimizedScaleLeadsFollowInNarrowMap",
+        FLOW + "testFreshCellularTeleportExplainsWiFiBeforeStarting",
+        FLOW + "testCellularStopFromHeldPinKeepsThenClearsSession",
+        FLOW + "testUnconfirmedClearStopsLocallyAndOffersRetryWithoutRepeatAlert",
+        FLOW + "testSavedRouteStartsFromPreviewAndReconnectsPaused",
+        FLOW + "testFastMovementSpeedSweepPublishesIntermediateValuesInBothDirections",
+        FLOW + "testMinimizeHelpIsSeparateAndOverviewOnlyWorksOnPreparedRoute",
+        FLOW + "testSolidAndGlassChangeRenderedMapControlPreview",
     ],
     "regressions": [
         FLOW + "testFirstLaunchCanDeferSetupAndSaveASearchedPin",

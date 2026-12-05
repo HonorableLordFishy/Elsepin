@@ -111,10 +111,16 @@ struct SessionRetryButton: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
     var body: some View {
-        if !SessionLifetime.shared.stopPending && (session.simulated != nil || session.activeRoute != nil) {
-            Button("Retry connection") { session.retry(pairing: pairing) }
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .disabled(session.isBusy)
+        if session.hasSession && !SessionLifetime.shared.stopPending && (session.simulated != nil || session.activeRoute != nil) {
+            Button { session.retry(pairing: pairing) } label: {
+                HStack {
+                    if session.isBusy { ProgressView().controlSize(.small) }
+                    Text(session.isBusy ? "Retrying…" : "Retry")
+                }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+            .accessibilityLabel("Retry connection")
+            .disabled(session.isBusy)
         }
     }
 }

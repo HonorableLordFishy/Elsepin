@@ -97,7 +97,7 @@ final class SessionActivityController: ObservableObject {
             var endingState = activity.content.state
             // Ending a system presentation on exit/disable is independent of
             // whether a native clear ever succeeded.
-            endingState.phase = SessionLifetime.shared.previousLocationMayRemain ? .unverified : .idle
+            endingState.phase = !SessionLifetime.shared.stopPending && SessionLifetime.shared.previousLocationMayRemain ? .unverified : .idle
             endingState.place = nil
             endingState.islandPlace = nil
             endingState.expiresAt = nil

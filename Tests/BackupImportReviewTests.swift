@@ -198,13 +198,13 @@ final class BackupImportReviewTests: XCTestCase {
     private func context() throws -> BackupImportContext {
         BackupImportContext(preferences: try XCTUnwrap(sample("Shift-Import-Test").preferences), places: [], trips: [], areas: [])
     }
-    func testSettingsFileContainsOnlyAll24SupportedPreferencesAndStartsUnchecked() throws {
+    func testSettingsFileOffersSupportedPreferencesAndStartsUnchecked() throws {
         let backup = try sample("Shift-Settings-Test")
         let review = BackupImportReview(backup: backup, current: try context())
         XCTAssertEqual(backup.included, [.settings])
         XCTAssertTrue(backup.places.isEmpty && backup.trips.isEmpty && (backup.areas ?? []).isEmpty)
-        XCTAssertEqual(review.changes.count, 24)
-        XCTAssertEqual(review.changedSettings.count, 19)
+        XCTAssertEqual(review.changes.count, 23)
+        XCTAssertEqual(review.changedSettings.count, 18)
         XCTAssertEqual(try review.plan(review.defaultSelection).count, 0)
         XCTAssertNil(try review.plan(review.defaultSelection).preferences)
         let p = try XCTUnwrap(backup.preferences)
@@ -272,6 +272,7 @@ final class BackupImportReviewTests: XCTestCase {
         let all = try review.plan(BackupImportSelection(settings: Set(BackupSettingKey.allCases)))
         var expected = incoming
         expected.appearance = current.preferences.appearance // Retired color mode is not imported.
+        expected.glassPanel = current.preferences.glassPanel
         XCTAssertEqual(all.preferences, expected)
         XCTAssertEqual(all.count, review.changedSettings.count)
     }
@@ -313,7 +314,7 @@ final class BackupImportReviewTests: XCTestCase {
         for key in absent { XCTAssertEqual(key.value(in: after), key.value(in: current.preferences)) }
         backup.preferences?.display = nil
         let noDisplay = BackupImportReview(backup: try LibraryBackup.decode(backup.encoded()), current: current)
-        XCTAssertEqual(noDisplay.changes.count, 9)
+        XCTAssertEqual(noDisplay.changes.count, 8)
         XCTAssertEqual(try noDisplay.plan(BackupImportSelection(settings: noDisplay.changedSettings)).preferences?.display, current.preferences.display)
     }
     func testSparseLegacySpeedDictionaryUsesDefaultOnlyForSelectedPreset() throws {
@@ -390,8 +391,8 @@ final class BackupImportReviewTests: XCTestCase {
         let plan = try review.plan(selected)
         XCTAssertEqual(plan.summary, "1 route · 1 area · 2 settings")
         XCTAssertEqual(Set(review.settingChanges(in: plan).map(\.key)), [.smoothMovement, .speedUnit])
-        XCTAssertEqual(review.changes.prefix(19).filter(\.changesValue).count, 19)
-        XCTAssertTrue(review.changes.dropFirst(19).allSatisfy { !$0.changesValue })
+        XCTAssertEqual(review.changes.prefix(18).filter(\.changesValue).count, 18)
+        XCTAssertTrue(review.changes.dropFirst(18).allSatisfy { !$0.changesValue })
     }
     func testOverviewUsesAppliedSpeedUnitsAndGroupsEachSelectedSettingOnce() throws {
         let current = try context()
@@ -425,25 +426,31 @@ final class BackupImportReviewTests: XCTestCase {
         let same = BackupImportReview(backup: backup, current: current)
         XCTAssertTrue(same.settingChanges(in: try same.plan(BackupImportSelection(settings: [.mapPinSize]))).isEmpty)
     }
-    func testLegacyGlassFlagComparesActualCurrentSurfaceAndAppliesSelectively() throws {
+    func testRetiredSurfaceFieldsDecodeButDoNotAppearInComparisonOrApply() throws {
         var backup = try sample("Shift-Settings-Test")
-        backup.preferences?.material = nil
-        backup.preferences?.glassPanel = false
         var current = try context()
-        current.preferences.material = .solid
-        current.preferences.glassPanel = true // Retired stored flag must not override the current surface.
-        let same = BackupImportReview(backup: backup, current: current)
-        XCTAssertFalse(same.changedSettings.contains(.glassPanel))
-        XCTAssertEqual(try same.plan(BackupImportSelection(settings: [.glassPanel])).count, 0)
         current.preferences.material = .glass
-        let review = BackupImportReview(backup: backup, current: current)
-        let plan = try review.plan(BackupImportSelection(settings: [.glassPanel]))
-        XCTAssertEqual(review.settingChanges(in: plan).first?.before, "On")
-        XCTAssertEqual(review.settingChanges(in: plan).first?.after, "Off")
-        XCTAssertEqual(plan.preferences?.material, .solid)
-        XCTAssertEqual(plan.preferences?.speedUnit, current.preferences.speedUnit)
-        backup.preferences?.material = .solid
-        XCTAssertFalse(BackupImportReview(backup: backup, current: current).changes.contains { $0.key == .glassPanel })
+        current.preferences.glassPanel = true
+        let retired: Set<BackupSettingKey> = [.material, .glassPanel]
+        let legacyMaterials: [AppearanceMaterial?] = [nil, .solid]
+        for material in legacyMaterials {
+            backup.preferences?.material = material
+            backup.preferences?.glassPanel = false
+            let decoded = try LibraryBackup.decode(backup.encoded())
+            let incoming = try XCTUnwrap(decoded.preferences)
+            XCTAssertEqual(incoming.material, material)
+            XCTAssertFalse(incoming.glassPanel)
+            let review = BackupImportReview(backup: decoded, current: current)
+            XCTAssertFalse(review.changes.contains { retired.contains($0.key) })
+            let plan = try review.plan(BackupImportSelection(settings: retired))
+            XCTAssertEqual(plan.count, 0)
+            var result = current.preferences
+            for key in retired {
+                XCTAssertNil(key.value(in: incoming))
+                try key.applying(from: incoming, to: &result)
+            }
+            XCTAssertEqual(result, current.preferences)
+        }
     }
     func testSummaryHandlesPluralAndEmptySelections() throws {
         let review = BackupImportReview(backup: try sample("Shift-Routes-Areas-Test"), current: try context())

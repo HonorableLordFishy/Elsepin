@@ -5,6 +5,7 @@ struct SessionSettingsSections: View {
     enum Category { case activity, warnings, connection }
     var category: Category = .activity
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
     var body: some View {
@@ -66,13 +67,6 @@ struct SessionSettingsSections: View {
             }.elsepinSettingsRows()
         }
         if category == .connection {
-            Section("Connection checks") {
-                Stepper(value: $preferences.connectionCheckSeconds, in: 3...15) {
-                    LabeledContent("Check every", value: "\(preferences.connectionCheckSeconds) seconds")
-                }.frame(minHeight: 44)
-                Text("Updates Elsepin’s connection status, Live Activity, and Dynamic Island. Shorter intervals use more battery. Apple’s Find My refresh timing is separate.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }.elsepinSettingsRows()
             Section("Status") {
                 ForegroundTimeline { _ in
                     LabeledContent("Connection") {
@@ -80,12 +74,24 @@ struct SessionSettingsSections: View {
                             .foregroundStyle(session.showsClosedSessionNotice ? Color.secondary : session.effectivePhase.color)
                     }
                 }
-                if let last = session.lastConfirmedAt {
-                    LabeledContent("iPhone accepted update") { Text(last, style: .relative) }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Last iPhone acknowledgement")
+                        if let last = session.lastConfirmedAt { Text(last, style: .relative).font(.caption) }
+                        else { Text("No update acknowledged").font(.caption) }
+                    }
+                    Spacer(minLength: 4)
+                    SessionRetryButton()
+                    if session.clearUnconfirmed {
+                        Button { session.retryClear(pairing: pairing) } label: {
+                            if session.isStopping { ProgressView("Clearing…") }
+                            else { Text("Retry clear") }
+                        }.buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+                        .disabled(session.isStopping)
+                    }
                 }
                 if let error = session.lastError { Text(error).font(.footnote).foregroundStyle(ElsepinTheme.statusWarn) }
                 if session.hasSession {
-                    SessionRetryButton()
                     StopSpoofingButton { Text(session.stopButtonTitle).frame(minHeight: 44) }
                         .disabled(session.isStopping)
                 }
@@ -102,6 +108,13 @@ struct SessionSettingsSections: View {
                     .navigationTitle("Connection help")
                     .navigationBarTitleDisplayMode(.inline)
                 }
+            }.elsepinSettingsRows()
+            Section("Connection checks") {
+                Stepper(value: $preferences.connectionCheckSeconds, in: 3...15) {
+                    LabeledContent("Check every", value: "\(preferences.connectionCheckSeconds) seconds")
+                }.frame(minHeight: 44)
+                Text("Updates Elsepin’s connection status, Live Activity, and Dynamic Island. Shorter intervals use more battery. Apple’s Find My refresh timing is separate.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }.elsepinSettingsRows()
         }
     }

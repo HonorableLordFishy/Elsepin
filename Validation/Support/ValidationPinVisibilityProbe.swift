@@ -64,6 +64,39 @@ struct ValidationGestureTraceView: View {
     }
 }
 
+@MainActor
+final class ValidationJoystickViewportProbe: ObservableObject {
+    @Published private(set) var reading = ""
+
+    func record(camera: MapCamera, coordinate: CLLocationCoordinate2D,
+                marker: CGPoint?, mapFrame: CGRect, manual: Bool) {
+        let values: [Double] = [camera.centerCoordinate.latitude, camera.centerCoordinate.longitude,
+            coordinate.latitude, coordinate.longitude, camera.distance, camera.heading,
+            marker.map { Double($0.x + mapFrame.minX) } ?? -10_000,
+            marker.map { Double($0.y + mapFrame.minY) } ?? -10_000, manual ? 1 : 0]
+        guard values.allSatisfy(\.isFinite) else { return }
+        reading = values.map { String($0) }.joined(separator: "|")
+    }
+}
+
+struct ValidationJoystickViewportControls: View {
+    @ObservedObject var probe: ValidationJoystickViewportProbe
+    let setCloseCamera: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button("Close test camera", action: setCloseCamera)
+                .font(.caption)
+                .padding(8)
+                .accessibilityIdentifier("validation.joystickCloseCamera")
+            Text("Joystick camera evidence")
+                .font(.caption2)
+                .accessibilityLabel(probe.reading)
+                .accessibilityIdentifier("validation.joystickViewport")
+        }
+    }
+}
+
 struct ValidationPinVisibilityControls: View {
     @ObservedObject var probe: ValidationPinVisibilityProbe
     let move: (String) -> Void

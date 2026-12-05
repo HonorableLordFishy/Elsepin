@@ -10,7 +10,10 @@ struct MapHomeView: View {
     @Binding var incomingSearch: Bool
     var onToolsHeightChange: (CGFloat) -> Void = { _ in }
     var toolsHeight: CGFloat = 0
-    var trayHeight: CGFloat = 0
+    var trayFrame: CGRect = .zero
+    @State private var toolsFrame = CGRect.zero
+    @State private var mapFrame = CGRect.zero
+    @State private var safeMapFrame = CGRect.zero
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.interfaceScale) private var interfaceScale
@@ -89,6 +92,7 @@ struct MapHomeView: View {
 #if ELSEPIN_UI_TESTING
     // Only the small test overlay observes this object, never the map itself.
     @State private var pinVisibilityProbe = ValidationPinVisibilityProbe()
+    @State private var validationJoystickViewport = ValidationJoystickViewportProbe()
     @State private var validationRouteCamera = ""
     @State private var validationOrientationStarted: (id: UUID, uptime: TimeInterval)?
     @State private var validationOrientationHistory = ""
@@ -415,6 +419,11 @@ struct MapHomeView: View {
                     if displayedJoystickPoint != point { displayedJoystickPoint = point }
                 }
 #if ELSEPIN_UI_TESTING
+                if ValidationFixture.joystickViewport, session.joystickActive, let coordinate = session.simulated {
+                    validationJoystickViewport.record(camera: context.camera, coordinate: coordinate,
+                        marker: proxy.convert(coordinate, to: .named("routeMap")),
+                        mapFrame: mapFrame, manual: position.positionedByUser)
+                }
                 if ValidationFixture.mapZoomWorkload != nil, context.camera.distance.isFinite,
                    (0...50_000_000).contains(context.camera.distance) {
                     validationMapZoomSettled = String(Int(context.camera.distance.rounded()))
@@ -598,9 +607,16 @@ struct MapHomeView: View {
 
     private func followJoystick(_ coordinate: CLLocationCoordinate2D, marker: CGPoint,
                                 previous: CGPoint?, proxy: MapProxy) {
-        guard visualUpdatesEnabled, followMovement, !pinAdjusting, !position.positionedByUser,
+        let available = mapFrame.intersection(safeMapFrame)
+        let top = hasMapOverlay ? max(available.minY, toolsFrame.maxY) : available.minY
+        let bottom = trayFrame.isEmpty ? available.maxY : min(available.maxY, trayFrame.minY)
+        let visible = CGRect(x: available.minX - mapFrame.minX, y: top - mapFrame.minY,
+                             width: available.width, height: max(0, bottom - top))
+        let labelWidth = ("Simulated location" as NSString).size(withAttributes: [
+            .font: UIFont.preferredFont(forTextStyle: .caption1)]).width
+        guard visualUpdatesEnabled, followMovement, !pinAdjusting,
               let target = MapViewportSafety.joystickFollowCenter(marker: marker, previous: previous,
-                  size: mapSize, toolbarHeight: toolsHeight, trayHeight: trayHeight) else { return }
+                  size: mapSize, visibleRect: visible, labelWidth: labelWidth) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let interval = session.lowPower || thermallyLimited || reducedResources ? 0.75 : 0.30
         guard now - lastJoystickRecenter >= interval, let camera = sketchViewport.camera else { return }
@@ -622,7 +638,7 @@ struct MapHomeView: View {
             heading: context.camera.heading, latitude: context.camera.centerCoordinate.latitude, pitch: context.camera.pitch) {
             proxy.convert($0, from: .named("routeMap"))
         }
-        legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width)
+        legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width, unit: preferences.speedUnit)
     }
 
     private func refreshSavedPins(_ pins: [SavedPlace], force: Bool = true) {
@@ -698,6 +714,7 @@ struct MapHomeView: View {
             magnifierOverlay(proxy, size: geometry.size)
             routeMarkerOverlay(proxy, size: geometry.size)
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { mapFrame = $0 }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
             mapSize = size
             if let rect = savedPinViewport.rect {
@@ -705,7 +722,7 @@ struct MapHomeView: View {
                     heading: sketchViewport.camera?.heading ?? 0,
                     latitude: sketchViewport.camera?.centerCoordinate.latitude ?? 0,
                     pitch: Double(sketchViewport.camera?.pitch ?? 0)) { proxy.convert($0, from: .named("routeMap")) }
-                legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: size.width)
+                legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: size.width, unit: preferences.speedUnit)
                 refreshSavedPins(session.savedPins)
             }
         }
@@ -781,6 +798,13 @@ struct MapHomeView: View {
 
             mapTools
         }
+        .onGeometryChange(for: CGRect.self) { geo in
+            let frame = geo.frame(in: .global)
+            let insets = geo.safeAreaInsets
+            return CGRect(x: frame.minX + insets.leading, y: frame.minY + insets.top,
+                width: max(0, frame.width - insets.leading - insets.trailing),
+                height: max(0, frame.height - insets.top - insets.bottom))
+        } action: { safeMapFrame = $0 }
         .overlay(alignment: .bottom) {
             if planner.isDrawing {
                 drawingControls.padding(.horizontal, 16).padding(.bottom, 30)
@@ -793,6 +817,13 @@ struct MapHomeView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     ValidationPinVisibilityControls(probe: pinVisibilityProbe, move: setValidationPinCamera)
                     ValidationPinchSurface().frame(width: 300, height: 90)
+                }
+                .padding(.leading, 12).padding(.top, toolsHeight + 4)
+            }
+            if ValidationFixture.joystickViewport && session.joystickActive {
+                ValidationJoystickViewportControls(probe: validationJoystickViewport) {
+                    guard let coordinate = session.simulated else { return }
+                    position = .camera(MapCamera(centerCoordinate: coordinate, distance: 335, heading: 30))
                 }
                 .padding(.leading, 12).padding(.top, toolsHeight + 4)
             }
@@ -937,6 +968,14 @@ struct MapHomeView: View {
         .onChange(of: showsOrientationFeedback) { _, showsFeedback in
             if !showsFeedback { orientationFeedback = nil }
         }
+        .onChange(of: session.joystickGestureID) { _, _ in
+            followMovement = true
+            if position.positionedByUser, let camera = sketchViewport.camera {
+                position = .camera(MapCamera(centerCoordinate: camera.centerCoordinate,
+                    distance: camera.centerCoordinateDistance, heading: camera.heading, pitch: camera.pitch))
+            }
+            lastJoystickRecenter = -.infinity
+        }
         .onChange(of: position.positionedByUser) { _, isUser in
             if isUser {
                 followMovement = false
@@ -976,6 +1015,9 @@ struct MapHomeView: View {
             savedMapAreas = areas.map(SavedMapArea.init)
         }
         .onChange(of: preferences.showSavedPinsOnMap) { _, _ in refreshSavedPins(session.savedPins) }
+        .onChange(of: preferences.speedUnit) { _, unit in
+            legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width, unit: unit)
+        }
         .onChange(of: preferences.mapPinVisibilityMiles) { _, _ in refreshSavedPins(session.savedPins) }
         .onChange(of: session.mapStyleIndex) { _, value in
             DeveloperLogStore.shared.record("map_style_changed", ["style": String(value), "route": String(displayedRoute != nil)])
@@ -1125,10 +1167,12 @@ struct MapHomeView: View {
     private var toolbarCapsulePadding: CGFloat { typeSize.isAccessibilitySize || compactControls ? 2 : 4 }
 
     private func showsMapControl(_ control: OptionalMapControl) -> Bool {
-        preferences.mapInterface.shows(control)
+        let context: MapInterfaceContext = session.journey != nil ? (session.routePaused ? .paused : .running)
+            : planner.preparedRoute != nil ? .prepared : .idle
+        return preferences.mapInterface.shows(control) && context.permits(control, vpnShortcut: preferences.showVPNShortcut)
     }
 
-    private var showsStatus: Bool { session.hasSession || session.status.isDropped }
+    private var showsStatus: Bool { session.hasSession || session.status.isDropped || session.stopResult != nil }
     private var showsRouteHeader: Bool {
         session.activeRoute != nil && session.journey != nil
             && (showsMapControl(.search) || showsMapControl(.directions))
@@ -1185,6 +1229,7 @@ struct MapHomeView: View {
                 Color.clear.frame(height: 0).allowsHitTesting(false).accessibilityHidden(true)
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { toolsFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             guard height.isFinite, height >= 0 else { return }
             onToolsHeightChange(hasMapOverlay ? height : 0)
@@ -1235,22 +1280,27 @@ struct MapHomeView: View {
                     .padding(.vertical, interfaceScale.compactMetric(regular: 10, compact: 5, textSize: typeSize))
                     .frame(minHeight: compactControls ? 44 : 50)
                     .elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 17))
-                }.buttonStyle(.plain)
+                    .contentShape(Rectangle())
+                }.buttonStyle(ElsepinActionStyle(kind: .row))
+                .accessibilityIdentifier("map.whereTo")
             }
             if !planner.isDrawing {
-                if showsMapToolsGroup || showsTrailingTools {
-                    MapToolbarLayout(spacing: toolbarSpacing, singleLeading: showsMapToolsGroup) {
+                if showsMapToolsGroup || showsMapControl(.scale) || showsTrailingTools {
+                    MapToolbarLayout(spacing: toolbarSpacing) {
                         if showsMapToolsGroup { controls }
+                        if showsMapControl(.scale) {
+                            MapGroundScale(model: legendModel).fixedSize().allowsHitTesting(false)
+                        }
                         if showsTrailingTools {
                             HStack(spacing: toolbarSpacing) {
                                 undoJumpButton
                                 routeJumpButton
                                 cameraControls
-                            }
+                            }.layoutValue(key: TrailingMapTools.self, value: true)
                         }
                     }
                 }
-                if showsMapLegend { mapLegend }
+                if showsOrientationFeedback, orientationFeedback != nil { mapLegend }
                 if showsJumpHint {
                     Text(compactControls ? "Hold route to jump" : "Hold the route to place a jump marker")
                         .font(.footnote).padding(.horizontal, 12).padding(.vertical, 6)
@@ -1263,12 +1313,7 @@ struct MapHomeView: View {
 
     private var mapLegend: some View {
         HStack(spacing: 8) {
-            if showsMapControl(.scale) {
-                MapGroundScale(model: legendModel)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                Spacer(minLength: 0)
-            }
+            Spacer(minLength: 0)
             if showsOrientationFeedback, let orientationFeedback {
                 Text(orientationFeedback.title)
                     .font(.footnote.weight(.semibold))
@@ -1978,7 +2023,7 @@ private struct RouteDirectionsCard: View {
                 .accessibilityIdentifier("map.openRouteSearch")
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderless)
         .background {
             Color.clear.elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
                 .allowsHitTesting(false).accessibilityHidden(true)
@@ -1986,45 +2031,53 @@ private struct RouteDirectionsCard: View {
     }
 }
 
-/// Keep one instance of each control when the toolbar wraps. A conditional pair
-/// of HStacks would recreate menus/favorite dialogs during a width/state change.
-private struct MapToolbarLayout: Layout {
+struct TrailingMapTools: LayoutValueKey { static let defaultValue = false }
+
+/// Each control group is measured at its intrinsic size, including scale text.
+struct MapToolbarLayout: Layout {
     let spacing: CGFloat
-    let singleLeading: Bool
+
+    private func rows(width: CGFloat, subviews: Subviews) -> [[Int]] {
+        var rows: [[Int]] = []
+        var used: CGFloat = 0
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            guard size.width > 0, size.height > 0 else { continue }
+            if rows.isEmpty || used + spacing + size.width > width {
+                rows.append([index])
+                used = size.width
+            } else {
+                rows[rows.count - 1].append(index)
+                used += spacing + size.width
+            }
+        }
+        return rows
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        if subviews.count == 1 {
-            let child = subviews[0].sizeThatFits(.unspecified)
-            return CGSize(width: max(child.width, proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? child.width),
-                          height: child.height)
-        }
-        guard subviews.count == 2 else { return .zero }
-        let first = subviews[0].sizeThatFits(.unspecified)
-        let second = subviews[1].sizeThatFits(.unspecified)
-        // Layout also probes with zero/infinity. Report a finite minimum width
-        // instead of shrinking touch targets or returning infinite geometry.
-        let proposed = proposal.width.flatMap { $0.isFinite ? $0 : nil }
-        let width = max(max(first.width, second.width), proposed ?? first.width + spacing + second.width)
-        let wraps = first.width + spacing + second.width > width
-        return CGSize(width: width, height: wraps ? first.height + spacing + second.height : max(first.height, second.height))
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let natural = sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(0, sizes.count - 1))
+        let width = max(sizes.map(\.width).max() ?? 0, proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? natural)
+        let lines = rows(width: width, subviews: subviews)
+        let height = lines.reduce(CGFloat(0)) { $0 + ($1.map { sizes[$0].height }.max() ?? 0) }
+        return CGSize(width: width, height: height + spacing * CGFloat(max(0, lines.count - 1)))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        if subviews.count == 1 {
-            let child = subviews[0].sizeThatFits(.unspecified)
-            let x = singleLeading ? bounds.minX : bounds.maxX - child.width
-            subviews[0].place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(child))
-            return
+        var y = bounds.minY
+        for row in rows(width: bounds.width, subviews: subviews) {
+            let height = row.map { subviews[$0].sizeThatFits(.unspecified).height }.max() ?? 0
+            var x = bounds.minX
+            for index in row {
+                let view = subviews[index]
+                let size = view.sizeThatFits(.unspecified)
+                let left = view[TrailingMapTools.self] ? bounds.maxX - size.width : x
+                view.place(at: CGPoint(x: left, y: y + (height - size.height) / 2),
+                           proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += height + spacing
         }
-        guard subviews.count == 2 else { return }
-        let first = subviews[0].sizeThatFits(.unspecified)
-        let second = subviews[1].sizeThatFits(.unspecified)
-        let wraps = first.width + spacing + second.width > bounds.width
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: wraps ? bounds.minY : bounds.midY - first.height / 2),
-                          proposal: ProposedViewSize(first))
-        subviews[1].place(at: CGPoint(x: bounds.maxX - second.width,
-                                     y: wraps ? bounds.minY + first.height + spacing : bounds.midY - second.height / 2),
-                          proposal: ProposedViewSize(second))
     }
 }
 

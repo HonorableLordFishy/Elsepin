@@ -3,6 +3,34 @@
 Read this before applying new design skills or continuing the video-inspired
 polish. Current implementation and device evidence are in [CURRENT-WORK](CURRENT-WORK.md).
 
+## Build 112 interaction audit
+
+This inventory records source inspection from the build 111 baseline
+(`1abb36a4b0254efc6807688fec12a8630aca4c44`). The interaction checks below require
+an iOS run. The findings identify which controls need attention before that run.
+
+| Entry point | Reachable surfaces reviewed in source | Distinct findings |
+| --- | --- | --- |
+| Setup | Wi-Fi and LocalDevVPN status, pairing options and file picker, on-device pairing, progress/retry, setup dismissal | The LocalDevVPN row uses plain press styling next to quiet status rows. Import, Paste and Pair again set a minimum height on the button without a full-width label target. |
+| Map and search | Idle search, result/suggestion/Recents rows, search area, action sheet, route search and directions, map options, drawing, favorites, planner and stop editors | The idle search launcher and the active Search/Directions card use plain styling. Search results already define full-width hit rectangles. Give submit, selection and clear-search controls a definite press response while preserving the launcher's title and the active card's page-switch target. |
+| Map movement and recovery | Prepared, active, paused, held and interrupted cards, connection details, joystick/speed, directions-step review, jump chooser, jump/Undo, next route | Available direction steps have a full row and chevron but plain press styling. Keep unavailable steps informational. The speed Reset already has an explicit wide label, press feedback and a VoiceOver value. Keep the jump confirmation and Undo distinct. |
+| Library | Favorites, Pins, Routes, Areas, folders, filtered/empty states, pin/area editors, saved-route actions/history, recovery and Recently Deleted | Add pin, Create a route and Draw a named area need a distinctive full-width action treatment. Draw an exact path has the same issue in planner Options. The pin row already separates selection, favorite and overflow. Keep the Recently Deleted selection gutter separate and preserve confirmation on destructive commands. |
+| Settings | Appearance, presets/preview, movement defaults, shortcuts/recovery, notifications/Live Activity, widgets, privacy/backup, Find My, connection/pairing, reports/diagnostics, experimental, about/updates | Give New, Rename and Delete preset clear action surfaces and preserve the native destructive confirmation. The updates check already shows progress within a styled button. The update banner's More info link has a narrow label target beside a separately accessible dismiss action. |
+| Development VPN | Teleport connection check, LocalDevVPN fallback and advanced address, one-minute VPN startup test | Make check/cancel/fallback, external open/install and address save, and startup-test controls visually actionable. Keep current path, iOS VPN status and provider rows quiet. Keep the startup confirmation native. |
+
+Use full-width label frames and explicit content shapes for row actions. Keep
+separate rectangular targets for adjacent icons, info buttons, menus and toggles.
+`ElsepinActionStyle` already supplies a 44-point compact action, immediate press
+feedback and Reduce Motion handling. The search launcher and navigation rows need
+press feedback that preserves their existing typography and surface. Keep native
+navigation, toggles, alerts and VoiceOver roles.
+
+### Candidate corrections and interaction evidence
+
+Build 112 gives the search launcher, selectable search results and direction steps full-row pressed feedback. It adds visible actions to pairing options, Library creation, planner drawing, preset management, the update link and development VPN controls. The Appearance card opens as a single target. Each preset option has a separate help button. Connection details places Retry beside the acknowledgement and keeps its progress in that row.
+
+The simulator focus exercises outer-edge hits for search, results, Reset and Retry clear, and checks that opening help preserves its adjacent switch. Physical Back, VoiceOver traversal, slider feel, and Maps after a connection loss still need the signed phone.
+
 ## Post-build-82 flow review - 14 November 2026 (local, not natively built)
 
 Scope: refine the continuous Map -> search/select -> planner -> active route ->

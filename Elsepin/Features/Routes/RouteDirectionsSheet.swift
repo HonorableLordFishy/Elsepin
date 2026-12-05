@@ -104,7 +104,7 @@ struct RouteDirectionsSheet: View {
                             .accessibilityHidden(true)
                     }.frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ElsepinActionStyle(kind: .row))
                 .accessibilityLabel(Text(step.text))
                 .accessibilityValue(Text(status))
                 .accessibilityHint("Review a jump before this step")

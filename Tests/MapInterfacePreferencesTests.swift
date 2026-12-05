@@ -70,6 +70,35 @@ final class MapInterfacePreferencesTests: XCTestCase {
         XCTAssertFalse(individual.shows(.overview) || individual.shows(.jump))
     }
 
+    func testPreparedRoutePermitsAnOverviewOnlyPresetWithFollowHidden() {
+        var layout = MapInterfacePreferences()
+        layout.isMinimized = true
+        layout.set(.overview, visible: true)
+        let enabled = OptionalMapControl.allCases.filter { control in
+            layout.shows(control) && MapInterfaceContext.prepared.permits(control, vpnShortcut: true)
+        }
+        XCTAssertEqual(enabled, [.overview])
+        XCTAssertFalse(MapInterfaceContext.idle.permits(.overview, vpnShortcut: true))
+    }
+
+    func testMapContextUsesTheSamePhaseAndVPNRulesForEachPresetControl() {
+        let cases: [(MapInterfaceContext, Set<OptionalMapControl>)] = [
+            (.idle, [.edit, .directions, .overview, .jump, .jumpHint, .details, .progress]),
+            (.prepared, [.directions, .draw, .jump, .jumpHint, .details, .progress]),
+            (.running, [.draw]),
+            (.paused, [.draw]),
+            (.recentJump, [.draw])
+        ]
+        for (context, excluded) in cases {
+            for control in OptionalMapControl.allCases {
+                XCTAssertEqual(context.permits(control, vpnShortcut: true), !excluded.contains(control),
+                               "\(context): \(control)")
+                XCTAssertEqual(context.permits(control, vpnShortcut: false),
+                               control != .vpn && !excluded.contains(control), "\(context): \(control)")
+            }
+        }
+    }
+
     func testDecodingRepairsMissingCorruptAndUnknownSelections() throws {
         let defaults = try JSONDecoder().decode(MapInterfacePreferences.self, from: Data("{}".utf8))
         XCTAssertEqual(defaults, MapInterfacePreferences())

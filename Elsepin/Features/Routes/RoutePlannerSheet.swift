@@ -950,7 +950,7 @@ struct RoutePlannerSheet: View {
             Button {
                 onDraw()
                 dismiss()
-            } label: { Label("Draw an exact path", systemImage: "pencil.tip").frame(minHeight: 44) }
+            } label: { Label("Draw an exact path", systemImage: "pencil.tip").frame(minHeight: 44) }.elsepinRowAction()
                 .disabled(hasJourney)
             Button { showImporter = true } label: {
                 Label("Import GPX", systemImage: "square.and.arrow.down").frame(minHeight: 44)

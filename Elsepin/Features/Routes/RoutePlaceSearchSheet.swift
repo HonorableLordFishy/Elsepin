@@ -134,6 +134,7 @@ struct RoutePlaceSearchSheet: View {
                                     placeRow(result.place.name, subtitle: result.address,
                                              measuresTitle: result.id == searchResults.first?.id)
                                 }
+                                .buttonStyle(ElsepinActionStyle(kind: .row))
                                 .accessibilityIdentifier("placeSearch.result")
                                 #if ELSEPIN_UI_TESTING
                                 .accessibilityValue(result.id == searchResults.first?.id ? "\(firstResultTitleHeight)" : "")
@@ -146,11 +147,13 @@ struct RoutePlaceSearchSheet: View {
                                 placeRow(suggestion.label.title, subtitle: suggestion.label.subtitle,
                                          symbol: resolvingSuggestion == suggestion.id ? "ellipsis" : "mappin.and.ellipse")
                             }
+                            .buttonStyle(ElsepinActionStyle(kind: .row))
                             .accessibilityIdentifier("placeSearch.suggestion")
                         }
                     }
                     if let resultNote, searchResults?.isEmpty == false { Text(resultNote).elsepinSupportingText() }
                     Button("Search for “\(query)”", action: searchAll)
+                        .elsepinRowAction()
                         .disabled(isResolving || query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if let error { Text(error).elsepinSupportingText() }
@@ -262,6 +265,8 @@ struct RoutePlaceSearchSheet: View {
                 if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, minHeight: scale.compactMetric(regular: 52, compact: 50, step: 2, textSize: typeSize), alignment: .leading)
         .contentShape(Rectangle())

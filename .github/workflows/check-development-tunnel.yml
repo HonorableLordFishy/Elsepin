@@ -1,7 +1,7 @@
 name: Check Elsepin development tunnel settings and signing prototype
 on:
   push:
-    branches: [codex/development-tunnel-settings, codex/development-tunnel-map, codex/build111-route-map]
+    branches: [codex/development-tunnel-settings, codex/development-tunnel-map, codex/build111-route-map, codex/build112-session-map]
     paths-ignore: ['**.md']
   workflow_dispatch:
 permissions:
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compile_signing_check:
     runs-on: xcode-27
-    timeout-minutes: ${{ github.ref_name == 'codex/build111-route-map' && 50 || 35 }}
+    timeout-minutes: ${{ (github.ref_name == 'codex/build111-route-map' || github.ref_name == 'codex/build112-session-map') && 50 || 35 }}
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -22,38 +22,56 @@ jobs:
           xcodegen generate --spec project.tunnel-check.yml
       - name: Compile host and both embedded extensions
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcodebuild -project ElsepinTunnelCheck.xcodeproj -scheme Elsepin -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/tunnel-probe \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | xcbeautify
           app=.build/tunnel-probe/Build/Products/Release-iphoneos/Elsepin.app
           provider="$app/PlugIns/ElsepinTunnelCheckProvider.appex"
-          test -x "$app/Elsepin" && test -x "$provider/ElsepinTunnelCheckProvider"
-          test -d "$app/PlugIns/ElsepinActivity.appex"
+          test -x "$app/Elsepin"
+          test -x "$provider/ElsepinTunnelCheckProvider"
+          activity="$app/PlugIns/ElsepinActivity.appex"
+          test -x "$activity/ElsepinActivity"
+          if [[ "$GITHUB_REF_NAME" == codex/build112-session-map ]]; then
+            for bundle in "$app" "$activity" "$provider"; do
+              test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist")" = "2.6.1"
+              test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "112"
+            done
+          fi
           test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$provider/Info.plist")" = "com.apple.networkextension.packet-tunnel"
       - name: Check focused portable route and display models
-        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' }}
+        if: ${{ !cancelled() && (github.ref_name == 'codex/build111-route-map' || github.ref_name == 'codex/build112-session-map') }}
         timeout-minutes: 10
         run: |
-          swift test --filter '\.(RouteLegEditingTests|TripEditHistoryTests|RouteManeuverTests|RouteTimingTests|PrecisionControlsTests|MapInterfacePreferencesTests|AppearancePolicyTests|BackupImportReviewTests|AppResetTests|SetupReadinessTests)/'
+          swift test --filter '\.(RouteLegEditingTests|TripEditHistoryTests|RouteManeuverTests|RouteTimingTests|PrecisionControlsTests|MapInterfacePreferencesTests|AppearancePolicyTests|BackupImportReviewTests|AppResetTests|SetupReadinessTests|SessionLifetimeTests|MapViewportSafetyTests|DeveloperSessionCommandTests)/'
           python3 -m unittest discover -s scripts/tests -p test_responsiveness_ci.py
       - name: Compile the ordinary host and Live Activity extension
-        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' }}
+        if: ${{ !cancelled() && (github.ref_name == 'codex/build111-route-map' || github.ref_name == 'codex/build112-session-map') }}
         timeout-minutes: 18
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcodegen generate --spec project.yml
+          if [[ "$GITHUB_REF_NAME" == codex/build112-session-map ]]; then
+            git diff --exit-code -- Elsepin.xcodeproj
+          fi
           xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/ordinary-compile \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build 2>&1 | xcbeautify
           app=.build/ordinary-compile/Build/Products/Release-iphoneos/Elsepin.app
           test -x "$app/Elsepin"
-          test -d "$app/PlugIns/ElsepinActivity.appex"
+          activity="$app/PlugIns/ElsepinActivity.appex"
+          test -x "$activity/ElsepinActivity"
           test ! -d "$app/PlugIns/ElsepinTunnelCheckProvider.appex"
+          if [[ "$GITHUB_REF_NAME" == codex/build112-session-map ]]; then
+            for bundle in "$app" "$activity"; do
+              test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist")" = "2.6.1"
+              test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "112"
+            done
+          fi
           python3 scripts/check-route-index-link.py "$app/Elsepin"
   settings_ui:
     runs-on: macos-15
-    timeout-minutes: ${{ github.ref_name == 'codex/build111-route-map' && 110 || 60 }}
+    timeout-minutes: ${{ github.ref_name == 'codex/build112-session-map' && 135 || (github.ref_name == 'codex/build111-route-map' && 110 || 60) }}
     env:
       # macOS 15 defaults to Xcode 16.4; select the installed SDK26 toolchain.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -81,7 +99,7 @@ jobs:
       - name: Compile Release simulator app and tests
         id: compile_validation
         run: |
-          set -o pipefail
+          set -euo pipefail
           xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Release \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -parallel-testing-enabled NO \
@@ -131,7 +149,7 @@ jobs:
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
       - name: Check Development tunnel settings and existing connection recovery
         id: settings_test
-        if: ${{ !cancelled() && github.ref_name != 'codex/build111-route-map' && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        if: ${{ !cancelled() && !(github.ref_name == 'codex/build111-route-map' || github.ref_name == 'codex/build112-session-map') && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23
         run: |
           python3 scripts/responsiveness_ci.py run --focus development-tunnel-settings --directory "$RUNNER_TEMP/tunnel-settings"
@@ -140,13 +158,23 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus development-tunnel-settings --directory "$RUNNER_TEMP/tunnel-settings"
-      - name: Check Build 111 route, map and settings changes
-        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+      - name: Check Build 112 session and map changes
+        if: ${{ !cancelled() && github.ref_name == 'codex/build112-session-map' && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
+        timeout-minutes: 23
+        run: |
+          focus=build112-session-map
+          directory="$RUNNER_TEMP/$focus"
+          status=0
+          python3 scripts/responsiveness_ci.py run --focus "$focus" --directory "$directory" || status=1
+          python3 scripts/responsiveness_ci.py report --focus "$focus" --directory "$directory" || status=1
+          exit "$status"
+      - name: Check route, map and settings regressions
+        if: ${{ !cancelled() && (github.ref_name == 'codex/build111-route-map' || github.ref_name == 'codex/build112-session-map') && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 72
         run: |
           python3 scripts/check_app_identity.py
           # A build-inventory correction changes no app, test or target settings.
-          if [[ "$(git rev-parse HEAD^)" == 7c89ff8381d76bb64206fda290d969dbffb22e2e ]] &&
+          if [[ "$GITHUB_REF_NAME" == codex/build111-route-map && "$(git rev-parse HEAD^)" == 7c89ff8381d76bb64206fda290d969dbffb22e2e ]] &&
              git diff --quiet HEAD^ HEAD -- . ':(exclude)Brand/product.json' ':(exclude).github/workflows/check-development-tunnel.yml'; then
             echo "Unchanged UI suite verified in https://github.com/HonorableLordFishy/Elsepin/actions/runs/47463589506 and its linked flow run." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -154,7 +182,7 @@ jobs:
           groups=(compact legs jumps presets vpn tight-turns)
           # The parent run passed the first five groups. Reuse those results only
           # for this fixture-only follow-up on the identical application source.
-          if [[ "$(git rev-parse HEAD^)" == d4aa86369a5c01eeebca8afac562dadca48b636f ]] &&
+          if [[ "$GITHUB_REF_NAME" == codex/build111-route-map && "$(git rev-parse HEAD^)" == d4aa86369a5c01eeebca8afac562dadca48b636f ]] &&
              git diff --quiet HEAD^ HEAD -- . \
                ':(exclude)Validation/Support/ValidationApp.swift' \
                ':(exclude)Validation/UITests/ElsepinRouteSeekUITests.swift' \
@@ -173,7 +201,7 @@ jobs:
           done
           exit "$status"
       - name: Retain sanitized synthetic tight-turn measurements
-        if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' }}
+        if: ${{ !cancelled() && (github.ref_name == 'codex/build111-route-map' || github.ref_name == 'codex/build112-session-map') }}
         uses: actions/upload-artifact@v4
         with:
           name: build111-tight-turn-measurements

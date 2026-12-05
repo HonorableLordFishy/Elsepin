@@ -8,6 +8,30 @@ import MapKit
 import Network
 import UIKit
 
+@MainActor
+enum ValidationSpeedSliderTrace {
+    struct Sample: Encodable {
+        let phase: String
+        let thumb: Double
+        let requested: Double
+        let binding: Double
+    }
+
+    static let enabled = ProcessInfo.processInfo.arguments.contains("--speed-slider-trace")
+    private static var samples: [Sample] = []
+
+    static func record(phase: String, thumb: Double, requested: Double, binding: Double) {
+        guard enabled, samples.count < 512 else { return }
+        samples.append(Sample(phase: phase, thumb: thumb, requested: requested, binding: binding))
+    }
+
+    static func drain() -> String {
+        defer { samples.removeAll(keepingCapacity: true) }
+        guard let data = try? JSONEncoder().encode(samples) else { return "[]" }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+
 enum ValidationFixture {
     static let enabled = ProcessInfo.processInfo.arguments.contains("--elsepin-ui-test")
     static var scenario: String { ProcessInfo.processInfo.environment["ELSEPIN_TEST_SCENARIO"] ?? "idle" }
@@ -16,7 +40,10 @@ enum ValidationFixture {
     static var fallback: Bool { ProcessInfo.processInfo.arguments.contains("--accessibility-fallback") }
     static var routeIdentityScenario: Bool { scenario.hasPrefix("route-identity-") }
     static var nativeGPXRoundTrip: Bool { scenario == "home-solid-gpx-round-trip" }
-    static var directWiFiTest: Bool { scenario == "direct-wifi-accepted" || scenario == "direct-wifi-unavailable" }
+    static var directWiFiTest: Bool {
+        ["direct-wifi-accepted", "direct-wifi-unavailable",
+         "direct-wifi-no-reply", "direct-wifi-pairing-rejected"].contains(scenario)
+    }
     static var nativeGPXFiles: ValidationNativeGPX.FileSet? {
         switch scenario {
         case "home-solid-gpx-sizes": .sizes
@@ -24,6 +51,9 @@ enum ValidationFixture {
         case "home-solid-gpx-generic-data": .genericData
         default: nil
         }
+    }
+    static var joystickViewport: Bool {
+        scenario == "held-location" && ProcessInfo.processInfo.arguments.contains("--joystick-viewport")
     }
     static var firstLaunch: Bool { scenario == "first-launch" }
     static var drawnRoute: Bool { scenario == "drawn-route" }
@@ -183,8 +213,11 @@ enum ValidationFixture {
             defaults.removePersistentDomain(forName: domain)
         }
         if let savedMapInterface { defaults.set(savedMapInterface, forKey: MapInterfacePreferences.defaultsKey) }
+        if scenario.hasPrefix("home-solid") { defaults.set(false, forKey: "locus.glassPanel") }
+        if joystickViewport { defaults.set([TravelMode.drive.rawValue: 200.0], forKey: UsualSpeedRules.preferenceKey) }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appendingPathComponent("Locus"))
+        try? FileManager.default.removeItem(at: support.appendingPathComponent("SessionState/location-may-remain"))
         UserDefaults.standard.set(false, forKey: "locus.liveActivities")
         UserDefaults.standard.set(false, forKey: "locus.connectionAlerts")
         if mapZoomWorkload == "pins" {
@@ -344,6 +377,7 @@ private struct ValidationHost: View {
     @State private var permissionsReady = false
     @State private var routeLibrarySnapshot = ""
     @State private var routePlaybackTrace = "[]"
+    @State private var speedSliderTrace = "[]"
     @State private var routeTurnPages: [String] = []
     @State private var routeDwellTrace = "null"
     @State private var nativeGPXDiskReport = ""
@@ -423,6 +457,16 @@ private struct ValidationHost: View {
                     }.accessibilityIdentifier("validation.readRouteLibrary")
                     Text(routeLibrarySnapshot).lineLimit(1)
                         .accessibilityIdentifier("validation.routeLibrarySnapshot")
+                }
+                if ValidationSpeedSliderTrace.enabled {
+                    Button {
+                        speedSliderTrace = ValidationSpeedSliderTrace.drain()
+                    } label: {
+                        Text("Read speed slider trace").frame(minHeight: 44).contentShape(Rectangle())
+                    }.accessibilityIdentifier("validation.readSpeedSliderTrace")
+                    Text("Speed slider samples")
+                        .accessibilityLabel(speedSliderTrace)
+                        .accessibilityIdentifier("validation.speedSliderTrace")
                 }
                 if ValidationFixture.routePace || ValidationFixture.tightTurns {
                     Button {
@@ -575,9 +619,6 @@ private struct ValidationHost: View {
                 if ValidationFixture.mapZoomWorkload == "route" {
                     _ = session.followRoute(ValidationFixture.mapZoomRoute(), pairing: pairing, smoothing: false)
                 }
-                // XCTest changes the simulator's real Accessibility settings.
-                // Keep glass requested so Reduce Transparency must supply the fallback.
-                preferences.glassPanel = !ValidationFixture.scenario.hasPrefix("home-solid")
                 // Settle the real system permission before timing the synthetic
                 // connecting state. This never changes production permission flow.
                 if sessionScenario || ValidationFixture.routeReconnect || ValidationFixture.routePace {

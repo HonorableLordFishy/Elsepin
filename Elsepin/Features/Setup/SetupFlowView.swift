@@ -60,7 +60,7 @@ struct SetupFlowView: View {
                             status: vpnStatus,
                             symbol: "lock.shield", complete: verified, opensApp: true)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(ElsepinActionStyle(kind: .row))
                     .accessibilityHint(connection.vpnInstalled ? "Opens LocalDevVPN." : "Opens the LocalDevVPN download.")
                     .disabled(setupBlocked || connection.checking)
                     rowDivider
@@ -82,15 +82,15 @@ struct SetupFlowView: View {
                     }
                     DisclosureGroup(isExpanded: $pairingOptionsExpanded) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Button("Import pairing file") { showImporter = true }.frame(minHeight: 44)
+                            Button("Import pairing file") { showImporter = true }.elsepinRowAction()
                             Button("Paste pairing file") {
                                 do { try pairing.importPairingFromClipboard(); importHelp = nil; wantsNewPairing = false }
                                 catch { importHelp = error.localizedDescription }
-                            }.frame(minHeight: 44)
+                            }.elsepinRowAction()
                             if pairing.hasPairingFile && supportsOnDevicePairing {
                                 Button(wantsNewPairing ? "Use saved pairing" : "Pair again") {
                                     pairingHost.resetToIdle(); wantsNewPairing.toggle()
-                                }.frame(minHeight: 44)
+                                }.elsepinRowAction()
                             }
                         }
                     } label: { Text("Pairing options").frame(minHeight: 44) }

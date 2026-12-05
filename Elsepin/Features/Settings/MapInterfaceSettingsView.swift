@@ -3,7 +3,8 @@ import SwiftUI
 struct MapInterfaceSettingsView: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @State private var expandedGroups: Set<MapControlGroup> = []
-    @State private var previewState = MapPresetPreviewState.running
+    @State private var previewState = MapInterfaceContext.running
+    @State private var help: OptionalMapControl?
     @State private var namingPreset = false
     @State private var renamingPreset = false
     @State private var presetName = ""
@@ -15,13 +16,13 @@ struct MapInterfaceSettingsView: View {
     var body: some View {
         List {
             Section {
+                Toggle("Minimize UI", isOn: $preferences.mapInterface.isMinimized)
+                    .accessibilityIdentifier("mapInterface.enabled")
                 Picker("Layout preset", selection: $preferences.mapInterface.selectedID) {
                     Text(MapLayoutPreset.minimal.name).tag(MapLayoutPreset.minimal.id)
                     ForEach(layout.presets) { preset in Text(preset.name).tag(preset.id) }
                 }
                 .accessibilityIdentifier("mapInterface.preset")
-                Toggle("Minimize UI", isOn: $preferences.mapInterface.isMinimized)
-                    .accessibilityIdentifier("mapInterface.enabled")
             }.elsepinSettingsRows()
 
             Section {
@@ -29,16 +30,16 @@ struct MapInterfaceSettingsView: View {
                     renamingPreset = false
                     presetName = ""
                     namingPreset = true
-                }.accessibilityIdentifier("mapInterface.newPreset")
+                }.elsepinRowAction().accessibilityIdentifier("mapInterface.newPreset")
                 if isCustom {
                     Button("Rename preset", systemImage: "pencil") {
                         renamingPreset = true
                         presetName = layout.selection.name
                         namingPreset = true
-                    }.accessibilityIdentifier("mapInterface.renamePreset")
+                    }.elsepinRowAction().accessibilityIdentifier("mapInterface.renamePreset")
                     Button("Delete preset", systemImage: "trash", role: .destructive) {
                         confirmingDelete = true
-                    }.accessibilityIdentifier("mapInterface.deletePreset")
+                    }.elsepinRowAction(destructive: true).accessibilityIdentifier("mapInterface.deletePreset")
                 }
             }.elsepinSettingsRows()
 
@@ -46,8 +47,17 @@ struct MapInterfaceSettingsView: View {
                 ForEach(MapControlGroup.allCases) { group in
                     DisclosureGroup(isExpanded: expansion(for: group)) {
                         ForEach(group.controls) { control in
-                            Toggle(control.title, isOn: option(for: control))
-                                .accessibilityIdentifier("mapInterface.option.\(control.rawValue)")
+                            HStack(spacing: 8) {
+                                Toggle(control.title, isOn: option(for: control))
+                                    .accessibilityIdentifier("mapInterface.option.\(control.rawValue)")
+                                Button { help = control } label: {
+                                    Image(systemName: "info.circle").frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("About \(control.title)")
+                                .accessibilityIdentifier("mapInterface.help.\(control.rawValue)")
+                            }
                         }
                     } label: {
                         Text(group.rawValue)
@@ -62,7 +72,7 @@ struct MapInterfaceSettingsView: View {
 
             Section {
                 Picker("Preview state", selection: $previewState) {
-                    ForEach(MapPresetPreviewState.allCases) { state in
+                    ForEach(MapInterfaceContext.allCases) { state in
                         Text(state.rawValue).tag(state)
                     }
                 }
@@ -77,6 +87,9 @@ struct MapInterfaceSettingsView: View {
         .elsepinSettingsScreen()
         .loggedNavigationTitle("Minimize UI")
         .navigationBarTitleDisplayMode(.inline)
+        .alert(help?.title ?? "", isPresented: Binding(get: { help != nil }, set: { if !$0 { help = nil } })) {
+            Button("OK", role: .cancel) { help = nil }
+        } message: { Text(help?.help ?? "") }
         .loggedAlert(renamingPreset ? "Rename preset" : "New preset", isPresented: $namingPreset) {
             TextField("Preset name", text: $presetName)
                 .accessibilityIdentifier("mapInterface.presetName")
@@ -108,23 +121,19 @@ struct MapInterfaceSettingsView: View {
     }
 }
 
-private enum MapPresetPreviewState: String, CaseIterable, Identifiable {
-    case running = "Running", paused = "Paused"
-    var id: Self { self }
-    var action: String { self == .paused ? "Resume" : "Pause" }
-    var actionIcon: String { self == .paused ? "play.fill" : "pause.fill" }
-}
-
 private struct MapPresetPreview: View {
     let preset: MapLayoutPreset
-    let state: MapPresetPreviewState
+    let state: MapInterfaceContext
+    @EnvironmentObject private var preferences: SessionPreferences
 
     var body: some View {
         VStack(spacing: 0) {
-            Label("Connected · \(state.rawValue)", systemImage: "checkmark.circle.fill")
+            if state.onRoute {
+                Label("Connected · \(state.rawValue)", systemImage: "checkmark.circle.fill")
                 .font(.caption.weight(.semibold))
                 .frame(maxWidth: .infinity)
                 .padding(8)
+            }
             map
             VStack(alignment: .leading, spacing: 7) {
                 if shows(.details) {
@@ -133,15 +142,24 @@ private struct MapPresetPreview: View {
                 if shows(.progress) {
                     ProgressView(value: 0.42)
                 }
+                if state.onRoute {
+                    HStack(spacing: 6) {
+                        previewAction(state.action, icon: state.actionIcon)
+                        previewAction("Stop spoofing", icon: "stop.fill")
+                    }
+                } else if state == .prepared {
+                    HStack {
+                        previewAction("Start route", icon: "play.fill")
+                        Image(systemName: "xmark").font(.caption)
+                    }
+                }
                 if shows(.shortcuts) {
                     HStack(spacing: 12) {
-                        Image(systemName: "speedometer")
-                        Image(systemName: "star")
-                    }.font(.caption)
-                }
-                HStack(spacing: 6) {
-                    previewAction(state.action, icon: state.actionIcon)
-                    previewAction("Stop spoofing", icon: "stop.fill")
+                        ForEach(preferences.panelShortcuts) { item in
+                            Label(item == .pause ? state.action : item.title,
+                                  systemImage: item == .pause ? state.actionIcon : item.icon)
+                        }
+                    }.font(.caption2).frame(maxWidth: .infinity)
                 }
                 Divider()
                 HStack {
@@ -192,41 +210,50 @@ private struct MapPresetPreview: View {
                 var route = Path()
                 route.addLines([point(0.19, 0.78), point(0.34, 0.59), point(0.34, 0.39),
                                 point(0.53, 0.34), point(0.50, 0.20)])
-                context.stroke(route, with: .color(ElsepinTheme.accent), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                if state != .idle { context.stroke(route, with: .color(ElsepinTheme.accent), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)) }
                 let marker = point(0.34, 0.59)
                 let bounds = CGRect(x: marker.x - 5, y: marker.y - 5, width: 10, height: 10)
                 context.fill(Path(ellipseIn: bounds), with: .color(ElsepinTheme.accent))
                 context.stroke(Path(ellipseIn: bounds), with: .color(.white), lineWidth: 2)
             }
             VStack(alignment: .leading, spacing: 5) {
-                if shows(.search) { chip("Search", icon: "magnifyingglass") }
-                if shows(.directions) { chip("Turn left", icon: "arrow.turn.up.left") }
-                HStack(alignment: .top) {
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 5) {
-                        symbolRow([(.edit, "pencil"), (.layers, "square.3.layers.3d"),
-                                   (.draw, "pencil.tip"), (.favorite, "star"), (.vpn, "shield")])
-                        symbolRow([(.follow, "location.north.line"), (.overview, "point.topleft.down.to.point.bottomright.curvepath")])
+                if shows(.directions) {
+                    chip(shows(.search) ? "Turn left · Search" : "Turn left", icon: "arrow.turn.up.left")
+                } else if shows(.search) { chip("Where to?", icon: "magnifyingglass") }
+                MapToolbarLayout(spacing: 4) {
+                    symbolRow([(.edit, "pencil"), (.layers, "square.3.layers.3d"),
+                               (.draw, "pencil.tip"), (.favorite, "star"), (.vpn, "shield")])
+                    if shows(.scale), let segment = MapDistanceLegend.measure(widthMeters: 900,
+                        viewportPoints: 300, metric: preferences.speedUnit == .kilometersPerHour) {
+                        MapScaleLabel(segment: segment).fixedSize()
                     }
+                    HStack(spacing: 4) {
+                        if shows(.jump) && state == .recentJump {
+                            chip("Undo", icon: "arrow.uturn.backward")
+                        }
+                        symbolRow([(.jump, "arrowshape.turn.up.right"), (.overview, "arrow.up.left.and.arrow.down.right"),
+                                   (.follow, "location.north.line")])
+                    }.layoutValue(key: TrailingMapTools.self, value: true)
                 }
-                Spacer(minLength: 4)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        if shows(.jumpHint) { chip("Tap a route point", icon: "info.circle") }
-                        if shows(.scale) { chip("100 m", icon: "ruler") }
-                    }
-                    Spacer(minLength: 0)
-                    if shows(.jump) { chip("Jump", icon: "arrowshape.turn.up.right") }
-                }
+                if shows(.jumpHint) && state != .recentJump { chip("Hold route to jump", icon: "info.circle") }
+                Spacer(minLength: 0)
             }.padding(8)
         }
         .frame(height: 174)
     }
 
-    private func shows(_ control: OptionalMapControl) -> Bool { preset.controls.contains(control.rawValue) }
+    private func shows(_ control: OptionalMapControl) -> Bool {
+        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+        let vpn = preferences.showVPNShortcut
+        #else
+        let vpn = false
+        #endif
+        return preset.controls.contains(control.rawValue) && state.permits(control, vpnShortcut: vpn)
+            && (control != .jumpHint || state != .recentJump)
+    }
 
     private var summary: String {
-        ([state.action, "Stop spoofing", "Map, Library and Settings"]
+        ((state.onRoute ? [state.action, "Stop spoofing"] : state == .prepared ? ["Start route"] : []) + ["Map, Library and Settings"]
             + OptionalMapControl.allCases.filter { shows($0) }.map(\.title)).joined(separator: ", ")
     }
 
