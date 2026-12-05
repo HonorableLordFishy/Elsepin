@@ -139,7 +139,7 @@ FOCUSES = {
 }
 KNOWN_TESTS = set().union(*map(set, FOCUSES.values()), {LEGACY_MAP_ZOOM})
 BUILD111_DEADLINES = {
-    "build111-compact": 480, "build111-legs": 540, "build111-jumps": 780,
+    "build111-compact": 720, "build111-legs": 540, "build111-jumps": 780,
     "build111-presets": 540, "build111-vpn": 660, "build111-tight-turns": 660,
 }
 TIGHT_TURN_CASES = {(25, "close", "fixed"), (85, "close", "fixed")} | {

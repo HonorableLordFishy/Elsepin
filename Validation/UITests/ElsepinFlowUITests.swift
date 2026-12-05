@@ -2034,11 +2034,16 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     func testMovementSpeedResetRestoresModeDefault() throws {
-        launch("moving", cellular: false)
+        launch("paused", cellular: false)
+        let paused = app.buttons["session.pause"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@ AND enabled == true", "Resume"), object: paused)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
         let controls = app.buttons["Route controls and shortcuts"]
-        XCTAssertTrue(controls.waitForExistence(timeout: 10))
+        XCTAssertTrue(controls.isHittable)
         controls.tap()
-        app.buttons["Mode & speed"].tap()
+        let movement = app.buttons["Mode & speed"]
+        XCTAssertTrue(movement.waitForExistence(timeout: 8))
+        movement.tap()
         let slider = app.sliders["movement.speedSlider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5))
         let reset = revealLayoutElement(app.buttons["movement.resetSpeed"])

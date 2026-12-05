@@ -31,7 +31,7 @@ class ResponsivenessRunTests(unittest.TestCase):
             ("selective-backup", "180", "900", 1200),
             ("drive-speed", "180", "240", 1200),
             ("route-editing-directions", "180", "240", 1200),
-            ("build111-compact", "180", "240", 480),
+            ("build111-compact", "180", "240", 720),
             ("build111-legs", "180", "240", 540),
             ("build111-jumps", "180", "240", 780),
             ("build111-presets", "180", "240", 540),

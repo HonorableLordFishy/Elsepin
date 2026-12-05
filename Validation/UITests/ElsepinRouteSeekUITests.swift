@@ -91,6 +91,10 @@ final class ElsepinRouteSeekUITests: XCTestCase {
         let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@ AND enabled == true", "Resume"),
                                                object: pause)
         XCTAssertEqual(XCTWaiter.wait(for: [paused], timeout: 10), .completed)
+        // Begin each jump at the app’s route-detail zoom after the initial map animation.
+        let follow = app.buttons["map.follow"]
+        XCTAssertTrue(follow.isHittable)
+        follow.tap()
     }
 
     private func submitDistantJump() -> XCUIElement {
