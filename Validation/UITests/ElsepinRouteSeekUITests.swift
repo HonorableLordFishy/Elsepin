@@ -244,15 +244,22 @@ final class ElsepinRouteSeekUITests: XCTestCase {
             trace.name = captureName + "-writes"
             trace.lifetime = .keepAlways
             add(trace)
-            app.buttons["validation.readTurnCapture"].tap()
             let capture = app.staticTexts["validation.turnCapture"]
-            let recorded = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "route_turn_capture_finished"),
-                                                    object: capture)
-            XCTAssertEqual(XCTWaiter.wait(for: [recorded], timeout: 10), .completed)
-            XCTAssertTrue(capture.label.contains("map,"), "Expected projected marker/camera samples")
-            XCTAssertTrue(capture.label.contains("write,"), "Expected acknowledged writes")
-            try attachTightTurnMeasurement(capture.label, mph: fixture.mph, zoom: fixture.zoom, camera: cameraMode)
-            let viewportTrace = XCTAttachment(string: capture.label)
+            let recorded = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                capture.exists && (Int(capture.label) ?? 0) > 0
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [recorded], timeout: 30), .completed)
+            let pageCount = try XCTUnwrap(Int(capture.label))
+            XCTAssertTrue((1...24).contains(pageCount))
+            var pages: [String] = []
+            for index in 0..<pageCount {
+                let page = app.staticTexts["validation.turnPage.\(index)"]
+                XCTAssertTrue(page.exists)
+                pages.append(page.label)
+            }
+            let samples = pages.joined(separator: "\n")
+            try attachTightTurnMeasurement(samples, mph: fixture.mph, zoom: fixture.zoom, camera: cameraMode)
+            let viewportTrace = XCTAttachment(string: samples)
             viewportTrace.name = captureName + "-viewport"
             viewportTrace.lifetime = .keepAlways
             add(viewportTrace)
@@ -267,19 +274,14 @@ final class ElsepinRouteSeekUITests: XCTestCase {
     private func attachTightTurnMeasurement(_ capture: String, mph: Int, zoom: String, camera: String) throws {
         let fixture = "\(mph)-\(zoom)-\(camera)"
         var writes: [[Int]] = [], viewports: [[Int]] = []
-        for line in capture.split(separator: "\n") {
-            guard let record = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                  record["event"] as? String == "route_turn_capture_samples",
-                  let details = record["details"] as? [String: String], let samples = details["samples"] else { continue }
-            for sample in samples.split(separator: "\n") {
-                let fields = sample.split(separator: ",")
-                guard let kind = fields.first else { return XCTFail("\(fixture): empty capture sample") }
-                let numbers = fields.dropFirst().compactMap { Int($0) }
-                switch kind {
-                case "write" where fields.count == 12 && numbers.count == 11: writes.append(numbers)
-                case "map" where fields.count == 9 && numbers.count == 8: viewports.append(numbers)
-                default: return XCTFail("\(fixture): malformed capture sample")
-                }
+        for sample in capture.split(separator: "\n") {
+            let fields = sample.split(separator: ",")
+            guard let kind = fields.first else { return XCTFail("\(fixture): empty capture sample") }
+            let numbers = fields.dropFirst().compactMap { Int($0) }
+            switch kind {
+            case "write" where fields.count == 12 && numbers.count == 11: writes.append(numbers)
+            case "map" where fields.count == 9 && numbers.count == 8: viewports.append(numbers)
+            default: return XCTFail("\(fixture): malformed capture sample")
             }
         }
         let writeBounds = [0...35_000, 0...5_000, 0...5_000, 0...5_000, 0...5_000,

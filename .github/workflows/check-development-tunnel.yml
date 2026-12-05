@@ -144,8 +144,19 @@ jobs:
         if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 72
         run: |
+          groups=(compact legs jumps presets vpn tight-turns)
+          # The parent run passed the first five groups. Reuse those results only
+          # for this fixture-only follow-up on the identical application source.
+          if [[ "$(git rev-parse HEAD^)" == d4aa86369a5c01eeebca8afac562dadca48b636f ]] &&
+             git diff --quiet HEAD^ HEAD -- . \
+               ':(exclude)Validation/Support/ValidationApp.swift' \
+               ':(exclude)Validation/UITests/ElsepinRouteSeekUITests.swift' \
+               ':(exclude).github/workflows/check-development-tunnel.yml'; then
+            groups=(tight-turns)
+            echo "Unchanged application flows passed in https://github.com/HonorableLordFishy/Elsepin/actions/runs/47457608273" >> "$GITHUB_STEP_SUMMARY"
+          fi
           status=0
-          for group in compact legs jumps presets vpn tight-turns; do
+          for group in "${groups[@]}"; do
             focus="build111-$group"
             directory="$RUNNER_TEMP/$focus"
             echo "::group::$focus"

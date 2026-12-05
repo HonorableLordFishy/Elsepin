@@ -344,7 +344,7 @@ private struct ValidationHost: View {
     @State private var permissionsReady = false
     @State private var routeLibrarySnapshot = ""
     @State private var routePlaybackTrace = "[]"
-    @State private var routeTurnTrace = ""
+    @State private var routeTurnPages: [String] = []
     @State private var routeDwellTrace = "null"
     @State private var nativeGPXDiskReport = ""
     @State private var pinAddressReport = ""
@@ -440,15 +440,14 @@ private struct ValidationHost: View {
                             .accessibilityIdentifier("validation.dwellClockTrace")
                     }
                     if ValidationFixture.tightTurns {
-                        Button("Read route and viewport capture") {
-                            DeveloperLogObserver.shared.finishRouteTurnCapture(reason: "validation_read")
-                            Task {
-                                guard let data = try? await DeveloperLogStore.shared.export() else { return }
-                                routeTurnTrace = currentTightTurnCapture(in: data)
-                            }
-                        }.accessibilityIdentifier("validation.readTurnCapture").frame(minHeight: 44)
-                        Text("Route and viewport capture").accessibilityLabel(routeTurnTrace)
+                        Text("Route capture").accessibilityLabel(String(routeTurnPages.count))
                             .accessibilityIdentifier("validation.turnCapture")
+                        HStack(spacing: 0) {
+                            ForEach(routeTurnPages.indices, id: \.self) { page in
+                                Text(String(page + 1)).accessibilityLabel(routeTurnPages[page])
+                                    .accessibilityIdentifier("validation.turnPage.\(page)")
+                            }
+                        }
                     }
                 }
                 if ValidationFixture.scenario == "import-root" {
@@ -622,7 +621,14 @@ private struct ValidationHost: View {
                         session.setSpeedMPH(ValidationFixture.tightTurnSpeed, for: .drive)
                         DeveloperLogStore.shared.setEnabled(true)
                         DeveloperLogObserver.shared.startRouteTurnCapture()
-                        _ = session.followRoute(ValidationFixture.route, pairing: pairing, smoothing: false)
+                        guard session.followRoute(ValidationFixture.route, pairing: pairing, smoothing: false) else { return }
+                        // Collect independently of XCTest taps and accessibility snapshot latency.
+                        do {
+                            try await Task.sleep(for: .seconds(12))
+                            DeveloperLogObserver.shared.finishRouteTurnCapture(reason: "validation_window")
+                            let data = try await DeveloperLogStore.shared.export()
+                            routeTurnPages = currentTightTurnPages(in: data)
+                        } catch { return }
                         return
                     }
                     if ValidationFixture.scenario == "route-camera" {
@@ -649,31 +655,30 @@ private struct ValidationHost: View {
     }
 }
 
-private func currentTightTurnCapture(in export: Data) -> String {
+private func currentTightTurnPages(in export: Data) -> [String] {
     let lines = String(decoding: export, as: UTF8.self).split(separator: "\n")
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     guard let header = lines.first,
           let info = try? decoder.decode(DeveloperLogEvent.self, from: Data(header.utf8)),
-          info.event == "export_information" else { return "" }
+          info.event == "export_information" else { return [] }
 
     var capture: String?
     var finished = false
-    var records: [Substring] = []
+    var pages: [String] = []
     for line in lines.dropFirst() where line.contains("\"event\":\"route_turn_capture_") {
         guard let record = try? decoder.decode(DeveloperLogEvent.self, from: Data(line.utf8)),
               record.process == info.process, let id = record.details["capture"] else { continue }
         if record.event == "route_turn_capture_started" {
             capture = id
             finished = false
-            records = []
+            pages = []
         } else if id == capture, !finished {
-            if record.event == "route_turn_capture_samples" { records.append(line) }
-            if record.event == "route_turn_capture_finished" {
-                records.append(line)
-                finished = true
+            if record.event == "route_turn_capture_samples", let samples = record.details["samples"] {
+                pages.append(samples)
             }
+            if record.event == "route_turn_capture_finished" { finished = true }
         }
     }
-    return finished ? records.joined(separator: "\n") : ""
+    return finished ? pages : []
 }
