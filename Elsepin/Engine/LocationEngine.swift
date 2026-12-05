@@ -48,8 +48,16 @@ enum LocationEngineError: LocalizedError {
         #if ELSEPIN_TUNNEL_SIGNING_CHECK
         if UserDefaults.standard.string(forKey: DirectWiFiEndpoint.interfaceKey) != nil {
             switch self {
-            case .invalidIP, .tunnelCreate, .remoteServer, .tunnelUnreachable:
-                return "The direct Wi-Fi connection is unavailable. Open Development VPN to check this iPhone’s connection or switch back to LocalDevVPN."
+            case .invalidIP, .tunnelUnreachable:
+                return "Direct Wi-Fi couldn’t reach this iPhone. In Settings → Development VPN, check direct Wi-Fi again."
+            case .tunnelCreate, .remoteServer:
+                return "The paired connection failed. Check Developer Mode and pairing, then retry in Development VPN."
+            default: break
+            }
+        } else {
+            switch self {
+            case .tunnelCreate, .tunnelUnreachable:
+                return "Teleport is using LocalDevVPN. Turn it on, or open Settings → Development VPN and check direct Wi-Fi."
             default: break
             }
         }

@@ -359,49 +359,60 @@ struct DevelopmentTunnelSettingsView: View {
     var body: some View {
         List {
             #if ELSEPIN_TUNNEL_SIGNING_CHECK
-            DevelopmentTunnelSigningSection(canStart: {
-                !session.hasSession && session.canChangeTunnelAddress && !matchingInterface
-            }, controller: builtIn)
+            PairedDeveloperConnectionSection()
             Section {
                 Toggle("Show VPN icon on map", isOn: $preferences.showVPNShortcut)
                     .accessibilityIdentifier("developmentTunnel.showMapShortcut")
+                NavigationLink("LocalDevVPN settings") {
+                    List { externalConnectionSettings }
+                        .elsepinSettingsScreen().navigationTitle("LocalDevVPN").navigationBarTitleDisplayMode(.inline)
+                }.accessibilityIdentifier("developmentTunnel.externalSettings")
+                NavigationLink("VPN startup test") {
+                    List {
+                        DevelopmentTunnelSigningSection(canStart: {
+                            !session.hasSession && session.canChangeTunnelAddress && !matchingInterface
+                        }, controller: builtIn)
+                    }.elsepinSettingsScreen().navigationTitle("VPN startup test").navigationBarTitleDisplayMode(.inline)
+                }.accessibilityIdentifier("developmentTunnel.startupTest")
             }.elsepinSettingsRows()
-            PairedDeveloperConnectionSection()
+            #else
+            externalConnectionSettings
             #endif
-            Section {
-                LabeledContent("Provider", value: "LocalDevVPN")
-                    .accessibilityIdentifier("developmentTunnel.provider")
-                LabeledContent("VPN interface", value: matchingInterface ? "Matching address seen" : "No matching address seen")
-                    .accessibilityIdentifier("developmentTunnel.interface")
-                LocalDevVPNControlRow()
-                    #if ELSEPIN_TUNNEL_SIGNING_CHECK
-                    .disabled(builtIn.isInUse)
-                    #endif
-            } footer: {
-                Text("LocalDevVPN runs outside Elsepin. The interface check only looks for a matching address. Use the setup checklist to verify the developer connection.")
-            }.elsepinSettingsRows()
-            Section {
-                DisclosureGroup("Advanced connection settings") {
-                    Group {
-                        TextField("Device tunnel IP", text: $tunnelIP)
-                            .textInputAutocapitalization(.never).autocorrectionDisabled()
-                            .onSubmit(saveTunnelAddress)
-                        Button("Save tunnel IP", action: saveTunnelAddress)
-                    }.disabled(!session.canChangeTunnelAddress)
-                    if !session.canChangeTunnelAddress {
-                        Text("Stop spoofing to change the tunnel IP.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    Text("Default is \(TunnelConfig.defaultIP). Change this only if LocalDevVPN uses a different address.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            } footer: {
-                Text("Start on Wi-Fi with LocalDevVPN on. An existing connection may keep working on cellular.")
-            }.elsepinSettingsRows()
         }
         .elsepinSettingsScreen().loggedNavigationTitle("Development tunnel").navigationBarTitleDisplayMode(.inline)
         .onAppear(perform: refreshInterface)
         .onChange(of: scenePhase) { _, phase in if phase == .active { refreshInterface() } }
+    }
+
+    @ViewBuilder private var externalConnectionSettings: some View {
+        Section {
+            LabeledContent("Provider", value: "LocalDevVPN")
+                .accessibilityIdentifier("developmentTunnel.provider")
+            LabeledContent("VPN interface", value: matchingInterface ? "Matching address seen" : "No matching address seen")
+                .accessibilityIdentifier("developmentTunnel.interface")
+            LocalDevVPNControlRow()
+                #if ELSEPIN_TUNNEL_SIGNING_CHECK
+                .disabled(builtIn.isInUse)
+                #endif
+        } footer: {
+            Text("Open LocalDevVPN, then return to Elsepin.")
+        }.elsepinSettingsRows()
+        Section {
+            DisclosureGroup("Advanced connection settings") {
+                Group {
+                    TextField("Device tunnel IP", text: $tunnelIP)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .onSubmit(saveTunnelAddress)
+                    Button("Save tunnel IP", action: saveTunnelAddress)
+                }.disabled(!session.canChangeTunnelAddress)
+                if !session.canChangeTunnelAddress {
+                    Text("Stop spoofing to change the tunnel IP.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                Text("Default is \(TunnelConfig.defaultIP). Change this only if LocalDevVPN uses a different address.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.elsepinSettingsRows()
     }
 
     private func refreshInterface() {

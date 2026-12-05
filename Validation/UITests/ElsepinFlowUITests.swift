@@ -1147,6 +1147,7 @@ final class ElsepinFlowUITests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         revealLayoutElement(app.buttons["settings.connection"]).tap()
         revealLayoutElement(app.buttons["settings.developmentTunnel"]).tap()
+        revealLayoutElement(app.buttons["developmentTunnel.startupTest"]).tap()
         let connect = app.buttons["developmentTunnel.connect"]
         XCTAssertTrue(connect.waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["End your active session and disconnect LocalDevVPN before starting this test."].exists)
@@ -1220,11 +1221,9 @@ final class ElsepinFlowUITests: XCTestCase {
 
     func testDirectWiFiFixtureUsesVerifiedEndpointForTeleportAndClear() {
         checkDirectWiFiFixture("direct-wifi-accepted")
-        let use = app.buttons["developmentTunnel.useDirect"]
-        XCTAssertTrue(use.waitForExistence(timeout: 10))
-        revealLayoutElement(use).tap()
         let external = app.buttons["Use LocalDevVPN for Teleport"]
-        XCTAssertTrue(external.waitForExistence(timeout: 5))
+        XCTAssertTrue(external.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Return to the map and tap Teleport."].exists)
         app.navigationBars["Development tunnel"].buttons["Done"].tap()
         let teleport = app.buttons["Teleport"]
         XCTAssertTrue(teleport.waitForExistence(timeout: 5))
@@ -1241,7 +1240,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let failure = NSPredicate(format: "value == %@ OR label CONTAINS %@", expected, expected)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: failure, object: service)],
                                       timeout: 10), .completed)
-        XCTAssertFalse(app.buttons["developmentTunnel.useDirect"].exists)
+        XCTAssertTrue(app.staticTexts["Check Developer Mode and pairing. If this iPhone still won’t connect directly, use LocalDevVPN."].exists)
         XCTAssertFalse(app.buttons["Use LocalDevVPN for Teleport"].exists)
     }
 
@@ -1292,6 +1291,8 @@ final class ElsepinFlowUITests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         revealLayoutElement(app.buttons["settings.connection"]).tap()
         revealLayoutElement(app.buttons["settings.developmentTunnel"]).tap()
+        XCTAssertFalse(app.buttons["developmentTunnel.connect"].exists)
+        revealLayoutElement(app.buttons["developmentTunnel.startupTest"]).tap()
         let connect = app.buttons["developmentTunnel.connect"]
         XCTAssertTrue(connect.waitForExistence(timeout: 8))
         let enabled = NSPredicate(format: "enabled == true")
@@ -1320,6 +1321,9 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["localDevVPN.openOrInstall"].exists)
         revealLayoutElement(app.buttons["settings.developmentTunnel"]).tap()
         XCTAssertTrue(app.navigationBars["Development tunnel"].waitForExistence(timeout: 5))
+        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+        revealLayoutElement(app.buttons["developmentTunnel.externalSettings"]).tap()
+        #endif
 
         XCTAssertTrue(app.descendants(matching: .any)["developmentTunnel.provider"].firstMatch.exists)
         XCTAssertTrue(app.descendants(matching: .any)["developmentTunnel.interface"].firstMatch.exists)

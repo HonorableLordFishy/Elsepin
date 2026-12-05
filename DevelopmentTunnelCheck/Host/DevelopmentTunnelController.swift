@@ -58,11 +58,7 @@ final class DevelopmentTunnelController: ObservableObject {
         let previous = status
         let next = manager?.connection.status
         if previous != next { status = next }
-        if activity == .idle || activity == .loading {
-            if next == .disconnected, previous == .connected || previous == .reasserting || previous == .disconnecting {
-                detail = "The test VPN disconnected."
-            }
-        }
+        if next == .disconnected, detail == "Disconnect requested." { detail = "Disconnected." }
     }
 
     func refresh() {
@@ -87,6 +83,7 @@ final class DevelopmentTunnelController: ObservableObject {
             defer { operation = nil; activity = .idle; updateStatus() }
             var requestedStart = false
             var newlySaved: NETunnelProviderManager?
+            var failureContext = "Couldn’t read the iOS VPN configuration."
             do {
                 let existing = try await loadOwnedConfiguration()
                 use(existing)
@@ -107,10 +104,12 @@ final class DevelopmentTunnelController: ObservableObject {
                 }
                 if existing == nil || !config.isEnabled {
                     config.isEnabled = true
+                    failureContext = "iOS couldn’t save this VPN. Check VPN permission and the signed app profile."
                     try await config.saveToPreferences()
                     if existing == nil { newlySaved = config }
                     use(config)
                 }
+                failureContext = "Couldn’t reload the saved VPN. Reopen this test and try again."
                 try await config.loadFromPreferences()
                 use(config)
                 try Task.checkCancellation()
@@ -119,6 +118,7 @@ final class DevelopmentTunnelController: ObservableObject {
                 let attempt = UUID()
                 let expected = Data(attempt.uuidString.utf8)
                 let receipt = SigningCheckReceipt.url
+                failureContext = "iOS couldn’t start the VPN extension. Check its signed profile."
                 try session.startTunnel(options: ["attempt": attempt.uuidString as NSString])
                 requestedStart = true
                 detail = "Waiting for the extension to start…"
@@ -134,8 +134,8 @@ final class DevelopmentTunnelController: ObservableObject {
                     }
                     if status == .connected {
                         detail = enteredProvider
-                            ? "The signed extension started and returned its receipt. You can disconnect now."
-                            : "iOS started the extension. Its shared app group did not confirm a receipt."
+                            ? "iOS confirmed the extension started."
+                            : "iOS reports connected. The extension receipt is unavailable."
                         return
                     }
                     if status == .connecting || status == .reasserting { observedStart = true }
@@ -145,7 +145,7 @@ final class DevelopmentTunnelController: ObservableObject {
                 session.stopVPNTunnel()
                 detail = enteredProvider
                     ? "The signed extension launched, but iOS did not establish the test connection."
-                    : "iOS did not confirm a connection. Check VPN consent and signing for the app and extension."
+                    : "iOS never confirmed startup. Check VPN permission and extension signing."
             } catch is CancellationError {
                 if requestedStart { manager?.connection.stopVPNTunnel() }
                 detail = "Connection test cancelled."
@@ -154,7 +154,7 @@ final class DevelopmentTunnelController: ObservableObject {
                     catch { detail = "Connection test cancelled. Use Remove test configuration to finish cleanup." }
                 }
             } catch {
-                detail = errorMessage(error)
+                detail = errorMessage(error, fallback: failureContext)
             }
         }
     }
@@ -185,7 +185,7 @@ final class DevelopmentTunnelController: ObservableObject {
 
     private enum CheckError: Error { case duplicates, configuration, conflict }
 
-    private func errorMessage(_ error: Error) -> String {
+    private func errorMessage(_ error: Error, fallback: String = "Check iOS VPN permission and extension signing.") -> String {
         if let check = error as? CheckError {
             switch check {
             case .duplicates: return "Multiple Elsepin test configurations exist. Remove the old test entries in iOS VPN settings, then reopen this page."
@@ -202,6 +202,6 @@ final class DevelopmentTunnelController: ObservableObject {
             default: break
             }
         }
-        return "iOS could not complete the request. Check VPN permission and the app and extension signing profiles."
+        return fallback
     }
 }

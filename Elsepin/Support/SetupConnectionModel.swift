@@ -129,7 +129,8 @@ final class SetupConnectionModel: ObservableObject {
     }
 
     func startCheck(pairing: PairingStore, session: SpoofSession,
-                    endpoint: @escaping () -> String = { TunnelConfig.targetIP }) {
+                    endpoint: @escaping () -> String = { TunnelConfig.targetIP },
+                    onVerified: ((SetupConfiguration) -> Void)? = nil) {
         DeveloperLogStore.shared.record("setup_check_tapped")
         refreshTunnel()
         guard !nativeCheckOutstanding else {
@@ -166,7 +167,15 @@ final class SetupConnectionModel: ObservableObject {
             let current = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: endpoint())
             let resultIssue: SetupIssue? = current == configuration
                 ? (issue ?? self.prerequisite(pairing: pairing, session: session)) : .configurationChanged
+            guard self.lifecycle.attemptID == id else { return }
             self.lifecycle.finish(id, issue: resultIssue, now: Date())
+            if resultIssue == nil, let onVerified {
+                onVerified(configuration)
+                // Selecting a freshly verified endpoint is an expected change to the command path.
+                if TunnelConfig.targetIP == configuration.tunnelAddress {
+                    self.observedTunnelAddress = configuration.tunnelAddress
+                }
+            }
         }
     }
 

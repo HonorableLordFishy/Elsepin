@@ -30,10 +30,10 @@ struct DevelopmentTunnelSigningSection: View {
                     .disabled(controller.activity != .idle || controller.isInUse)
             }
         } header: {
-            Text("Built-in VPN test")
+            Text("Extension status")
         } footer: {
             Text(canStart()
-                 ? "Tests whether iOS can start and stop the extension. For a Teleport test with LocalDevVPN off, use Direct Wi-Fi below."
+                 ? "Tests signing for one minute. For Teleport, use the direct Wi-Fi check on the previous screen."
                  : "End your active session and disconnect LocalDevVPN before starting this test.")
         }
         .elsepinSettingsRows()
@@ -43,7 +43,7 @@ struct DevelopmentTunnelSigningSection: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Disconnect other VPNs first. iOS may switch away from an active VPN and ask to add Elsepin’s configuration. The test ends after one minute. It requests no traffic routes or DNS changes.")
+            Text("iOS may ask to add a VPN or switch off another one. The test ends after one minute.")
         }
         .onAppear { controller.refresh() }
         .onChange(of: scenePhase) { _, phase in if phase == .active { controller.refresh() } }
