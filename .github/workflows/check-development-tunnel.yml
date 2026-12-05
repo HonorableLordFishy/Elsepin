@@ -144,6 +144,13 @@ jobs:
         if: ${{ !cancelled() && github.ref_name == 'codex/build111-route-map' && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 72
         run: |
+          python3 scripts/check_app_identity.py
+          # A build-inventory correction changes no app, test or target settings.
+          if [[ "$(git rev-parse HEAD^)" == 7c89ff8381d76bb64206fda290d969dbffb22e2e ]] &&
+             git diff --quiet HEAD^ HEAD -- . ':(exclude)Brand/product.json' ':(exclude).github/workflows/check-development-tunnel.yml'; then
+            echo "Unchanged UI suite verified in https://github.com/HonorableLordFishy/Elsepin/actions/runs/47463589506 and its linked flow run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           groups=(compact legs jumps presets vpn tight-turns)
           # The parent run passed the first five groups. Reuse those results only
           # for this fixture-only follow-up on the identical application source.

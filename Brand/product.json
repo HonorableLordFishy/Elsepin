@@ -5,7 +5,7 @@
   "primaryIcon": "AppIconPrismJumpgate",
   "defaultTheme": "bloom",
   "version": "2.6.1",
-  "build": 108,
+  "build": 111,
   "releaseState": "development",
   "releaseChannel": "stable",
   "compatibility": {
