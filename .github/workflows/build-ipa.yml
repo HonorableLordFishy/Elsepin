@@ -1,7 +1,12 @@
-name: Build Elsepin IPA
+name: Build Elsepin private test IPA
 
 on:
   workflow_dispatch:
+    inputs:
+      recipient_certificate:
+        description: Base64 PEM public certificate for encrypted IPA pickup
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -10,8 +15,19 @@ jobs:
   build:
     runs-on: xcode-27
     timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare the public encryption recipient
+        env:
+          RECIPIENT: ${{ inputs.recipient_certificate }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import base64, os, pathlib; pathlib.Path(os.environ["RUNNER_TEMP"], "recipient.pem").write_bytes(base64.b64decode(os.environ["RECIPIENT"], validate=True))'
+          "$(brew --prefix openssl@3)/bin/openssl" x509 -in "$RUNNER_TEMP/recipient.pem" -checkend 0 -noout
       - name: Verify app and extension identities
         run: python3 scripts/check_app_identity.py
       - name: Verify source-only helper downloads
@@ -19,7 +35,11 @@ jobs:
       - name: Test IPA validation and icon sources
         run: python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
       - name: Show Apple toolchain
-        run: xcodebuild -version
+        run: |
+          xcodebuild -version
+          if ! xcrun --sdk iphoneos metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
       - name: Install project generator
         run: brew install xcodegen
       - name: Test Windows and cloud Find My helpers
@@ -33,10 +53,27 @@ jobs:
       - name: Generate and build app with Live Activity extension
         id: ipa
         run: bash scripts/build-ipa.sh
-      - name: Upload IPA
+      - name: Verify the Metal library and encrypt the checked IPA
+        env:
+          IPA: ${{ steps.ipa.outputs.ipa_path }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, pathlib, zipfile
+          ipa = pathlib.Path(os.environ['IPA'])
+          with zipfile.ZipFile(ipa) as package:
+              metal = package.read('Payload/Elsepin.app/default.metallib')
+              assert metal[:4] == b'MTLB' and b'elsepinRefraction' in metal, 'Missing native glass shader'
+          print('Verified IPA SHA-256:', hashlib.sha256(ipa.read_bytes()).hexdigest())
+          PY
+          "$(brew --prefix openssl@3)/bin/openssl" cms -encrypt -binary -aes-256-gcm \
+            -in "$IPA" -outform DER -out "$RUNNER_TEMP/Elsepin-113.cms" \
+            -recip "$RUNNER_TEMP/recipient.pem" -keyopt rsa_padding_mode:oaep -keyopt rsa_oaep_md:sha256
+      - name: Keep the encrypted pickup for one day
         uses: actions/upload-artifact@v7
         with:
-          path: ${{ steps.ipa.outputs.ipa_path }}
-          archive: false
+          name: elsepin-113-encrypted
+          path: ${{ runner.temp }}/Elsepin-113.cms
+          compression-level: 0
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
