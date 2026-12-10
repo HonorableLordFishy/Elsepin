@@ -186,9 +186,10 @@ struct FirstRunView: View {
     }
 
     private var readyArtwork: some View {
-        // The square sets its own height even inside a vertically unbounded ScrollView.
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
+        // Reserve a measurable hero slot even inside a vertically unbounded ScrollView.
+        let side: CGFloat = typeSize.isAccessibilitySize ? 160 : 280
+        return Color.clear
+            .frame(height: side)
             .overlay {
                 if let artwork = UIImage(named: "WelcomePrism") {
                     Image(uiImage: artwork)
@@ -200,7 +201,7 @@ struct FirstRunView: View {
                         .padding(22)
                 }
             }
-            .frame(maxWidth: typeSize.isAccessibilitySize ? 160 : 300)
+            .frame(maxWidth: side)
             .accessibilityHidden(true)
     }
 
