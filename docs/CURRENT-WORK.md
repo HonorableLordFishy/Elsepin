@@ -6,6 +6,8 @@ Build 115 replaces the first-run explanatory copy with two short questions and a
 
 The iOS 26.5 simulator completed the six guided cases and produced 15 clean screenshots. The save-a-place journey needed one retry while opening the search field. The production device build and all 780 Swift tests passed. [Simulator checks and screenshots](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48661815160) · [Device compilation](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48661271356)
 
+The iOS 27.2 suite passed five of the six cases, including the active-route case on retry. The large-text case initially timed out during a diagnostic accessibility query before reaching onboarding. Screenshot validation now checks the actual pixels for the diagnostic banner. The isolated large-text journey passed on the same iOS version. [iOS 27.2 focused rerun](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48669227777)
+
 The public site includes the ten-row comparison, in-place photo previews and revised studio materials and tab bar. Its export passed 10 Python tests, 51 browser checks and 29 accessibility scans. Final production pages, scripts, images and GitHub artwork matched their verified source files. [Website](https://elsepin.onrender.com/) · [Public website commit](https://github.com/N3moStudio/Elsepin-Releases/commit/55319ac581af899c15195d6d5d75f1159bca6575)
 
 ## Guided welcome and website · 10 December 2026
