@@ -235,6 +235,7 @@
 		B94CB5A0C266E2CD08CBBE82 /* ShiftIcon-PrismJumpgate-Default.png in Resources */ = {isa = PBXBuildFile; fileRef = 9568A0E070836A2491700958 /* ShiftIcon-PrismJumpgate-Default.png */; };
 		B996AF97403B8101E03CFAC3 /* HomeWidgetsSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FD6D28F89C02102F774CECD /* HomeWidgetsSettingsView.swift */; };
 		BD1108FABF19838D2433F67F /* SessionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0EDD40F27C0D1BC5DAD8D04 /* SessionDiagnostics.swift */; };
+		BD91EE1CE28B38D9789356DF /* ElsepinRefractingLens.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4CC03E7CFAB1535F24BC93C /* ElsepinRefractingLens.swift */; };
 		BDEBBDC3A64087F3FB349F6C /* DisplayEnergyPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AEE1A2F364B5B02465086B4 /* DisplayEnergyPolicy.swift */; };
 		C0126754B8FB838C914B297A /* NextRouteTiming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4480F3C9379DFA12858E3972 /* NextRouteTiming.swift */; };
 		C0C0B4B5B02BC0CB2386390E /* RemoteCheckLifecyclePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8D73DF7325CF733BEA02709 /* RemoteCheckLifecyclePolicy.swift */; };
@@ -293,6 +294,7 @@
 		EB171CF45161147EBFFC46FD /* DrawnPathEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAD7B0E27628435D96F697F1 /* DrawnPathEdit.swift */; };
 		EB23F8B892D43AF5DE92137D /* ShiftIcon-Glacier-Dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 91215A8A4B88905B3E8F3462 /* ShiftIcon-Glacier-Dark.png */; };
 		EBF033B07CDB0A265A09684B /* JourneyCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF72EE65679066E91167C428 /* JourneyCard.swift */; };
+		EC19A7860D8343A12548F3EB /* ElsepinRefraction.metal in Sources */ = {isa = PBXBuildFile; fileRef = B490465A440161585F952500 /* ElsepinRefraction.metal */; };
 		ECFFB6AB598D4A0515797720 /* ControlInteraction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C83199D9F6C3B5C14C7F3A9 /* ControlInteraction.swift */; };
 		ED0266583CF5227B5936F5BC /* CompanionLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64B01CEF67ABB37A6F843CBE /* CompanionLink.swift */; };
 		ED5774979DCEAB147AF65529 /* LocationVerificationController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3563B3E56A6ED33ADB98F8EA /* LocationVerificationController.swift */; };
@@ -473,6 +475,7 @@
 		9E131602763EB02708B2BAA7 /* TripToolsViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripToolsViews.swift; sourceTree = "<group>"; };
 		A0231724593CF54D556C54EC /* PairOnDeviceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairOnDeviceService.swift; sourceTree = "<group>"; };
 		A06D8A88D8E1D995EC73622F /* PlaceSearchIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceSearchIntent.swift; sourceTree = "<group>"; };
+		A4CC03E7CFAB1535F24BC93C /* ElsepinRefractingLens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElsepinRefractingLens.swift; sourceTree = "<group>"; };
 		A72AE2211069ACCB27DF423A /* RoutePlacesEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutePlacesEditor.swift; sourceTree = "<group>"; };
 		A880902EBE134BB980F6190F /* DeveloperLogStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeveloperLogStore.swift; sourceTree = "<group>"; };
 		A8B48920274EB4D90F87CE11 /* RouteBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteBuilder.swift; sourceTree = "<group>"; };
@@ -489,6 +492,7 @@
 		B2D9CCFAB2764D2455777E9A /* ShiftIcon-IonJumpgate-Default.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "ShiftIcon-IonJumpgate-Default.png"; sourceTree = "<group>"; };
 		B30B9B22DE1F0AD48BF4B388 /* AppResetRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppResetRules.swift; sourceTree = "<group>"; };
 		B3E3F8C15C02C92F5B3F0E87 /* RouteLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteLifecycle.swift; sourceTree = "<group>"; };
+		B490465A440161585F952500 /* ElsepinRefraction.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = ElsepinRefraction.metal; sourceTree = "<group>"; };
 		B6BABA05E61DF72726CBB7D8 /* SavedPlaceEditorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPlaceEditorSheet.swift; sourceTree = "<group>"; };
 		B76EA692E27DA82DC8DACF9B /* LocationVerification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationVerification.swift; sourceTree = "<group>"; };
 		B86540B1AAD0A65B0ACA2087 /* HomeWidgetPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWidgetPublisher.swift; sourceTree = "<group>"; };
@@ -888,6 +892,8 @@
 				4D226C1F926ACB518F9D11A9 /* ElsepinAppearanceController.swift */,
 				478CD7DC0FC5C5F22CBA5A62 /* ElsepinDesign.swift */,
 				85CA07178F285B4C37DFE5B5 /* ElsepinProgressLabel.swift */,
+				A4CC03E7CFAB1535F24BC93C /* ElsepinRefractingLens.swift */,
+				B490465A440161585F952500 /* ElsepinRefraction.metal */,
 				4A6B23C5BC1F13EA71E907B4 /* EnergyDiagnostics.swift */,
 				B86540B1AAD0A65B0ACA2087 /* HomeWidgetPublisher.swift */,
 				D566440352161773C7546387 /* ImportFileTypes.swift */,
@@ -1142,6 +1148,8 @@
 				2ECDBA2F2F17E751D1297794 /* ElsepinBrandViews.swift in Sources */,
 				A571B333A31F94D60E64072E /* ElsepinDesign.swift in Sources */,
 				9CE26DB6DD53434DBB63474C /* ElsepinProgressLabel.swift in Sources */,
+				BD91EE1CE28B38D9789356DF /* ElsepinRefractingLens.swift in Sources */,
+				EC19A7860D8343A12548F3EB /* ElsepinRefraction.metal in Sources */,
 				E4BF767B1C3E1FD2416664B6 /* EnergyDiagnostics.swift in Sources */,
 				98BDAD6622F2E3C31D7E0CFE /* FindMyChecksView.swift in Sources */,
 				C8B26E7B4A2C233A2D3710F1 /* GPXDocument.swift in Sources */,

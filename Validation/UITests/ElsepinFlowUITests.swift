@@ -1591,7 +1591,7 @@ final class ElsepinFlowUITests: XCTestCase {
 
     private func verifySingleLibraryPin(named name: String, favorite: Bool) {
         openLibrary()
-        let pins = app.segmentedControls.buttons["Pins"]
+        let pins = app.buttons["library.category.pins"]
         XCTAssertTrue(pins.waitForExistence(timeout: 5))
         if !pins.isSelected { pins.tap() }
         let toggle = app.buttons[favorite ? "Unfavorite \(name)" : "Favorite \(name)"]
@@ -1730,7 +1730,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let tabs = app.tabBars.firstMatch
         tabs.buttons["Library"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
-        let routes = app.segmentedControls.buttons["Routes"]
+        let routes = app.buttons["library.category.routes"]
         XCTAssertTrue(routes.waitForExistence(timeout: 5))
         routes.tap()
         XCTAssertTrue(app.descendants(matching: .any)["library.loading"].firstMatch.waitForExistence(timeout: 10))
@@ -1814,7 +1814,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
         XCTAssertTrue(library.isSelected)
         diagnosticPhase("library_ready")
-        let routes = app.segmentedControls.buttons["Routes"]
+        let routes = app.buttons["library.category.routes"]
         XCTAssertTrue(routes.waitForExistence(timeout: 5))
         diagnosticPhase("routes_requested")
         routes.tap()
@@ -1850,6 +1850,34 @@ final class ElsepinFlowUITests: XCTestCase {
         capture(dark ? "native-tabs-dark-reduced-motion" : "native-tabs-light")
         diagnosticPhase("capture_complete")
     }
+    func testNoAccountWelcomeOpensMapLibraryAndAppearance() {
+        launch("first-launch", narrow: false)
+        let explore = app.buttons["welcome.explore"]
+        XCTAssertTrue(explore.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["The full app is free."].exists)
+        captureLayout("redesign-01-welcome", app.screenshot())
+        explore.tap()
+
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.buttons["Map"].waitForExistence(timeout: 10))
+        XCTAssertTrue(tabs.buttons["Map"].isSelected)
+        captureLayout("redesign-02-map", app.screenshot())
+
+        tabs.buttons["Library"].tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library.findFirstPlace"].waitForExistence(timeout: 10))
+        captureLayout("redesign-03-library", app.screenshot())
+
+        tabs.buttons["Settings"].tap()
+        let card = app.buttons["settings.appearance"]
+        XCTAssertTrue(card.waitForExistence(timeout: 10))
+        captureLayout("redesign-04-settings", app.screenshot())
+        card.tap()
+        XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["appearance.previewTitle"].exists)
+        captureLayout("redesign-05-appearance", app.screenshot())
+    }
+
     func testDemoIdleMapLibraryAndSettings() {
         launch("home-professional-demo", narrow: false)
         let tabs = app.tabBars.firstMatch
@@ -1864,15 +1892,61 @@ final class ElsepinFlowUITests: XCTestCase {
         library.tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 5))
         XCTAssertTrue(library.isSelected)
-        XCTAssertTrue(app.segmentedControls.buttons["Favorites"].isSelected)
+        XCTAssertTrue(app.buttons["library.category.favorites"].isSelected)
         XCTAssertTrue(app.buttons["Riverside Park"].isHittable)
         capture("demo-library-light")
 
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertTrue(settings.isSelected)
-        XCTAssertTrue(app.buttons["settings.appearance"].isHittable)
+        let appearance = app.buttons["settings.appearance"]
+        XCTAssertTrue(appearance.isHittable)
+        XCTAssertEqual(appearance.label, "Appearance")
+        XCTAssertEqual(appearance.value as? String, "Bloom theme, Prism Jumpgate icon")
         capture("demo-settings-light")
+    }
+
+    func testNarrowLibraryCategoryAndPinActionsHaveIndependentTargets() {
+        launch("home-professional-demo")
+        openLibrary()
+        let categories = ["favorites", "pins", "routes", "areas"].map { app.buttons["library.category." + $0] }
+        for button in categories {
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+        }
+        XCTAssertTrue(categories[0].isSelected)
+        let pins = categories[1]
+        pins.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(pins.isSelected)
+        XCTAssertFalse(categories[0].isSelected)
+
+        let name = "Riverside Park"
+        let pin = revealLayoutElement(app.buttons[name])
+        let favorite = app.buttons["Unfavorite " + name]
+        let options = app.buttons["Options for " + name]
+        for action in [favorite, options] {
+            XCTAssertTrue(action.isHittable)
+            XCTAssertGreaterThanOrEqual(action.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(action.frame.height, 44)
+            XCTAssertFalse(action.frame.intersects(pin.frame))
+        }
+        XCTAssertFalse(options.frame.intersects(favorite.frame))
+        options.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        let edit = app.buttons["Edit pin"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Move to folder…"].exists)
+        edit.tap()
+        let editor = app.navigationBars["Edit pin"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.buttons["Cancel"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(favorite.isHittable)
+        favorite.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["Favorite " + name].waitForExistence(timeout: 5))
+        XCTAssertTrue(pins.isSelected)
+        XCTAssertTrue(pin.isHittable)
+        XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
     }
 
     func testDemoActiveTurnInDarkAppearance() {
@@ -3313,14 +3387,43 @@ final class ElsepinFlowUITests: XCTestCase {
 
     private func exerciseFirstLaunchAndPinSearch(large: Bool) {
         launch("first-launch", large: large, narrow: false)
+        let explore = app.buttons["welcome.explore"]
+        let setup = app.buttons["welcome.setup"]
         let deferSetup = app.buttons["Set up later"]
         let search = app.staticTexts["Where do you want to go?"]
-        XCTAssertTrue(deferSetup.waitForExistence(timeout: 10))
-        XCTAssertTrue(deferSetup.isHittable)
+        XCTAssertTrue(app.staticTexts["Where to first?"].waitForExistence(timeout: 10))
         XCTAssertFalse(search.exists)
-        capture("first-launch-setup")
-        if !large { inspectInitialPairingOptions() }
-        deferSetup.tap()
+        capture("first-launch-welcome")
+        if large {
+            let scroll = app.scrollViews.firstMatch
+            for _ in 0..<6 where !explore.isHittable { scroll.swipeUp() }
+            XCTAssertTrue(explore.isHittable)
+            XCTAssertTrue(app.staticTexts["No account or subscription."].exists)
+            explore.tap()
+        } else {
+            let example = app.buttons["welcome.example"]
+            example.tap()
+            app.buttons["Pin"].tap()
+            XCTAssertTrue(app.staticTexts["Find a place and review its pin. After pairing, tap Teleport to use that location."].exists)
+            XCTAssertFalse(app.buttons["session.stop"].exists)
+            let scroll = app.scrollViews.firstMatch
+            let compare = app.buttons["Compare pricing"]
+            for _ in 0..<3 where !compare.isHittable { scroll.swipeUp() }
+            XCTAssertTrue(app.staticTexts["The full app is free."].exists)
+            compare.tap()
+            XCTAssertTrue(app.descendants(matching: .any)["iMyFone AnyTo pricing"].firstMatch.exists)
+            XCTAssertTrue(app.descendants(matching: .any)["Tenorshare iAnyGo pricing"].firstMatch.exists)
+            compare.tap()
+            for _ in 0..<3 where !setup.isHittable { scroll.swipeDown() }
+            setup.tap()
+            XCTAssertTrue(deferSetup.waitForExistence(timeout: 10))
+            capture("first-launch-setup")
+            inspectInitialPairingOptions()
+            relaunchWithEverydayData()
+            XCTAssertTrue(deferSetup.waitForExistence(timeout: 10))
+            XCTAssertFalse(explore.exists)
+            deferSetup.tap()
+        }
 
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
@@ -3367,10 +3470,21 @@ final class ElsepinFlowUITests: XCTestCase {
 
         relaunchWithEverydayData()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
+        XCTAssertFalse(explore.exists)
         XCTAssertFalse(deferSetup.exists)
         openLibrary()
         XCTAssertTrue(savedFavorite.waitForExistence(timeout: 10))
         capture("first-launch-saved-pin-after-relaunch")
+        if !large {
+            app.tabBars.buttons["Settings"].tap()
+            revealLayoutElement(app.buttons["settings.connection"]).tap()
+            revealLayoutElement(app.buttons["Review setup checklist"]).tap()
+            let close = app.buttons["Close checklist"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10))
+            XCTAssertFalse(setup.exists)
+            close.tap()
+            XCTAssertTrue(app.navigationBars["Connection"].waitForExistence(timeout: 10))
+        }
     }
 
     private func inspectInitialPairingOptions() {
@@ -3464,7 +3578,7 @@ final class ElsepinFlowUITests: XCTestCase {
 
     func testSuggestionResolutionKeepsRowsInPlace() {
         launch("first-launch", narrow: false)
-        app.buttons["Set up later"].tap()
+        app.buttons["welcome.explore"].tap()
         app.staticTexts["Where do you want to go?"].tap()
         let field = app.textFields["route.searchField"]
         field.tap()
@@ -3523,9 +3637,12 @@ final class ElsepinFlowUITests: XCTestCase {
     func testLibraryEmptyState() {
         launch("empty")
         openLibrary()
-        XCTAssertTrue(app.staticTexts["Star a pin to find it here."].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Star a saved route to find it here."].exists)
+        XCTAssertTrue(app.staticTexts["Save your first place"].waitForExistence(timeout: 10))
+        let find = app.buttons["library.findFirstPlace"]
+        XCTAssertTrue(find.isHittable)
         capture("13-library-empty")
+        find.tap()
+        XCTAssertTrue(app.textFields["route.searchField"].waitForExistence(timeout: 10))
     }
     func testLibraryLongNamesLargeDark() {
         launch("idle", large: true, dark: true, fallback: true)

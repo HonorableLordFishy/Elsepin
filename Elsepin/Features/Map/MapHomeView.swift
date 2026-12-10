@@ -1264,11 +1264,13 @@ struct MapHomeView: View {
             if showsSearchLauncher && !planner.isDrawing {
                 Button { showSearch = true } label: {
                     HStack(spacing: 10) {
-                        ElsepinAppMark().foregroundStyle(ElsepinTheme.accent)
-                            .frame(width: compactControls ? 18 : 22, height: compactControls ? 18 : 22)
+                        ElsepinAppMark().foregroundStyle(ElsepinTheme.onAccent)
+                            .frame(width: compactControls ? 16 : 19, height: compactControls ? 16 : 19)
+                            .frame(width: compactControls ? 28 : 34, height: compactControls ? 28 : 34)
+                            .background(ElsepinTheme.accent, in: Circle())
                             .accessibilityHidden(true)
                         Text("Where do you want to go?")
-                            .elsepinTitle(typeSize.isAccessibilitySize ? .caption2 : .headline, fallbackWeight: .semibold)
+                            .elsepinTitle(.headline, fallbackWeight: .semibold)
                             .foregroundStyle(.primary)
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1276,10 +1278,11 @@ struct MapHomeView: View {
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
-                    .padding(.horizontal, interfaceScale.compactMetric(regular: 14, compact: 10, textSize: typeSize))
-                    .padding(.vertical, interfaceScale.compactMetric(regular: 10, compact: 5, textSize: typeSize))
+                    .padding(.leading, interfaceScale.compactMetric(regular: 10, compact: 8, textSize: typeSize))
+                    .padding(.trailing, interfaceScale.compactMetric(regular: 18, compact: 12, textSize: typeSize))
+                    .padding(.vertical, interfaceScale.compactMetric(regular: 7, compact: 4, textSize: typeSize))
                     .frame(minHeight: compactControls ? 44 : 50)
-                    .elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 17))
+                    .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
                     .contentShape(Rectangle())
                 }.buttonStyle(ElsepinActionStyle(kind: .row))
                 .accessibilityIdentifier("map.whereTo")

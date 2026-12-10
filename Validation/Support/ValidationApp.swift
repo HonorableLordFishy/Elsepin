@@ -426,11 +426,11 @@ private struct ValidationHost: View {
             else if ValidationFixture.scenario.hasPrefix("backup-") { ValidationBackupHarness() }
             else if ValidationFixture.scenario == "deleted-selection" { NavigationStack { RecentlyDeletedView() } }
             else if ValidationFixture.firstLaunch && !setupComplete && !setupDeferred {
-                SetupFlowView(initialStep: SetupGate.initialStep(hasPairingFile: pairing.hasPairingFile), onFinished: {
+                FirstRunView(onFinished: {
                     SetupGate.markComplete()
                     setupComplete = true
                     setupDeferred = false
-                }, onSkip: {
+                }, onExplore: {
                     SetupGate.markDeferred()
                     setupDeferred = true
                 })

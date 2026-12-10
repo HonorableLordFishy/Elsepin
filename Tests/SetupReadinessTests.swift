@@ -2,6 +2,21 @@ import XCTest
 @testable import SessionPresentation
 
 final class SetupReadinessTests: XCTestCase {
+    func testFreshUnpairedInstallCanPreviewBeforeStartingSetup() {
+        XCTAssertFalse(SetupReadiness.resumesChecklist(inProgress: false, savedStep: nil,
+                                                       hasPairing: false, sessionInUse: false))
+    }
+
+    func testEveryExistingSetupSignalBypassesTheWelcome() {
+        XCTAssertTrue(SetupReadiness.resumesChecklist(inProgress: true, savedStep: nil, hasPairing: false, sessionInUse: false))
+        XCTAssertTrue(SetupReadiness.resumesChecklist(inProgress: false, savedStep: nil, hasPairing: true, sessionInUse: false))
+        XCTAssertTrue(SetupReadiness.resumesChecklist(inProgress: false, savedStep: nil, hasPairing: false, sessionInUse: true))
+        for stage in SetupStage.allCases {
+            XCTAssertTrue(SetupReadiness.resumesChecklist(inProgress: false, savedStep: stage.rawValue,
+                                                          hasPairing: false, sessionInUse: false))
+        }
+    }
+
     func testVPNAndPairingNeverReplaceInitialWiFiRequirement() {
         XCTAssertEqual(SetupReadiness.prerequisite(wifiAvailable: false, tunnelDetected: true,
             hasPairing: true, hasSession: false), .wifiRequired)

@@ -126,9 +126,9 @@ struct ElsepinApp: App {
             if showMap {
                 RootView(incomingShortcut: $pendingShortcut, incomingSessionDetails: $notificationNavigation.pendingSessionDetails)
             } else {
-                SetupFlowView(initialStep: SetupGate.initialStep(hasPairingFile: pairing.hasPairingFile), onFinished: {
+                FirstRunView(onFinished: {
                     finishInitialSetup(verified: true)
-                }, onSkip: {
+                }, onExplore: {
                     finishInitialSetup(verified: false)
                 })
             }

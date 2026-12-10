@@ -392,10 +392,14 @@ struct StatusBarView: View {
                         .accessibilityLabel("Low Power Mode")
                 }
                 if phase == .connecting || phase == .stopping { ProgressView().controlSize(.small) }
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 14).padding(.vertical, 7)
             .frame(minHeight: 46)
-            .elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 16))
+            .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }.buttonStyle(.plain)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(session.statusTitle)

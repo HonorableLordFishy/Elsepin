@@ -111,6 +111,9 @@ jobs:
         env:
           VALIDATION_RUNTIME_VERSION: ${{ inputs.simulator_runtime }}
         run: |
+          if ! xcrun --sdk iphonesimulator metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+          fi
           brew install xcodegen xcbeautify
           python3 -m venv .build/validation-venv
           .build/validation-venv/bin/pip install 'PyYAML==6.0.2'

@@ -15,6 +15,7 @@ enum ElsepinGlassStyle {
     case regular
     case clear
     case interactive
+    case mapLabel
 }
 
 enum SurfaceMaterialPolicy {
@@ -28,6 +29,7 @@ enum SurfaceMaterialPolicy {
 struct ElsepinGlassModifier<S: Shape>: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
     var style: ElsepinGlassStyle
@@ -48,6 +50,14 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
                 .contentShape(shape)
         } else if #available(iOS 26.0, *) {
             content
+                .background {
+                    if style == .mapLabel {
+                        // Keep map labels legible over imagery in either appearance.
+                        shape.fill(ElsepinPalette.color(.surface, style: preferences.visualStyle)
+                            .opacity(colorScheme == .dark ? 0.68 : 0.56))
+                            .allowsHitTesting(false)
+                    }
+                }
                 .glassEffect(glass, in: shape)
                 // Glass draws outside the layout bounds; expand hit-testing to match.
                 .contentShape(shape)
@@ -66,8 +76,8 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
 
     @available(iOS 26.0, *)
     private var glass: Glass {
-        var g: Glass = style == .clear ? .clear : .regular
-        if style == .interactive { g = g.interactive() }
+        var g: Glass = style == .clear || style == .mapLabel ? .clear : .regular
+        if style == .interactive || style == .mapLabel { g = g.interactive() }
         if let tint { g = g.tint(tint) }
         return g
     }

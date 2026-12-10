@@ -85,6 +85,11 @@ struct SetupConfiguration: Equatable {
 enum SetupReadiness {
     static let verificationLifetime: TimeInterval = 60
 
+    /// Only called for installs that have neither completed nor deferred setup.
+    static func resumesChecklist(inProgress: Bool, savedStep: Int?, hasPairing: Bool, sessionInUse: Bool) -> Bool {
+        inProgress || savedStep != nil || hasPairing || sessionInUse
+    }
+
     static func prerequisite(wifiAvailable: Bool?, tunnelDetected: Bool, hasPairing: Bool,
                              hasSession: Bool) -> SetupIssue? {
         if hasSession { return .activeSession }
