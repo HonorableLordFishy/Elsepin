@@ -174,7 +174,7 @@ Both fonts are served locally with their SIL licenses. The pairing is geometric 
 
 The normative role values are in the frontmatter. Display is reserved for the hero and document title; headline serves section headings; title serves short feature and setup headings; body carries prose; label describes the main action treatment. Component labels may use smaller observed sizes rather than forcing every control into one size.
 
-The hero pairs a two-line Sora heading with a compact product description. The pricing and pairing requirements remain legible at narrow widths. Document prose stays within 70 characters per line.
+The hero pairs a two-line Sora heading with a compact product description. The comparison uses feature rows with Elsepin in the center of three app columns. At phone widths each row shows the feature followed by labeled vendor values, and enlarged text can stack each vendor above its value. Document prose stays within 70 characters per line.
 
 ## Layout
 

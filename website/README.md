@@ -39,9 +39,11 @@ contains unexpected files, move that export aside for inspection and rebuild.
 - The hero and gallery use [three documented native simulator captures](SCREENSHOTS.md).
   The developer inventory identifies synthetic test data. Original capture names, checksums and
   the source workflow are recorded with the composition instructions.
-- Elsepin is free and requires no Elsepin account. The pricing comparison links to
-  each vendor’s US store and dates the observation. Check those sources again
-  before changing the comparison. Third-party signing costs depend on the service.
+- Elsepin is free and requires no Elsepin account. The feature table compares daily
+  iPhone use with Vanish Mobile and GeoPort for iOS, including setup, free limits
+  and the actual billing interval. Recheck the dated publisher sources before
+  changing these claims. Third-party signing costs depend on the service.
+  [Comparison sources](VERIFICATION.md#guided-product-screens-and-landing-page)
 
 The studio's Device appearance control simulates a device setting for Glacier;
 other themes own their appearance, matching the app. All selections exist in page
@@ -72,10 +74,10 @@ location engine. App capabilities still depend on signing and pairing.
 The gallery uses ordinary scrolling. Browsers that support CSS view timelines
 can gently move the two gallery images into position as they enter the viewport.
 Reduced motion keeps them still. Reduced transparency gives the hero screenshot
-link a solid surface. The actual screenshot images, full-size image links,
-vendor sources, setup and release links remain available without the renderer or
-JavaScript. The interactive studio's three sample pins, Map, Library and
-Settings screens are illustrations. All actions stay on the page.
+control a solid surface. Each photo enlarges inside its card, with a visible
+Close preview control. Native disclosures also open and close with JavaScript disabled.
+With JavaScript enabled, Escape or a click outside the card closes the photo. The interactive studio's three sample pins, Map, Library and
+Settings screens are illustrations. The tabs use the iPhone layout, with a filled icon above each label in a floating capsule. Liquid Glass refracts supported backdrops, with translucent surfaces in other browsers and opaque surfaces when reduced transparency is enabled. All actions stay on the page.
 
 Explicit `tabindex="0"` on links retains DOM order while making links reachable
 under WebKit's restrictive default keyboard settings. Skip links target a main

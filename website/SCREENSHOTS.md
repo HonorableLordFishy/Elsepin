@@ -1,6 +1,6 @@
 # Website screenshot sources
 
-The hero uses a prepared route and the route planner. The gallery opens full-size views of saved places and the route planner. Screens come from real native iPhone UI journeys using sample places. Keep device, test and build provenance in this developer inventory.
+The hero uses a prepared route and the route planner. The gallery enlarges saved places and the route planner inside their original cards. Screens come from real native iPhone UI journeys using sample places. Keep device, test and build provenance in this developer inventory.
 
 | Website asset | Source capture | Contents |
 | --- | --- | --- |

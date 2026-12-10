@@ -4,11 +4,19 @@
 
 The homepage uses a prepared route, planner, and saved Library from the verified guided iPhone run. The developer inventory records the named files and digests. [Capture sources](SCREENSHOTS.md)
 
-The public download action resolves to Elsepin’s existing public 2.6.1 release. The US comparison shows two paid quarterly licenses that explicitly support iPhone. [Public release](https://github.com/N3moStudio/Elsepin-Releases/releases/tag/v2.6.1) · [iMyFone AnyTo](https://anyto.imyfone.com/buy/) · [Tenorshare iAnyGo](https://www.tenorshare.com/purchase/buy-ianygo-ios-app.html)
+The public download action resolves to Elsepin’s existing public 2.6.1 release. [Public release](https://github.com/N3moStudio/Elsepin-Releases/releases/tag/v2.6.1)
+
+The current comparison covers three tools people operate on their iPhone after setup. Vanish Mobile advertises a $74.99 annual plan and a limited test drive. Its US guide describes installation with a computer. Its publisher lists scheduled and real-road travel, bookmarks and location history, and explicitly marks GPX import and joystick control unavailable. [Vanish Mobile plans](https://getvanish.app/mobile) · [Mobile setup](https://getvanish.app/iphone-location-spoofer-without-computer) · [Publisher feature comparison](https://getvanish.app/vanish-vs-imyfone) · [Vanish features](https://getvanish.app/)
+
+GeoPort for iOS publishes a free tier with timed sessions and five teleports per day, plus optional PRO passes. Its selected US 12-month pass is $14.99 for up to two personal devices, and one-time purchase is the default. Its iOS guide lists direct pairing on iOS 27+, a desktop-assisted alternative, saved places, GPX, a directional pad and multi-stop routes. Elsepin’s full app is free to use. Sideloading and signing conditions remain in the installation guide. The feature table distinguishes publisher-confirmed omissions from features the linked sources leave unspecified. Sources checked December 10, 2026. [GeoPort for iOS](https://geoport.me/ios.html) · [Elsepin setup guide](public/guide.html)
+
+The updated comparison passed eight scoped browser checks across Chromium and WebKit. Each engine rendered the table at 320 CSS pixels, 320 pixels with 200% text, 768 pixels and 1440 pixels. All four column headers, ten row headings and thirty data cells were present. No table content overflowed the viewport and the scoped axe scans found no violations. The 320px and 1440px Chromium renders were also reviewed visually.
 
 The whole hero was reviewed at 390 and 1440 CSS pixels. The refraction control opens the prepared-route screenshot. The download text on Bloom pink has an 8.5:1 contrast ratio. Supporting copy on black has a 10.0:1 ratio. The headline, phones, and download button stayed distinct when the render was blurred.
 
-The final export passed all 10 Python tests and 49 Chromium and WebKit checks, including 29 accessibility scans. The browser suite reported zero errors and zero accessibility violations.
+The inline-photo and studio update passed 10 export tests, 51 Chromium and WebKit checks and 29 automated accessibility scans. Gallery tests cover inline opening, stable page position, a persistent close control, Escape, focus and the JavaScript-free path. The studio checks compare rendered Solid and Liquid Glass pixels on Map, Library and Settings and verify that each filled tab icon sits above its label. Both engines exercised 320px layouts and 200% text. Physical iPhone Safari was not tested.
+
+The earlier guided-gallery export passed all 10 Python tests and 49 Chromium and WebKit checks, including 29 accessibility scans. The browser suite reported zero errors and zero accessibility violations.
 
 ## Prior capture set · 10 December 2026
 
