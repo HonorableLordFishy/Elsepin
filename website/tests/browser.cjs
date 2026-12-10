@@ -10,6 +10,9 @@ const { AxeBuilder } = qaRequire('@axe-core/playwright');
 const base = process.env.ELSEPIN_PREVIEW_URL || 'http://127.0.0.1:8770/';
 const output = path.resolve(process.env.ELSEPIN_QA_OUTPUT || '.build/website-qa/verified');
 const report = { checks: [], accessibility: [], requests: [], errors: [], metrics: {} };
+const documentRoutes = ['guide.html', 'privacy.html', 'licenses.html', '404.html'];
+const siteIcon = 'img[data-site-icon]';
+const iconPreference = 'elsepin.siteIcon';
 let activeBrowser;
 fs.mkdirSync(output, { recursive:true });
 
@@ -55,7 +58,8 @@ async function newPage(browser, options={}) {
 }
 async function go(page, route='index.html') {
   const response = await page.goto(new URL(route,base).href,{waitUntil:'networkidle'});
-  assert.equal(response.status(),200); await settled(page);
+  assert([200,304].includes(response.status()),`Unexpected HTTP ${response.status()} for ${route}`);
+  await settled(page);
 }
 async function capture(page, name, selector) {
   if (selector) await page.locator(selector).screenshot({path:path.join(output,name+'.png')});
@@ -78,7 +82,16 @@ async function capture(page, name, selector) {
       assert.equal(await page.getAttribute('body','data-preview-ready'),'true');
       assert.equal(await page.locator('[data-theme][aria-pressed=true]').getAttribute('data-theme'),'bloom');
       assert.equal(await page.locator('[data-icon][aria-pressed=true]').count(),1);
-      assert(await page.locator('#mode').isDisabled());
+      assert.equal(await page.locator('#mode, #surface, #mode-help, #demo-teleport').count(),0);
+      assert.equal(await page.locator('#studio select').count(),0);
+      assert.equal(await page.locator('#preview-route-card button, #preview-route-card a').count(),0);
+      assert(await page.locator('#phone').evaluate(node=>node.classList.contains('glass')));
+      const pickers = await page.locator('#studio-body').evaluate(node => {
+        const icon = node.querySelector('#icons');
+        const theme = node.querySelector('#themes');
+        return Boolean(icon.compareDocumentPosition(theme) & Node.DOCUMENT_POSITION_FOLLOWING);
+      });
+      assert(pickers,'The app icon picker appears before the theme picker');
     });
     await check(engine + ': preview dialog opens from every entry, restores state and keyboard focus',async()=>{
       const triggers=page.locator('[data-open-preview]');
@@ -90,8 +103,8 @@ async function capture(page, name, selector) {
         await page.locator('[data-theme=ion]').click();
         await page.locator('[data-place=gardens]').click();
         assert.equal(await page.locator('#tray-title').innerText(),'Garden Gate');
-        await page.locator('#demo-teleport').click();
-        assert.equal(await page.locator('#phone').getAttribute('data-demo-active'),'true');
+        assert.equal(await page.locator('#phone [data-place=gardens]').getAttribute('aria-pressed'),'true');
+        assert.equal(await page.locator('#preview-route-card button').count(),0);
         await page.keyboard.press('Escape');
         await page.waitForFunction(()=>document.querySelector('#studio-slot #studio-body'));
         assert(await trigger.evaluate(node=>node===document.activeElement));
@@ -107,6 +120,7 @@ async function capture(page, name, selector) {
     await check(engine + ': photos open inline and close in the same spot at phone and desktop widths',async()=>{
       const originalSize = page.viewportSize();
       try {
+        assert.equal(await page.locator('#experience .photo-viewer').count(),4);
         for (const width of [390, 1440]) {
           await page.setViewportSize({width, height: 844});
           for (const viewer of await page.locator('.photo-viewer').all()) {
@@ -159,45 +173,51 @@ async function capture(page, name, selector) {
         assert(['fallback','opaque'].includes(await plain.locator('#route-atlas').getAttribute('data-elsepin-glass')));
         assert(await plain.locator('.hero-capture').evaluate(img=>img.complete&&img.naturalWidth===720));
         assert(await plain.locator('.route-lens').isVisible());
-        const comparison = plain.locator('#pricing table');
-        const headings = await comparison.getByRole('columnheader').allTextContents();
-        assert(headings.some(name => /Vanish/.test(name)));
-        assert.equal(headings[2].trim(), 'Elsepin');
-        assert(headings.some(name => /GeoPort/.test(name)));
-        assert(await comparison.locator('tbody tr').count() >= 7);
-        const sources = await plain.locator('#pricing a').evaluateAll(links => links.map(link => new URL(link.href).hostname));
-        for (const domain of ['getvanish.app','geoport.me']) assert(sources.includes(domain));
+        const cards = plain.locator('#pricing .plan-card');
+        const names = await cards.locator('h3').allTextContents();
+        assert.deepEqual(names.map(name=>name.trim()),['Vanish Mobile','Ghost Me','Elsepin']);
+        assert.equal(await cards.nth(2).evaluate(node=>node.classList.contains('plan-card--featured')),true);
+        assert.equal(await plain.locator('#pricing .plan-card--featured').count(),1);
+        assert.deepEqual(await cards.locator('.plan-rate').allTextContents().then(values=>values.map(value=>value.trim().match(/\$[\d.]+/)?.[0])),['$74.99','$69.95','$0']);
+        for (const [position, minimum] of [6,8,12].entries()) {
+          const list = cards.nth(position).locator('.plan-features li');
+          assert(await list.count() >= minimum);
+          assert(await list.last().isVisible());
+        }
+        const sources = await plain.locator('#pricing a').evaluateAll(links => links.map(link => new URL(link.href).hostname.replace(/^www\./,'')));
+        for (const domain of ['getvanish.app','getghostme.com']) assert(sources.includes(domain));
         const release = new URL(await plain.locator('.hero .button').getAttribute('href'));
         assert.equal(release.hostname, 'github.com');
         assert.match(release.pathname, /^\/N3moStudio\/Elsepin-Releases\/releases\/tag\/v[\d.]+$/);
         await plain.locator('.nav-toggle').click();
         await plain.locator('.site-header a[href="guide.html"]').click();
-        assert.match(await plain.title(),/Get started/);
+        assert.match(await plain.title(),/Setup guide/);
       } finally { await fallback.close(); }
     });
-    await check(engine + ': every theme, surface, and visible state',async()=>{
-      for (const id of await page.locator('[data-theme]').evaluateAll(nodes=>nodes.map(node=>node.dataset.theme))) {
-        await page.locator(`[data-theme=${id}]`).click();
-        for (const surface of ['solid','glass']) {
-          await page.locator('#surface').selectOption(surface); await settled(page);
-          assert.equal(await page.locator('#phone').evaluate(node=>node.classList.contains('glass')),surface === 'glass');
-          const palette = await page.evaluate(id=>{
-            const theme=window.ELSEPIN_CATALOG.themes.find(item=>item.id===id);
-            return {actual:document.querySelector('#phone').style.getPropertyValue('--accent'),expected:theme[theme.mode==='dark'?'dark':'light'].accent};
-          },id);
-          assert.equal(palette.actual,palette.expected);
-          if (engine === 'chromium') await accessibility(page,`${id}-${surface}`,'#phone');
-        }
+    await check(engine + ': every theme updates the preview palette',async()=>{
+      await page.emulateMedia({colorScheme:'light'});
+      for (const id of await page.locator('#themes [data-theme]').evaluateAll(nodes=>nodes.map(node=>node.dataset.theme))) {
+        await page.locator(`#themes [data-theme=${id}]`).click();
+        await settled(page);
+        const palette = await page.evaluate(id=>{
+          const theme = window.ELSEPIN_CATALOG.themes.find(item=>item.id===id);
+          const phone = document.querySelector('#phone');
+          return {
+            actual:phone.style.getPropertyValue('--accent'),
+            expected:theme[theme.mode==='dark'?'dark':'light'].accent
+          };
+        },id);
+        assert.equal(palette.actual,palette.expected);
+        assert.equal(await page.locator('#themes [aria-pressed=true]').getAttribute('data-theme'),id);
+        if (engine === 'chromium') await accessibility(page,id,'#phone');
       }
     });
-    await check(engine + ': Solid and Liquid visibly change each screen and the tabs match the iPhone layout',async()=>{
-      await page.locator('#reset-preview').click();
-      await settled(page);
-      const phone = page.locator('#phone');
+    await check(engine + ': tabs show one screen at a time with stacked icons and labels',async()=>{
       for (const screen of ['map','library','settings']) {
-        const tab = phone.locator('button[data-screen=' + screen + ']');
+        const tab = page.locator(`#phone .phone-tabs [data-screen=${screen}]`);
         await tab.click();
         assert.equal(await tab.getAttribute('aria-pressed'),'true');
+        assert.equal(await page.locator('#phone .phone-tabs [aria-pressed=true]').count(),1);
         const iconAboveLabel = await tab.evaluate(button => {
           const icon = button.querySelector('svg').getBoundingClientRect();
           const range = document.createRange();
@@ -206,90 +226,107 @@ async function capture(page, name, selector) {
           const text = range.getBoundingClientRect();
           return icon.bottom <= text.top + 2 && Math.abs((icon.x + icon.width / 2) - (text.x + text.width / 2)) < 5;
         });
-        assert(iconAboveLabel, screen + ' icon and label should be stacked');
-        const pictures = [];
-        const tabMaterials = [];
-        for (const surface of ['solid','glass']) {
-          await page.selectOption('#surface',surface);
-          await settled(page);
-          const material = await phone.locator('.phone-tabs').evaluate(bar => {
-            const style = getComputedStyle(bar);
-            return [style.background, style.boxShadow];
-          });
-          tabMaterials.push(material);
-          pictures.push((await phone.screenshot({animations:'disabled'})).toString('base64'));
-        }
-        assert.notDeepEqual(tabMaterials[0],tabMaterials[1],screen + ' tab capsule must change its visible material');
-        const fractionChanged = await page.evaluate(async images => {
-          const pixels = await Promise.all(images.map(async encoded => {
-            const image = new Image();
-            image.src = 'data:image/png;base64,' + encoded;
-            await image.decode();
-            const canvas = document.createElement('canvas');
-            canvas.width = image.width;
-            canvas.height = image.height;
-            const context = canvas.getContext('2d');
-            context.drawImage(image,0,0);
-            return context.getImageData(0,0,canvas.width,canvas.height).data;
-          }));
-          const [before,after] = pixels;
-          let changed = 0;
-          for (let i = 0; i < before.length; i += 4) {
-            const red = Math.abs(before[i] - after[i]);
-            const green = Math.abs(before[i+1] - after[i+1]);
-            const blue = Math.abs(before[i+2] - after[i+2]);
-            if (Math.max(red, green, blue) > 16) changed++;
-          }
-          return changed / (before.length / 4);
-        },pictures);
-        assert(fractionChanged >= 0.015, screen + ': only ' + (fractionChanged * 100).toFixed(2) + '% of preview pixels visibly changed');
+        assert(iconAboveLabel,screen + ' icon and label should be stacked');
+        assert(await page.locator('#screen-'+screen).isVisible());
+        assert.equal(await page.locator('#phone .phone-screen:visible').count(),1);
+        if (engine === 'chromium') await accessibility(page,'screen-'+screen,'#phone');
+        await capture(page,engine+'-'+screen,'#phone');
       }
       await page.locator('#reset-preview').click();
     });
-    await check(engine + ': Glacier follows device setting and changes live',async()=>{
-      await page.locator('[data-theme=glacier]').click(); assert(await page.locator('#mode').isEnabled());
-      for(const mode of ['dark','light']) {
-        await page.locator('#mode').selectOption(mode); await settled(page);
-        assert.equal(await page.locator('#phone').evaluate(node=>node.style.colorScheme),mode);
+    await check(engine + ': Glacier follows the system and fixed palettes retain their appearance',async()=>{
+      await page.locator('[data-theme=glacier]').click();
+      for (const colorScheme of ['dark','light']) {
+        await page.emulateMedia({colorScheme});
+        await page.waitForFunction(expected=>document.querySelector('#phone').style.colorScheme===expected,colorScheme);
       }
-      await page.locator('#mode').selectOption('system');
-      await page.emulateMedia({colorScheme:'dark'}); await page.waitForFunction(()=>document.querySelector('#phone').style.colorScheme==='dark');
-      await page.locator('[data-theme=bloom]').click(); assert(await page.locator('#mode').isDisabled());
+      await page.emulateMedia({colorScheme:'dark'});
+      await page.locator('[data-theme=bloom]').click();
       assert.equal(await page.locator('#phone').evaluate(node=>node.style.colorScheme),'light');
       await page.emulateMedia({colorScheme:'light'});
     });
-    await check(engine + ': all thirteen approved icons update both preview locations',async()=>{
+    await check(engine + ': all thirteen approved icons update the preview and site branding',async()=>{
       const buttons=page.locator('[data-icon]');
+      assert.equal(await buttons.count(),13);
       for(let i=0;i<await buttons.count();i++){
         const button=buttons.nth(i); const name=await button.getAttribute('aria-label');
         await button.click(); await settled(page);
         assert.equal(await page.locator('#icon-name').innerText(),name);
         assert.equal(await page.locator('#selected-icon-label').innerText(),name);
-        assert.equal(await page.locator('#preview-icon').getAttribute('src'),await page.locator('#phone-icon').getAttribute('src'));
+        const icon = await page.locator('#preview-icon').evaluate(node=>node.src);
+        assert.equal(icon,await page.locator('#phone-icon').evaluate(node=>node.src));
+        const defaultIcon = await page.evaluate(()=>window.ELSEPIN_CATALOG.defaults.icon);
+        const brand = await button.getAttribute('data-icon') === defaultIcon ? new URL('assets/prism.png',base).href : icon;
+        assert(await page.locator(siteIcon).evaluateAll((nodes,src)=>nodes.length>0&&nodes.every(node=>node.src===src),brand));
         assert.equal(await page.locator('[data-icon][aria-pressed=true]').count(),1);
       }
       assert(await buttons.locator('img').evaluateAll(images=>images.every(image=>image.complete&&image.naturalWidth>0)));
     });
-    await check(engine + ': screens, simulated action, and complete reset',async()=>{
-      for(const screen of ['library','settings','map']){
-        await page.locator(`button[data-screen=${screen}]`).click(); await settled(page);
-        assert(await page.locator('#screen-'+screen).isVisible());
-        assert.equal(await page.locator('.phone-screen:visible').count(),1);
-        if(engine==='chromium') await accessibility(page,'screen-'+screen,'#phone');
-        await capture(page,engine+'-'+screen,'#phone');
-      }
-      await page.locator('#demo-teleport').click();
-      assert.match(await page.locator('#demo-status').innerText(),/no real location changed/);
-      await page.locator('#demo-teleport').click(); assert.equal(await page.locator('#phone').getAttribute('data-demo-active'),'false');
-      await page.locator('#demo-teleport').click(); await page.locator('button[data-screen=settings]').click();
-      await page.locator('#reset-preview').click(); await settled(page);
+    await check(engine + ': route example, library filters and reset remain interactive',async()=>{
+      await page.locator('#phone [data-screen=map]').click();
+      const route = page.locator('#preview-route');
+      const before = await route.getAttribute('d');
+      await page.locator('#phone [data-place=riverside]').click();
+      assert.equal(await page.locator('#tray-title').innerText(),'Riverside');
+      assert.notEqual(await route.getAttribute('d'),before);
+      assert.equal(await page.locator('#preview-route-card button, #preview-route-card a').count(),0);
+      await page.locator('#phone [data-screen=library]').click();
+      await page.locator('#phone [data-collection=routes]').click();
+      assert.deepEqual(await page.locator('#phone [data-item]:visible').evaluateAll(items=>items.map(item=>item.dataset.item)),['routes']);
+      await page.locator('[data-theme=ion]').click();
+      await page.locator('#reset-preview').click();
+      await settled(page);
       assert.equal(await page.locator('#phone').getAttribute('data-screen'),'map');
-      assert.equal(await page.locator('#phone').getAttribute('data-demo-active'),'false');
-      assert.equal(await page.locator('#surface').inputValue(),'solid');
-      assert.equal(await page.locator('#mode').inputValue(),'system');
+      assert.equal(await page.locator('#tray-title').innerText(),'Waterfront');
       assert.equal(await page.locator('#icon-name').innerText(),'Prism Jumpgate');
       assert.equal(await page.locator('#theme-name').innerText(),'Bloom');
       await capture(page,engine+'-studio','#studio');
+    });
+    await check(engine + ': the selected icon follows the guide, privacy page, credits and home',async()=>{
+      const icon = page.locator('#icons [data-icon]').nth(1);
+      const selected = await icon.getAttribute('data-icon');
+      const chosen = new URL(`assets/${selected}.png`,base).href;
+      await icon.click();
+      for (const route of [...documentRoutes,'index.html']) {
+        await go(page,route);
+        assert(await page.locator(siteIcon).evaluateAll((nodes,src)=>nodes.length>0&&nodes.every(node=>node.src===src),chosen),route);
+        assert.equal(await page.locator('link[rel=icon][data-site-icon]').evaluate(node=>node.href),chosen);
+      }
+      assert.equal(await page.locator('#icons [aria-pressed=true]').getAttribute('data-icon'),selected);
+      assert.deepEqual(await page.evaluate(key=>[Object.keys(localStorage),localStorage.getItem(key)],iconPreference),[[iconPreference],selected]);
+      await page.locator('#reset-preview').click();
+      assert.equal(await page.evaluate(key=>localStorage.getItem(key),iconPreference),null);
+      await go(page,'licenses.html');
+      assert(await page.locator(siteIcon).evaluateAll((nodes,src)=>nodes.length>0&&nodes.every(node=>node.src!==src),chosen));
+      await go(page);
+      assert.notEqual(await page.locator('#icons [aria-pressed=true]').getAttribute('data-icon'),selected);
+    });
+    await check(engine + ': changing icons works with browser storage blocked',async()=>{
+      const {context,page} = await newPage(activeBrowser);
+      try {
+        await page.addInitScript(()=>{
+          Object.defineProperty(window,'localStorage',{get(){ throw new DOMException('Storage disabled','SecurityError'); }});
+        });
+        await go(page);
+        const icon = page.locator('#icons [data-icon]').nth(1);
+        await icon.click();
+        const expected = new URL(`assets/${await icon.getAttribute('data-icon')}.png`,base).href;
+        assert(await page.locator(siteIcon).evaluateAll((nodes,src)=>nodes.length>0&&nodes.every(node=>node.src===src),expected));
+        await page.locator('#reset-preview').click();
+        assert.equal(await page.locator('#icon-name').innerText(),'Prism Jumpgate');
+      } finally { await context.close(); }
+    });
+    await check(engine + ': an unrecognized stored icon resets to the approved default without requesting that URL',async()=>{
+      const {context,page} = await newPage(activeBrowser);
+      try {
+        await go(page,'privacy.html');
+        await page.evaluate(key=>localStorage.setItem(key,'https://example.invalid/unknown.png'),iconPreference);
+        await page.reload({waitUntil:'networkidle'});
+        const url = new URL('assets/prism.png',base).href;
+        assert(await page.locator(siteIcon).evaluateAll((nodes,src)=>nodes.length>0&&nodes.every(node=>node.src===src),url));
+        await go(page);
+        assert.equal(await page.locator('#icon-name').innerText(),'Prism Jumpgate');
+      } finally { await context.close(); }
     });
     await check(engine + ': rapid changes remain responsive and keyboard focus is visible',async()=>{
       for(const theme of ['ion','ember','bloom','afterhours','bloom']) await page.locator(`[data-theme=${theme}]`).click();
@@ -300,10 +337,10 @@ async function capture(page, name, selector) {
       await capture(page,engine+'-keyboard-focus','#themes');
       await page.locator('#reset-preview').click();
     });
-    await check(engine + ': reduced motion cancels movement',async()=>{
+    await check(engine + ': reduced motion disables transitions',async()=>{
       await page.emulateMedia({reducedMotion:'reduce'});
-      await page.locator('#demo-teleport').click();
-      assert.equal(await page.locator('.demo-dot').evaluate(node=>getComputedStyle(node).transitionDuration),'0s');
+      await page.locator('#phone [data-place=gardens]').click();
+      assert.equal(await page.locator('#tray-title').innerText(),'Garden Gate');
       assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).scrollBehavior),'auto');
       await page.locator('[data-theme=ion]').click();
       assert.equal(await page.evaluate(()=>document.getAnimations().length),0);
@@ -338,7 +375,33 @@ async function capture(page, name, selector) {
       assert.equal(await page.locator('#studio-slot #studio-body').count(),1);
     });
     await context.close();
-    for(const width of [1440,320]) for(const route of ['index.html','guide.html','privacy.html','404.html']) {
+    await check(engine + ': setup steps and supporting pages share functional navigation',async()=>{
+      const {context,page} = await newPage(activeBrowser,{viewport:{width:1440,height:900}});
+      try {
+        await go(page);
+        const positions = await page.locator('#pricing .plan-card').evaluateAll(cards=>
+          cards.map(card=>[card.offsetLeft,card.offsetTop])
+        );
+        assert.equal(positions.length,3);
+        assert(positions.every(([x,y],index)=>y===positions[0][1]&&(!index||x>positions[index-1][0])),
+          'The three cards should form a row with Elsepin at the right');
+        if (engine === 'chromium') await capture(page,'pricing-desktop','#pricing');
+        const setup = page.locator('#setup');
+        assert.doesNotMatch(await setup.innerText(),/Back up an existing installation/i);
+        await setup.getByRole('link',{name:/setup guide/i}).click();
+        assert.match(await page.title(),/Setup guide/);
+        assert.match(await page.locator('#install').innerText(),/FlareStore/i);
+        assert(await page.locator('#check-connection').isVisible());
+        await page.locator('footer').getByRole('link',{name:'Website privacy'}).click();
+        assert.match(await page.title(),/privacy/i);
+        await page.locator('footer').getByRole('link',{name:'Licenses & credits'}).click();
+        assert(await page.locator('main a[href$="licenses.txt"]').count());
+        await page.locator('header').getByRole('link',{name:'Inside the app'}).click();
+        assert.equal(new URL(page.url()).hash,'#experience');
+        assert(await page.locator('#experience').isVisible());
+      } finally { await context.close(); }
+    });
+    for(const width of [1440,320]) for(const route of ['index.html', ...documentRoutes]) {
       await check(`${engine}: ${route} ${width}px layout and accessibility`,async()=>{
         const {context,page}=await newPage(activeBrowser,{viewport:{width,height:1000}});
         try {
@@ -373,7 +436,7 @@ async function capture(page, name, selector) {
         await photo.locator('.photo-close').click();
         assert.equal(await photo.evaluate(element => element.open), false);
         await page.locator('#navigation a[href="guide.html"]').click();
-        assert.match(await page.title(),/Get started/);
+        assert.match(await page.title(),/Setup guide/);
       }
       finally { await context.close(); }
     });
@@ -381,8 +444,11 @@ async function capture(page, name, selector) {
       const {context,page}=await newPage(activeBrowser,{viewport:{width:320,height:800}});
       try {
         await page.route('**/catalog.js',route=>route.fulfill({status:200,body:'/* intentionally missing catalog */',contentType:'text/javascript'}));
-        await go(page); assert.match(await page.locator('#mode-help').innerText(),/could not load/);
-        assert(await page.locator('#demo-teleport').isDisabled()); await page.getByRole('button',{name:'Menu',exact:true}).click(); assert(await page.locator('#navigation').isVisible());
+        await go(page);
+        assert.match(await page.locator('#studio-status').innerText(),/could not load|unavailable/i);
+        assert(await page.locator('#phone [data-place=waterfront]').isDisabled());
+        await page.getByRole('button',{name:'Menu',exact:true}).click();
+        assert(await page.locator('#navigation').isVisible());
       } finally { await context.close(); }
     });
     if(engine==='chromium') {

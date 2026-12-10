@@ -20,7 +20,7 @@ SPEC.loader.exec_module(builder)
 class Page(HTMLParser):
     def __init__(self, content):
         super().__init__()
-        self.ids, self.links = set(), []
+        self.ids, self.links, self.brand_marks = set(), [], []
         self.feed(content)
 
     def handle_starttag(self, tag, attrs):
@@ -29,6 +29,8 @@ class Page(HTMLParser):
             if attributes['id'] in self.ids:
                 raise AssertionError('Duplicate ID: ' + attributes['id'])
             self.ids.add(attributes['id'])
+        if 'data-site-icon' in attributes:
+            self.brand_marks.append((tag, attributes.get('src') or attributes.get('href')))
         for key in ('href', 'src'):
             if key in attributes:
                 self.links.append(attributes[key])
@@ -135,6 +137,19 @@ class WebsiteExportTests(unittest.TestCase):
         css = (self.out / 'styles.css').read_text()
         for target in re.findall(r"url\('([^']+)'\)", css):
             self.assertTrue((self.out / target).is_file())
+
+    def test_pages_share_local_branding_and_support_links(self):
+        self.build()
+        for name in ('index.html', 'guide.html', 'privacy.html', 'licenses.html', '404.html'):
+            page = Page((self.out / name).read_text(encoding='utf-8'))
+            fallback_tags = {tag for tag, source in page.brand_marks
+                             if source and source.lstrip('/') == 'assets/prism.png'}
+            self.assertEqual(fallback_tags, {'img', 'link'}, name)
+            links = {href.lstrip('/') for href in page.links}
+            for shared in ('catalog.js', 'site-icon.js', 'styles.css', 'guide.html', 'privacy.html', 'licenses.html'):
+                self.assertIn(shared, links, name)
+        page = Page((self.out / 'licenses.html').read_text(encoding='utf-8'))
+        self.assertIn('licenses.txt', {href.lstrip('/') for href in page.links})
 
     def test_required_licenses_and_approved_icon_pixels_are_preserved(self):
         self.build()

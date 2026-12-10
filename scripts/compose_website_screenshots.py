@@ -11,6 +11,7 @@ ASSETS = {
     "route": ("guided-13-prepared-route.png", "#808a86", "#242c2a"),
     "library": ("guided-10-library-saved.png", "#8c919b", "#262a33"),
     "planner": ("guided-12-planner.png", "#988d94", "#30282e"),
+    "active-route": ("guided-11-active-route.png", "#7a899f", "#222a39"),
 }
 
 TEMPLATE = """<!doctype html>
@@ -84,7 +85,7 @@ def render(browser, page, source, output, size):
 
 def main():
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, help="Folder containing the three original guided PNG captures")
+    parser.add_argument("source", type=Path, help="Folder containing the original guided PNG captures")
     parser.add_argument("--output", type=Path, default=ROOT / "website/public/screenshots")
     args = parser.parse_args()
     for filename, _, _ in ASSETS.values():

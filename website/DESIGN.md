@@ -121,7 +121,7 @@ components:
 
 Two iPhone screens sit on black over subdued map linework. The main action uses Bloom pink, and the approved Prism artwork identifies Elsepin. Sora headlines give the website a geometric, open character while Manrope carries readable instructions and compact controls. The direction is taken from `DIRECTION.md`, not from a catalog seed or an inferred standing preference.
 
-This system belongs only to `website/`: its homepage, guide, privacy page, and error page. It does not replace the repository's native design system. The hero and gallery use documented native simulator captures. The appearance studio is a web illustration with eight source-derived themes, thirteen approved icons and rounded preview typography. Bloom, solid surfaces, and Prism Jumpgate are the illustrated defaults. The website itself remains dark independently of the illustrated device setting.
+This system belongs only to `website/`: its homepage, guide, privacy page, credits, and error page. It does not replace the repository's native design system. The hero and gallery use documented native simulator captures. The appearance studio is a web illustration with eight source-derived themes, thirteen approved icons and rounded preview typography. Bloom, glass, and Prism Jumpgate are the illustrated defaults. The website itself remains dark independently of the illustrated device setting.
 
 **Key Characteristics:**
 
@@ -174,7 +174,7 @@ Both fonts are served locally with their SIL licenses. The pairing is geometric 
 
 The normative role values are in the frontmatter. Display is reserved for the hero and document title; headline serves section headings; title serves short feature and setup headings; body carries prose; label describes the main action treatment. Component labels may use smaller observed sizes rather than forcing every control into one size.
 
-The hero pairs a two-line Sora heading with a compact product description. The comparison uses feature rows with Elsepin in the center of three app columns. At phone widths each row shows the feature followed by labeled vendor values, and enlarged text can stack each vendor above its value. Document prose stays within 70 characters per line.
+The comparison places three plan cards in reading order. Vanish Mobile and Ghost Me show annual prices. Elsepin has a highlighted right-hand card with its icon, free price and a checklist of included tools. The cards stack in the same order on phones.
 
 ## Layout
 
@@ -208,9 +208,9 @@ Fine-pointer hover changes the primary fill to white, adds mint to text links, a
 
 ### Appearance choices and fields
 
-Theme buttons show three palette swatches and a name; `aria-pressed` reports selection. Thirteen approved icon choices have independent selection and accessible names. Native selects choose Solid/Glass and the simulated device appearance. The latter is enabled only for Glacier, which follows the device; other themes own their light/dark appearance. Help text states that distinction.
+Palette and icon buttons have accessible names and expose selection with `aria-pressed`. Glacier follows the browser’s color scheme. The other palettes retain their native appearance. The phone uses glass by default.
 
-There is no functional text-search input on the website. The search-like field inside the phone is an illustration. Do not document it as a real location-search form. Preview choices remain in memory and reset on reload. Reset restores Bloom, Solid, Prism Jumpgate, the Map screen, and Waterfront.
+The search field and place summary inside the phone illustrate the selected sample place. Only the icon persists across pages. Reset restores Bloom, Prism Jumpgate, the Map tab and Waterfront.
 
 ### Navigation
 
@@ -218,9 +218,9 @@ The wide header combines the approved app icon, lowercase wordmark, section link
 
 ### Native captures and illustrated phone
 
-The hero link opens the native route capture. Two gallery links open the Library and planner captures. The developer capture inventory identifies source and test data. Decorative map layers are hidden from assistive technology. Browsers with CSS view timelines move the gallery images gently into position as they enter view. Reduced motion keeps the images still.
+The hero opens a prepared route. The gallery shows the route map, planner, active trip and Library in individually expandable photos. Each closes in place with its own control or Escape.
 
-The phone offers Map, Library, and Settings illustrations, three selectable example pins, and a simulated teleport/stop control. Selection is expressed through text and `aria-pressed`, with status announcements for changes. The teleport dot has a (450ms) transform transition; it is removed by reduced motion and the keyboard-input treatment. Captions identify the preview as a development-design illustration that does not change location.
+The illustrated phone has working Map, Library and Settings tabs. Three sample pins update the current place card. The studio announces selection changes and shares the chosen icon with site branding.
 
 ### Preview dialog
 
@@ -237,7 +237,7 @@ Setup is an ordered list with mint numerals and dividers. FAQ uses native disclo
 ### Do:
 
 - **Do** keep website tokens separate from source-derived native preview palettes.
-- **Do** preserve approved icon artwork and the Bloom, Solid, Prism Jumpgate reset state.
+- **Do** preserve approved icon artwork and the Bloom and Prism Jumpgate reset state.
 - **Do** keep map content behind glass and provide opaque, reduced-motion, and forced-colors presentations.
 - **Do** preserve native scrolling, keyboard focus, dialog state, and narrow or enlarged-text layouts.
 - **Do** label the illustrated preview and distinguish development design from the public release.

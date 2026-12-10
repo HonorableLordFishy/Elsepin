@@ -27,7 +27,7 @@ action that visibly works. This supersedes preserving the old website's look.
 
 ## Evidence
 
-The hero and gallery show a prepared route, saved places and route planner from the guided native capture run. The developer inventory records capture provenance. See [capture provenance](SCREENSHOTS.md). The separate appearance studio is an interactive illustration. Public download links use `release.json`. See [source inventory](README.md#product-truth).
+The hero and gallery show a prepared route, saved places, active trip and route planner from the guided native capture run. The developer inventory records capture provenance. See [capture provenance](SCREENSHOTS.md). The separate appearance studio is an interactive illustration. Public download links use `release.json`. See [source inventory](README.md#product-truth).
 
 ## Open decisions
 

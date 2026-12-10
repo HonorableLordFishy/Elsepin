@@ -26,8 +26,8 @@ DETAILS = {
     'titanium': 'Platinum details on a grounded ink canvas.',
 }
 FONT_FILES = ['manrope.ttf', 'sora.ttf', 'manrope-OFL.txt', 'sora-OFL.txt']
-SCREENSHOT_FILES = ['route.webp', 'library.webp', 'planner.webp']
-PUBLIC_FILES = ['index.html', 'styles.css', 'app.js', 'liquid-glass.js', 'guide.html', 'privacy.html', '404.html', 'robots.txt', 'healthz', 'symbols.svg', 'city-map.svg']
+SCREENSHOT_FILES = ['route.webp', 'library.webp', 'planner.webp', 'active-route.webp']
+PUBLIC_FILES = ['index.html', 'styles.css', 'app.js', 'site-icon.js', 'liquid-glass.js', 'guide.html', 'privacy.html', 'licenses.html', '404.html', 'robots.txt', 'healthz', 'symbols.svg', 'city-map.svg']
 
 
 def catalog():

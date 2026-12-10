@@ -1,7 +1,7 @@
 # Elsepin website
 
 Static HTML, CSS, JavaScript, and a standard-library Python builder. No runtime
-package dependencies, analytics, account forms, or location requests. The homepage shows a prepared route, saved-place library and route planner from the iPhone
+package dependencies, analytics, account forms, or location requests. The homepage shows a prepared route, active trip, saved-place library and route planner from the iPhone
 simulator. The surrounding coastline is original artwork. The appearance studio
 uses an interactive phone illustration, the approved app icons and eight native palettes.
 
@@ -36,19 +36,12 @@ contains unexpected files, move that export aside for inspection and rebuild.
   Recheck the official public release before publishing. A successful CI artifact
   is not approval to call a build a public release.
 
-- The hero and gallery use [three documented native simulator captures](SCREENSHOTS.md).
+- The hero and gallery use [four documented native simulator captures](SCREENSHOTS.md).
   The developer inventory identifies synthetic test data. Original capture names, checksums and
   the source workflow are recorded with the composition instructions.
-- Elsepin is free and requires no Elsepin account. The feature table compares daily
-  iPhone use with Vanish Mobile and GeoPort for iOS, including setup, free limits
-  and the actual billing interval. Recheck the dated publisher sources before
-  changing these claims. Third-party signing costs depend on the service.
-  [Comparison sources](VERIFICATION.md#guided-product-screens-and-landing-page)
+- The cards compare Vanish Mobile, Ghost Me and Elsepin using the vendors’ published prices and features. They distinguish phone controls after setup from Ghost Me’s desktop controls. [Comparison sources](VERIFICATION.md#guided-product-screens-and-landing-page)
 
-The studio's Device appearance control simulates a device setting for Glacier;
-other themes own their appearance, matching the app. All selections exist in page
-memory and reset on reload. Preview teleport never accesses geolocation or a
-location engine. App capabilities still depend on signing and pairing.
+The studio previews the eight native palettes and thirteen approved icons. Glacier follows the browser’s color scheme. A passive place card reflects the selected sample pin. The chosen icon is saved in local storage and appears throughout the site. Reset restores Prism Jumpgate and clears the saved choice. The other preview settings last for the visit.
 
 ## Source map and typography
 
@@ -60,8 +53,9 @@ location engine. App capabilities still depend on signing and pairing.
 - `public/app.js`: shared navigation, hero lens initialization and a native
   preview dialog. The same studio node moves into the dialog and returns when
   closed, preserving all choices and restoring focus/scroll position.
+- `public/site-icon.js`: validated, local-only icon preference shared across website pages.
 - `public/symbols.svg`: authored SVG control symbols; approved app icons are separate.
-- `public/guide.html`, `privacy.html`, `404.html`: complete supporting pages.
+- `public/guide.html`, `privacy.html`, `licenses.html`, `404.html`: complete supporting pages.
 - `public/fonts/`: locally served Manrope and Sora, with their
   complete SIL licenses. Original files came from Google Fonts' `ofl/manrope` and
   `ofl/sora` directories. No external font requests at runtime.
@@ -72,7 +66,7 @@ location engine. App capabilities still depend on signing and pairing.
   replacement direction, and the built website's design system.
 
 The gallery uses ordinary scrolling. Browsers that support CSS view timelines
-can gently move the two gallery images into position as they enter the viewport.
+can gently move the gallery images into position as they enter the viewport.
 Reduced motion keeps them still. Reduced transparency gives the hero screenshot
 control a solid surface. Each photo enlarges inside its card, with a visible
 Close preview control. Native disclosures also open and close with JavaScript disabled.
@@ -105,8 +99,8 @@ ignored evidence directory. The verified run used Playwright 1.65.1 and axe-core
 through `@axe-core/playwright`. These tools are not site dependencies or exports.
 
 The browser suite covers both Chromium and WebKit: preview open/close and focus
-restoration, opening all three native captures, WebGL fallback, selectable map pins, every theme/icon, surfaces,
-Glacier device modes, all screens, simulated actions, reset, repeated input,
+restoration, opening the native captures, WebGL fallback, selectable map pins, every theme and icon,
+Glacier’s system appearance, all screens, icon persistence, reset, repeated input,
 keyboard navigation, reduced motion, 320/1440px layouts, 200% text, all pages,
 missing catalog, JavaScript disabled, and request/storage observations. Chromium
 also runs axe accessibility scans and a forced-colors check. Actual iPhone Safari,

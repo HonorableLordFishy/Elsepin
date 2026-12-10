@@ -1,5 +1,9 @@
 # Current work
 
+## Website comparison and appearance · 10 December 2026
+
+The website now compares Vanish Mobile, Ghost Me, and Elsepin using their published prices and documented features. Its Appearance studio shares one local icon preference across the landing page, guide, privacy page, and credits. Four native captures show the map, planner, active trip, and Library. The setup guide includes FlareStore installation from iPhone and a desktop signing option. [Website verification](../website/VERIFICATION.md)
+
 ## Private build 115 and live appearance studio · 10 December 2026
 
 Build 115 replaces the first-run explanatory copy with two short questions and a dedicated nine-feature comparison of Vanish Mobile, Elsepin and GeoPort for iOS. The empty Library shows full-width Find a place and Create a route actions. Category dividers sit between the cells. The private iPhone package uses native source `32cbc14`. Both arm64 executables have encryption ID zero. The owner’s private GitHub Actions workflow retains the raw IPA for seven days. [Private IPA](https://github.com/N3moStudio/Elsepin/actions/runs/48661331968/artifacts/16461689928)
