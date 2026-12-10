@@ -19,11 +19,11 @@ The renderer places each capture within a graphite device frame and exports a tr
 
 ## Verified capture
 
-[GitHub Actions run 48648656378](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48648656378) used app source `bc48b74203b22d6fea3a59ea843851aeba96859f`. Original capture SHA-256 values follow.
+[GitHub Actions run 48661815160](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48661815160) captured build 115 on iOS 26.5. All three captures are from this run. The Library capture includes the corrected category dividers. Original capture SHA-256 values follow.
 
-- `guided-10-library-saved.png` · `66bcc80b0c1c1da9904abe5ed78cc1b3bcf40e7a1eafbb29cd07f2b93795ee43`
-- `guided-12-planner.png` · `1315e04baa410bed7cb3e0f1a94e56f7541cc807d688861756bb1131e8e927c1`
-- `guided-13-prepared-route.png` · `254d28fad57af01bdec9bd98d2302ba2fe0432fdfa69321c32ef83060c5d41e1`
+- `guided-10-library-saved.png` · `629f7d84121a5fd510c7d1cd81e2ecf9632ad8531f93575fc573f1190d8768fd`
+- `guided-12-planner.png` · `2c1998992718b42166776450360c05468c5203f0645cd6acb35d799de2342e65`
+- `guided-13-prepared-route.png` · `c90de896466176713ad31339941cf0adf1710d22c4382f8426d3e2327b8bd703`
 
 ## App Store and GitHub exports
 
