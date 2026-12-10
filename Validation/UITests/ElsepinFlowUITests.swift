@@ -189,13 +189,12 @@ final class ElsepinFlowUITests: XCTestCase {
     // Check the delivered pixels. Asking XCTest to find a nonexistent AX node
     // during simulator startup can time out before the first screen appears.
     private func assertNoDiagnosticBanner(in screenshot: XCUIScreenshot) {
-        guard let capture = CIImage(image: screenshot.image) else {
+        guard let image = CIImage(image: screenshot.image) else {
             XCTFail("Could not check the screenshot for a diagnostic banner.")
             return
         }
-        let scale = 400 / capture.extent.width
-        let image = capture.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        let width = 168  // Center 42% of the normalized 400-point image.
+        let screenWidth = Double(image.extent.width)
+        let width = Int(screenWidth * 0.42)
         let height = Int(ceil(image.extent.height * 0.16))
         let bounds = CGRect(x: image.extent.midX - CGFloat(width) / 2,
                             y: image.extent.maxY - CGFloat(height),
@@ -215,10 +214,11 @@ final class ElsepinFlowUITests: XCTestCase {
                 }
             }
             let span = last - first
-            let centered = abs(first + last - width) < 10
-            let matches = centered && (85...135).contains(span) && Double(yellow) > Double(span) * 0.34
+            let centered = Double(abs(first + last - width)) < screenWidth * 0.025
+            let spanMatches = Double(span) > screenWidth * 0.21 && Double(span) < screenWidth * 0.34
+            let matches = centered && spanMatches && Double(yellow) > Double(span) * 0.34
             bannerRows = matches ? bannerRows + 1 : 0
-            if bannerRows >= 8 {
+            if bannerRows >= Int((screenWidth * 0.02).rounded()) {
                 XCTFail("The yellow simulator diagnostic banner is visible in the product screenshot.")
                 return
             }
