@@ -2,7 +2,11 @@
 
 Development repository for Elsepin, the continuation of Shift.
 
-**Development closeout: 2.6.1 (105) on `codex/elsepin-closeout`.** Start with this branch for the moving map, camera controls and setup recovery. The [build record](docs/BUILD-HISTORY.md) identifies the previous delivered IPA and its checksum. The [current handoff](docs/CURRENT-WORK.md) lists the remaining phone checks.
+![Preview your route, plan every stop, and save your places in Elsepin](screenshots/github-screenshot-strip.jpg)
+
+[Download the full-size iPhone screenshots](screenshots/)
+
+This branch contains the guided welcome, Library and Settings redesign for Elsepin 2.6.1. You can replay the welcome guide from Settings. [Native validation](https://github.com/HonorableLordFishy/Elsepin/actions/workflows/validate-native.yml?query=branch%3Acodex%2Fguided-first-run-114) · [Build history](docs/BUILD-HISTORY.md)
 
 **Public release: [2.6.1 (89)](https://github.com/N3moStudio/Elsepin-Releases/releases/tag/v2.6.1).** Build 89 uses the official update channel with build 88's features and fixes. Prism Jumpgate remains the primary icon; the app has eight themes and thirteen icon choices.
 

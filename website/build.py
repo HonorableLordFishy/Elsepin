@@ -26,7 +26,8 @@ DETAILS = {
     'titanium': 'Platinum details on a grounded ink canvas.',
 }
 FONT_FILES = ['manrope.ttf', 'sora.ttf', 'manrope-OFL.txt', 'sora-OFL.txt']
-PUBLIC_FILES = ['index.html', 'styles.css', 'app.js', 'guide.html', 'privacy.html', '404.html', 'robots.txt', 'healthz', 'symbols.svg', 'city-map.svg']
+SCREENSHOT_FILES = ['route.webp', 'library.webp', 'planner.webp']
+PUBLIC_FILES = ['index.html', 'styles.css', 'app.js', 'liquid-glass.js', 'guide.html', 'privacy.html', '404.html', 'robots.txt', 'healthz', 'symbols.svg', 'city-map.svg']
 
 
 def catalog():
@@ -73,6 +74,7 @@ def build():
     allowed = {Path(name) for name in PUBLIC_FILES + ['catalog.js', 'licenses.txt']}
     allowed |= {Path('fonts') / name for name in FONT_FILES}
     allowed |= {Path('assets') / (icon['id'] + '.png') for icon in data['icons']}
+    allowed |= {Path('screenshots') / name for name in SCREENSHOT_FILES}
     allowed.add(Path('assets/prism.png'))
     if OUT.is_symlink():
         raise ValueError('The site output must not be a symbolic link.')
@@ -91,6 +93,9 @@ def build():
                 content = content.replace('{{' + key + '}}', html.escape(value, quote=True))
             assert '{{' not in content, f'Unresolved page token in {name}'
         (OUT / name).write_text(content, encoding='utf-8')
+    (OUT / 'screenshots').mkdir(exist_ok=True)
+    for name in SCREENSHOT_FILES:
+        shutil.copyfile(PUBLIC / 'screenshots' / name, OUT / 'screenshots' / name)
     (OUT / 'fonts').mkdir(exist_ok=True)
     for name in FONT_FILES:
         shutil.copyfile(PUBLIC / 'fonts' / name, OUT / 'fonts' / name)

@@ -1,9 +1,9 @@
 # Elsepin website
 
 Static HTML, CSS, JavaScript, and a standard-library Python builder. No runtime
-package dependencies, analytics, account forms, or location requests. The approved
-artwork and eight native palettes are reused; the maps and phone are explicitly
-illustrations of the development app.
+package dependencies, analytics, account forms, or location requests. The homepage shows a prepared route, saved-place library and route planner from the iPhone
+simulator. The surrounding coastline is original artwork. The appearance studio
+uses an interactive phone illustration, the approved app icons and eight native palettes.
 
 ## Build and preview
 
@@ -32,9 +32,16 @@ contains unexpected files, move that export aside for inspection and rebuild.
   Prism Jumpgate. PNG files are copied byte-for-byte.
 - `Brand/product.json`: current development inventory, aligned with `project.yml`.
 - `website/release.json`: separately verified **public** release metadata. The
-  snapshot records public 2.6.1 build 89. The 2.6.1 build 108 source belongs to the development inventory.
+  snapshot records public 2.6.1 build 89. The [capture inventory](SCREENSHOTS.md) identifies the development revision shown in the gallery.
   Recheck the official public release before publishing. A successful CI artifact
   is not approval to call a build a public release.
+
+- The hero and gallery use [three documented native simulator captures](SCREENSHOTS.md).
+  The developer inventory identifies synthetic test data. Original capture names, checksums and
+  the source workflow are recorded with the composition instructions.
+- Elsepin is free and requires no Elsepin account. The pricing comparison links to
+  each vendor’s US store and dates the observation. Check those sources again
+  before changing the comparison. Third-party signing costs depend on the service.
 
 The studio's Device appearance control simulates a device setting for Glacier;
 other themes own their appearance, matching the app. All selections exist in page
@@ -43,11 +50,12 @@ location engine. App capabilities still depend on signing and pairing.
 
 ## Source map and typography
 
-- `public/index.html`: homepage, features, appearance studio, setup and FAQ.
-- `public/styles.css`: deep-blue map composition, glass controls, responsive
+- `public/index.html`: native screenshot hero and gallery, pricing comparison, appearance studio, setup and FAQ.
+- `public/styles.css`: black landing canvas, native product photography, glass controls, responsive
   layout, enlarged-text adaptations, and accessibility media queries.
 - `public/city-map.svg`: original illustrated city diagram, with no external tiles.
-- `public/app.js`: shared navigation, scroll-linked map chapters, and a native
+- `public/liquid-glass.js`: standalone optical renderer for the illustrated map behind the hero screenshot link.
+- `public/app.js`: shared navigation, hero lens initialization and a native
   preview dialog. The same studio node moves into the dialog and returns when
   closed, preserving all choices and restoring focus/scroll position.
 - `public/symbols.svg`: authored SVG control symbols; approved app icons are separate.
@@ -61,13 +69,13 @@ location engine. App capabilities still depend on signing and pairing.
 - `PRODUCT.md`, `DIRECTION.md`, `DESIGN.md`: scoped product facts, the owner's
   replacement direction, and the built website's design system.
 
-The three story chapters use normal page scrolling. A passive listener requests
-at most one animation frame while the hero/story is visible; no idle animation
-loop runs. Reduced motion gives a static presentation. Reduced transparency uses
-opaque panels, including on this Windows computer where that preference is on.
-Glass surfaces are visible when the system allows transparency. The preview uses
-three selectable example pins, a simulated teleport/stop action, and Map/Library/
-Settings illustrations. It never changes the visitor's real location.
+The gallery uses ordinary scrolling. Browsers that support CSS view timelines
+can gently move the two gallery images into position as they enter the viewport.
+Reduced motion keeps them still. Reduced transparency gives the hero screenshot
+link a solid surface. The actual screenshot images, full-size image links,
+vendor sources, setup and release links remain available without the renderer or
+JavaScript. The interactive studio's three sample pins, Map, Library and
+Settings screens are illustrations. All actions stay on the page.
 
 Explicit `tabindex="0"` on links retains DOM order while making links reachable
 under WebKit's restrictive default keyboard settings. Skip links target a main
@@ -95,7 +103,7 @@ ignored evidence directory. The verified run used Playwright 1.65.1 and axe-core
 through `@axe-core/playwright`. These tools are not site dependencies or exports.
 
 The browser suite covers both Chromium and WebKit: preview open/close and focus
-restoration, scroll chapters, selectable map pins, every theme/icon, surfaces,
+restoration, opening all three native captures, WebGL fallback, selectable map pins, every theme/icon, surfaces,
 Glacier device modes, all screens, simulated actions, reset, repeated input,
 keyboard navigation, reduced motion, 320/1440px layouts, 200% text, all pages,
 missing catalog, JavaScript disabled, and request/storage observations. Chromium

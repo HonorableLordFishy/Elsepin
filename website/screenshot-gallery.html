@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Elsepin screenshot gallery</title>
+<style>
+  @font-face { font-family: Sora; src: url("public/fonts/sora.ttf") format("truetype"); font-weight: 100 800; }
+  * { box-sizing: border-box; }
+  html, body, main { margin: 0; width: 3960px; height: 2868px; overflow: hidden; background: #000; }
+  main { position: relative; color: #fff; font-family: Sora, system-ui, sans-serif; }
+  #ribbon { position: absolute; inset: 0; }
+  article { position: absolute; top: 0; width: 1320px; height: 2868px; overflow: hidden; }
+  .route { left: 0; --angle: -5.8deg; --yaw: 14deg; --pitch: 1.5deg; --x: 193px; --top: 666px; }
+  .planner { left: 1320px; --angle: 1deg; --yaw: -1deg; --pitch: 0deg; --x: 167px; --top: 653px; }
+  .library { left: 2640px; --angle: 5.8deg; --yaw: -14deg; --pitch: 1.5deg; --x: 143px; --top: 666px; }
+  h1 { position: absolute; top: 118px; left: 94px; margin: 0; font-size: 139px; font-weight: 590; line-height: 1.045; letter-spacing: -8px; }
+  .device {
+    position: absolute; left: var(--x); top: var(--top); width: 984px; padding: 13px;
+    border-radius: 134px; background: linear-gradient(128deg,#f1f0f3 0%,#56575f 8%,#17171c 21%,#2c2d33 46%,#81828a 77%,#bcbac1 89%,#23242a 100%);
+    box-shadow: -4px 5px 0 #29272f, -7px 8px 0 #56535c, -10px 11px 0 #17161b, 0 2px 3px #d3c8d180, 10px 13px 35px #000c;
+    transform: perspective(2850px) rotateY(var(--yaw)) rotateX(var(--pitch)) rotateZ(var(--angle));
+  }
+  .library .device { box-shadow: 4px 5px 0 #29272f, 7px 8px 0 #56535c, 10px 11px 0 #17161b, 0 2px 3px #d3c8d180, -10px 13px 35px #000c; }
+  .glass { padding: 10px; background: #070708; border-radius: 122px; }
+  .glass img { display: block; width: 100%; height: auto; border-radius: 112px; }
+  .button { position: absolute; width: 6px; background: #55535c; border: 1px solid #85808b; border-radius: 3px; }
+  .sleep { right: -3px; top: 28%; height: 8%; }
+  .volume { left: -3px; top: 24%; height: 5.3%; box-shadow: 0 129px 0 #55535c; }
+</style>
+<main>
+  <canvas id="ribbon" width="3960" height="2868" aria-hidden="true"></canvas>
+  <article class="route"><h1>Preview your<br>route.</h1></article>
+  <article class="planner"><h1>Plan every<br>stop.</h1></article>
+  <article class="library"><h1>Save your<br>places.</h1></article>
+</main>
+<script>
+  // Each panel is a crop of the same studio-lit 3D ribbon. Geometry, normals
+  // and lighting stay in gallery coordinates so the folds join at both seams.
+  const canvas = document.querySelector('#ribbon');
+  const gl = canvas.getContext('webgl2', {
+    alpha: false, antialias: true, depth: true, preserveDrawingBuffer: true
+  });
+  if (!gl) throw new Error('The gallery renderer requires WebGL2.');
+  const vertex = `#version 300 es
+    in vec3 position, normal;
+    in vec2 uv;
+    out vec3 n;
+    out vec2 fiber;
+    void main() {
+      n = normal;
+      fiber = uv;
+      gl_Position = vec4(position.x / 1980.0 - 1.0, 1.0 - position.y / 1434.0, -position.z / 900.0, 1.0);
+    }`;
+  const fragment = `#version 300 es
+    precision highp float;
+    in vec3 n;
+    in vec2 fiber;
+    out vec4 pixel;
+    float softbox(vec3 r, vec3 axis, vec3 up, vec2 extent) {
+      vec3 center = normalize(axis);
+      vec3 right = normalize(cross(center, up));
+      vec3 vertical = cross(right, center);
+      float facing = dot(center,r);
+      vec2 local = abs(vec2(dot(right,r),dot(vertical,r))) / max(facing, .01);
+      return (1.0-smoothstep(.7,1.3, max(local.x/extent.x,local.y/extent.y))) * smoothstep(.0,.2,facing);
+    }
+    void main(){
+      vec3 normal = normalize(n);
+      if (normal.z < 0.) normal = -normal;
+      vec3 reflectDir = reflect(vec3(0.,0.,-1.), normal);
+      float copper = .5 + .5*sin(fiber.x*15.-.6 + normal.x*.8);
+      vec3 pigment = mix(vec3(.41,.24,.85),vec3(.96,.32,.53),copper);
+      float broad = .5+.5*dot(normal,normalize(vec3(-.65,-.55,.6)));
+      vec3 color = pigment*(.16+.47*broad*broad);
+      color += pigment*.29*softbox(reflectDir,vec3(.25,-.3,1.),vec3(.85,.15,0.),vec2(.68,.40));
+      color += mix(vec3(.80,.68,1.),vec3(1.,.78,.90),copper)*.85*
+        softbox(reflectDir,vec3(-.68,-.58,.65),vec3(-.6,.95,.1),vec2(.17,1.75));
+      color += vec3(.73,.55,.95)*.55*softbox(reflectDir,vec3(.82,.25,.30),vec3(-.1,.85,.24),vec2(.14,1.4));
+      color += vec3(.65,.45,.79)*.37*pow(1.-max(0.,normal.z),3.);
+      float rolledEdge = pow(abs(cos(6.2831853*fiber.y)),32.);
+      color += mix(vec3(.46,.38,.78),vec3(.74,.43,.56),copper)*rolledEdge*(.18+.6*broad);
+      pixel = vec4(color,1.);
+    }`;
+  function programFor(vertex, fragment) {
+    const program = gl.createProgram();
+    for (const [stage, code] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
+      const shader = gl.createShader(stage);
+      gl.shaderSource(shader,code); gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(program,shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    return program;
+  }
+  const program = programFor(vertex,fragment);
+  gl.useProgram(program);
+  const points = [
+    [-420,1560,-120],[-65,1440,20],[210,1080,40],[490,695,-30],[765,602,-50],[1040,820,50],
+    [1260,1250,80],[1390,1320,100],[1500,993,25],[1600,685,-80],[1860,565,-90],[2140,725,10],
+    [2300,1050,70],[2490,1220,80],[2670,1015,35],[2875,680,-65],[3170,570,-60],[3415,755,45],
+    [3590,1095,120],[3805,1265,85],[4110,1065,0],[4390,910,-60]
+  ];
+  function path(t) {
+    const value=t*(points.length-1), i=Math.max(0,Math.min(points.length-2,Math.floor(value))), q=value-i;
+    const at=(di,k)=>points[Math.max(0,Math.min(points.length-1,i+di))][k];
+    return [0,1,2].map(k=>.5*((2*at(0,k))+(-at(-1,k)+at(1,k))*q+
+      (2*at(-1,k)-5*at(0,k)+4*at(1,k)-at(2,k))*q*q+
+      (-at(-1,k)+3*at(0,k)-3*at(1,k)+at(2,k))*q*q*q));
+  }
+  const sub=(a,b)=>a.map((v,j)=>v-b[j]);
+  const unit=a=>{const length=Math.hypot(...a);return a.map(v=>v/length);};
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  function surface(t,angle) {
+    const p=path(t), tangent=unit(sub(path(t+.0001),path(t-.0001)));
+    const edge=unit([-tangent[1],tangent[0],0]), top=unit(cross(tangent,edge));
+    const twist=1.05*Math.sin(t*35.4-1.1)+.34*Math.sin(t*63.)+.46;
+    const across=Math.cos(angle);
+    const width=145.+22.*Math.cos(19.*t);
+    const x=across*width, z=5.7*Math.sin(angle)+23.*across*across*Math.cos(t*21.-.4);
+    return p.map((v,j)=>v+edge[j]*(x*Math.cos(twist)-z*Math.sin(twist))+top[j]*(x*Math.sin(twist)+z*Math.cos(twist)));
+  }
+  const vertices=[], indices=[], sections=900, ring=40;
+  for(let i=0;i<=sections;i++) for(let j=0;j<=ring;j++) {
+    const t=i/sections, angle=2*Math.PI*j/ring;
+    const p=surface(t,angle);
+    const normal=unit(cross(sub(surface(t+.00004,angle),surface(t-.00004,angle)),
+                            sub(surface(t,angle+.005),surface(t,angle-.005))));
+    vertices.push(...p,...normal,t,j/ring);
+    if(i<sections&&j<ring) {
+      const k=i*(ring+1)+j;
+      indices.push(k,k+ring+1,k+1,k+ring+1,k+ring+2,k+1);
+    }
+  }
+  const buffer=gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer); gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+  for(const [name,size,offset] of [['position',3,0],['normal',3,12],['uv',2,24]]) {
+    const attr=gl.getAttribLocation(program,name);
+    gl.enableVertexAttribArray(attr);gl.vertexAttribPointer(attr,size,gl.FLOAT,false,32,offset);
+  }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),gl.STATIC_DRAW);
+  gl.viewport(0,0,canvas.width,canvas.height);gl.enable(gl.DEPTH_TEST);
+  gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_INT,0);
+  window.ribbonReady=gl.getError()===gl.NO_ERROR;
+</script>
+</html>

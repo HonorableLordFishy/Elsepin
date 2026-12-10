@@ -20,7 +20,7 @@ async function check(name, work) {
 async function settled(page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.all(document.getAnimations().map(animation => animation.finished.catch(() => {})));
+    await Promise.all(document.getAnimations().filter(animation => animation.timeline === document.timeline).map(animation => animation.finished.catch(() => {})));
   });
 }
 async function layout(page) {
@@ -104,17 +104,40 @@ async function capture(page, name, selector) {
       await page.locator('#close-preview').click();
       await page.waitForFunction(()=>document.querySelector('#studio-slot #studio-body'));
     });
-    await check(engine + ': scroll chapters change the map and status without trapping scroll',async()=>{
-      const transforms=[];
-      for(let i=0;i<3;i++) {
-        await page.locator(`[data-story="${i}"]`).evaluate(node=>window.scrollTo({top:node.getBoundingClientRect().top+scrollY,behavior:'instant'}));
-        await page.waitForFunction(i=>document.querySelector('#experience').dataset.step===String(i),i);
-        transforms.push(await page.locator('.story-map-wrap').evaluate(node=>getComputedStyle(node).transform));
-        await page.screenshot({path:path.join(output,engine+'-story-'+i+'.png')});
+    await check(engine + ': native captures load and open at full size',async()=>{
+      for(const link of await page.locator('.route-lens,.capture-link').all()) {
+        const url = await link.getAttribute('href');
+        await link.click();
+        const image = page.locator('img');
+        await image.waitFor();
+        assert.equal(new URL(page.url()).pathname, '/' + url);
+        assert.deepEqual(await image.evaluate(img => [img.naturalWidth,img.naturalHeight]),[720,1420]);
+        await page.goBack();
       }
-      assert.equal(new Set(transforms).size,3);
-      await page.mouse.wheel(0,1200); await page.waitForTimeout(200);
-      assert(await page.locator('#studio').evaluate(node=>node.getBoundingClientRect().top<innerHeight));
+      await page.locator('#experience').scrollIntoViewIfNeeded();
+      await capture(page,engine+'-native-gallery','#experience');
+    });
+    await check(engine + ': screenshots, pricing and setup work with WebGL unavailable',async()=>{
+      const {context: fallback, page: plain}=await newPage(activeBrowser,{viewport:{width:390,height:844}});
+      try {
+        await plain.addInitScript(()=>{
+          const getContext=HTMLCanvasElement.prototype.getContext;
+          HTMLCanvasElement.prototype.getContext=function(kind,...args){
+            return kind.startsWith('webgl')?null:getContext.call(this,kind,...args);
+          };
+        });
+        await go(plain);
+        assert(['fallback','opaque'].includes(await plain.locator('#route-atlas').getAttribute('data-elsepin-glass')));
+        assert(await plain.locator('.hero-capture').evaluate(img=>img.complete&&img.naturalWidth===720));
+        assert(await plain.locator('.route-lens').isVisible());
+        assert.equal(await plain.locator('#pricing dl a').count(),2);
+        const release = new URL(await plain.locator('.hero .button').getAttribute('href'));
+        assert.equal(release.hostname, 'github.com');
+        assert.match(release.pathname, /^\/N3moStudio\/Elsepin-Releases\/releases\/tag\/v[\d.]+$/);
+        await plain.locator('.nav-toggle').click();
+        await plain.locator('.site-header a[href="guide.html"]').click();
+        assert.match(await plain.title(),/Get started/);
+      } finally { await fallback.close(); }
     });
     await check(engine + ': every theme, surface, and visible state',async()=>{
       for (const id of await page.locator('[data-theme]').evaluateAll(nodes=>nodes.map(node=>node.dataset.theme))) {
@@ -198,7 +221,7 @@ async function capture(page, name, selector) {
       await page.setViewportSize({width:320,height:800}); await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
       const menu=page.getByRole('button',{name:'Menu',exact:true});
       await menu.focus(); await page.keyboard.press('Enter'); assert.equal(await menu.getAttribute('aria-expanded'),'true');
-      await page.keyboard.press('Tab'); assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Explore');
+      await page.keyboard.press('Tab'); assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Inside the app');
       await page.keyboard.press('Escape'); assert.equal(await menu.getAttribute('aria-expanded'),'false');
       assert(await menu.evaluate(node=>node===document.activeElement));
       await menu.click(); await capture(page,engine+'-mobile-menu','.site-header');

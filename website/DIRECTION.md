@@ -1,9 +1,13 @@
-# Website replacement — 15 November 2026
+# Website direction
 
 Mode: Persuade with an interactive demonstration; supporting pages are Read.
 The latest user request authorizes replacing the previous website visual world.
 
-## Direction contract
+## Product landing page · 10 December 2026
+
+Lead with real iPhone screens on black. The large heading explains location simulation, and one Bloom-colored download action points to the public release. Put the appearance preview and installation guide within reach. Keep capture provenance in the developer inventory.
+
+## Earlier design brief · 15 November 2026
 
 THESIS: The map is the stage. Movement, place selection, and appearance changes
 explain Elsepin before a visitor reads the guide. Replace the cream editorial grid.

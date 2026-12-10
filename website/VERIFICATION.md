@@ -1,3 +1,43 @@
+# Local website verification · 10 December 2026
+
+## Guided product screens and landing page
+
+The homepage uses a prepared route, planner, and saved Library from the verified guided iPhone run. The developer inventory records the named files and digests. [Capture sources](SCREENSHOTS.md)
+
+The public download action resolves to Elsepin’s existing public 2.6.1 release. The US comparison shows two paid quarterly licenses that explicitly support iPhone. [Public release](https://github.com/N3moStudio/Elsepin-Releases/releases/tag/v2.6.1) · [iMyFone AnyTo](https://anyto.imyfone.com/buy/) · [Tenorshare iAnyGo](https://www.tenorshare.com/purchase/buy-ianygo-ios-app.html)
+
+The whole hero was reviewed at 390 and 1440 CSS pixels. The refraction control opens the prepared-route screenshot. The download text on Bloom pink has an 8.5:1 contrast ratio. Supporting copy on black has a 10.0:1 ratio. The headline, phones, and download button stayed distinct when the render was blurred.
+
+## Prior capture set · 10 December 2026
+
+The previous homepage showed a native prepared route, joystick and route planner.
+All three captures come from build 108 on the iOS simulator with test data.
+The interactive appearance studio still uses its own illustration. See the
+[capture provenance](SCREENSHOTS.md) and [glass renderer](LIQUID-GLASS.md).
+
+The route screenshot link refracts an original coastal diagram. At a 320px
+viewport with text enlarged to 200%, the screenshot and its link occupy separate
+rows. Full-size captures, pricing links, the setup guide and the official public
+release remain accessible with JavaScript and CSS disabled.
+
+The comparison lists Elsepin as free with no Elsepin account. AnyTo and iAnyGo
+list recurring and lifetime plans. The comparison uses the vendors’ US stores
+as checked on 10 December 2026. [iMyFone AnyTo](https://www.imyfone.com/location-changer/purchase/)
+· [Tenorshare iAnyGo](https://www.tenorshare.com/purchase/buy-ianygo.html)
+
+Ten Python export tests passed. The Chromium and WebKit browser suite passed
+49 checks, including every full-size capture link, missing WebGL, keyboard
+navigation, reduced motion, 320px layouts, 200% text and the illustrated studio.
+The 29 axe scans reported zero violations. The browser report recorded zero
+page errors or external requests. Playwright 1.65.2 drove the local static export.
+
+A separate geometry check in both engines verified that the hero link clears the
+phone at 14 viewport widths from 320px to 1440px. Chromium with WebGL2 rendered
+the lens over the route line at 320px, 390px and 1440px. These are desktop
+browser and simulator observations. Physical-device Safari and VoiceOver remain
+unverified. Local previews are in `.build/website-qa/design-preview/` and the
+browser report is in `.build/website-qa/verified-design/`.
+
 # Website replacement — 15 November 2026
 
 ## Publication follow-up

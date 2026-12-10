@@ -1,6 +1,6 @@
 ---
 name: Elsepin Website
-description: Deep-blue cartography and glass controls for an illustrated location-simulation preview.
+description: Real Elsepin screens on a black stage, with the native Bloom accent and a refracting map control.
 colors:
   mint: "#b5f9dc"
   action-ink: "#10251e"
@@ -119,27 +119,33 @@ components:
 
 **Creative North Star: "The map is the stage"**
 
-Deep-blue cartography supplies the setting; mint routes, the approved prism artwork, and pearl-edged glass controls bring the foreground into focus. Sora headlines give the website a geometric, open character while Manrope carries readable instructions and compact controls. The direction is taken from `DIRECTION.md`, not from a catalog seed or an inferred standing preference.
+Two iPhone screens sit on black over subdued map linework. The main action uses Bloom pink, and the approved Prism artwork identifies Elsepin. Sora headlines give the website a geometric, open character while Manrope carries readable instructions and compact controls. The direction is taken from `DIRECTION.md`, not from a catalog seed or an inferred standing preference.
 
-This system belongs only to `website/`: its homepage, guide, privacy page, and error page. It does not replace the repository's native design system. The phone is an explicitly labeled web illustration; its eight source-derived native themes, thirteen approved icons, and rounded preview typography are a contained product demonstration. Bloom, solid surfaces, and Prism Jumpgate are the illustrated defaults. The website itself remains dark independently of the illustrated device setting.
+This system belongs only to `website/`: its homepage, guide, privacy page, and error page. It does not replace the repository's native design system. The hero and gallery use documented native simulator captures. The appearance studio is a web illustration with eight source-derived themes, thirteen approved icons and rounded preview typography. Bloom, solid surfaces, and Prism Jumpgate are the illustrated defaults. The website itself remains dark independently of the illustrated device setting.
 
 **Key Characteristics:**
 
-- Detailed blue cartography behind readable foreground content.
-- Pearl-edged glass, mint actions, and visible violet keyboard focus.
+- Subdued monochrome cartography behind the native phone captures.
+- A refracting screenshot control, a Bloom download action, and visible violet keyboard focus.
 - Large geometric headings with calm, compact supporting text.
-- Ordinary scrolling with a three-chapter map story and a static reduced-motion presentation.
+- Ordinary scrolling through native screenshots of the route map, saved places and planner. Gallery motion follows system preferences.
 - One live appearance studio shared by the page and a native browser dialog.
 
 This records the local implementation in `public/styles.css`, `public/app.js`, and `public/index.html`. Product and export boundaries remain in `PRODUCT.md` and `README.md`; verification belongs in `VERIFICATION.md`. This document does not establish publication approval or on-device acceptance.
 
+## Public landing page
+
+Start with a solid near-black canvas (#070707), pearl text (#faf9f8) and the app’s Bloom night accent (#eca8cc) for the download action. The heading names the actual task. The two real phone captures occupy the largest visual area, with subdued monochrome cartography behind them. On narrow screens, show the download beneath the heading and the phones directly below the actions. Keep provenance in the developer capture inventory. The appearance studio beneath the hero owns its own palette.
+
+The primary button opens the verified public release. A quieter secondary action opens the on-page appearance preview. Use verified social proof only when a source is available.
+
 ## Colors
 
-Cool dark neutrals let the mint actions and approved app artwork remain distinct from the map's muted streets and water.
+Supporting documents retain the cool dark palette below. The landing page uses the black and Bloom palette above.
 
 ### Primary
 
-- **Route mint** (`mint`) emphasizes the hero, major actions, story status, and selected appearance controls.
+- **Route mint** (`mint`) emphasizes actions in the supporting documents.
 - **Deep green action ink** (`action-ink`) keeps primary-button text legible against the pale mint fill.
 
 ### Secondary
@@ -168,23 +174,19 @@ Both fonts are served locally with their SIL licenses. The pairing is geometric 
 
 The normative role values are in the frontmatter. Display is reserved for the hero and document title; headline serves section headings; title serves short feature and setup headings; body carries prose; label describes the main action treatment. Component labels may use smaller observed sizes rather than forcing every control into one size.
 
-Hero headings balance text within an approximately eleven-character measure. Lead copy uses a wider line height and stays within (35rem); supporting-page prose stays within (70ch). Narrow layouts reduce the display scale. At (760px) and below, section headings use (2.5rem); at (360px) and below, the hero uses (2.8rem). Text remains scalable; only decorative phone status chrome uses fixed pixel sizing.
+The hero pairs a two-line Sora heading with a compact product description. The pricing and pairing requirements remain legible at narrow widths. Document prose stays within 70 characters per line.
 
 ## Layout
 
 The shared shell is `min(80rem, calc(100% - 6rem))`. Major sections use the `section` spacing role. The wide appearance studio has two equal columns, with controls capped at (32rem) and a phone stage capped at (25rem). Setup and FAQ are related two-column layouts; supporting documents pair a (15rem) sticky contents rail with a flexible prose column. Grid children explicitly allow shrinking.
 
-At (1100px), major column gaps reduce to the `narrow-columns` role. At (760px), the shell becomes `calc(100% - 2.5rem)`, navigation becomes a disclosure, content columns stack, and the phone stage stops sticking. The icon grid moves from seven to five columns. The mobile preview dialog puts the phone before its controls. At (360px), shell gutters narrow further and hero actions span the available width.
+The homepage pairs its headline and setup link with a framed native route screenshot on original coastal artwork. At 760px and smaller, the header becomes a disclosure and the hero stacks. The gallery shows two related views side by side, stacking below 540px. Each image opens at its full 720 × 1420 size via an ordinary link.
 
-The (24em) content-fit query makes the hero content-driven, removes the sticky-story overlay, hides its floating status, and uses four icon columns. A (20em) phone-container query wraps illustration content. These adaptations support narrow screens and enlarged text without clipping essential controls. Safe-area insets protect the page edges.
-
-The wide hero uses viewport height bounded by minimum and maximum sizes. Each map-story chapter occupies roughly a viewport, with the illustration sticky behind the copy. Scrolling stays native: a passive listener schedules at most one animation frame while the hero or story is visible, and there is no idle animation loop. Reduced motion replaces this with ordinary static chapters.
+The studio stacks on narrow layouts and the mobile dialog puts the illustrated phone before its controls. The icon grid steps down to five and four columns. The phone’s container query wraps its illustration content when text enlarges. Safe-area insets protect the page edges.
 
 ## Elevation & Depth
 
-Depth comes from real illustrated map content behind translucent surfaces, dark scrims behind text, pearl borders, subtle inset highlights, and soft structural shadows. Glass uses a layered white gradient over blue, a (24px) backdrop blur, and (160%) saturation. The dialog uses a stronger (28px) blur and a separate dimmed, blurred backdrop. The phone has its own framed silhouette and deeper shadow.
-
-Exact reusable shadow and motion recipes live in `.impeccable/design.json`, because those properties are outside the frontmatter component schema. The important distinction is structural: status cards sit above the map, the dialog sits above the page, and document notes use a simple opaque surface.
+The hero link bends the coastline behind it using a rounded WebGL2 lens. The logo, actual screenshot and link text remain normal HTML content. Smaller stages reserve map space beside the screenshot for the link. Without the optical renderer, a high-contrast surface keeps the link readable. The appearance dialog retains its dimmed backdrop.
 
 **The Legible Glass Rule.** Preserve an opaque fallback and readable foreground content whenever a translucent surface is used.
 
@@ -200,7 +202,7 @@ Pearl hairlines define glass edges. Selected theme choices add a mint border and
 
 ### Buttons and links
 
-Primary actions are pale mint with dark text, a soft inset highlight, and a minimum (52px) height. Ghost actions keep a translucent bordered surface. Navigation's preview action uses a pearl fill and a minimum (44px) height. Secondary text actions remain underlined and retain a minimum (44px) target. Links remain native links; buttons handle in-page actions.
+Primary actions are pale mint with dark text, a soft inset highlight, and a minimum (52px) height. Ghost actions keep a translucent bordered surface. Navigation’s setup link uses a pearl fill and a minimum (44px) height. Secondary text actions remain underlined and retain a minimum (44px) target. Links remain native links; buttons handle in-page actions.
 
 Fine-pointer hover changes the primary fill to white, adds mint to text links, and lifts appearance choices by (2px). Press feedback scales ordinary actions to (0.98). Shared state transitions last (160ms); the pointer-only settling feedback lasts (180ms). Keyboard input disables CSS transitions and smooth scrolling; reduced motion also suppresses the scripted feedback. All focusable controls retain the violet (3px) focus outline with (5px) offset. Disabled controls use reduced opacity and a default cursor.
 
@@ -212,11 +214,11 @@ There is no functional text-search input on the website. The search-like field i
 
 ### Navigation
 
-The floating wide header combines the approved app icon, lowercase wordmark, ordinary links, and the preview action. The mobile disclosure exposes its state through `aria-expanded`, closes after navigation, and supports Escape with focus restoration. Without JavaScript, links stay visible. Skip links move to a focusable main landmark. Explicit zero tab indices on anchors retain DOM order under restrictive WebKit keyboard settings.
+The wide header combines the approved app icon, lowercase wordmark, section links and the setup guide. The mobile disclosure exposes its state through `aria-expanded`, closes after navigation, and supports Escape with focus restoration. Without JavaScript, links stay visible. Skip links move to a focusable main landmark. Explicit zero tab indices on anchors retain DOM order under restrictive WebKit keyboard settings.
 
-### Map status and illustrated phone
+### Native captures and illustrated phone
 
-Glass status cards use an icon, short title, supporting line, and optional chapter count. The three story chapters change the map position and status as the visitor scrolls. Decorative map layers are hidden from assistive technology.
+The hero link opens the native route capture. Two gallery links open the Library and planner captures. The developer capture inventory identifies source and test data. Decorative map layers are hidden from assistive technology. Browsers with CSS view timelines move the gallery images gently into position as they enter view. Reduced motion keeps the images still.
 
 The phone offers Map, Library, and Settings illustrations, three selectable example pins, and a simulated teleport/stop control. Selection is expressed through text and `aria-pressed`, with status announcements for changes. The teleport dot has a (450ms) transform transition; it is removed by reduced motion and the keyboard-input treatment. Captions identify the preview as a development-design illustration that does not change location.
 
