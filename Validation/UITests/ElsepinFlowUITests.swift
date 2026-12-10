@@ -171,9 +171,6 @@ final class ElsepinFlowUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
             start.tap()
         }
-        if guidedCapture {
-            XCTAssertTrue(banner.waitForNonExistence(timeout: 10), "A diagnostic overlay is covering the product.")
-        }
     }
     private func capture(_ name: String, layoutEvidence: String? = nil) {
         let screenshot = app.screenshot()
@@ -185,8 +182,47 @@ final class ElsepinFlowUITests: XCTestCase {
         tree.name = name + "-accessibility-tree"; tree.lifetime = .keepAlways; add(tree)
     }
     private func captureLayout(_ name: String, _ image: XCUIScreenshot) {
+        if name.hasPrefix("guided-") { assertNoDiagnosticBanner(in: image) }
         let attachment = XCTAttachment(data: image.pngRepresentation, uniformTypeIdentifier: "public.png")
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+    }
+    // Check the delivered pixels. Asking XCTest to find a nonexistent AX node
+    // during simulator startup can time out before the first screen appears.
+    private func assertNoDiagnosticBanner(in screenshot: XCUIScreenshot) {
+        guard let capture = CIImage(image: screenshot.image) else {
+            XCTFail("Could not check the screenshot for a diagnostic banner.")
+            return
+        }
+        let scale = 400 / capture.extent.width
+        let image = capture.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let width = 168  // Center 42% of the normalized 400-point image.
+        let height = Int(ceil(image.extent.height * 0.16))
+        let bounds = CGRect(x: image.extent.midX - CGFloat(width) / 2,
+                            y: image.extent.maxY - CGFloat(height),
+                            width: CGFloat(width), height: CGFloat(height))
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        CIContext().render(image, toBitmap: &pixels, rowBytes: width * 4, bounds: bounds,
+                           format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        var bannerRows = 0
+        for y in 0..<height {
+            var first = width, last = -1, yellow = 0
+            for x in 0..<width {
+                let i = (y * width + x) * 4
+                if pixels[i] >= 252, (202...217).contains(pixels[i+1]), pixels[i+2] <= 12 {
+                    first = min(first, x)
+                    last = x
+                    yellow += 1
+                }
+            }
+            let span = last - first
+            let centered = abs(first + last - width) < 10
+            let matches = centered && (85...135).contains(span) && Double(yellow) > Double(span) * 0.34
+            bannerRows = matches ? bannerRows + 1 : 0
+            if bannerRows >= 8 {
+                XCTFail("The yellow simulator diagnostic banner is visible in the product screenshot.")
+                return
+            }
+        }
     }
     private func captureRouteDemo(_ name: String) {
         let instruction = app.buttons["map.routeInstruction"]
