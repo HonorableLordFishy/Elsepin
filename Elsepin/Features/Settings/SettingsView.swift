@@ -860,7 +860,12 @@ struct PlacesView: View {
         .buttonStyle(ElsepinActionStyle(kind: .row))
         .overlay(alignment: .trailing) {
             if item == .favorites || item == .routes {
-                Divider().padding(.vertical, 9).allowsHitTesting(false)
+                Rectangle()
+                    .fill(Color(uiColor: .separator))
+                    .frame(width: 0.5)
+                    .padding(.vertical, 9)
+                    .accessibilityHidden(true)
+                    .allowsHitTesting(false)
             }
         }
         .accessibilityLabel(item.rawValue)
