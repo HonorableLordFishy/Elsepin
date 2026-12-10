@@ -1,5 +1,11 @@
 # Current work
 
+## Guided welcome and website · 10 December 2026
+
+The build 114 UI candidate on `codex/guided-first-run-114` offers a skippable welcome, two needs questions and a three-app comparison. Settings → Welcome guide lets an existing installation replay it. Native source `8277fe332ce217e4e3ceb1f67cebe04d135e2fdc` passed device compilation, 780 Swift tests and five focused iPhone UI journeys, including a pixel check for the Ready artwork. The build was validated without packaging an IPA. [Native checks and 13 clean screenshots](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48653288146)
+
+The approved public website export is live at [Elsepin](https://elsepin.onrender.com/), from the [website-only production revision](https://github.com/N3moStudio/Elsepin-Releases/commit/c4502616dbc49f56d26c32cc1e47da7edfdb2560). The [public GitHub project](https://github.com/N3moStudio/Elsepin-Releases) links to the site and carries the clean screenshot strip. The optional GitHub Pages workflow is ready for an owner to enable Pages. See [screenshot sources](../website/SCREENSHOTS.md) for future exports.
+
 ## Private build 112 candidate · 5 December 2026
 
 The codex/build112-session-map branch starts at verified build 111 commit 1abb36a4b0254efc6807688fec12a8630aca4c44. Stop now ends local movement immediately and keeps an unacknowledged clear available in Connection details. Fresh Teleport checks bootstrap availability and expires stale requests. The candidate also changes joystick tracking, preset preview and controls, Appearance migration, and direct Wi-Fi diagnostics. See the [interaction audit](UI-POLISH.md#build-112-interaction-audit). The candidate requires exact-source native verification and encrypted pickup before device acceptance. The one-minute VPN startup test provides signing evidence only.
