@@ -54,6 +54,9 @@ struct FirstRunView: View {
     private var secondaryInk: Color {
         slide == .ready ? .white.opacity(0.77) : ElsepinPalette.color(.muted, style: style)
     }
+    private var navigationInk: Color { ElsepinPalette.color(.text, style: style) }
+    private var navigationBackground: Color { ElsepinPalette.color(.canvas, style: style) }
+
     private var pageColor: Color {
         slide == .ready ? Color(red: 0.014, green: 0.016, blue: 0.16) : ElsepinPalette.color(.canvas, style: style)
     }
@@ -61,6 +64,8 @@ struct FirstRunView: View {
     var body: some View {
         VStack(spacing: 0) {
             navigation
+                .foregroundStyle(navigationInk)
+                .background { navigationBackground.ignoresSafeArea(edges: .top) }
             GeometryReader { proxy in
                 ScrollView {
                     page
@@ -76,7 +81,6 @@ struct FirstRunView: View {
         .background { pageColor.ignoresSafeArea() }
         .tint(accent)
         .foregroundStyle(slide == .ready ? .white : ElsepinPalette.color(.text, style: style))
-        .preferredColorScheme(slide == .ready ? .dark : nil)
         .sensoryFeedback(.selection, trigger: goal)
         .sensoryFeedback(.selection, trigger: preference)
     }
@@ -116,7 +120,7 @@ struct FirstRunView: View {
             }
             if slide != .comparison {
                 Button { onExplore(nil) } label: { Text("Skip").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(secondaryInk)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(ElsepinPalette.color(.muted, style: style))
                     .buttonStyle(.plain)
                     .accessibilityHint("Opens the map")
                     .accessibilityIdentifier("welcome.explore")
@@ -149,12 +153,7 @@ struct FirstRunView: View {
         case .ready:
             VStack(spacing: 0) {
                 Spacer(minLength: 12)
-                Image(ElsepinIconSelection().previewName)
-                    .resizable().interpolation(.high).scaledToFit()
-                    .frame(maxWidth: typeSize.isAccessibilitySize ? 160 : 300)
-                    .mask(RadialGradient(colors: [.black, .black, .clear],
-                                         center: .center, startRadius: 52, endRadius: 160))
-                    .accessibilityHidden(true)
+                readyArtwork
                 Spacer(minLength: 15)
                 heading("Ready to start?", id: "welcome.ready.title")
                 Text("The full app is free. No account, trial, or subscription.")
@@ -184,6 +183,25 @@ struct FirstRunView: View {
             WelcomeComparisonView(priority: preference == .price ? .pricing : goal?.comparisonPriority ?? .pricing)
                 .padding(.top, 12).padding(.bottom, 22)
         }
+    }
+
+    private var readyArtwork: some View {
+        // The square sets its own height even inside a vertically unbounded ScrollView.
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let artwork = UIImage(named: "WelcomePrism") {
+                    Image(uiImage: artwork)
+                        .resizable().interpolation(.high).scaledToFit()
+                } else {
+                    ElsepinMark(design: .prismJumpgate)
+                        .fill(LinearGradient(colors: [.cyan, .white, .pink],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .padding(22)
+                }
+            }
+            .frame(maxWidth: typeSize.isAccessibilitySize ? 160 : 300)
+            .accessibilityHidden(true)
     }
 
     private func question<Answers: View>(_ title: String, detail: String, id: String,

@@ -1,4 +1,5 @@
 import CoreFoundation
+import CoreImage
 import Foundation
 import CoreLocation
 import XCTest
@@ -1867,7 +1868,9 @@ final class ElsepinFlowUITests: XCTestCase {
         app.buttons["welcome.begin"].tap()
 
         assertWelcomePage("ready")
-        captureLayout("guided-02-ready", app.screenshot())
+        let readyScreen = app.screenshot()
+        captureLayout("guided-02-ready", readyScreen)
+        assertReadyArtwork(in: readyScreen)
         app.buttons["welcome.ready.continue"].tap()
         assertWelcomePage("goal")
         let next = app.buttons["welcome.continue"]
@@ -1941,6 +1944,26 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["appearance.previewTitle"].exists)
         captureLayout("guided-09-appearance", app.screenshot())
+    }
+
+    private func assertReadyArtwork(in screenshot: XCUIScreenshot) {
+        guard let screen = CIImage(image: screenshot.image) else {
+            XCTFail("The welcome screenshot could not be read.")
+            return
+        }
+        // The center of the upper half contains the iridescent mark. A missing image
+        // can leave the navy background intact while the title and actions still work.
+        let bounds = screen.extent
+        let artwork = CGRect(x: bounds.width * 0.20, y: bounds.height * 0.49,
+                             width: bounds.width * 0.60, height: bounds.height * 0.28)
+        let brightest = screen.applyingFilter("CIAreaMaximum", parameters: [
+            kCIInputExtentKey: CIVector(cgRect: artwork)
+        ])
+        var sample = [UInt8](repeating: 0, count: 4)
+        CIContext().render(brightest, toBitmap: &sample, rowBytes: 4,
+                           bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                           format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+        XCTAssertGreaterThan(sample[0], 140, "The welcome artwork should be visible on the navy background.")
     }
 
     private func assertWelcomePage(_ current: String, file: StaticString = #filePath, line: UInt = #line) {

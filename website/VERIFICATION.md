@@ -8,6 +8,8 @@ The public download action resolves to Elsepin’s existing public 2.6.1 release
 
 The whole hero was reviewed at 390 and 1440 CSS pixels. The refraction control opens the prepared-route screenshot. The download text on Bloom pink has an 8.5:1 contrast ratio. Supporting copy on black has a 10.0:1 ratio. The headline, phones, and download button stayed distinct when the render was blurred.
 
+The final export passed all 10 Python tests and 49 Chromium and WebKit checks, including 29 accessibility scans. The browser suite reported zero errors and zero accessibility violations.
+
 ## Prior capture set · 10 December 2026
 
 The previous homepage showed a native prepared route, joystick and route planner.
