@@ -1947,7 +1947,7 @@ final class ElsepinFlowUITests: XCTestCase {
 
         tabs.buttons["Library"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["library.findFirstPlace"].waitForExistence(timeout: 10))
+        assertEmptyLibraryActions()
         captureLayout("guided-07-library", app.screenshot())
 
         tabs.buttons["Settings"].tap()
@@ -1989,6 +1989,39 @@ final class ElsepinFlowUITests: XCTestCase {
         enter.tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
+        assertEmptyLibraryActions()
+    }
+
+    private func assertEmptyLibraryActions() {
+        let find = app.buttons["library.findFirstPlace"]
+        let create = app.buttons["library.createFirstRoute"]
+        let page = app.collectionViews.firstMatch
+        for (button, title) in [(find, "Find a place"), (create, "Create a route")] {
+            revealLayoutElement(button)
+            XCTAssertEqual(button.label, title)
+            XCTAssertGreaterThan(button.frame.width, page.frame.width * 0.60, title + " collapsed horizontally")
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertLessThan(button.frame.height, button.frame.width)
+
+            // A hidden title still has an accessibility label. Check the actual
+            // rendering on its side of the button, away from the icon and corners.
+            guard let image = CIImage(image: button.screenshot().image) else {
+                XCTFail("Could not read the rendered action " + title)
+                return
+            }
+            let bounds = image.extent
+            let textArea = CGRect(x: bounds.midX + bounds.width * 0.07, y: bounds.minY + bounds.height * 0.18,
+                                  width: bounds.width * 0.16, height: bounds.height * 0.64)
+            let extrema = ["CIAreaMinimum", "CIAreaMaximum"].map { filter -> Int in
+                let sample = image.applyingFilter(filter, parameters: [kCIInputExtentKey: CIVector(cgRect: textArea)])
+                var pixel = [UInt8](repeating: 0, count: 4)
+                CIContext().render(sample, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                                   format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+                return Int(pixel[1])
+            }
+            XCTAssertGreaterThan(extrema[1] - extrema[0], 70, title + " must paint contrasting lettering")
+        }
+        XCTAssertLessThanOrEqual(find.frame.maxY, create.frame.minY + 1)
     }
 
     private func comparisonRow(_ key: String) -> XCUIElement {

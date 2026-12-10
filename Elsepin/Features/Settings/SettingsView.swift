@@ -772,11 +772,7 @@ struct PlacesView: View {
                             .buttonStyle(ElsepinActionStyle(immediatePress: true))
                     }
                 } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 12) { firstActions }
-                            .fixedSize(horizontal: true, vertical: false)
-                        VStack(alignment: .leading, spacing: 2) { firstActions }
-                    }
+                    VStack(spacing: 4) { firstActions }
                 }
             }
             .padding(16)
@@ -785,22 +781,30 @@ struct PlacesView: View {
     }
 
     @ViewBuilder private var firstActions: some View {
-        if let onFindPlace {
-            Button("Find a place", systemImage: "magnifyingglass", action: onFindPlace)
-                .buttonStyle(ElsepinActionStyle(immediatePress: true))
-                .accessibilityIdentifier("library.findFirstPlace")
-        } else {
-            Button("Add pin", systemImage: "plus") {
+        Button {
+            if let onFindPlace {
+                onFindPlace()
+            } else {
                 pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
             }
-            .buttonStyle(ElsepinActionStyle(immediatePress: true))
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: onFindPlace == nil ? "plus" : "magnifyingglass")
+                    .accessibilityHidden(true)
+                Text(onFindPlace == nil ? "Add pin" : "Find a place")
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
         }
+        .buttonStyle(ElsepinActionStyle(immediatePress: true))
+        .accessibilityIdentifier(onFindPlace == nil ? "library.addFirstPin" : "library.findFirstPlace")
         if let onCreateRoute {
             Button(action: onCreateRoute) {
                 Text("Create a route")
                     .font(.subheadline.weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
