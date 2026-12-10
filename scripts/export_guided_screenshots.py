@@ -17,7 +17,7 @@ def export(attachments: Path, destination: Path) -> None:
                 key = match[1]
                 if key not in captures or attachment["timestamp"] > captures[key]["timestamp"]:
                     captures[key] = attachment
-    expected = list(range(1, 14))
+    expected = list(range(1, 16))
     if sorted(int(name.split("-")[1]) for name in captures) != expected:
         raise ValueError(f"Incomplete screenshot set: {', '.join(sorted(captures))}")
     destination.mkdir(parents=True, exist_ok=True)

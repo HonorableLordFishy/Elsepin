@@ -1891,12 +1891,25 @@ final class ElsepinFlowUITests: XCTestCase {
 
         assertWelcomePage("comparison")
         XCTAssertTrue(app.staticTexts["welcome.comparison.result.routes"].exists)
-        for (id, name) in [("anyto", "AnyTo"), ("elsepin", "Elsepin"), ("ianygo", "iAnyGo")] {
+        var previousColumnCenter: CGFloat?
+        for (id, name) in [("vanish", "Vanish"), ("elsepin", "Elsepin"), ("geoport", "GeoPort")] {
             let column = app.descendants(matching: .any)["welcome.comparison." + id].firstMatch
             XCTAssertTrue(column.exists, "Missing product: " + name)
             XCTAssertTrue(column.label.hasPrefix(name), column.label)
+            if let previousColumnCenter { XCTAssertGreaterThan(column.frame.midX, previousColumnCenter) }
+            previousColumnCenter = column.frame.midX
         }
+        assertComparisonValues(in: comparisonRow("setup"))
+        assertComparisonValues(in: comparisonRow("daily"))
         captureLayout("guided-05-comparison", app.screenshot())
+
+        let more = app.buttons["welcome.comparison.more"]
+        XCTAssertFalse(comparisonRow("joystick").exists)
+        revealWelcomeElement(more).tap()
+        for feature in ["gpx", "joystick", "activity"] {
+            assertComparisonValues(in: revealWelcomeElement(comparisonRow(feature)))
+            if feature == "joystick" { captureLayout("guided-14-comparison-details", app.screenshot()) }
+        }
 
         app.buttons["welcome.back"].tap()
         assertWelcomePage("priority")
@@ -1906,14 +1919,15 @@ final class ElsepinFlowUITests: XCTestCase {
         assertWelcomePage("comparison")
         XCTAssertTrue(app.staticTexts["welcome.comparison.result.pricing"].exists)
         XCTAssertFalse(app.staticTexts["welcome.comparison.result.routes"].exists)
-        let sources = app.buttons["welcome.comparison.sources"]
-        let scroll = app.scrollViews.firstMatch
-        for _ in 0..<4 where !sources.isHittable { scroll.swipeUp() }
-        XCTAssertTrue(sources.isHittable)
-        sources.tap()
-        for vendor in ["iMyFone AnyTo", "Tenorshare iAnyGo"] {
-            let link = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", vendor)).firstMatch
-            XCTAssertTrue(link.exists, "Missing source for " + vendor)
+        let evidenceLinks = [("vanish", "Vanish"), ("geoport", "GeoPort")]
+        for (id, _) in evidenceLinks {
+            XCTAssertFalse(app.descendants(matching: .any)["welcome.comparison.source." + id].firstMatch.exists)
+        }
+        revealWelcomeElement(app.buttons["welcome.comparison.sources"]).tap()
+        for (id, name) in evidenceLinks {
+            let link = app.descendants(matching: .any)["welcome.comparison.source." + id].firstMatch
+            revealWelcomeElement(link)
+            XCTAssertTrue(link.label.hasPrefix(name), link.label)
         }
         app.buttons["welcome.open"].tap()
 
@@ -1946,16 +1960,86 @@ final class ElsepinFlowUITests: XCTestCase {
         captureLayout("guided-09-appearance", app.screenshot())
     }
 
+    func testComparisonRowsRemainReadableAtAccessibilityTextSize() {
+        launch("first-launch", large: true, narrow: true, guidedCapture: true)
+        assertWelcomePage("intro")
+        app.buttons["welcome.begin"].tap()
+        assertWelcomePage("ready")
+        app.buttons["welcome.ready.continue"].tap()
+        assertWelcomePage("goal")
+        let places = app.buttons["welcome.goal.places"]
+        revealWelcomeElement(places).tap()
+        let next = app.buttons["welcome.continue"]
+        next.tap()
+        assertWelcomePage("priority")
+        revealWelcomeElement(app.buttons["welcome.priority.features"]).tap()
+        next.tap()
+        assertWelcomePage("comparison")
+        XCTAssertTrue(app.staticTexts["welcome.comparison.result.places"].exists)
+
+        let row = revealWelcomeElement(comparisonRow("places"))
+        assertComparisonValues(in: row)
+        let viewport = app.scrollViews.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(row.frame.minX, viewport.minX - 1)
+        XCTAssertLessThanOrEqual(row.frame.maxX, viewport.maxX + 1)
+        captureLayout("guided-15-comparison-large-text", app.screenshot())
+
+        let enter = app.buttons["welcome.open"]
+        XCTAssertTrue(enter.isHittable)
+        enter.tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
+    }
+
+    private func comparisonRow(_ key: String) -> XCUIElement {
+        app.descendants(matching: .any)["welcome.comparison.feature." + key].firstMatch
+    }
+
+    private func assertComparisonValues(in row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(row.exists, "Missing comparison row", file: file, line: line)
+        let spoken = [row.label, row.value as? String ?? ""].joined(separator: " ")
+        for product in ["Vanish", "Elsepin", "GeoPort"] {
+            XCTAssertTrue(spoken.contains(product), "Missing " + product + " value in " + spoken, file: file, line: line)
+        }
+    }
+
+    @discardableResult
+    private func revealWelcomeElement(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let page = app.scrollViews.firstMatch
+        for _ in 0..<12 {
+            if element.isHittable { return element }
+            if element.exists && !element.frame.isEmpty && element.frame.midY < page.frame.midY {
+                page.swipeDown()
+            } else {
+                page.swipeUp()
+            }
+        }
+        XCTAssertTrue(element.isHittable, "Unreachable item on the onboarding page: " + element.description, file: file, line: line)
+        return element
+    }
+
     private func assertReadyArtwork(in screenshot: XCUIScreenshot) {
         guard let screen = CIImage(image: screenshot.image) else {
             XCTFail("The welcome screenshot could not be read.")
             return
         }
-        // The center of the upper half contains the iridescent mark. A missing image
-        // can leave the navy background intact while the title and actions still work.
+        // Sample the mark directly above its heading. The heading's position
+        // follows the centered group as the native viewport and safe areas change.
+        let window = app.windows.firstMatch.frame
+        let heading = app.staticTexts["welcome.ready.title"].frame
         let bounds = screen.extent
-        let artwork = CGRect(x: bounds.width * 0.20, y: bounds.height * 0.49,
-                             width: bounds.width * 0.60, height: bounds.height * 0.28)
+        guard window.height > 0, !heading.isEmpty else {
+            XCTFail("The welcome artwork has no measurable screen anchor.")
+            return
+        }
+        let scale = bounds.height / window.height
+        let titleTop = bounds.maxY - (heading.minY - window.minY) * scale
+        let artwork = CGRect(x: bounds.midX - 70 * scale, y: titleTop + 40 * scale,
+                             width: 140 * scale, height: 115 * scale).intersection(bounds)
+        guard !artwork.isEmpty else {
+            XCTFail("The expected welcome artwork is outside the screen.")
+            return
+        }
         let brightest = screen.applyingFilter("CIAreaMaximum", parameters: [
             kCIInputExtentKey: CIVector(cgRect: artwork)
         ])
@@ -1973,8 +2057,19 @@ final class ElsepinFlowUITests: XCTestCase {
             XCTAssertFalse(app.staticTexts["welcome." + other + ".title"].exists,
                            "Two onboarding pages are visible", file: file, line: line)
         }
-        let pairing = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "pairing"))
-        XCTAssertFalse(pairing.firstMatch.exists, "Pairing appeared in onboarding", file: file, line: line)
+        if current == "goal" || current == "priority" {
+            let isGoal = current == "goal"
+            let progress = app.descendants(matching: .any)["Question " + (isGoal ? "1" : "2") + " of 2"].firstMatch
+            XCTAssertTrue(progress.exists, "The current question should expose quiz progress", file: file, line: line)
+            let answers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "welcome." + current + "."))
+            XCTAssertEqual(answers.count, isGoal ? 3 : 2, "A quiz slide should contain only its own answers", file: file, line: line)
+        }
+        if current != "comparison" {
+            let pairing = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "pairing"))
+            XCTAssertFalse(pairing.firstMatch.exists, "Pairing appeared in onboarding", file: file, line: line)
+        }
+        XCTAssertFalse(app.buttons["welcome.setup"].exists, "Onboarding must not start device setup", file: file, line: line)
+        XCTAssertFalse(app.buttons["Pairing options"].exists, file: file, line: line)
         XCTAssertFalse(app.buttons["Sign up"].exists, file: file, line: line)
         XCTAssertFalse(app.buttons["Sign in"].exists, file: file, line: line)
     }
