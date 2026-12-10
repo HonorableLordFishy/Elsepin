@@ -6,7 +6,7 @@ Development repository for Elsepin, the continuation of Shift.
 
 [Download the full-size iPhone screenshots](screenshots/)
 
-This branch contains the guided welcome, Library and Settings redesign for Elsepin 2.6.1. You can replay the welcome guide from Settings. [Native validation](https://github.com/HonorableLordFishy/Elsepin/actions/workflows/validate-native.yml?query=branch%3Acodex%2Fguided-first-run-114) · [Build history](docs/BUILD-HISTORY.md)
+This branch contains Elsepin 2.6.1 build 115, including the guided welcome, phone-app comparison, Library and Settings redesign. You can replay the welcome guide from Settings. [Native validation](https://github.com/HonorableLordFishy/Elsepin/actions/workflows/validate-native.yml?query=branch%3Acodex%2Fmobile-comparison-115) · [Build history](docs/BUILD-HISTORY.md)
 
 **Public release: [2.6.1 (89)](https://github.com/N3moStudio/Elsepin-Releases/releases/tag/v2.6.1).** Build 89 uses the official update channel with build 88's features and fixes. Prism Jumpgate remains the primary icon; the app has eight themes and thirteen icon choices.
 

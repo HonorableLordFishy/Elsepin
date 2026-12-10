@@ -1,5 +1,13 @@
 # Current work
 
+## Private build 115 and live appearance studio · 10 December 2026
+
+Build 115 replaces the first-run explanatory copy with two short questions and a dedicated nine-feature comparison of Vanish Mobile, Elsepin and GeoPort for iOS. The empty Library shows full-width Find a place and Create a route actions. Category dividers sit between the cells. The private iPhone package uses native source `32cbc14`. Both arm64 executables have encryption ID zero. The owner’s private GitHub Actions workflow retains the raw IPA for seven days. [Private IPA](https://github.com/N3moStudio/Elsepin/actions/runs/48661331968/artifacts/16461689928)
+
+The iOS 26.5 simulator completed the six guided cases and produced 15 clean screenshots. The save-a-place journey needed one retry while opening the search field. The production device build and all 780 Swift tests passed. [Simulator checks and screenshots](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48661815160) · [Device compilation](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48661271356)
+
+The public site includes the ten-row comparison, in-place photo previews and revised studio materials and tab bar. Its export passed 10 Python tests, 51 browser checks and 29 accessibility scans. Final production pages, scripts, images and GitHub artwork matched their verified source files. [Website](https://elsepin.onrender.com/) · [Public website commit](https://github.com/N3moStudio/Elsepin-Releases/commit/55319ac581af899c15195d6d5d75f1159bca6575)
+
 ## Guided welcome and website · 10 December 2026
 
 The build 114 UI candidate on `codex/guided-first-run-114` offers a skippable welcome, two needs questions and a three-app comparison. Settings → Welcome guide lets an existing installation replay it. Native source `8277fe332ce217e4e3ceb1f67cebe04d135e2fdc` passed device compilation, 780 Swift tests and five focused iPhone UI journeys, including a pixel check for the Ready artwork. The build was validated without packaging an IPA. [Native checks and 13 clean screenshots](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48653288146)
