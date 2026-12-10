@@ -14,6 +14,7 @@ struct ElsepinApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
     @AppStorage(SetupGate.deferredKey) private var setupDeferred = false
+    @State private var firstDestination: WelcomeGoal?
     @State private var pendingShortcut: ElsepinShortcut?
     @StateObject private var notificationNavigation = SessionNotificationNavigation.shared
     @State private var pendingImports: [PendingImport] = []
@@ -124,13 +125,14 @@ struct ElsepinApp: App {
     private var styledContent: some View {
         Group {
             if showMap {
-                RootView(incomingShortcut: $pendingShortcut, incomingSessionDetails: $notificationNavigation.pendingSessionDetails)
+                RootView(incomingShortcut: $pendingShortcut, incomingSessionDetails: $notificationNavigation.pendingSessionDetails,
+                         firstDestination: $firstDestination)
             } else {
-                FirstRunView(onFinished: {
-                    finishInitialSetup(verified: true)
-                }, onExplore: {
-                    finishInitialSetup(verified: false)
-                })
+                FirstRunView { goal in
+                    firstDestination = pendingImports.isEmpty ? (goal ?? .explore) : nil
+                    SetupGate.markDeferred()
+                    setupDeferred = true
+                }
             }
         }
         .id(reset.revision.uuidString + demo.revision.uuidString)
@@ -174,17 +176,6 @@ struct ElsepinApp: App {
         .background(ElsepinAppearanceAnchor(style: preferences.visualStyle).frame(width: 0, height: 0))
         .preferredColorScheme(preferences.colorScheme)
         .tint(ElsepinPalette.color(.accent, style: preferences.visualStyle))
-    }
-
-    private func finishInitialSetup(verified: Bool) {
-        if verified {
-            SetupGate.markComplete()
-            setupComplete = true
-            setupDeferred = false
-        } else {
-            SetupGate.markDeferred()
-            setupDeferred = true
-        }
     }
 
     private struct PendingImport {

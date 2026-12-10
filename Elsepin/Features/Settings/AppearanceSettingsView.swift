@@ -3,81 +3,39 @@ import SwiftUI
 struct AppearanceSettingsView: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showsThemes = false
     private var style: ElsepinVisualStyle { preferences.visualStyle }
 
     var body: some View {
         List {
-            layoutSection
-            themeSection
             Section {
-                NavigationLink {
-                    AppIconSettingsView()
-                } label: {
-                    HStack(spacing: 12) {
-                        if !typeSize.isAccessibilitySize {
-                            ElsepinAppIconPreview(selection: preferences.iconSelection, size: 40)
-                        }
-                        VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
-                            Text("Choose App Icon").font(.body.weight(.semibold)).foregroundStyle(.primary)
+                layoutPreview
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
+            Section {
+                NavigationLink { AppIconSettingsView() } label: {
+                    HStack(spacing: 14) {
+                        VStack(alignment: .leading, spacing: 3 + preferences.interfaceScale.extraTextSpacing) {
+                            Text("App icon").font(.headline).foregroundStyle(.primary)
                             Text(preferences.iconSelection.title).elsepinSupportingText()
                         }.fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                    }
-                    .padding(.vertical, 5)
-                    .frame(minHeight: 48)
+                        if !typeSize.isAccessibilitySize {
+                            ElsepinAppIconPreview(selection: preferences.iconSelection, size: 35)
+                        }
+                    }.padding(.vertical, 4).frame(minHeight: 48)
                 }
-            } header: { Text("App icon") }.elsepinSettingsRows()
+                .accessibilityLabel("App icon")
+                .accessibilityValue(preferences.iconSelection.title)
+                .accessibilityIdentifier("appearance.appIcon")
+            }.elsepinSettingsRows()
+            layoutSection
             mapPinsSection
         }
         .elsepinSettingsScreen().loggedNavigationTitle("Appearance").navigationBarTitleDisplayMode(.inline)
-    }
-
-    private var themeSection: some View {
-        Section {
-            let column = GridItem(.adaptive(minimum: typeSize >= .xxxLarge ? 260 : 132), spacing: 10)
-            LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [column], spacing: 10) {
-                ForEach(ElsepinVisualStyle.allCases) { choice in
-                    themeButton(choice)
-                }
-            }
-            .padding(.vertical, 4)
-        } header: { Text("Themes") }
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-
-    private func themeButton(_ choice: ElsepinVisualStyle) -> some View {
-        let selected = choice == style
-        let accent = ElsepinPalette.color(.accent, style: choice)
-        let shape = RoundedRectangle(cornerRadius: choice.cornerRadius, style: .continuous)
-        return Button { preferences.visualStyle = choice } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    StyleSwatch(style: choice)
-                    Spacer(minLength: 4)
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(selected ? accent : Color.secondary.opacity(0.6))
-                }
-                .accessibilityHidden(true)
-                Text(choice.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(ElsepinPalette.color(.text, style: choice))
-                Text(choice.detail)
-                    .font(.footnote)
-                    .foregroundStyle(ElsepinPalette.color(.muted, style: choice))
-            }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(12)
-            .frame(maxWidth: .infinity, minHeight: 96, maxHeight: .infinity, alignment: .topLeading)
-            .background(ElsepinPalette.color(.surface, style: choice), in: shape)
-            .overlay { shape.strokeBorder(accent.opacity(selected ? 1 : 0.18), lineWidth: selected ? 2 : 1) }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(ElsepinActionStyle(kind: .row))
-        .accessibilityLabel(choice.title + ", " + choice.detail)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .navigationDestination(isPresented: $showsThemes) { ThemePickerView() }
     }
 
     private var mapPinsSection: some View {
@@ -135,10 +93,6 @@ struct AppearanceSettingsView: View {
 
     private var layoutSection: some View {
         Section {
-            layoutPreview
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
             VStack(alignment: .leading, spacing: 8) {
                 let size = preferences.interfaceScale
                 let header = typeSize.isAccessibilitySize
@@ -184,91 +138,162 @@ struct AppearanceSettingsView: View {
     }
 
     private var layoutPreview: some View {
-        let shape = RoundedRectangle(cornerRadius: style.cornerRadius)
+        let shape = RoundedRectangle(cornerRadius: style.cornerRadius, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
-            ElsepinLensStage {
-                AppearanceRouteArtwork(accent: ElsepinPalette.color(.accent, style: style))
-                    .background(ElsepinPalette.color(.canvas, style: style))
-                    .accessibilityHidden(true)
-            } control: {
-                Text(style.title)
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
-                    .frame(minHeight: 52)
+            Button { showsThemes = true } label: {
+                ElsepinLensStage {
+                    RoutePrint(style: style)
+                } control: {
+                    Label("Theme · \(style.title)", systemImage: "swatchpalette")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .frame(minHeight: 44)
+                        .background(Color.black.opacity(0.60), in: Capsule())
+                }
+                .frame(minHeight: typeSize.isAccessibilitySize ? 82 : 112)
+                .contentShape(Rectangle())
             }
-            .frame(height: typeSize.isAccessibilitySize ? 150 : 118)
-            VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
-                Text("Riverside Walk").font(.headline)
-                    .accessibilityIdentifier("appearance.previewTitle")
-                Text("Walking route · 1.2 mi").elsepinSupportingText()
-                    .accessibilityIdentifier("appearance.previewDetail")
+            .buttonStyle(ElsepinActionStyle(kind: .row))
+            .accessibilityLabel("Theme")
+            .accessibilityValue(style.title)
+            .accessibilityIdentifier("appearance.themes")
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4 + preferences.interfaceScale.extraTextSpacing) {
+                    Text("Riverside Walk").font(.headline)
+                        .accessibilityIdentifier("appearance.previewTitle")
+                    Text("Walking route · 1.2 mi").elsepinSupportingText()
+                        .accessibilityIdentifier("appearance.previewDetail")
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize {
+                    Image(systemName: "figure.walk")
+                        .font(.title3.weight(.medium))
+                        .foregroundStyle(ElsepinPalette.color(.accent, style: style))
+                        .accessibilityHidden(true)
+                }
             }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 16)
             .padding(.vertical, preferences.interfaceScale.compactMetric(regular: 12, compact: 8, textSize: typeSize))
-            .background(ElsepinPalette.color(.surface, style: style))
         }
+        .background(ElsepinPalette.color(.surface, style: style))
         .clipShape(shape)
-        .overlay { shape.strokeBorder(ElsepinPalette.color(.accent, style: style).opacity(0.22)) }
+        .overlay { shape.strokeBorder(ElsepinPalette.color(.text, style: style).opacity(0.10)) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Layout preview")
     }
 }
 
-private struct AppearanceRouteArtwork: View {
-    var accent: Color
+/// A sample of the selected theme with a river, city blocks and a walking route.
+private struct RoutePrint: View {
+    let style: ElsepinVisualStyle
 
     var body: some View {
+        let paper = ElsepinPalette.color(.canvas, style: style)
+        let accent = ElsepinPalette.color(.accent, style: style)
+        let ink = ElsepinPalette.color(.secondary, style: style)
         Canvas { context, size in
-            func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-                CGPoint(x: size.width * x, y: size.height * y)
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(paper))
+            let transform = CGAffineTransform(scaleX: size.width / 340, y: size.height / 112)
+            var blocks = Path()
+            for x in stride(from: -60, through: 360, by: 24) {
+                for y in stride(from: -20, through: 140, by: 18) {
+                    let rect = CGRect(x: x, y: y, width: 19, height: 13)
+                    blocks.addRoundedRect(in: rect, cornerSize: CGSize(width: 2, height: 2))
+                }
             }
+            let angledGrid = CGAffineTransform(a: 1, b: -0.09, c: 0.30, d: 1, tx: 0, ty: 18)
+            context.fill(blocks.applying(angledGrid).applying(transform), with: .color(ink.opacity(0.14)))
 
-            for row in 0..<4 {
-                let y = CGFloat(row) / 4
-                var road = Path()
-                road.move(to: point(0, y + 0.16))
-                road.addQuadCurve(to: point(1, y - 0.08), control: point(0.48, y + 0.38))
-                context.stroke(road, with: .color(accent.opacity(0.18)), lineWidth: 1)
-            }
-            for column in 0..<6 {
-                let x = CGFloat(column) / 5
-                var road = Path()
-                road.move(to: point(x - 0.09, 0))
-                road.addLine(to: point(x + 0.17, 1))
-                context.stroke(road, with: .color(accent.opacity(0.14)), lineWidth: 1)
-            }
+            var river = Path()
+            river.move(to: CGPoint(x: 72, y: -16))
+            river.addCurve(to: CGPoint(x: 166, y: 50), control1: CGPoint(x: 92, y: 33), control2: CGPoint(x: 114, y: 42))
+            river.addQuadCurve(to: CGPoint(x: 263, y: 131), control: CGPoint(x: 252, y: 59))
+            let water = river.applying(transform)
+            context.stroke(water, with: .color(paper), lineWidth: size.height * 0.38)
+            context.stroke(water, with: .color(ink.opacity(0.40)), lineWidth: size.height * 0.26)
 
-            let start = point(0.12, 0.43)
-            let end = point(0.87, 0.73)
+            let start = CGPoint(x: 44, y: 70)
+            let finish = CGPoint(x: 301, y: 30)
             var route = Path()
             route.move(to: start)
-            route.addCurve(to: point(0.49, 0.59), control1: point(0.27, 0.15), control2: point(0.38, 0.85))
-            route.addQuadCurve(to: end, control: point(0.64, 0.22))
-            context.stroke(route, with: .color(accent.opacity(0.16)), style: StrokeStyle(lineWidth: 13, lineCap: .round))
-            context.stroke(route, with: .color(accent), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-            for center in [start, end] {
-                let dot = CGRect(x: center.x - 4, y: center.y - 4, width: 8, height: 8)
-                context.fill(Path(ellipseIn: dot), with: .color(accent))
+            route.addLine(to: CGPoint(x: 73, y: 66))
+            route.addQuadCurve(to: CGPoint(x: 82, y: 70), control: CGPoint(x: 79, y: 65))
+            route.addLine(to: CGPoint(x: 95, y: 88))
+            route.addQuadCurve(to: CGPoint(x: 109, y: 92), control: CGPoint(x: 101, y: 95))
+            route.addLine(to: CGPoint(x: 220, y: 38))
+            route.addQuadCurve(to: CGPoint(x: 232, y: 36), control: CGPoint(x: 226, y: 36))
+            route.addLine(to: finish)
+            let printedRoute = route.applying(transform)
+            context.stroke(printedRoute, with: .color(paper), style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
+            context.stroke(printedRoute, with: .color(accent), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            for endpoint in [start, finish] {
+                let p = endpoint.applying(transform)
+                let marker = Path(ellipseIn: CGRect(x: p.x - 4, y: p.y - 4, width: 8, height: 8))
+                context.fill(marker, with: .color(paper))
+                context.stroke(marker, with: .color(accent), lineWidth: 2.5)
             }
         }
     }
 }
 
-private struct StyleSwatch: View {
-    let style: ElsepinVisualStyle
+private struct ThemePickerView: View {
+    @EnvironmentObject private var preferences: SessionPreferences
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach([ElsepinVisualStyle.Ink.canvas, .secondary, .accent], id: \.self) { ink in
-                Circle().fill(ElsepinPalette.color(ink, style: style))
-                    .overlay { Circle().strokeBorder(ElsepinPalette.color(.text, style: style).opacity(0.18)) }
-                    .frame(width: 15, height: 15)
-            }
+        ScrollView {
+            let columns = typeSize >= .xxxLarge ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 138), spacing: 12)]
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(ElsepinVisualStyle.allCases) { choice in
+                    themeButton(choice)
+                }
+            }.padding(16)
         }
+        .background { ElsepinSettingsCanvas() }
+        .loggedNavigationTitle("Themes").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func themeButton(_ choice: ElsepinVisualStyle) -> some View {
+        let selected = choice == preferences.visualStyle
+        let accent = ElsepinPalette.color(.accent, style: choice)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return Button { preferences.visualStyle = choice } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                RoutePrint(style: choice)
+                    .frame(height: 60)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 4) {
+                        Text(choice.title).font(.headline)
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(accent)
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    .foregroundStyle(ElsepinPalette.color(.text, style: choice))
+                    Text(choice.detail)
+                        .font(.footnote)
+                        .foregroundStyle(ElsepinPalette.color(.muted, style: choice))
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(12)
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(ElsepinPalette.color(.surface, style: choice))
+            .clipShape(shape)
+            .overlay { shape.strokeBorder(accent.opacity(selected ? 1 : 0.16), lineWidth: selected ? 2 : 1) }
+            .contentShape(shape)
+        }
+        .buttonStyle(ElsepinActionStyle(kind: .row))
+        .accessibilityLabel(choice.title + ", " + choice.detail)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("appearance.theme." + choice.rawValue)
     }
 }
 

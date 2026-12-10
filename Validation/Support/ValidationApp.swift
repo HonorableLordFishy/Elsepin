@@ -365,6 +365,7 @@ private struct ValidationHost: View {
     @StateObject private var updates = AppUpdateController()
     @StateObject private var reset = AppResetController()
     @StateObject private var library = TripLibrary()
+    @State private var firstDestination: WelcomeGoal?
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
     @AppStorage(SetupGate.deferredKey) private var setupDeferred = false
     @State private var shortcut: ElsepinShortcut?
@@ -426,24 +427,21 @@ private struct ValidationHost: View {
             else if ValidationFixture.scenario.hasPrefix("backup-") { ValidationBackupHarness() }
             else if ValidationFixture.scenario == "deleted-selection" { NavigationStack { RecentlyDeletedView() } }
             else if ValidationFixture.firstLaunch && !setupComplete && !setupDeferred {
-                FirstRunView(onFinished: {
-                    SetupGate.markComplete()
-                    setupComplete = true
-                    setupDeferred = false
-                }, onExplore: {
+                FirstRunView { goal in
+                    firstDestination = goal ?? .explore
                     SetupGate.markDeferred()
                     setupDeferred = true
-                })
+                }
             }
             else if ValidationFixture.scenario == "home-library-loading" {
                 ValidationDeferredLibraryRoot(incomingShortcut: $shortcut, incomingSessionDetails: $details)
             }
-            else { RootView(incomingShortcut: $shortcut, incomingSessionDetails: $details) }
+            else { RootView(incomingShortcut: $shortcut, incomingSessionDetails: $details, firstDestination: $firstDestination) }
         }
             .modifier(AppearancePresentation())
             .frame(maxWidth: ProcessInfo.processInfo.arguments.contains("--narrow") ? 320 : .infinity)
             .overlay(alignment: .top) {
-                VStack(spacing: 0) {
+                let overlay = VStack(spacing: 0) {
                 Text("SIMULATOR TEST DATA")
                     .accessibilityIdentifier("validation.banner")
                     .accessibilityValue(routeIndexBackend)
@@ -581,6 +579,9 @@ private struct ValidationHost: View {
                     .padding(2)
                     .background(.yellow, in: RoundedRectangle(cornerRadius: 3))
                     .foregroundStyle(.black)
+                if !ProcessInfo.processInfo.arguments.contains("--guided-capture") || (sessionScenario && !runSession) {
+                    overlay
+                }
             }
             .sheet(isPresented: $showSearch) {
                 RoutePlaceSearchSheet(title: "Test search",

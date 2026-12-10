@@ -118,9 +118,11 @@ final class ElsepinFlowUITests: XCTestCase {
     }
     private func launch(_ scenario: String, large: Bool = false, dark: Bool = false, fallback: Bool = false,
                         narrow: Bool = true, cellular: Bool? = nil, failClear: Bool = false,
-                        traceSpeed: Bool = false, freshCellular: Bool = false, joystickViewport: Bool = false) {
+                        traceSpeed: Bool = false, freshCellular: Bool = false, joystickViewport: Bool = false,
+                        guidedCapture: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]
+        if guidedCapture { app.launchArguments.append("--guided-capture") }
         if narrow { app.launchArguments.append("--narrow") }
         if large { app.launchArguments.append("--large-text") }
         if dark { app.launchArguments.append("--dark") }
@@ -154,7 +156,10 @@ final class ElsepinFlowUITests: XCTestCase {
         }
         diagnosticPhase("permissions_complete")
         diagnosticPhase("banner_wait_begin")
-        XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
+        let banner = app.staticTexts["validation.banner"]
+        if !guidedCapture || startsSession {
+            XCTAssertTrue(banner.waitForExistence(timeout: 20))
+        }
         diagnosticPhase("banner_ready")
         if startsSession {
             let start = app.buttons["validation.start"]
@@ -164,6 +169,9 @@ final class ElsepinFlowUITests: XCTestCase {
             let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: start)
             XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 10), .completed)
             start.tap()
+        }
+        if guidedCapture {
+            XCTAssertTrue(banner.waitForNonExistence(timeout: 10), "A diagnostic overlay is covering the product.")
         }
     }
     private func capture(_ name: String, layoutEvidence: String? = nil) {
@@ -1850,36 +1858,106 @@ final class ElsepinFlowUITests: XCTestCase {
         capture(dark ? "native-tabs-dark-reduced-motion" : "native-tabs-light")
         diagnosticPhase("capture_complete")
     }
+    /// Walks the public first-run UI and verifies each quiz answer affects the app.
     func testNoAccountWelcomeOpensMapLibraryAndAppearance() {
-        launch("first-launch", narrow: false)
-        let explore = app.buttons["welcome.explore"]
-        XCTAssertTrue(explore.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["The full app is free."].exists)
-        captureLayout("redesign-01-welcome", app.screenshot())
-        explore.tap()
+        launch("first-launch", narrow: false, guidedCapture: true)
+        assertWelcomePage("intro")
+        XCTAssertTrue(app.buttons["welcome.explore"].isHittable)
+        captureLayout("guided-01-welcome", app.screenshot())
+        app.buttons["welcome.begin"].tap()
 
+        assertWelcomePage("ready")
+        captureLayout("guided-02-ready", app.screenshot())
+        app.buttons["welcome.ready.continue"].tap()
+        assertWelcomePage("goal")
+        let next = app.buttons["welcome.continue"]
+        XCTAssertFalse(next.isEnabled)
+        let routes = app.buttons["welcome.goal.routes"]
+        routes.tap()
+        XCTAssertTrue(routes.isSelected)
+        captureLayout("guided-03-goal", app.screenshot())
+        next.tap()
+
+        assertWelcomePage("priority")
+        XCTAssertFalse(next.isEnabled)
+        let features = app.buttons["welcome.priority.features"]
+        features.tap()
+        XCTAssertTrue(features.isSelected)
+        captureLayout("guided-04-priority", app.screenshot())
+        next.tap()
+
+        assertWelcomePage("comparison")
+        XCTAssertTrue(app.staticTexts["welcome.comparison.result.routes"].exists)
+        for (id, name) in [("anyto", "AnyTo"), ("elsepin", "Elsepin"), ("ianygo", "iAnyGo")] {
+            let column = app.descendants(matching: .any)["welcome.comparison." + id].firstMatch
+            XCTAssertTrue(column.exists, "Missing product: " + name)
+            XCTAssertTrue(column.label.hasPrefix(name), column.label)
+        }
+        captureLayout("guided-05-comparison", app.screenshot())
+
+        app.buttons["welcome.back"].tap()
+        assertWelcomePage("priority")
+        XCTAssertTrue(features.isSelected)
+        app.buttons["welcome.priority.price"].tap()
+        next.tap()
+        assertWelcomePage("comparison")
+        XCTAssertTrue(app.staticTexts["welcome.comparison.result.pricing"].exists)
+        XCTAssertFalse(app.staticTexts["welcome.comparison.result.routes"].exists)
+        let sources = app.buttons["welcome.comparison.sources"]
+        let scroll = app.scrollViews.firstMatch
+        for _ in 0..<4 where !sources.isHittable { scroll.swipeUp() }
+        XCTAssertTrue(sources.isHittable)
+        sources.tap()
+        for vendor in ["iMyFone AnyTo", "Tenorshare iAnyGo"] {
+            let link = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", vendor)).firstMatch
+            XCTAssertTrue(link.exists, "Missing source for " + vendor)
+        }
+        app.buttons["welcome.open"].tap()
+
+        let planner = app.navigationBars["Plan a route"]
+        XCTAssertTrue(planner.waitForExistence(timeout: 10), "The route answer should open its planner.")
+        planner.buttons["Cancel"].tap()
+        XCTAssertTrue(planner.waitForNonExistence(timeout: 10))
         let tabs = app.tabBars.firstMatch
-        XCTAssertTrue(tabs.buttons["Map"].waitForExistence(timeout: 10))
         XCTAssertTrue(tabs.buttons["Map"].isSelected)
-        captureLayout("redesign-02-map", app.screenshot())
+        let planRoute = app.buttons["map.planRoute"]
+        XCTAssertTrue(planRoute.isHittable)
+        captureLayout("guided-06-map", app.screenshot())
+        planRoute.tap()
+        XCTAssertTrue(planner.waitForExistence(timeout: 10))
+        planner.buttons["Cancel"].tap()
+        XCTAssertTrue(planner.waitForNonExistence(timeout: 10))
 
         tabs.buttons["Library"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["library.findFirstPlace"].waitForExistence(timeout: 10))
-        captureLayout("redesign-03-library", app.screenshot())
+        captureLayout("guided-07-library", app.screenshot())
 
         tabs.buttons["Settings"].tap()
         let card = app.buttons["settings.appearance"]
         XCTAssertTrue(card.waitForExistence(timeout: 10))
-        captureLayout("redesign-04-settings", app.screenshot())
+        captureLayout("guided-08-settings", app.screenshot())
         card.tap()
         XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["appearance.previewTitle"].exists)
-        captureLayout("redesign-05-appearance", app.screenshot())
+        captureLayout("guided-09-appearance", app.screenshot())
+    }
+
+    private func assertWelcomePage(_ current: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(app.staticTexts["welcome." + current + ".title"].waitForExistence(timeout: 10),
+                      "Expected onboarding page: " + current, file: file, line: line)
+        for other in ["intro", "ready", "goal", "priority", "comparison"] where other != current {
+            XCTAssertFalse(app.staticTexts["welcome." + other + ".title"].exists,
+                           "Two onboarding pages are visible", file: file, line: line)
+        }
+        let pairing = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "pairing"))
+        XCTAssertFalse(pairing.firstMatch.exists, "Pairing appeared in onboarding", file: file, line: line)
+        XCTAssertFalse(app.buttons["Sign up"].exists, file: file, line: line)
+        XCTAssertFalse(app.buttons["Sign in"].exists, file: file, line: line)
     }
 
     func testDemoIdleMapLibraryAndSettings() {
-        launch("home-professional-demo", narrow: false)
+        launch("home-professional-demo", narrow: false, guidedCapture: true)
         let tabs = app.tabBars.firstMatch
         let map = tabs.buttons["Map"]
         let library = tabs.buttons["Library"]
@@ -1894,7 +1972,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(library.isSelected)
         XCTAssertTrue(app.buttons["library.category.favorites"].isSelected)
         XCTAssertTrue(app.buttons["Riverside Park"].isHittable)
-        capture("demo-library-light")
+        capture("demo-library-light", layoutEvidence: "guided-10-library-saved")
 
         settings.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
@@ -1904,6 +1982,24 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(appearance.label, "Appearance")
         XCTAssertEqual(appearance.value as? String, "Bloom theme, Prism Jumpgate icon")
         capture("demo-settings-light")
+
+        library.tap()
+        let routes = app.buttons["library.category.routes"]
+        XCTAssertTrue(routes.waitForExistence(timeout: 5))
+        routes.tap()
+        let route = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Riverside walk")).firstMatch
+        revealLayoutElement(route).tap()
+        let planner = app.navigationBars["Plan a route"]
+        XCTAssertTrue(planner.waitForExistence(timeout: 10))
+        let show = app.buttons["Show route"]
+        XCTAssertTrue(show.isEnabled)
+        captureLayout("guided-12-planner", app.screenshot())
+        revealLayoutElement(show).tap()
+        let start = app.buttons["Start route"]
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        XCTAssertTrue(start.isHittable)
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        captureLayout("guided-13-prepared-route", app.screenshot())
     }
 
     func testNarrowLibraryCategoryAndPinActionsHaveIndependentTargets() {
@@ -1950,13 +2046,14 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     func testDemoActiveTurnInDarkAppearance() {
-        launch("route-directions-step", dark: true, narrow: false)
+        launch("route-directions-step", dark: true, narrow: false, guidedCapture: true)
         let instruction = app.buttons["map.routeInstruction"]
         XCTAssertTrue(instruction.waitForExistence(timeout: 10))
         XCTAssertEqual(instruction.label, "Turn left onto Riverside Walk")
         XCTAssertTrue((instruction.value as? String ?? "").hasSuffix("left in this step"))
         XCTAssertTrue(app.tabBars.buttons["Map"].isSelected)
         captureRouteDemo("demo-route-active-dark")
+        captureLayout("guided-11-active-route", app.screenshot())
     }
 
     @MainActor
@@ -3388,42 +3485,24 @@ final class ElsepinFlowUITests: XCTestCase {
     private func exerciseFirstLaunchAndPinSearch(large: Bool) {
         launch("first-launch", large: large, narrow: false)
         let explore = app.buttons["welcome.explore"]
-        let setup = app.buttons["welcome.setup"]
-        let deferSetup = app.buttons["Set up later"]
         let search = app.staticTexts["Where do you want to go?"]
-        XCTAssertTrue(app.staticTexts["Where to first?"].waitForExistence(timeout: 10))
+        assertWelcomePage("intro")
         XCTAssertFalse(search.exists)
-        capture("first-launch-welcome")
-        if large {
-            let scroll = app.scrollViews.firstMatch
-            for _ in 0..<6 where !explore.isHittable { scroll.swipeUp() }
-            XCTAssertTrue(explore.isHittable)
-            XCTAssertTrue(app.staticTexts["No account or subscription."].exists)
-            explore.tap()
-        } else {
-            let example = app.buttons["welcome.example"]
-            example.tap()
-            app.buttons["Pin"].tap()
-            XCTAssertTrue(app.staticTexts["Find a place and review its pin. After pairing, tap Teleport to use that location."].exists)
-            XCTAssertFalse(app.buttons["session.stop"].exists)
-            let scroll = app.scrollViews.firstMatch
-            let compare = app.buttons["Compare pricing"]
-            for _ in 0..<3 where !compare.isHittable { scroll.swipeUp() }
-            XCTAssertTrue(app.staticTexts["The full app is free."].exists)
-            compare.tap()
-            XCTAssertTrue(app.descendants(matching: .any)["iMyFone AnyTo pricing"].firstMatch.exists)
-            XCTAssertTrue(app.descendants(matching: .any)["Tenorshare iAnyGo pricing"].firstMatch.exists)
-            compare.tap()
-            for _ in 0..<3 where !setup.isHittable { scroll.swipeDown() }
-            setup.tap()
-            XCTAssertTrue(deferSetup.waitForExistence(timeout: 10))
-            capture("first-launch-setup")
-            inspectInitialPairingOptions()
-            relaunchWithEverydayData()
-            XCTAssertTrue(deferSetup.waitForExistence(timeout: 10))
-            XCTAssertFalse(explore.exists)
-            deferSetup.tap()
+        if !large {
+            app.buttons["welcome.begin"].tap()
+            assertWelcomePage("ready")
+            app.buttons["welcome.ready.continue"].tap()
+            assertWelcomePage("goal")
+            let places = app.buttons["welcome.goal.places"]
+            places.tap()
+            app.buttons["welcome.continue"].tap()
+            assertWelcomePage("priority")
+            app.buttons["welcome.back"].tap()
+            assertWelcomePage("goal")
+            XCTAssertTrue(places.isSelected)
         }
+        XCTAssertTrue(explore.isHittable)
+        explore.tap()
 
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
@@ -3471,7 +3550,7 @@ final class ElsepinFlowUITests: XCTestCase {
         relaunchWithEverydayData()
         XCTAssertTrue(search.waitForExistence(timeout: 10))
         XCTAssertFalse(explore.exists)
-        XCTAssertFalse(deferSetup.exists)
+        XCTAssertFalse(app.buttons["Set up later"].exists)
         openLibrary()
         XCTAssertTrue(savedFavorite.waitForExistence(timeout: 10))
         capture("first-launch-saved-pin-after-relaunch")
@@ -3481,7 +3560,8 @@ final class ElsepinFlowUITests: XCTestCase {
             revealLayoutElement(app.buttons["Review setup checklist"]).tap()
             let close = app.buttons["Close checklist"]
             XCTAssertTrue(close.waitForExistence(timeout: 10))
-            XCTAssertFalse(setup.exists)
+            XCTAssertFalse(app.buttons["welcome.begin"].exists)
+            inspectInitialPairingOptions()
             close.tap()
             XCTAssertTrue(app.navigationBars["Connection"].waitForExistence(timeout: 10))
         }

@@ -4,13 +4,16 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.interfaceScale) private var scale
     var isRoot = false
+    var onWelcomeFinished: ((WelcomeGoal?) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var updates: AppUpdateController
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
-    @State private var showAppearance = false
+    @State private var showsWelcomeGuide = false
+    @State private var welcomeDestination: WelcomeGoal?
+    @State private var selectedShortcut: SettingsDestination?
     @ObservedObject private var demo = DevModeController.shared
 
     var body: some View {
@@ -21,28 +24,24 @@ struct SettingsView: View {
                         Section { AppUpdateNotice(release: release) { updates.dismiss(release) } }
                             .elsepinSettingsRows()
                     }
-                    if demo.enabled {
-                        Section {
-                            NavigationLink { ExperimentalFeaturesView() } label: {
-                                Label("Dev Mode · Demo data", systemImage: "hammer")
-                            }
-                        }.elsepinSettingsRows()
-                    }
                     settingsIdentity
-                    directorySection("Connections") {
-                        NavigationLink { ConnectionSettingsView() } label: { SettingsConnectionSummary() }
-                            .accessibilityIdentifier("settings.connection")
-                        #if ELSEPIN_TUNNEL_SIGNING_CHECK
-                        developmentVPNLink
-                        #endif
-                        setting(.remoteFindMy)
-                    }
-                    directorySection("Map & movement") {
-                        setting(.minimizeMap)
+                    Section {
+                        let layout = typeSize >= .xxxLarge
+                            ? AnyLayout(VStackLayout(spacing: 8))
+                            : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+                        layout {
+                            shortcut(.minimizeMap, value: preferences.mapInterface.isMinimized ? "On" : "Off")
+                            if typeSize < .xxxLarge {
+                                Divider().padding(.vertical, 12).accessibilityHidden(true)
+                            }
+                            shortcut(.speeds, value: preferences.speedUnit.symbol)
+                        }
+                        .listRowInsets(EdgeInsets())
                         setting(.shortcuts)
-                        setting(.speeds)
                         setting(.recovery)
-                    }
+                    } header: {
+                        directoryHeading("Map & movement")
+                    }.elsepinSettingsRows()
                     directorySection("Widgets & alerts") {
                         setting(.widgets)
                         setting(.activity)
@@ -52,12 +51,26 @@ struct SettingsView: View {
                         setting(.privacy)
                         setting(.backup)
                     }
+                    directorySection("Device connections") {
+                        NavigationLink { ConnectionSettingsView() } label: { SettingsConnectionSummary() }
+                            .accessibilityIdentifier("settings.connection")
+                        #if ELSEPIN_TUNNEL_SIGNING_CHECK
+                        developmentVPNLink
+                        #endif
+                        setting(.remoteFindMy)
+                    }
                     directorySection("Troubleshooting") {
                         setting(.report)
                         setting(.diagnostics)
+                        if demo.enabled {
+                            NavigationLink { ExperimentalFeaturesView() } label: {
+                                Label("Dev Mode · Demo data", systemImage: "hammer")
+                            }
+                        }
                         setting(.experimental)
                     }
                     directorySection("App information") {
+                        setting(.welcomeGuide)
                         setting(.updates)
                         setting(.about)
                     }
@@ -81,12 +94,17 @@ struct SettingsView: View {
                 }
             }
             .elsepinSettingsScreen().loggedNavigationTitle("Settings")
-            .navigationDestination(isPresented: $showAppearance) { AppearanceSettingsView() }
-            // Keep the title compact, while the native drawer still reveals search
-            // on scroll. Reserve content spacing instead of overlaying a search bar.
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $selectedShortcut) { destination(for: $0) }
+            .fullScreenCover(isPresented: $showsWelcomeGuide, onDismiss: {
+                guard let goal = welcomeDestination else { return }
+                welcomeDestination = nil
+                onWelcomeFinished?(goal)
+            }) {
+                destination(for: .welcomeGuide)
+            }
+            .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Find a setting")
-            .contentMargins(.top, 16, for: .scrollContent)
+            .contentMargins(.top, 8, for: .scrollContent)
             .task(id: scenePhase) {
                 guard scenePhase == .active else { return }
                 await updates.checkIfDue()
@@ -102,10 +120,16 @@ struct SettingsView: View {
         Section {
             rows()
         } header: {
-            Text(title).font(.headline.weight(.semibold))
-                .foregroundStyle(.primary).textCase(nil)
+            directoryHeading(title)
         }
         .elsepinSettingsRows()
+    }
+
+    private func directoryHeading(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.headline.weight(.semibold))
+            .foregroundStyle(.primary)
+            .textCase(nil)
     }
 
     #if ELSEPIN_TUNNEL_SIGNING_CHECK
@@ -121,31 +145,23 @@ struct SettingsView: View {
 
     private var settingsIdentity: some View {
         Section {
-            Button { showAppearance = true } label: {
-                VStack(alignment: .leading, spacing: 0) {
-                    ElsepinLensStage {
-                        SettingsThemeMap(style: preferences.visualStyle)
-                    } control: {
-                        Label("Customize", systemImage: "slider.horizontal.3")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 16)
-                            .frame(minHeight: 52)
+            Button { selectedShortcut = .appearance } label: {
+                HStack(spacing: 15) {
+                    if !typeSize.isAccessibilitySize {
+                        SettingsThemeSample(style: preferences.visualStyle, icon: preferences.iconSelection)
                     }
-                    .frame(height: typeSize.isAccessibilitySize ? 78 : 96)
-                    .accessibilityHidden(true)
-
-                    HStack(alignment: .center, spacing: 14) {
-                        ElsepinAppIconPreview(selection: preferences.iconSelection,
-                                              size: typeSize.isAccessibilitySize ? 44 : 58)
-                        VStack(alignment: .leading, spacing: 3 + scale.extraTextSpacing) {
-                            Text("Appearance").elsepinTitle(.title2).foregroundStyle(.primary)
-                            Text("\(preferences.visualStyle.title) · \(preferences.iconSelection.title)")
-                                .elsepinSupportingText()
-                        }
-                        .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 5 + scale.extraTextSpacing) {
+                        Text("Appearance").elsepinTitle(.title2).foregroundStyle(.primary)
+                        Text(preferences.visualStyle.title + " · " + preferences.iconSelection.title)
+                            .elsepinSupportingText()
                     }
-                    .padding(16)
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
+                .padding(16)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -156,6 +172,33 @@ struct SettingsView: View {
             .accessibilityIdentifier("settings.appearance")
             .listRowInsets(EdgeInsets())
         }.elsepinSettingsRows()
+    }
+
+    private func shortcut(_ item: SettingsDestination, value: String) -> some View {
+        Button { selectedShortcut = item } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: item.symbol)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(ElsepinTheme.accent)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                }.accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3 + scale.extraTextSpacing) {
+                    Text(item.title).font(.headline).foregroundStyle(.primary)
+                    Text(value).elsepinSupportingText()
+                }.fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ElsepinActionStyle(kind: .row))
+        .accessibilityLabel(item.title)
+        .accessibilityValue(value)
+        .accessibilityIdentifier(item == .minimizeMap ? "settings.minimize" : "settings.speeds")
     }
 
     private func currentValue(for item: SettingsDestination) -> String? {
@@ -170,6 +213,25 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private func setting(_ item: SettingsDestination) -> some View {
+        if item == .welcomeGuide {
+            Button { showsWelcomeGuide = true } label: {
+                HStack(spacing: 14) {
+                    SettingsDirectoryIcon(symbol: item.symbol)
+                    Text(item.title).foregroundStyle(.primary)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }.frame(minHeight: 44)
+            }
+            .buttonStyle(ElsepinActionStyle(kind: .row))
+            .accessibilityIdentifier("settings.welcomeGuide")
+        } else {
+            destinationLink(item)
+        }
+    }
+
+    @ViewBuilder private func destinationLink(_ item: SettingsDestination) -> some View {
         let value = currentValue(for: item)
         let link = NavigationLink { destination(for: item) } label: {
             HStack(spacing: 14) {
@@ -204,6 +266,11 @@ struct SettingsView: View {
 
     @ViewBuilder private func destination(for item: SettingsDestination) -> some View {
         switch item {
+        case .welcomeGuide:
+            FirstRunView { goal in
+                welcomeDestination = goal ?? .explore
+                showsWelcomeGuide = false
+            }
         case .minimizeMap: MapInterfaceSettingsView()
         case .updates:
             List { AppUpdateStatusSection() }.elsepinSettingsScreen().loggedNavigationTitle("Software updates").navigationBarTitleDisplayMode(.inline)
@@ -243,49 +310,25 @@ private struct SettingsDirectoryIcon: View {
     }
 }
 
-/// A printed route sample shows the selected theme's inks underneath the glass control.
-private struct SettingsThemeMap: View {
+/// The active icon sits on two print swatches from the selected theme.
+private struct SettingsThemeSample: View {
     let style: ElsepinVisualStyle
+    let icon: ElsepinIconSelection
 
     var body: some View {
-        Canvas { context, size in
-            let paper = ElsepinPalette.color(.canvas, style: style)
-            let ink = ElsepinPalette.color(.secondary, style: style)
-            let routeColor = ElsepinPalette.color(.accent, style: style)
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(paper))
-            let layout = CGAffineTransform(scaleX: size.width / 340, y: size.height / 96)
-
-            var contours = Path()
-            for band in -5...15 {
-                let y = CGFloat(band * 9)
-                contours.move(to: CGPoint(x: -10, y: y + 3))
-                contours.addCurve(to: CGPoint(x: 164, y: y - 28),
-                                  control1: CGPoint(x: 53, y: y + 10), control2: CGPoint(x: 108, y: y - 44))
-                contours.addCurve(to: CGPoint(x: 352, y: y + 22),
-                                  control1: CGPoint(x: 252, y: y - 4), control2: CGPoint(x: 254, y: y + 39))
-            }
-            context.stroke(contours.applying(layout), with: .color(ink.opacity(0.30)), lineWidth: 1)
-
-            var route = Path()
-            let start = CGPoint(x: 44, y: 67)
-            let waypoint = CGPoint(x: 143, y: 29)
-            route.move(to: start)
-            route.addLine(to: CGPoint(x: 72, y: 67))
-            route.addLine(to: CGPoint(x: 107, y: 29))
-            route.addLine(to: waypoint)
-            route.addLine(to: CGPoint(x: 178, y: 64))
-            route.addLine(to: CGPoint(x: 277, y: 64))
-            route.addLine(to: CGPoint(x: 317, y: 24))
-            route.addLine(to: CGPoint(x: 348, y: 24))
-            let routeOnMap = route.applying(layout)
-            context.stroke(routeOnMap, with: .color(paper), style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-            context.stroke(routeOnMap, with: .color(routeColor), style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
-            for point in [start.applying(layout), waypoint.applying(layout)] {
-                let marker = Path(ellipseIn: CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8))
-                context.fill(marker, with: .color(paper))
-                context.stroke(marker, with: .color(routeColor), lineWidth: 2)
-            }
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        ZStack {
+            shape.fill(ElsepinPalette.color(.secondary, style: style).opacity(0.40))
+                .rotationEffect(.degrees(-15))
+                .offset(x: -8, y: 1)
+            shape.fill(ElsepinPalette.color(.accent, style: style))
+                .rotationEffect(.degrees(-7))
+                .offset(x: -3)
+            ElsepinAppIconPreview(selection: icon, size: 54)
+                .offset(x: 3, y: -1)
         }
+        .frame(width: 54, height: 54)
+        .padding(.leading, 10).padding(.vertical, 5)
         .accessibilityHidden(true)
     }
 }
@@ -546,6 +589,8 @@ private struct ElsepinAboutSettingsView: View {
 
 struct PlacesView: View {
     @Environment(\.interfaceScale) private var scale
+    @Environment(\.elsepinVisualStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var isRoot = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
@@ -585,6 +630,7 @@ struct PlacesView: View {
                 .listSectionSpacing(24 + scale.extraTextSpacing)
                 .elsepinScreen()
                 .loggedNavigationTitle("Library")
+                .onChange(of: category) { _, _ in search = "" }
                 .toolbar { if !isRoot { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
                 .fullScreenCover(item: $pinEditor) { draft in PinEditor(draft: draft) }
                 .fullScreenCover(item: $areaEditor) { draft in
@@ -608,13 +654,30 @@ struct PlacesView: View {
     }
 
     @ViewBuilder private var searchableContent: some View {
-        if category == .favorites { content }
-        else { content.searchable(text: $search, prompt: "Search \(category.rawValue.lowercased())") }
+        if category == .favorites && favoriteCount == 0 && search.isEmpty {
+            content
+        } else {
+            content.searchable(text: $search, prompt: "Search \(category.rawValue.lowercased())")
+        }
     }
+
+    private var favoriteCount: Int {
+        session.favorites.count + library.trips.lazy.filter(\.isFavorite).count
+    }
+
+    private func itemCount(_ category: Category) -> Int? {
+        switch category {
+        case .favorites: library.isReady ? favoriteCount : nil
+        case .pins: session.savedPins.count
+        case .routes: library.isReady ? library.trips.count : nil
+        case .areas: session.namedAreas.count
+        }
+    }
+
     private var content: some View {
         let visibleFolders = category == .areas ? [] : folders
         let pins = category == .favorites || category == .pins ? shownPins : []
-        let showsFirstPlace = category == .favorites && session.savedPins.isEmpty && library.trips.isEmpty
+        let showsEmptyFavorites = category == .favorites && favoriteCount == 0
             && library.isReady && library.error == nil && session.savedPinRecoveryCount == 0
             && session.journey == nil && !session.isBusy
         return List {
@@ -635,10 +698,13 @@ struct PlacesView: View {
                     .frame(minHeight: 44)
                 }.elsepinSettingsRows()
             }
-            if showsFirstPlace {
+            if showsEmptyFavorites {
                 Section {
-                    firstPlace
-                }.elsepinSettingsRows()
+                    emptyFavorites
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .elsepinSettingsRows()
             } else if category == .favorites || category == .pins {
                 Section {
                     if session.savedPinRecoveryCount > 0 {
@@ -653,8 +719,8 @@ struct PlacesView: View {
                         }.elsepinRowAction()
                     }
                     if pins.isEmpty {
-                        Text(category == .favorites ? "Star a pin to find it here."
-                             : !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No pins match this search."
+                        Text(!search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No pins match this search."
+                             : category == .favorites ? "Star a pin to find it here."
                              : selectedFolder != nil ? "No pins in this folder."
                              : "Name pins on the map, or add one here.")
                             .elsepinSupportingText()
@@ -665,9 +731,9 @@ struct PlacesView: View {
                     if category == .favorites { Text("Pins") }
                 }.elsepinSettingsRows()
             }
-            if !showsFirstPlace && (category == .favorites || category == .routes) {
+            if !showsEmptyFavorites && (category == .favorites || category == .routes) {
                 SavedTripsSection(onChoose: onTrip, favoritesOnly: category == .favorites,
-                                  search: category == .favorites ? "" : search,
+                                  search: search,
                                   folder: category == .favorites ? nil : selectedFolder, folders: visibleFolders, onCreate: onCreateRoute)
             }
             if category == .areas {
@@ -680,68 +746,123 @@ struct PlacesView: View {
             }.elsepinSettingsRows()
         }
     }
-    private var firstPlace: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Image(systemName: "map.fill")
-                .symbolRenderingMode(.hierarchical)
-                .font(.system(size: 32, weight: .medium))
-                .foregroundStyle(ElsepinTheme.accent)
+    private var emptyFavorites: some View {
+        let hasSavedItems = !session.savedPins.isEmpty || !library.trips.isEmpty
+        return VStack(alignment: .leading, spacing: 0) {
+            LibraryMapSample()
+                .frame(height: 82)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Save your first place")
-                    .elsepinTitle(.title2, fallbackWeight: .semibold)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Star a pin or a saved route to keep it here in Favorites.")
-                    .elsepinSupportingText(.body)
-                    .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(hasSavedItems ? "Star your favorites" : "Save your first place")
+                        .elsepinTitle(.title2, fallbackWeight: .semibold)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(hasSavedItems
+                         ? "Star a saved pin or route to find it here."
+                         : "Find a spot on the map and save it for your next visit.")
+                        .elsepinSupportingText(.subheadline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if hasSavedItems {
+                    if !session.savedPins.isEmpty {
+                        Button("Browse pins", systemImage: "mappin") { category = .pins }
+                            .buttonStyle(ElsepinActionStyle(immediatePress: true))
+                    } else {
+                        Button("Browse routes", systemImage: Category.routes.symbol) { category = .routes }
+                            .buttonStyle(ElsepinActionStyle(immediatePress: true))
+                    }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { firstActions }
+                            .fixedSize(horizontal: true, vertical: false)
+                        VStack(alignment: .leading, spacing: 2) { firstActions }
+                    }
+                }
             }
-            if let onFindPlace {
-                Button("Find a place", systemImage: "magnifyingglass", action: onFindPlace)
-                    .buttonStyle(ElsepinActionStyle(immediatePress: true))
-                    .accessibilityIdentifier("library.findFirstPlace")
-            } else {
-                Button("Add pin", systemImage: "plus") {
-                    pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
-                }.buttonStyle(ElsepinActionStyle(immediatePress: true))
-            }
+            .padding(16)
         }
-        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    @ViewBuilder private var firstActions: some View {
+        if let onFindPlace {
+            Button("Find a place", systemImage: "magnifyingglass", action: onFindPlace)
+                .buttonStyle(ElsepinActionStyle(immediatePress: true))
+                .accessibilityIdentifier("library.findFirstPlace")
+        } else {
+            Button("Add pin", systemImage: "plus") {
+                pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
+            }
+            .buttonStyle(ElsepinActionStyle(immediatePress: true))
+        }
+        if let onCreateRoute {
+            Button(action: onCreateRoute) {
+                Text("Create a route")
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityIdentifier("library.createFirstRoute")
+        }
+    }
+
     @ViewBuilder private var categoryNavigation: some View {
         if typeSize.isAccessibilitySize {
             categoryMenu
         } else {
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    ForEach(Category.allCases, id: \.self) { item in
-                        Button {
-                            category = item
-                        } label: {
-                            VStack(spacing: 5) {
-                                Image(systemName: item.symbol)
-                                    .font(.callout.weight(.semibold))
-                                    .accessibilityHidden(true)
-                                Text(item.rawValue)
-                                    .font(.caption.weight(.semibold))
-                                    .fixedSize(horizontal: true, vertical: false)
-                            }
-                            .padding(.horizontal, 3)
-                            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 54)
-                            .foregroundStyle(category == item ? ElsepinTheme.onAccent : Color.primary)
-                            .background(category == item ? ElsepinTheme.accent : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(ElsepinActionStyle(kind: .row))
-                        .accessibilityAddTraits(category == item ? .isSelected : [])
-                        .accessibilityIdentifier(item.identifier)
-                    }
-                }
-                .padding(4)
-                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+                GridRow { categoryCell(.favorites); categoryCell(.pins) }
+                Divider().gridCellColumns(2)
+                GridRow { categoryCell(.routes); categoryCell(.areas) }
+            }
+            .padding(.horizontal, 2)
+            .background(ElsepinPalette.color(.surface, style: style),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+    }
 
-                categoryMenu
+    private func categoryCell(_ item: Category) -> some View {
+        let isSelected = item == category
+        let count = itemCount(item)
+        return Button {
+            category = item
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: item.symbol)
+                    .symbolVariant(isSelected ? .fill : .none)
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 25, height: 25)
+                    .foregroundStyle(isSelected ? ElsepinTheme.onAccent : ElsepinTheme.accent)
+                    .background(isSelected ? ElsepinTheme.accent : Color.clear, in: Circle())
+                Text(item.rawValue)
+                    .font(.subheadline.weight(isSelected ? .bold : .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let count {
+                    Text(count, format: .number)
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .contentTransition(reduceMotion ? .identity : .numericText(value: Double(count)))
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: count)
+                }
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ElsepinActionStyle(kind: .row))
+        .overlay(alignment: .trailing) {
+            if item == .favorites || item == .routes {
+                Divider().padding(.vertical, 9).allowsHitTesting(false)
             }
         }
+        .accessibilityLabel(item.rawValue)
+        .accessibilityValue(count.map { $0 == 1 ? "1 item" : "\($0) items" } ?? "")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(item.identifier)
     }
 
     private var categoryMenu: some View {
@@ -772,10 +893,11 @@ struct PlacesView: View {
     }
     private var folders: [String] { Array(Set(session.savedPins.compactMap(\.folder) + library.trips.compactMap(\.folder))).sorted() }
     private var shownPins: [SavedPlace] {
-        if category == .favorites { return session.favorites }
         let query = SavedNameSearch.Query(search)
-        return session.savedPins.filter {
-            (selectedFolder == nil || $0.folder == selectedFolder) && query.matches(fields: [$0.displayName, $0.folder ?? ""])
+        let candidates = category == .favorites ? session.favorites : session.savedPins
+        return candidates.filter {
+            (category == .favorites || selectedFolder == nil || $0.folder == selectedFolder)
+                && query.matches(fields: [$0.displayName, $0.folder ?? ""])
         }
     }
     private func pinRow(_ place: SavedPlace) -> some View {
@@ -849,4 +971,51 @@ struct PlacesView: View {
             .contentShape(Rectangle())
     }
 
+}
+
+/// A static street-map vignette for the empty library.
+private struct LibraryMapSample: View {
+    @Environment(\.elsepinVisualStyle) private var style
+
+    var body: some View {
+        let paper = ElsepinPalette.color(.surface, style: style)
+        let ink = ElsepinPalette.color(.accent, style: style)
+        let water = ElsepinPalette.color(.secondary, style: style)
+        Canvas { context, size in
+            let bounds = CGRect(origin: .zero, size: size)
+            context.fill(Path(bounds), with: .color(paper))
+            context.fill(Path(bounds), with: .color(ink.opacity(0.15)))
+
+            // Center-crop the map at a uniform scale so blocks keep their proportions.
+            let mapScale = max(size.width / 360, size.height / 88)
+            context.translateBy(x: (size.width - 360 * mapScale) / 2, y: (size.height - 88 * mapScale) / 2)
+            context.scaleBy(x: mapScale, y: mapScale)
+
+            var streets = context
+            streets.rotate(by: .degrees(-17))
+            var grid = Path()
+            for x in stride(from: -44, through: 440, by: 31) {
+                grid.move(to: CGPoint(x: x, y: -80))
+                grid.addLine(to: CGPoint(x: x, y: 240))
+            }
+            for y in stride(from: -80, through: 240, by: 24) {
+                grid.move(to: CGPoint(x: -74, y: y))
+                grid.addLine(to: CGPoint(x: 440, y: y))
+            }
+            streets.stroke(grid, with: .color(paper), lineWidth: 4)
+
+            var river = Path()
+            river.move(to: CGPoint(x: -8, y: 43))
+            river.addCurve(to: CGPoint(x: 109, y: 79), control1: CGPoint(x: 57, y: 26), control2: CGPoint(x: 72, y: 48))
+            river.addCurve(to: CGPoint(x: 217, y: 107), control1: CGPoint(x: 144, y: 108), control2: CGPoint(x: 168, y: 111))
+            context.stroke(river, with: .color(paper), lineWidth: 22)
+            context.stroke(river, with: .color(water.opacity(0.75)), lineWidth: 16)
+
+            var stamp = context.resolve(Image(systemName: "mappin.circle.fill"))
+            let marker = CGRect(x: 193, y: 12, width: 38, height: 38)
+            context.fill(Path(ellipseIn: marker.insetBy(dx: 3, dy: 3)), with: .color(paper))
+            stamp.shading = .color(ink)
+            context.draw(stamp, in: marker)
+        }
+    }
 }
