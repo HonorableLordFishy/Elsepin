@@ -5,7 +5,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from urllib.parse import urlsplit, unquote
+from urllib.parse import unquote, urljoin, urlsplit
 import importlib.util
 import json
 import re
@@ -130,7 +130,9 @@ class WebsiteExportTests(unittest.TestCase):
                 if url.scheme or url.netloc:
                     self.assertEqual(url.scheme, 'https')
                     continue
-                target = unquote(url.path).lstrip('/') or name
+                target = unquote(urlsplit(urljoin('/' + name, link)).path).lstrip('/')
+                if (self.out / target).is_dir():
+                    target = (Path(target) / 'index.html').as_posix()
                 self.assertTrue((self.out / target).is_file(), (name, link))
                 if url.fragment:
                     self.assertIn(url.fragment, pages[target].ids, (name, link))
