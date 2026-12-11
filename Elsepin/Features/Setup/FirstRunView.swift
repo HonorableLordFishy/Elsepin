@@ -92,7 +92,7 @@ struct FirstRunView: View {
             ZStack {
                 LinearGradient(colors: [Color(red: 0.07, green: 0.09, blue: 0.15), .black],
                                startPoint: .top, endPoint: .bottom)
-                Image("WelcomeHorizon")
+                Image("WelcomePark")
                     .resizable()
                     .scaledToFill()
                     .frame(width: proxy.size.width, height: proxy.size.height)

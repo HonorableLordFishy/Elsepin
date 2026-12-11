@@ -97,7 +97,7 @@ final class LibraryBackupTests: XCTestCase {
         XCTAssertEqual(restored.preferences?.usualSpeeds, backup.preferences?.usualSpeeds)
         XCTAssertEqual(restored.trips, backup.trips)
     }
-    func testLegacyThemeSurfaceBackupPreservesLibraryWithoutApplyingSurface() throws {
+    func testLegacyThemeSurfaceBackupRestoresFrostedWhenSelected() throws {
         var backup = fixture()
         backup.preferences?.material = .solid
         let legacy = String(decoding: try backup.encoded(), as: UTF8.self)
@@ -109,7 +109,7 @@ final class LibraryBackupTests: XCTestCase {
         var current = try XCTUnwrap(backup.preferences)
         current.material = .glass
         try BackupSettingKey.material.applying(from: XCTUnwrap(restored.preferences), to: &current)
-        XCTAssertEqual(current.material, .glass)
+        XCTAssertEqual(current.material, .solid)
         XCTAssertEqual(try LibraryBackup.decode(restored.encoded()).preferences?.material, .solid)
     }
     func testShiftExportsKeepOlderLibraryFilesReadable() throws {

@@ -119,19 +119,19 @@ struct RecentlyDeletedView: View {
         return "Delete \(deleting.items.count) items permanently?"
     }
 
+    private var actionsLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
+    }
+
     private func itemRow(_ item: DeletedLibraryItem) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             itemLabel(item).padding(.top, 7)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    restoreButton(singleLine: true) { restore([item]) }
-                    Spacer(minLength: 4)
-                    deleteButton(singleLine: true) { deleting = DeletedItemsDeletion(items: [item]) }
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    restoreButton { restore([item]) }
-                    deleteButton { deleting = DeletedItemsDeletion(items: [item]) }
-                }
+            actionsLayout {
+                restoreButton { restore([item]) }
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                deleteButton { deleting = DeletedItemsDeletion(items: [item]) }
             }
         }
         .disabled(!bin.canEdit)
@@ -146,11 +146,8 @@ struct RecentlyDeletedView: View {
     private func selectionActions(_ items: [DeletedLibraryItem]) -> some View {
         let selected = items.filter { selection.ids.contains($0.id) }
         let allSelected = selected.count == items.count
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 0) {
-            layout {
+            actionsLayout {
                 Button {
                     sweep = nil
                     if allSelected { selection.ids.removeAll() }
@@ -168,16 +165,18 @@ struct RecentlyDeletedView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    selectedRestoreButton(selected, singleLine: true)
-                    Spacer(minLength: 4)
-                    selectedDeleteButton(items, singleLine: true)
+            actionsLayout {
+                restoreButton {
+                    sweep = nil
+                    restore(selected)
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    selectedRestoreButton(selected)
-                    selectedDeleteButton(items)
+                .accessibilityIdentifier("recentlyDeleted.restoreSelected")
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
+                deleteButton {
+                    sweep = nil
+                    deleting = selection.review(items, now: Date())
                 }
+                .accessibilityIdentifier("recentlyDeleted.deleteSelected")
             }
             .disabled(selected.isEmpty || !bin.canEdit)
         }
@@ -190,23 +189,10 @@ struct RecentlyDeletedView: View {
         .padding(.vertical, 6)
     }
 
-    private func selectedRestoreButton(_ items: [DeletedLibraryItem], singleLine: Bool = false) -> some View {
-        restoreButton(singleLine: singleLine) { sweep = nil; restore(items) }
-            .accessibilityIdentifier("recentlyDeleted.restoreSelected")
-    }
-
-    private func selectedDeleteButton(_ items: [DeletedLibraryItem], singleLine: Bool = false) -> some View {
-        deleteButton(singleLine: singleLine) {
-            sweep = nil
-            deleting = selection.review(items, now: Date())
-        }
-        .accessibilityIdentifier("recentlyDeleted.deleteSelected")
-    }
-
-    private func restoreButton(singleLine: Bool = false, action: @escaping () -> Void) -> some View {
+    private func restoreButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text("Restore")
-                .fixedSize(horizontal: singleLine, vertical: true)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -214,11 +200,11 @@ struct RecentlyDeletedView: View {
         .buttonStyle(.borderless)
     }
 
-    private func deleteButton(singleLine: Bool = false, action: @escaping () -> Void) -> some View {
+    private func deleteButton(action: @escaping () -> Void) -> some View {
         Button(role: .destructive, action: action) {
             Text("Delete permanently")
-                .fixedSize(horizontal: singleLine, vertical: true)
-                .frame(minHeight: 44)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(minWidth: 44, minHeight: 44)
                 .multilineTextAlignment(.leading)
                 .contentShape(Rectangle())
         }

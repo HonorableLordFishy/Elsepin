@@ -830,7 +830,6 @@ struct PlacesView: View {
                 .padding(3)
                 .elsepinGlass(.regular, allowInLowPower: false, in: Capsule())
                 .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: category)
-                .accessibilityIdentifier("library.category.selector")
 
                 categoryMenu
             }
@@ -1119,7 +1118,7 @@ struct PlacesView: View {
 
     private func pinActionIcon(_ symbol: String, color: Color) -> some View {
         Image(systemName: symbol)
-            .font(.system(size: 16, weight: .semibold))
+            .font(.subheadline.weight(.semibold))
             .foregroundStyle(color)
             .frame(width: 34, height: 34)
             .background(Color.primary.opacity(0.06), in: Circle())
