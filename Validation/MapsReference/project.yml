@@ -1,0 +1,30 @@
+name: MapsReference
+options:
+  bundleIdPrefix: com.n3mostudio.reference
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  GENERATE_INFOPLIST_FILE: YES
+  CODE_SIGNING_ALLOWED: NO
+targets:
+  MapsReference:
+    type: application
+    platform: iOS
+    sources: [Host]
+    settings:
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+  MapsInspector:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: MapsReference
+schemes:
+  MapsReference:
+    build:
+      targets:
+        MapsReference: all
+    test:
+      targets:
+        - MapsInspector
