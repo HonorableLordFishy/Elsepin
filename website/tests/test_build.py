@@ -51,6 +51,23 @@ class WebsiteExportTests(unittest.TestCase):
         with redirect_stdout(StringIO()):
             builder.build()
 
+    def test_archive_entries_have_release_notes_and_complete_photo_pairs(self):
+        builds = json.loads((builder.PUBLIC / 'archive/catalog.json').read_text())['builds']
+        numbers = [build['number'] for build in builds]
+        self.assertTrue(numbers)
+        self.assertEqual(numbers, sorted(set(numbers), reverse=True))
+        for build in builds:
+            self.assertTrue(build['release'].strip(), build['number'])
+            self.assertTrue(build['notes'] and all(note.strip() for note in build['notes']), build['number'])
+            if 'url' in build:
+                self.assertRegex(build['url'], r'^https://github\.com/N3moStudio/Elsepin-Releases/releases/tag/[^/]+$')
+            ids = {photo['id'] for photo in build['photos']}
+            self.assertEqual(len(ids), len(build['photos']))
+            for image_id in ids:
+                for suffix in ('.webp', '-thumb.webp'):
+                    path = builder.PUBLIC / 'archive/media' / (image_id + suffix)
+                    self.assertTrue(path.is_file(), path)
+
     def test_native_defaults_and_catalog_are_consistent(self):
         catalog = builder.catalog()
         self.assertEqual(len(catalog['themes']), 8)

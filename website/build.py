@@ -67,6 +67,19 @@ def page_tokens():
                 public_release_url=release['url'], release_checked=release['checked'])
 
 
+def archive_files():
+    entries = json.loads((PUBLIC / 'archive/catalog.json').read_text(encoding='utf-8'))['builds']
+    files = {Path('archive') / name for name in ('index.html', 'archive.css', 'archive.js', 'catalog.json')}
+    for build in entries:
+        for photo in build['photos']:
+            image_id = photo['id']
+            if not re.fullmatch(r'[0-9a-f]{20}', image_id):
+                raise ValueError('Invalid archive photo ID')
+            for suffix in ('.webp', '-thumb.webp'):
+                files.add(Path('archive/media') / (image_id + suffix))
+    return files
+
+
 def build():
     # Fail closed on stale output: never deploy an old QA page or stray file.
     # The caller can move its prior dist folder aside, then rebuild cleanly.
@@ -76,6 +89,8 @@ def build():
     allowed |= {Path('assets') / (icon['id'] + '.png') for icon in data['icons']}
     allowed |= {Path('screenshots') / name for name in SCREENSHOT_FILES}
     allowed.add(Path('assets/prism.png'))
+    archive = archive_files()
+    allowed.update(archive)
     if OUT.is_symlink():
         raise ValueError('The site output must not be a symbolic link.')
     for existing in OUT.rglob('*') if OUT.exists() else []:
@@ -93,6 +108,9 @@ def build():
                 content = content.replace('{{' + key + '}}', html.escape(value, quote=True))
             assert '{{' not in content, f'Unresolved page token in {name}'
         (OUT / name).write_text(content, encoding='utf-8')
+    (OUT / 'archive/media').mkdir(parents=True, exist_ok=True)
+    for path in archive:
+        shutil.copyfile(PUBLIC / path, OUT / path)
     (OUT / 'screenshots').mkdir(exist_ok=True)
     for name in SCREENSHOT_FILES:
         shutil.copyfile(PUBLIC / 'screenshots' / name, OUT / 'screenshots' / name)
