@@ -68,7 +68,7 @@ struct MovementSpeedControl: View {
                 session.resetToUsualSpeed(for: mode)
             } label: {
                 Label("Reset speed · \(usualSpeed)", systemImage: "arrow.counterclockwise")
-                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
             .disabled(!session.canEditRouteMovement)
