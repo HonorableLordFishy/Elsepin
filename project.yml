@@ -53,7 +53,7 @@ targets:
         SHIFT_RELEASE_CHANNEL: stable
         PRODUCT_NAME: Elsepin
         MARKETING_VERSION: "2.6.1"
-        CURRENT_PROJECT_VERSION: "117"
+        CURRENT_PROJECT_VERSION: "118"
         INFOPLIST_FILE: Elsepin/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Elsepin/Resources/Elsepin.entitlements
         CODE_SIGN_STYLE: Automatic
