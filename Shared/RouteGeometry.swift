@@ -124,6 +124,22 @@ struct RouteTrack: Sendable {
         return metres < 0 ? points.startIndex : segmentEnd(at: metres)
     }
 
+    /// Keep every acknowledged segment within one metre of the travelled polyline.
+    /// Dense tracks bound the work per command, and a corner can become a write endpoint.
+    func nextWrite(from start: Double, toward end: Double) -> Double {
+        guard end > start else { return start }
+        let span = turnSpan(from: start, to: end)
+        guard span.truncated || span.chordError > 1 else { return end }
+        var low = firstVertex(after: start)
+        var high = min(firstVertex(after: end) - 1, low + 63)
+        while low < high {
+            let middle = (low + high + 1) / 2
+            let prefix = turnSpan(from: start, to: cumulative[middle])
+            if prefix.chordError <= 1 { low = middle } else { high = middle - 1 }
+        }
+        return min(end, cumulative[low])
+    }
+
     /// Geometry between two playback samples. Bounds work even for a pathological track.
     func turnSpan(from start: Double, to end: Double) -> (turns: Int, examined: Int, truncated: Bool, chordError: Double) {
         guard start.isFinite, end.isFinite, start >= 0, end <= length, end > start else {

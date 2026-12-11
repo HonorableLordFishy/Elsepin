@@ -15,6 +15,7 @@ enum ElsepinGlassStyle {
     case regular
     case clear
     case interactive
+    case mapControl
     case mapLabel
 }
 
@@ -37,6 +38,17 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
     var tint: Color?
     var allowInLowPower = true
 
+    private var themeSurface: Color {
+        ElsepinPalette.color(colorScheme == .dark ? .surface : .canvas, style: preferences.visualStyle)
+    }
+
+    private var solidTint: Color {
+        switch preferences.visualStyle {
+        case .afterhours, .glacier, .ion, .ember, .titanium: return themeSurface.opacity(0.91)
+        case .porcelain, .bloom, .blueprint: return .clear
+        }
+    }
+
     func body(content: Content) -> some View {
         if reduceTransparency || contrast == .increased {
             let outline = ElsepinPalette.color(.muted, style: preferences.visualStyle)
@@ -49,22 +61,21 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
                 .contentShape(shape)
         } else if !preferences.glassPanel || (session.lowPower && !allowInLowPower) {
             content
-                .background(.regularMaterial, in: shape)
+                .background { shape.fill(.regularMaterial).overlay(shape.fill(solidTint)) }
                 .overlay { shape.stroke(ElsepinTheme.panelStroke, lineWidth: 1).allowsHitTesting(false) }
                 .contentShape(shape)
         } else if #available(iOS 26.0, *) {
-            content
-                .background {
-                    if style == .mapLabel {
-                        // Keep map labels legible over imagery in either appearance.
-                        shape.fill(ElsepinPalette.color(.surface, style: preferences.visualStyle)
-                            .opacity(colorScheme == .dark ? 0.25 : 0.22))
-                            .allowsHitTesting(false)
+            if style == .mapLabel || style == .mapControl {
+                content
+                    .background {
+                        // Cover the refracting center while leaving a narrow native glass rim.
+                        shape.fill(.clear).glassEffect(.regular, in: shape)
+                        shape.fill(themeSurface).padding(1.5)
                     }
-                }
-                .glassEffect(glass, in: shape)
-                // Glass draws outside the layout bounds; expand hit-testing to match.
-                .contentShape(shape)
+                    .contentShape(shape)
+            } else {
+                content.glassEffect(glass, in: shape).contentShape(shape)
+            }
         } else {
             content
                 .background {

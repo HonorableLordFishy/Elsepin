@@ -11,6 +11,7 @@ final class AppUpdateController: ObservableObject {
     let isPrerelease: Bool
     private let checker: StableReleaseChecker
     private var generation = UUID()
+    private var clearResult: Task<Void, Never>?
 
     init() {
         checker = StableReleaseChecker()
@@ -36,12 +37,13 @@ final class AppUpdateController: ObservableObject {
         guard !isChecking else { return }
         isChecking = true
         defer { isChecking = false }
-        await checker.checkIfDue()
+        await checker.checkIfDue(force: true)
         if state != checker.state { state = checker.state }
     }
 
     func checkNow() async {
         guard !isChecking else { return }
+        clearResult?.cancel()
         if let retry = checker.state.retryAfter, retry > Date() {
             manualResult = "GitHub asked us to wait. Try again after \(retry.formatted(date: .omitted, time: .shortened))."
             return
@@ -58,8 +60,13 @@ final class AppUpdateController: ObservableObject {
         }
         else if state.lastCheckFailed { manualResult = "Couldn’t check. Check your connection and try again." }
         else if let update = availableUpdate { manualResult = "Version \(update.displayVersion) is available." }
-        else if state.release == nil { manualResult = "No official release is listed yet." }
-        else { manualResult = "No newer official release found." }
+        else {
+            manualResult = "No new release found."
+            clearResult = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                self?.manualResult = nil
+            }
+        }
     }
 
     func dismiss(_ release: StableRelease) {
@@ -67,5 +74,5 @@ final class AppUpdateController: ObservableObject {
         state = checker.state
     }
 
-    func reset() { generation = UUID(); checker.reset(); state = checker.state; manualResult = nil }
+    func reset() { clearResult?.cancel(); generation = UUID(); checker.reset(); state = checker.state; manualResult = nil }
 }

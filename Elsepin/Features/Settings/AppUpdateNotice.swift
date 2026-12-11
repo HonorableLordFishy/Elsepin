@@ -59,7 +59,7 @@ struct AppUpdateStatusSection: View {
                             destination: URL(string: "https://github.com/N3moStudio/Elsepin-Releases/releases/latest")!)
             }
             if updates.state.lastCheckFailed {
-                Text("Couldn’t check for updates. Elsepin will try again another day.")
+                Text("Couldn’t check for updates. Try again when you have a connection.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if let date = updates.state.lastChecked {
@@ -72,7 +72,7 @@ struct AppUpdateStatusSection: View {
                 Divider().overlay(Color.primary.opacity(0.18)).accessibilityHidden(true)
             }
         } footer: {
-            Text("Checks official releases daily while Elsepin is open. You choose when to download.")
+            Text("Checks official releases when you open Elsepin. You choose when to download.")
         }
         .elsepinSettingsRows()
     }

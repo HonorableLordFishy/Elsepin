@@ -34,10 +34,10 @@ class MarkerProbeTests(unittest.TestCase):
 
     def test_default_keeps_production_source_and_ignores_stale_generated_copy(self):
         repo = Path(__file__).resolve().parents[2]
-        production = (repo / "Elsepin/Features/Map/MapOptionsMenu.swift").read_bytes()
+        production = (repo / "Elsepin/Features/Settings/MarkerAppearanceSettings.swift").read_bytes()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            target = root / "Elsepin/Features/Map/MapOptionsMenu.swift"
+            target = root / "Elsepin/Features/Settings/MarkerAppearanceSettings.swift"
             target.parent.mkdir(parents=True)
             target.write_bytes(production)
             self.assertEqual(marker_probe_sources(root), ([], []))
@@ -129,15 +129,15 @@ class MarkerProbeTests(unittest.TestCase):
 
     def test_generated_copy_preserves_current_production_source_and_rejects_drift(self):
         repo = Path(__file__).resolve().parents[2]
-        production = (repo / "Elsepin/Features/Map/MapOptionsMenu.swift").read_bytes()
+        production = (repo / "Elsepin/Features/Settings/MarkerAppearanceSettings.swift").read_bytes()
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            target = root / "Elsepin/Features/Map/MapOptionsMenu.swift"
+            target = root / "Elsepin/Features/Settings/MarkerAppearanceSettings.swift"
             target.parent.mkdir(parents=True)
             target.write_bytes(production)
             excluded, sources = marker_probe_sources(root, enabled=True)
             generated = (root / sources[0]["path"]).read_text(encoding="utf-8")
-            self.assertEqual(excluded, ["Features/Map/MapOptionsMenu.swift"])
+            self.assertEqual(excluded, ["Features/Settings/MarkerAppearanceSettings.swift"])
             self.assertEqual(target.read_bytes(), production)
             original_text = production.decode("utf-8").replace("\r\n", "\n")
             self.assertEqual(generated, GUARD + original_text.replace(ANCHOR, ANCHOR + BACKGROUND, 1))

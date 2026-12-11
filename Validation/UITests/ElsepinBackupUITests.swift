@@ -31,8 +31,10 @@ final class ElsepinBackupUITests: XCTestCase {
         let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
         XCTAssertTrue(picker.waitForExistence(timeout: 25), "Native Files did not finish presenting")
         filesNavigationPhase(.surfaceReady, surface: .picker, started: started)
+        // On a cold provider the system navigation bar can exist while its
+        // first accessibility snapshots are still loading.
         navigateToLocalFilesStorage(in: app, navigation: picker, surface: .picker,
-                                   locationTimeout: 10, titleTimeout: 20, started: started)
+                                   locationTimeout: 45, titleTimeout: 30, started: started)
     }
     private func localStorageTitle(in navigation: XCUIElement) -> XCUIElement {
         navigation.descendants(matching: .any).matching(NSPredicate(format: "identifier != 'BackButton' AND (label == %@ OR label BEGINSWITH %@)",
@@ -126,9 +128,9 @@ final class ElsepinBackupUITests: XCTestCase {
             let localBack = localFilesBackButton(in: navigation)
             let browseBack = browseFilesBackButton(in: navigation)
             let destination = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                title.exists || self.localFilesLocation(in: application, navigation: navigation)?.isHittable == true
-                    || (!selectedParent && (localBack.isHittable || browseBack.isHittable))
+                title.exists || (!selectedParent && (localBack.isHittable || browseBack.isHittable))
                     || (!selectedBrowse && browse.isHittable)
+                    || self.localFilesLocation(in: application, navigation: navigation)?.isHittable == true
             }, object: nil)
             guard XCTWaiter.wait(for: [destination], timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime)) == .completed else {
                 filesNavigationPhase(.destinationUnavailable, surface: surface, started: started)
@@ -556,6 +558,46 @@ final class ElsepinBackupUITests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testSettingsFilePickerAndEverythingExport() {
+        app = XCUIApplication()
+        app.launchArguments = ["--elsepin-ui-test"]
+        app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "home-solid-backup"
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        prepareFilesProvider(returningTo: settings)
+        settings.tap()
+        visible(app.buttons["Import & export"]).tap()
+        XCTAssertTrue(app.navigationBars["Import & export"].waitForExistence(timeout: 10))
+        let choose = app.buttons["Choose backup file"]
+        XCTAssertTrue(choose.isHittable)
+        capture("files-backup-settings")
+
+        choose.tap()
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 25))
+        capture("files-native-choose-file")
+        picker.buttons["Cancel"].tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(choose.isEnabled)
+
+        visible(app.buttons["Export backup"]).tap()
+        let everything = app.buttons["Export everything"]
+        XCTAssertTrue(everything.waitForExistence(timeout: 10))
+        capture("files-export-everything")
+        everything.tap()
+        openLocalFilesStorage()
+        saveToLocalFiles()
+        XCTAssertTrue(app.staticTexts["Backup exported."].waitForExistence(timeout: 15))
+
+        visible(choose).tap()
+        let review = app.navigationBars["Review import"]
+        selectFile(named: "Elsepin-Library.json", captureName: "files-exported-file", until: review)
+        XCTAssertTrue(review.exists)
+        XCTAssertFalse(visible(app.buttons["backup.review.apply"]).isEnabled)
+        capture("files-backup-review")
     }
 
     func testSolidTabsLeaveSettingsAndPastedBackupReviewReachable() {

@@ -16,6 +16,7 @@ struct NamedArea: Codable, Equatable, Identifiable {
     var id = UUID()
     var name: String
     var points: [RoutePoint]
+    var favorite: Bool? = nil
 
     var isValid: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && name.count <= 120 &&

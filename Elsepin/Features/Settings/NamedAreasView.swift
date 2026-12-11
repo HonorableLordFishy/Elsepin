@@ -3,29 +3,44 @@ import SwiftUI
 
 struct NamedAreasSection: View {
     var onEdit: (NamedArea?) -> Void
+    var favoritesOnly = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: SpoofSession
     @State private var deletingArea: NamedArea?
 
     var body: some View {
-        Section {
-            if session.namedAreas.isEmpty {
+        let areas = favoritesOnly ? session.namedAreas.filter { $0.favorite == true } : session.namedAreas
+        return Group {
+            if !favoritesOnly && areas.isEmpty {
                 Text("No areas").elsepinSupportingText()
             }
-            ForEach(session.namedAreas) { area in
-                Button { onEdit(area) } label: {
-                    HStack(spacing: 12) {
-                        if !typeSize.isAccessibilitySize { ElsepinRowIcon(symbol: "square.dashed").frame(width: 40) }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(area.name).elsepinTitle(.body, fallbackWeight: .semibold).foregroundStyle(.primary)
-                            Text("\(area.points.count) corners").font(.footnote).foregroundStyle(.secondary)
-                        }.fixedSize(horizontal: false, vertical: true)
+            ForEach(areas) { area in
+                HStack {
+                    Button { onEdit(area) } label: {
+                        HStack(spacing: 12) {
+                            if !typeSize.isAccessibilitySize { LibraryItemIcon(kind: .area) }
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(area.name).elsepinTitle(.body, fallbackWeight: .semibold).foregroundStyle(.primary)
+                                Text("Named area · \(area.points.count) corners").font(.footnote).foregroundStyle(.secondary)
+                            }.fixedSize(horizontal: false, vertical: true)
+                        }
+                        .multilineTextAlignment(.leading)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
                     }
-                    .multilineTextAlignment(.leading)
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+                    .buttonStyle(.borderless)
+                    Menu {
+                        Button(area.favorite == true ? "Unfavorite" : "Favorite", systemImage: "star") {
+                            var updated = area
+                            updated.favorite = area.favorite != true
+                            _ = session.replaceNamedAreas(session.namedAreas.map { $0.id == area.id ? updated : $0 })
+                        }
+                        Button("Edit area", systemImage: "pencil") { onEdit(area) }
+                        Button("Delete area", systemImage: "trash", role: .destructive) { deletingArea = area }
+                    } label: {
+                        Image(systemName: "ellipsis").foregroundStyle(ElsepinTheme.accent).frame(width: 44, height: 44)
+                    }.buttonStyle(.borderless).accessibilityLabel("Options for " + area.name)
                 }
-                .buttonStyle(.borderless)
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button("Delete", systemImage: "trash") { deletingArea = area }.tint(.red)
                 }
@@ -34,7 +49,6 @@ struct NamedAreasSection: View {
                 }
             }
         }
-        .elsepinSettingsRows()
         .loggedAlert("Delete area?", isPresented: Binding(get: { deletingArea != nil }, set: { if !$0 { deletingArea = nil } })) {
             Button("Cancel", role: .cancel) { deletingArea = nil }
             if let area = deletingArea {
@@ -53,6 +67,7 @@ struct NamedAreasSection: View {
 /// can rebuild rows without replacing the presentation, draft, or camera.
 @MainActor final class NamedAreaDraft: ObservableObject, Identifiable {
     let id: UUID
+    let favorite: Bool?
     @Published var name: String
     @Published private var cornerHistory: AreaCornerHistory
     var points: [RoutePoint] {
@@ -67,12 +82,13 @@ struct NamedAreasSection: View {
     let viewport = SketchMapViewport()
     init(area: NamedArea?, center: CLLocationCoordinate2D?) {
         id = area?.id ?? UUID()
+        favorite = area?.favorite
         name = area?.name ?? ""
         cornerHistory = AreaCornerHistory(area?.points ?? [])
         self.center = center
     }
     var area: NamedArea {
-        NamedArea(id: id, name: String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)), points: points)
+        NamedArea(id: id, name: String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)), points: points, favorite: favorite)
     }
 }
 

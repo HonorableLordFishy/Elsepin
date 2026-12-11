@@ -138,3 +138,22 @@ struct RouteRehearsal {
         }
     }
 }
+
+extension RouteLegChoice {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        mode = try fields.decode(TravelMode.self, forKey: .mode)
+        speedMPH = mode.migratedStoredSpeed(try fields.decode(Double.self, forKey: .speedMPH))
+    }
+}
+
+extension RouteTravelSection {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        id = try fields.decode(UUID.self, forKey: .id)
+        startMetres = try fields.decode(Double.self, forKey: .startMetres)
+        endMetres = try fields.decode(Double.self, forKey: .endMetres)
+        mode = try fields.decode(TravelMode.self, forKey: .mode)
+        speedMPH = mode.migratedStoredSpeed(try fields.decode(Double.self, forKey: .speedMPH))
+    }
+}

@@ -98,8 +98,9 @@ struct MapScaleLabel: View {
             .frame(width: segment.points, height: 3)
             .overlay(Rectangle().strokeBorder(.primary, lineWidth: 0.75))
         }
-        .padding(.horizontal, 7).padding(.vertical, 6)
-        .elsepinGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 7))
+        .frame(width: MapDistanceLegend.maximumBarPoints, alignment: .leading)
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .elsepinGlass(.mapControl, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 7))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Map scale")
         .accessibilityValue(label)

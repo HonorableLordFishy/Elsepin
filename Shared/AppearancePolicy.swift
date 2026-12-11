@@ -7,7 +7,7 @@ enum AppearanceMaterial: String, Codable, CaseIterable, Sendable {
     case solid, glass
 
     // Keep the existing wire values for older backups.
-    var title: String { self == .glass ? "Liquid Glass" : "Frosted" }
+    var title: String { self == .glass ? "Liquid Glass" : "Solid" }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()

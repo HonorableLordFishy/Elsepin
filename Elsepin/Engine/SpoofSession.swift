@@ -112,8 +112,17 @@ final class SpoofSession: ObservableObject {
     @Published private(set) var jumpUndo: RouteJumpUndo?
     @Published private(set) var routeSeekCompletion: RouteSeekCompletion?
     var pendingRouteSeekID: UUID? { pendingSeek?.trace.id }
+    private var displacedWrite: (coordinate: CLLocationCoordinate2D, metres: Double)?
     private var pendingSeek: (selection: AcceptedRouteSeek, wasPaused: Bool, restore: RouteJumpUndo?, trace: RouteDiagnosticAttempt)? {
-        didSet { routeControls.signal() }
+        didSet {
+            if pendingSeek == nil, let write = displacedWrite {
+                // Cancelled or failed seek: display the last point the phone actually accepted.
+                displacedWrite = nil
+                simulated = write.coordinate
+                journey?.confirmPosition(write.metres)
+            }
+            routeControls.signal()
+        }
     }
     private var waitRevision = 0 {
         didSet { routeControls.signal() }
@@ -401,7 +410,7 @@ final class SpoofSession: ObservableObject {
     }
 
     var backupPreferences: BackupPreferences {
-        var backup = BackupPreferences(usualSpeeds: usualSpeeds, glassPanel: preferences.glassPanel,
+        var backup = BackupPreferences(usualSpeeds: UsualSpeedRules.migratingDriveSpeed(in: usualSpeeds), glassPanel: preferences.glassPanel,
             appearance: preferences.appearance, smoothMovement: smoothMovement,
             preferWalkingPaths: AppDataWorkspace.defaults.bool(forKey: "locus.preferWalkingPaths"), shortcuts: preferences.panelShortcuts,
             display: BackupDisplayPreferences(liveActivities: preferences.liveActivities, hideLocation: preferences.hideLocation,
@@ -412,7 +421,7 @@ final class SpoofSession: ObservableObject {
                 mapStyle: mapStyleIndex, connectionCheckSeconds: preferences.connectionCheckSeconds,
                 showFindMyStatus: preferences.showFindMyStatus, showLife360Status: preferences.showLife360Status,
                 showSavedPinsOnMap: preferences.showSavedPinsOnMap, showNamedAreasOnMap: preferences.showNamedAreasOnMap,
-                mapPinSize: preferences.mapPinSize, mapPinVisibilityMiles: preferences.mapPinVisibilityMiles,
+                mapPinSize: preferences.mapPinSize,
                 mapInterface: preferences.mapInterface, showVPNShortcut: preferences.showVPNShortcut), speedUnit: preferences.speedUnit,
             visualStyle: preferences.visualStyle, material: preferences.material,
             font: AppearanceFixed.font, textSize: AppearanceFixed.textSize,
@@ -454,7 +463,6 @@ final class SpoofSession: ObservableObject {
                 if let show = display.showSavedPinsOnMap { preferences.showSavedPinsOnMap = show }
                 if let show = display.showNamedAreasOnMap { preferences.showNamedAreasOnMap = show }
                 if let size = display.mapPinSize { preferences.mapPinSize = size }
-                if let miles = display.mapPinVisibilityMiles { preferences.mapPinVisibilityMiles = miles }
                 if let layout = display.mapInterface { preferences.mapInterface = layout }
                 if let show = display.showVPNShortcut { preferences.showVPNShortcut = show }
                 preferences.connectionAlerts = display.connectionAlerts
@@ -947,7 +955,7 @@ final class SpoofSession: ObservableObject {
     private func startRoutePlayback(_ plan: PlannedRoute, pairing: PairingStore, ticket: Int,
                                     initialWrite: Bool, initialMetres: Double = 0,
                                     initialTrace: RouteDiagnosticAttempt? = nil) {
-        let motion = RouteMotion(track: plan.track)
+        var motion: RouteMotion?
         let workerID = UUID()
         routeWorkerID = workerID
         routeTask = Task { @MainActor [weak self] in
@@ -1151,10 +1159,14 @@ final class SpoofSession: ObservableObject {
                 let dispatchAt = ProcessInfo.processInfo.systemUptime
                 let elapsed = clock.advance(now: dispatchAt)
                 let cruise = cruiseSpeed(for: travelMode)
-                let desired = currentSmoothMovement ? motion.target(cruise: cruise, position: current.travelledMetres, stopAt: stopAt, mode: travelMode) : cruise
+                if currentSmoothMovement, motion == nil { motion = RouteMotion(track: plan.track) }
+                let desired = currentSmoothMovement
+                    ? motion?.target(cruise: cruise, position: current.travelledMetres, stopAt: stopAt, mode: travelMode) ?? cruise
+                    : cruise
                 let movement = RouteMotion.step(speed: motionSpeed, target: desired,
                     remaining: max(0, stopAt - current.travelledMetres), mode: travelMode, smooth: currentSmoothMovement, seconds: elapsed)
-                let target = min(stopAt, current.travelledMetres + movement.metres)
+                let target = plan.track.nextWrite(from: current.travelledMetres,
+                    toward: min(stopAt, current.travelledMetres + movement.metres))
                 let result = await sendRoutePoint(at: target, plan: plan, pairing: pairing, ticket: ticket)
                 if result == .busy { resetMovementClock(); continue }
                 guard case .sent(let confirmedAt) = result, !Task.isCancelled,
@@ -1166,6 +1178,7 @@ final class SpoofSession: ObservableObject {
                     postDwellClockResetAt = nil
                 }
 #endif
+                if pendingSeek != nil { continue }
                 clock.confirm(now: confirmedAt)
                 let acknowledgementInterval = confirmedAt - lastMovementConfirmation
                 if DeveloperLogObserver.shared.routeTurnCaptureActive {
@@ -1722,9 +1735,18 @@ final class SpoofSession: ObservableObject {
             if reopenedWithoutConnection { reopenedWithoutConnection = false }
             let changed = status != .active
             if let confirmedName { sessionSpotName = confirmedName }
+            let displacedMetres = pendingSeek != nil && trace == nil ? pendingRouteTarget : nil
             if simulated?.latitude != coordinate.latitude || simulated?.longitude != coordinate.longitude {
                 LastAcceptedLocation(point: RoutePoint(coordinate), acceptedAt: Date()).save(in: AppDataWorkspace.defaults)
-                simulated = coordinate
+                if let displacedMetres {
+                    displacedWrite = (coordinate, displacedMetres)
+                } else {
+                    displacedWrite = nil
+                    simulated = coordinate
+                }
+            } else if trace != nil {
+                displacedWrite = nil
+                LastAcceptedLocation(point: RoutePoint(coordinate), acceptedAt: Date()).save(in: AppDataWorkspace.defaults)
             }
             // A keep-alive must not move the pin the user is currently choosing.
             if markRecent {
@@ -2342,6 +2364,10 @@ final class SpoofSession: ObservableObject {
         recentPinRecoveryCount = SavedPlace.recoveryCopyCount(key: recentsKey)
     }
 
+    func removeRecentRoute(_ route: RecentRoute) {
+        recentRoutes.removeAll { $0.id == route.id }
+        recentRouteStore.save(recentRoutes)
+    }
     func removeRecent(_ place: SavedPlace) {
         recents.removeAll { $0.id == place.id }
         recents = SavedPlace.saveRecents(recents, retention: preferences.recentHistoryRetention, saveEnabled: preferences.saveRecentLocations)

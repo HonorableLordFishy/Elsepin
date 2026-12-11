@@ -825,8 +825,9 @@ struct RoutePlannerSheet: View {
                 }
                 .buttonStyle(ElsepinActionStyle(compact: true))
                 .disabled(!canShowRoute)
-                Text(readiness.guidance(nextRoute: nextRouteMode, cyclingUnavailable: planner.cyclingUnavailable))
-                    .font(.caption).foregroundStyle(.secondary)
+                if let guidance = readiness.guidance(nextRoute: nextRouteMode, cyclingUnavailable: planner.cyclingUnavailable) {
+                    Text(guidance).font(.caption).foregroundStyle(.secondary)
+                }
             }
         }
         .padding(12).frame(maxWidth: .infinity)

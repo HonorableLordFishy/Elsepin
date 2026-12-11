@@ -54,7 +54,7 @@ struct BackupPreferences: Codable, Equatable {
         (compactInterfaceScale.map { $0.compactSteps > 0 && interfaceScale == .smallest } ?? true) &&
         (turnJumpLeadSeconds.map(TurnJumpLead.range.contains) ?? true) &&
         (shortcuts == PanelShortcut.normalized(shortcuts) ||
-            (shortcuts.contains(where: { $0 == .batterySaver || $0 == .settings }) &&
+            (shortcuts.contains(where: { !PanelShortcut.allCases.contains($0) }) &&
                 shortcuts.count <= 3 && Set(shortcuts).count == shortcuts.count)) &&
         usualSpeeds.count <= TravelMode.allCases.count && usualSpeeds.allSatisfy { key, value in
             guard let mode = TravelMode(rawValue: key) else { return false }
@@ -140,6 +140,9 @@ struct LibraryBackup: Codable {
     static func decode(_ data: Data) throws -> Self {
         guard data.count <= maximumBytes else { throw BackupError.tooLarge }
         var value = try JSONDecoder().decode(Self.self, from: data)
+        if let stored = value.preferences?.usualSpeeds {
+            value.preferences?.usualSpeeds = UsualSpeedRules.migratingDriveSpeed(in: stored)
+        }
         guard value.isValid else { throw BackupError.invalid }
         if let shortcuts = value.preferences?.shortcuts {
             value.preferences?.shortcuts = PanelShortcut.normalized(shortcuts)

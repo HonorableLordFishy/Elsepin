@@ -1,7 +1,7 @@
 """Opt into a generated simulator probe; normal validation uses production sources."""
 from pathlib import Path
 
-ANCHOR = "                        MarkerUsageSegments(selection: $usage)"
+ANCHOR = "                    MarkerUsageSegments(selection: $usage)"
 BACKGROUND = '''
         .background(ValidationMarkerPickerProbe(usage: usage, selection: $usage)
             .allowsHitTesting(false).accessibilityHidden(true))'''
@@ -21,11 +21,11 @@ def marker_probe_enabled(environment):
 def marker_probe_sources(root: Path, *, enabled: bool = False):
     if not enabled:
         return [], []
-    relative = "Features/Map/MapOptionsMenu.swift"
+    relative = "Features/Settings/MarkerAppearanceSettings.swift"
     source = (root / "Elsepin" / relative).read_text(encoding="utf-8")
     if source.count(ANCHOR) != 1:
-        raise ValueError("Map-options picker changed; review the passive validation probe")
-    output = root / ".build/validation/MapOptionsMenu.swift"
+        raise ValueError("Appearance marker picker changed; review the passive validation probe")
+    output = root / ".build/validation/MarkerAppearanceSettings.swift"
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(GUARD + source.replace(ANCHOR, ANCHOR + BACKGROUND, 1), encoding="utf-8")
-    return [relative], [{"path": ".build/validation/MapOptionsMenu.swift"}]
+    return [relative], [{"path": ".build/validation/MarkerAppearanceSettings.swift"}]

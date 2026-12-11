@@ -68,7 +68,6 @@ private struct TripRevisionPreview: View {
                 LabeledContent("End", value: revision.trip.destinationName)
                 LabeledContent("Mode", value: revision.trip.mode.title)
                 LabeledContent("Speed", value: preferences.speedUnit.formatted(mph: revision.trip.speedMPH))
-                LabeledContent("Folder", value: revision.trip.folder ?? "None")
                 LabeledContent("Smooth movement", value: revision.trip.smoothMovement ? "On" : "Off")
                 Text(revision.reason.title).font(.footnote).foregroundStyle(.secondary)
             }

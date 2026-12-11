@@ -5,7 +5,7 @@ final class LibraryBackupTests: XCTestCase {
     private func fixture() -> LibraryBackup {
         LibraryBackup(places: [BackupPlace(name: "Example", latitude: 40, longitude: -75, folder: "Trips")], trips: [fixtureTrip()],
             preferences: BackupPreferences(usualSpeeds: ["eBike": 20], glassPanel: true, appearance: "dark", smoothMovement: false,
-                preferWalkingPaths: true, shortcuts: [.saved, .speed, .pause]))
+                preferWalkingPaths: true, shortcuts: [.joystick, .speed, .pause]))
     }
     func testRoundTripPreservesLibraryAndPreferences() throws {
         let backup = fixture()
@@ -23,9 +23,11 @@ final class LibraryBackupTests: XCTestCase {
         let track = try XCTUnwrap(RouteTrack(backup.trips[0].points))
         backup.trips[0].travelSections = [.init(id: RouteLegChoice.destinationID, startMetres: 0,
             endMetres: track.length, mode: .drive, speedMPH: 200)]
-        let restored = try LibraryBackup.decode(backup.encoded())
-        XCTAssertEqual(restored.preferences, backup.preferences)
-        XCTAssertEqual(restored.trips, backup.trips)
+        let restored = try LibraryBackup.decode(JSONEncoder().encode(backup))
+        XCTAssertEqual(restored.preferences?.usualSpeeds["drive"], 90)
+        XCTAssertEqual(restored.trips[0].speedMPH, 90)
+        XCTAssertEqual(restored.trips[0].travelSections?[0].speedMPH, 90)
+        XCTAssertTrue(restored.isValid)
 
         var invalid = backup
         invalid.preferences?.usualSpeeds["drive"] = 200.01
@@ -65,7 +67,7 @@ final class LibraryBackupTests: XCTestCase {
         var backup = fixture()
         backup.preferences?.shortcuts = [.saved, .settings, .joystick]
         let restored = try LibraryBackup.decode(backup.encoded())
-        XCTAssertEqual(restored.preferences?.shortcuts, [.saved, .joystick])
+        XCTAssertEqual(restored.preferences?.shortcuts, [.joystick])
         XCTAssertEqual(restored.places, backup.places)
         XCTAssertEqual(restored.trips, backup.trips)
         XCTAssertEqual(try LibraryBackup.decode(restored.encoded()).preferences, restored.preferences)
@@ -216,7 +218,7 @@ final class LibraryBackupTests: XCTestCase {
         settings["display"] = display
         object["preferences"] = settings
         let restored = try LibraryBackup.decode(JSONSerialization.data(withJSONObject: object))
-        XCTAssertEqual(restored.preferences?.shortcuts, [.saved])
+        XCTAssertEqual(restored.preferences?.shortcuts, PanelShortcut.defaults)
         XCTAssertEqual(restored.preferences?.glassPanel, true)
         XCTAssertEqual(restored.preferences?.display?.liveActivities, true)
         XCTAssertEqual(restored.preferences?.display?.mapStyle, 2)

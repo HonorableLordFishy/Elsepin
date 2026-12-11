@@ -49,12 +49,12 @@ final class SpeedUnitTests: XCTestCase {
         XCTAssertEqual(unit.value(fromMPH: unit.selectedMPH(36.1, mode: .drive)), 36, accuracy: 1e-10)
         XCTAssertEqual(unit.value(fromMPH: unit.selectedMPH(4.24, mode: .walk)), 4.2, accuracy: 1e-10)
         XCTAssertEqual(unit.selectedMPH(-10, mode: .drive), 1)
-        XCTAssertEqual(unit.selectedMPH(1000, mode: .drive), 200)
+        XCTAssertEqual(unit.selectedMPH(1000, mode: .drive), 90)
         XCTAssertEqual(unit.selectedMPH(.nan, mode: .drive), TravelMode.drive.defaultSpeedMPH)
     }
 
     func testRepeatedConversionsDoNotRoundSavedSpeeds() {
-        for initial in [1.0, 3.14159, 15.0, 22.369362920544, 85.0, 199.0, 200.0] {
+        for initial in [1.0, 3.14159, 15.0, 22.369362920544, 85.0, 89.0, 90.0] {
             var speed = initial
             for _ in 0..<1000 {
                 speed = SpeedUnit.kilometersPerHour.mph(from: SpeedUnit.kilometersPerHour.value(fromMPH: speed))
@@ -67,11 +67,11 @@ final class SpeedUnitTests: XCTestCase {
         for unit in SpeedUnit.allCases {
             let bounds = unit.range(for: .drive)
             XCTAssertEqual(unit.selectedMPH(bounds.lowerBound, mode: .drive), 1)
-            XCTAssertEqual(unit.selectedMPH(bounds.upperBound, mode: .drive), 200)
-            XCTAssertLessThan(unit.selectedMPH(bounds.upperBound - 1, mode: .drive), 200)
-            XCTAssertEqual(unit.selectedMPH(Double.greatestFiniteMagnitude, mode: .drive), 200)
+            XCTAssertEqual(unit.selectedMPH(bounds.upperBound, mode: .drive), 90)
+            XCTAssertLessThan(unit.selectedMPH(bounds.upperBound - 1, mode: .drive), 90)
+            XCTAssertEqual(unit.selectedMPH(Double.greatestFiniteMagnitude, mode: .drive), 90)
         }
-        XCTAssertEqual(SpeedUnit.kilometersPerHour.range(for: .drive).upperBound, 321.8688, accuracy: 1e-10)
+        XCTAssertEqual(SpeedUnit.kilometersPerHour.range(for: .drive).upperBound, 144.84096, accuracy: 1e-10)
     }
 
     func testMetricSpeedDrivesRealPlaybackDistanceAndSectionETA() {

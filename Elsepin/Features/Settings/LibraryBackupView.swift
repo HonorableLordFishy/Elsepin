@@ -30,8 +30,8 @@ struct LibraryBackupView: View {
                 Button { message = nil; input.chooseFile() } label: {
                     HStack(spacing: 12) {
                         if !typeSize.isAccessibilitySize { ElsepinSettingsIcon(symbol: "doc") }
-                        Text("Choose backup file").foregroundStyle(.primary)
-                    }.frame(minHeight: 44)
+                        Text("Choose backup file").foregroundStyle(ElsepinTheme.accent)
+                    }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }.disabled(inputUnavailable)
                 let pasteLayout = typeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
@@ -51,7 +51,7 @@ struct LibraryBackupView: View {
                                   (!library.isReady && input.state.preview?.backup.trips.isEmpty != true))
                 }
             } header: { Text("Import a backup") } footer: {
-                Text("Open an Elsepin JSON backup from Files or paste its text. [Optional online JSON viewer](https://json.site).")
+                Text("[Optional online JSON viewer](https://json.site).")
                     .font(.footnote).foregroundStyle(.secondary)
                     // Intercept only this help link. Safari never receives backup
                     // contents from the app; choosing a file and copying are manual.
@@ -91,13 +91,11 @@ struct LibraryBackupView: View {
                 Button { confirmExport = true } label: {
                     HStack(spacing: 12) {
                         if !typeSize.isAccessibilitySize { ElsepinSettingsIcon(symbol: "square.and.arrow.up") }
-                        Text("Export backup").foregroundStyle(.primary)
-                    }.frame(minHeight: 44)
+                        Text("Export backup").foregroundStyle(ElsepinTheme.accent)
+                    }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }.disabled(inputUnavailable || !library.isCurrentWorkspace)
                 if preparingExport != nil { ProgressView("Preparing backup…") }
-            } header: { Text("Export a backup") } footer: {
-                Text("Save everything together, or choose settings or your saved library.")
-            }.elsepinSettingsRows()
+            } header: { Text("Export a backup") }.elsepinSettingsRows()
             Section {
                 SettingsHelp(title: "What's in a backup?", lines: [
                     "Routes, pins and named areas can be selected individually. Existing items keep their current versions.",

@@ -111,7 +111,7 @@ final class PrecisionControlsTests: XCTestCase {
 
     func testRouteAndJoystickKeepConfiguredSpeedUnderOrdinaryWriteLatency() {
         let examples: [(TravelMode, Double)] = [
-            (.walk, 3), (.run, 6), (.cycle, 12), (.eBike, 15), (.drive, 85), (.drive, 199), (.drive, 200)
+            (.walk, 3), (.run, 6), (.cycle, 12), (.eBike, 15), (.drive, 85), (.drive, 89), (.drive, 90)
         ]
         for latencies in [[0.05, 0.2], [0.35]] {
             for (mode, mph) in examples {

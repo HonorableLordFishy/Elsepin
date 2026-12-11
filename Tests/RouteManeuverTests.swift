@@ -2,6 +2,20 @@ import XCTest
 @testable import SessionPresentation
 
 final class RouteManeuverTests: XCTestCase {
+    func testWriteEndpointsPreserveSharpCornersAtDriveMaximum() throws {
+        let route = try XCTUnwrap(RouteTrack([RoutePoint(latitude: 0, longitude: 0),
+            RoutePoint(latitude: 0, longitude: 0.0001), RoutePoint(latitude: 0.0001, longitude: 0.0001),
+            RoutePoint(latitude: 0.0001, longitude: 0.0002)]))
+        var cursor = 0.0
+        while cursor < route.length {
+            let target = route.nextWrite(from: cursor, toward: min(route.length, cursor + 90 * 0.44704 * 0.5))
+            XCTAssertGreaterThan(target, cursor)
+            guard target > cursor else { return }
+            XCTAssertLessThanOrEqual(route.turnSpan(from: cursor, to: target).chordError, 1)
+            cursor = target
+        }
+    }
+
     private let a = RoutePoint(latitude: 0, longitude: 0)
     private let b = RoutePoint(latitude: 0, longitude: 0.001)
     private let c = RoutePoint(latitude: 0.001, longitude: 0.001)

@@ -17,7 +17,6 @@ struct RootView: View {
     private enum RootTab: String { case map, library, settings }
     @SceneStorage("shift.selectedTab") private var selectedTab = RootTab.map
     @State private var drawAfterPlanner = false
-    @State private var showPlaces = false
     @State private var notice: String?
     @State private var noticeID = UUID()
     @StateObject private var gpxImport = GPXImportReviewModel()
@@ -79,7 +78,6 @@ struct RootView: View {
 
     private var presentedTabs: some View {
         navigationTabs
-        .onChange(of: showPlaces) { _, show in if show { selectedTab = .library; showPlaces = false } }
         .fullScreenCover(isPresented: $planner.isPresented, onDismiss: {
             if session.journey == nil && !drawAfterPlanner { planner.rememberDraft(in: session) }
             planner.discardDraft()
@@ -154,10 +152,22 @@ struct RootView: View {
         TabView(selection: $selectedTab) {
             Tab("Map", systemImage: "map.fill", value: RootTab.map) {
                 MapTabContent(incomingPlace: $mapPreview,
-                    showPlaces: $showPlaces, toolsHeight: $mapToolsHeight,
+                    toolsHeight: $mapToolsHeight,
                     isVisible: selectedTab == .map && !planner.isPresented && !showSessionDetails && privacy.canOpenContent,
                     isDrawing: planner.isDrawing, showNotice: showNotice)
-                    .toolbar(planner.isDrawing ? .hidden : .visible, for: .tabBar)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        if session.joystickActive && !planner.isDrawing {
+                            Menu {
+                                Button("Library", systemImage: "square.stack.fill") { selectedTab = .library }
+                                Button("Settings", systemImage: "gearshape.fill") { selectedTab = .settings }
+                            } label: {
+                                Image(systemName: "map.fill").frame(width: 48, height: 44)
+                                    .elsepinGlass(.mapControl, in: Capsule())
+                            }
+                            .accessibilityLabel("Map, switch tab")
+                        }
+                    }
+                    .toolbar(planner.isDrawing || session.joystickActive ? .hidden : .visible, for: .tabBar)
                     .modifier(ElsepinTabBarSurface())
             }
             Tab("Library", systemImage: "square.stack.fill", value: RootTab.library) {
@@ -259,7 +269,6 @@ struct RootView: View {
 
 private struct MapTabContent: View {
     @Binding var incomingPlace: RoutePlace?
-    @Binding var showPlaces: Bool
     @Binding var toolsHeight: CGFloat
     let isVisible: Bool
     let isDrawing: Bool
@@ -277,7 +286,7 @@ private struct MapTabContent: View {
                 GeometryReader { geometry in
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        BottomControlsView(showPlaces: $showPlaces, showNotice: showNotice,
+                        BottomControlsView(showNotice: showNotice,
                             controlsEnabled: isVisible,
                             availableHeight: max(0, geometry.size.height - toolsHeight - 38))
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { trayFrame = $0 }
@@ -486,7 +495,6 @@ struct BottomControlsView: View {
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var planner: RoutePlanner
     @EnvironmentObject private var preferences: SessionPreferences
-    @Binding var showPlaces: Bool
     let showNotice: (String) -> Void
     var controlsEnabled = true
     var availableHeight: CGFloat = .infinity
@@ -555,7 +563,11 @@ struct BottomControlsView: View {
                     }
                     .padding(.vertical, 4)
                 } else {
-                    collapsibleDetails
+                    if planner.preparedRoute != nil && !session.joystickActive {
+                        preparedHeader
+                    } else {
+                        collapsibleDetails
+                    }
                 }
                 VStack(spacing: traySpacing) {
                     primaryActions
@@ -564,9 +576,11 @@ struct BottomControlsView: View {
                     }
                     let shortcutsLayout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
-                    HStack(alignment: .center, spacing: 4) {
-                        shortcutsLayout { trayItems }
-                        if canCollapse { panelHandle }
+                    if planner.preparedRoute == nil || session.joystickActive {
+                        HStack(alignment: .center, spacing: 4) {
+                            shortcutsLayout { trayItems }
+                            if canCollapse { panelHandle }
+                        }
                     }
                 }
                 .padding(.bottom, 4)
@@ -668,7 +682,7 @@ struct BottomControlsView: View {
             .padding(.vertical, routeDetailsCollapsed || compactMapTray || typeSize.isAccessibilitySize ? 8 : 14)
             .frame(maxHeight: availableHeight, alignment: .bottom)
             .fixedSize(horizontal: false, vertical: true)
-            .modifier(ControlPanelStyle(cornerRadius: preferences.visualStyle == .bloom ? activeTrayRadius : nil))
+            .modifier(ControlPanelStyle(cornerRadius: preferences.visualStyle == .bloom ? activeTrayRadius : nil, active: true))
             .shadow(color: .black.opacity(0.10), radius: 16, y: 6)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("route.controlTray")
@@ -769,7 +783,6 @@ struct BottomControlsView: View {
         Menu {
             Button("Mode & speed", systemImage: "speedometer") { showMovementSheet = true }
             Button("Route details", systemImage: "list.bullet") { planner.isPresented = true }
-            Button("Saved", systemImage: "star") { showPlaces = true }
             if session.nextRoutePlan != nil {
                 Button("Cancel next route", systemImage: "xmark.circle") { session.cancelNextRoute() }
             }
@@ -821,7 +834,7 @@ struct BottomControlsView: View {
                 SessionRetryButton().font(.caption.weight(.semibold))
             }
         }
-        if layout.shows(.shortcuts) {
+        if layout.shows(.shortcuts), planner.preparedRoute == nil || session.joystickActive {
             let arrangement = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 4))
             arrangement { trayItems }.modifier(ControlPanelStyle())
@@ -959,19 +972,6 @@ struct BottomControlsView: View {
         VStack(alignment: .leading, spacing: 8) {
             if session.journey != nil {
                 JourneyCard(showsControls: false)
-            } else if let prepared = planner.preparedRoute {
-                HStack(spacing: 8) {
-                    traySymbol((prepared.route.travelSections.first?.mode ?? prepared.mode).icon)
-                    VStack(alignment: .leading, spacing: 2 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
-                        Text(prepared.route.destination.name).font(.subheadline.weight(.semibold)).lineLimit(2)
-                        Text(JourneyText.distance(prepared.route.track.length)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                    Button { planner.editPreparedRoute() } label: {
-                        Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("Edit route preview")
-                        .disabled(session.isBusy || session.routeActive)
-                }
             } else if !session.joystickActive && !session.hasSession && !session.isStopping &&
                         !session.pinIsPreview && session.pin == nil && session.simulated == nil && session.lastError == nil {
                 idleMapHeading
@@ -1022,13 +1022,37 @@ struct BottomControlsView: View {
         }
     }
 
+    @ViewBuilder private var preparedHeader: some View {
+        if let prepared = planner.preparedRoute {
+            HStack(spacing: 6) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(prepared.route.destination.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    if !collapsed {
+                        Text(JourneyText.distance(prepared.route.track.length)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                panelHandle
+                Menu {
+                    Button("Edit route", systemImage: "slider.horizontal.3") { planner.editPreparedRoute() }
+                        .disabled(session.isBusy || session.routeActive)
+                    Button("Joystick", systemImage: "gamecontroller") { activate(.joystick) }
+                        .disabled(session.isBusy || session.routeActive)
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Route options")
+            }
+        }
+    }
+
     private var idleMapHeading: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Where to next?").elsepinTitle(.title3, fallbackWeight: .semibold)
                 .accessibilityAddTraits(.isHeader)
             Text("Tap the map to drop a pin.").elsepinSupportingText(.caption)
         }
-        .padding(.leading, 4)
+        .padding(.leading, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -1092,8 +1116,7 @@ struct BottomControlsView: View {
     }
     private func activate(_ item: PanelShortcut) {
         switch item {
-        case .batterySaver, .settings: break // Legacy shortcuts are removed during normalization.
-        case .saved: showPlaces = true
+        case .batterySaver, .settings, .saved: break // Legacy shortcuts are removed during normalization.
         case .joystick:
             if session.joystickActive { session.stopJoystick() }
             else if let message = session.startJoystick(pairing: pairing) { showNotice(message) }
@@ -1235,9 +1258,10 @@ private struct PreparedRouteControls: View {
 private struct ControlPanelStyle: ViewModifier {
     @Environment(\.elsepinVisualStyle) private var style
     var cornerRadius: CGFloat? = nil
+    var active = false
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius ?? style.cornerRadius + 6, style: .continuous)
-        content.elsepinGlass(.regular, in: shape)
+        content.elsepinGlass(active ? .mapControl : .regular, in: shape)
     }
 }
 

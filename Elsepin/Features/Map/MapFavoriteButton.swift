@@ -30,7 +30,9 @@ struct MapFavoriteButton: View {
                 .accessibilityLabel((isFavorite ? "Unfavorite " : "Favorite ") + (route == nil ? "pin" : "route"))
                 .accessibilityIdentifier("map.favorite")
                 .accessibilityValue(isFavorite ? "Favorited" : "Not favorited")
-                .sheet(item: $pinDraft) { draft in PinEditor(draft: draft) }
+                .fullScreenCover(item: $pinDraft) { draft in
+                    PinEditor(draft: draft, centered: true).presentationBackground(.clear)
+                }
                 .confirmationDialog("Save this route", isPresented: $saveChoice, titleVisibility: .visible) {
                     Button("Save to Library") { saveRoute(favorite: false) }
                     Button("Save & Favorite") { saveRoute(favorite: true) }

@@ -8,7 +8,6 @@ struct SettingsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var updates: AppUpdateController
-    @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
     @State private var selectedShortcut: SettingsDestination?
     @ObservedObject private var demo = DevModeController.shared
@@ -94,10 +93,6 @@ struct SettingsView: View {
             .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Find a setting")
             .contentMargins(.top, 8, for: .scrollContent)
-            .task(id: scenePhase) {
-                guard scenePhase == .active else { return }
-                await updates.checkIfDue()
-            }
             .toolbar {
                 if !isRoot { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             }
@@ -603,7 +598,6 @@ private struct ElsepinAboutSettingsView: View {
                 LabeledContent("Version", value: appVersion)
                 LabeledContent("Engine", value: "idevice DVT location simulation")
             }.elsepinSettingsRows()
-            AppUpdateStatusSection()
             Section("Built on open source") {
                 NavigationLink { ElsepinAcknowledgmentsView() } label: { Label("Licenses & acknowledgments", systemImage: "text.document") }
             }.elsepinSettingsRows()
@@ -643,18 +637,12 @@ struct PlacesView: View {
 
     @State private var category = Category.favorites
     @Namespace private var categorySelection
-    @State private var collapsedPinFolders: Set<String> = []
-    @State private var collapsedRouteFolders: Set<String> = []
     @State private var pinEditor: PinDraft?
     @State private var areaEditor: NamedAreaDraft?
-    @State private var folderPlace: SavedPlace?
     @State private var deletingPlace: SavedPlace?
 
     private var favoriteCount: Int {
-        session.favorites.count + library.trips.lazy.filter(\.isFavorite).count
-    }
-    private var folders: [String] {
-        Set(session.savedPins.compactMap(\.folder) + library.trips.compactMap(\.folder)).sorted()
+        session.favorites.count + library.trips.lazy.filter(\.isFavorite).count + session.namedAreas.lazy.filter { $0.favorite == true }.count
     }
     private var canCreateRoute: Bool {
         onCreateRoute != nil && library.isReady && session.journey == nil && !session.isBusy
@@ -669,7 +657,7 @@ struct PlacesView: View {
                 .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
                 .safeAreaInset(edge: .bottom, spacing: 0) { addControl }
                 .loggedNavigationTitle("Library")
-                .navigationBarTitleDisplayMode(.inline)
+                .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
                 .toolbar {
                     if !isRoot {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -680,9 +668,6 @@ struct PlacesView: View {
                     NamedAreaEditor(draft: draft) { area in
                         session.replaceNamedAreas(session.namedAreas.filter { $0.id != area.id } + [area])
                     }
-                }
-                .sheet(item: $folderPlace) { place in
-                    LibraryFolderSheet(current: place.folder, folders: folders) { session.moveFavorite(place, folder: $0) }
                 }
                 .loggedAlert("Delete pin?", isPresented: Binding(get: { deletingPlace != nil }, set: { if !$0 { deletingPlace = nil } })) {
                     Button("Cancel", role: .cancel) { deletingPlace = nil }
@@ -712,9 +697,9 @@ struct PlacesView: View {
             case .pins:
                 pins
             case .routes:
-                routeSections(favoritesOnly: false)
+                Section { SavedTripsSection(onChoose: onTrip, favoritesOnly: false) }.elsepinSettingsRows()
             case .areas:
-                NamedAreasSection(onEdit: editArea)
+                Section { NamedAreasSection(onEdit: editArea) }.elsepinSettingsRows()
             case .favorites:
                 favorites
             }
@@ -751,7 +736,7 @@ struct PlacesView: View {
                     ForEach(Category.allCases, id: \.self) { categoryCell($0) }
                 }
                 .padding(3)
-                .elsepinGlass(.regular, allowInLowPower: false, in: Capsule())
+                .background(.regularMaterial, in: Capsule())
                 .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: category)
 
                 categoryMenu
@@ -766,15 +751,15 @@ struct PlacesView: View {
             category = item
         } label: {
             Text(item.rawValue)
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(selected ? .primary : .secondary)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? ElsepinTheme.accent : Color.primary)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
                 .background {
                     if selected {
                         Capsule()
-                            .fill(ElsepinTheme.accent.opacity(0.16))
+                            .fill(Color.primary.opacity(0.10))
                             .matchedGeometryEffect(id: "selection", in: categorySelection)
                             .allowsHitTesting(false)
                     }
@@ -898,45 +883,19 @@ struct PlacesView: View {
     }
 
     @ViewBuilder private var pins: some View {
-        let groups = Dictionary(grouping: session.savedPins, by: \.folder)
-        if groups.isEmpty {
-            Section {
-                Text("No pins").elsepinSupportingText()
-            }.elsepinSettingsRows()
-        }
-        if let unfiled = groups[nil] {
-            Section {
-                ForEach(unfiled) { pinRow($0) }
-            }.elsepinSettingsRows()
-        }
-        ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
-            LibraryFolderSection(title: folder, identifier: "library.pinFolder." + folder,
-                                 collapsedFolders: $collapsedPinFolders) {
-                ForEach(groups[folder] ?? []) { item in
-                    pinRow(item).padding(.leading, 20)
-                }
-            }
-        }
+        Section {
+            if session.savedPins.isEmpty { Text("No pins").elsepinSupportingText() }
+            ForEach(session.savedPins) { pinRow($0) }
+        }.elsepinSettingsRows()
     }
 
-    @ViewBuilder private var favorites: some View {
-        let pins = session.favorites
-        if !pins.isEmpty {
-            Section("Pins") {
-                ForEach(pins) { pinRow($0) }
-            }.elsepinSettingsRows()
-        }
-        if library.isReady, pins.isEmpty, !library.trips.contains(where: \.isFavorite) {
-            Section {
-                Text("No favorites yet").elsepinSupportingText()
-            }.elsepinSettingsRows()
-        }
-        routeSections(favoritesOnly: true)
-    }
-
-    private func routeSections(favoritesOnly: Bool) -> some View {
-        SavedTripsSection(onChoose: onTrip, favoritesOnly: favoritesOnly,
-                          folders: folders, collapsedFolders: $collapsedRouteFolders)
+    private var favorites: some View {
+        Section {
+            if library.isReady && favoriteCount == 0 { Text("No favorites yet").elsepinSupportingText() }
+            ForEach(session.favorites) { pinRow($0) }
+            SavedTripsSection(onChoose: onTrip, favoritesOnly: true)
+            NamedAreasSection(onEdit: editArea, favoritesOnly: true)
+        }.elsepinSettingsRows()
     }
 
     private func pinRow(_ place: SavedPlace) -> some View {
@@ -947,13 +906,12 @@ struct PlacesView: View {
             Button { onPlace(place); if !isRoot { dismiss() } } label: {
                 HStack(spacing: 10) {
                     if !typeSize.isAccessibilitySize {
-                        SavedPlaceBadge(symbol: place.symbol, tint: place.tint, emoji: place.emoji)
+                        LibraryItemIcon(kind: .pin)
                     }
                     VStack(alignment: .leading, spacing: 3 + scale.extraTextSpacing) {
                         Text(place.displayName).elsepinTitle(.body, fallbackWeight: .semibold)
-                        if let folder = place.folder, category == .favorites {
-                            Text(folder).elsepinSupportingText(.footnote)
-                        }
+                        Text(place.address.map { "Pin · " + $0 } ?? "Pin")
+                            .elsepinSupportingText(.subheadline).lineLimit(2)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.primary)
@@ -966,23 +924,18 @@ struct PlacesView: View {
             }
             .buttonStyle(ElsepinActionStyle(kind: .row))
             .accessibilityLabel(place.displayName)
-            .accessibilityValue(place.folder ?? "")
+            .accessibilityValue(place.address ?? "")
             .accessibilityHint("Shows this pin on the map.")
 
             HStack(spacing: 4) {
-                Button { session.togglePinFavorite(place) } label: {
-                    pinActionIcon(place.isFavorite ? "star.fill" : "star",
-                                  color: place.isFavorite ? ElsepinTheme.accent : .secondary)
-                }
-                .buttonStyle(ElsepinActionStyle(kind: .row))
-                .frame(width: 44)
-                .accessibilityLabel(place.isFavorite ? "Unfavorite \(place.displayName)" : "Favorite \(place.displayName)")
                 Menu {
+                    Button(place.isFavorite ? "Unfavorite" : "Favorite", systemImage: "star") {
+                        session.togglePinFavorite(place)
+                    }
                     Button("Edit pin", systemImage: "pencil") { pinEditor = PinDraft(place: place, center: place.coordinate) }
-                    Button("Move to folder…", systemImage: "folder") { folderPlace = place }
                     Button("Delete pin", systemImage: "trash", role: .destructive) { deletingPlace = place }
                 } label: {
-                    pinActionIcon("ellipsis", color: .secondary)
+                    pinActionIcon("ellipsis", color: ElsepinTheme.accent)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Options for \(place.displayName)")
@@ -1001,8 +954,27 @@ struct PlacesView: View {
             .font(.subheadline.weight(.semibold))
             .foregroundStyle(color)
             .frame(width: 34, height: 34)
-            .background(Color.primary.opacity(0.06), in: Circle())
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
+    }
+}
+
+struct LibraryItemIcon: View {
+    enum Kind { case pin, route, area }
+    let kind: Kind
+    var body: some View {
+        let symbol: String
+        let tint: Color
+        switch kind {
+        case .pin: (symbol, tint) = ("mappin", Color(red: 0.80, green: 0.69, blue: 0.97))
+        case .route: (symbol, tint) = ("point.topleft.down.to.point.bottomright.curvepath", Color(red: 0.50, green: 0.83, blue: 0.75))
+        case .area: (symbol, tint) = ("square.dashed", Color(red: 0.91, green: 0.74, blue: 0.45))
+        }
+        return Image(systemName: symbol)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(tint)
+            .frame(width: 29, height: 29)
+            .background(tint.opacity(0.19), in: Circle())
+            .accessibilityHidden(true)
     }
 }

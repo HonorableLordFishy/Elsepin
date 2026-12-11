@@ -60,10 +60,7 @@ struct SavedTripsSection: View {
     @EnvironmentObject private var session: SpoofSession
     let onChoose: (SavedTrip) -> Void
     let favoritesOnly: Bool
-    let folders: [String]
-    @Binding var collapsedFolders: Set<String>
     @State private var editingPath: SavedTrip?
-    @State private var folderTrip: SavedTrip?
     @State private var historyTrip: SavedTrip?
     @State private var renaming: SavedTrip?
     @State private var deletingTrip: SavedTrip?
@@ -77,9 +74,6 @@ struct SavedTripsSection: View {
                 PathEditorSheet(title: "Edit path", points: trip.points, hasStops: !trip.stops.isEmpty || !(trip.travelSections ?? []).isEmpty) { points in
                     library.replaceDrawnPath(trip, points: points) ? nil : library.error ?? "Couldn't save this path."
                 }
-            }
-            .sheet(item: $folderTrip) { trip in
-                LibraryFolderSheet(current: trip.folder, folders: folders) { library.move(trip, folder: $0) }
             }
             .loggedAlert("Rename trip", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Trip name", text: $name)
@@ -107,38 +101,13 @@ struct SavedTripsSection: View {
 
     @ViewBuilder private var sections: some View {
         if !library.isReady {
-            Section { TripLibraryLoadStatus() }.elsepinSettingsRows()
+            TripLibraryLoadStatus()
         } else {
-            if favoritesOnly {
-                let trips = library.trips.filter(\.isFavorite)
-                if !trips.isEmpty {
-                    Section("Routes") {
-                        ForEach(trips) { tripRow($0) }
-                    }.elsepinSettingsRows()
-                }
-            } else {
-                let groups = Dictionary(grouping: library.trips, by: \.folder)
-                if groups.isEmpty {
-                    Section {
-                        Text("No routes").elsepinSupportingText()
-                    }.elsepinSettingsRows()
-                }
-                if let unfiled = groups[nil] {
-                    Section {
-                        ForEach(unfiled) { tripRow($0) }
-                    }.elsepinSettingsRows()
-                }
-                ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
-                    LibraryFolderSection(title: folder, identifier: "library.routeFolder." + folder,
-                                         collapsedFolders: $collapsedFolders) {
-                        ForEach(groups[folder] ?? []) { item in
-                            tripRow(item).padding(.leading, 20)
-                        }
-                    }
-                }
-            }
+            let trips = favoritesOnly ? library.trips.filter(\.isFavorite) : library.trips
+            if !favoritesOnly && trips.isEmpty { Text("No routes").elsepinSupportingText() }
+            ForEach(trips) { tripRow($0) }
             if copyNotice != nil || library.error != nil || session.journey != nil {
-                Section {
+                Group {
                     if let copyNotice {
                         Label(copyNotice, systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
                     }
@@ -154,6 +123,7 @@ struct SavedTripsSection: View {
     }
 
     private func tripRow(_ trip: SavedTrip) -> some View {
+        let detail = trip.travelSections?.last.map { JourneyText.distance($0.endMetres) } ?? trip.destinationName
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 4))
@@ -161,14 +131,12 @@ struct SavedTripsSection: View {
             Button { onChoose(trip) } label: {
                 HStack(spacing: 12) {
                     if !typeSize.isAccessibilitySize {
-                        ElsepinRowIcon(symbol: trip.mode.icon).frame(width: 40)
+                        LibraryItemIcon(kind: .route)
                     }
                     VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                         Text(trip.name).elsepinTitle(.body, fallbackWeight: .semibold).foregroundStyle(.primary)
-                        Text("\(trip.originName) → \(trip.destinationName)")
-                            .font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                        Text("\(trip.mode.title) · \(trip.stops.count) \(trip.stops.count == 1 ? "stop" : "stops")")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        Text("\(trip.mode.title) route · \(detail)")
+                            .elsepinSupportingText(.subheadline).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -212,7 +180,6 @@ struct SavedTripsSection: View {
         }
         Button("Rename", systemImage: "pencil") { renaming = trip; name = trip.name }
         Button("Edit history", systemImage: "clock.arrow.circlepath") { historyTrip = trip }
-        Button("Move to folder…", systemImage: "folder") { folderTrip = trip }
         Divider()
         Button("Delete route", systemImage: "trash", role: .destructive) { deletingTrip = trip }
             .disabled(session.activeSavedTripID == trip.id)

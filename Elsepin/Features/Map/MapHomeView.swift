@@ -26,7 +26,6 @@ struct MapHomeView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var position: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var showSearch = false
-    @State private var showMapOptions = false
     @State private var readingInstruction: ActiveRouteContext?
     private struct ActiveRouteContext: Identifiable {
         let route: PlannedRoute
@@ -102,7 +101,7 @@ struct MapHomeView: View {
 #endif
 
     private var visualUpdatesEnabled: Bool {
-        isVisible && scenePhase == .active && !showSearch && !showMapOptions && browsedRoute == nil && !showPathEditor
+        isVisible && scenePhase == .active && !showSearch && browsedRoute == nil && !showPathEditor
             && pinEditor == nil && readingInstruction == nil && routeJump == nil && !dismissingJumpSheet && !planner.isDrawing
     }
 
@@ -245,7 +244,7 @@ struct MapHomeView: View {
                     .stroke(ElsepinTheme.accent.opacity(0.65), lineWidth: 2)
             }
         }
-        if visualUpdatesEnabled { UserAnnotation() }
+        if visualUpdatesEnabled, session.simulated == nil { UserAnnotation() }
         if preferences.showSavedPinsOnMap, !planner.isDrawing {
             ForEach(displayedSavedPins) { pin in
                 Annotation("", coordinate: pin.coordinate, anchor: .center) {
@@ -267,11 +266,16 @@ struct MapHomeView: View {
                         session.selectPin(pin.coordinate, name: pin.displayName)
                     }
                     .contextMenu {
+                        Button("Teleport to pin", systemImage: "location.fill") {
+                            session.selectPin(pin.coordinate, name: pin.displayName)
+                            session.teleport(to: pin.coordinate, pairing: pairing)
+                        }
+                        .disabled(!canPlacePin || session.isBusy)
                         Button(pin.isFavorite ? "Unfavorite pin" : "Favorite pin", systemImage: pin.isFavorite ? "star.slash" : "star") {
                             session.togglePinFavorite(pin)
                         }
-                        Button("Name pin", systemImage: "tag") {
-                            pinEditor = PinDraft(place: pin, center: pin.coordinate)
+                        Button(SpoofSession.isGenericFavoriteName(pin.name) ? "Name pin" : "Rename pin", systemImage: "pencil") {
+                            pinEditor = PinDraft(place: pin, center: pin.coordinate, selectedCoordinate: pin.coordinate)
                         }
                     }
                     .gesture(pinAdjustmentGesture(onSavedSymbol: true))
@@ -518,7 +522,6 @@ struct MapHomeView: View {
 #if ELSEPIN_UI_TESTING
     private func setValidationPinCamera(_ action: String) {
         followMovement = false
-        preferences.mapPinVisibilityMiles = 1
         pinVisibilityProbe.request(action)
         let center = ValidationFixture.points[1]
         switch action {
@@ -651,10 +654,10 @@ struct MapHomeView: View {
 
     private func refreshSavedPins(_ pins: [SavedPlace], force: Bool = true) {
         guard visualUpdatesEnabled else { return }
-        guard savedPinViewport.shouldRefresh(maximumMiles: preferences.mapPinVisibilityMiles,
+        guard savedPinViewport.shouldRefresh(maximumMiles: SavedPinVisibility.defaultMiles,
             enabled: preferences.showSavedPinsOnMap, force: force) else { return }
         let visible = preferences.showSavedPinsOnMap && savedPinViewport.isVisible(
-            maximumMiles: preferences.mapPinVisibilityMiles)
+            maximumMiles: SavedPinVisibility.defaultMiles)
             ? pins.filter { savedPinViewport.contains($0.coordinate) } : []
         if visibleSavedPins != visible { visibleSavedPins = visible }
 #if ELSEPIN_UI_TESTING
@@ -917,7 +920,14 @@ struct MapHomeView: View {
                     return
                 }
 #endif
-                centerOnLocation()
+                if let route = session.activeRoute {
+                    lastCameraUpdate = Date()
+                    var transaction = Transaction(animation: nil)
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        position = routeDetailPosition(route.track.point(at: session.journey?.travelledMetres ?? 0).coordinate)
+                    }
+                }
             }
         }
         .task(id: session.activeRoute?.id) {
@@ -947,7 +957,7 @@ struct MapHomeView: View {
             guard let line = await route.prepareMapPolyline(), !Task.isCancelled,
                   displayedRoute?.id == route.id else { return }
             displayedPolyline = (route.id, line)
-            if session.journey == nil, position == initialPosition || !position.positionedByUser {
+            if session.journey == nil, routeOverview == nil, position == initialPosition || !position.positionedByUser {
                 showRouteOverview(returningTo: routeDetailPosition(route.track.point(at: 0).coordinate))
             }
         }
@@ -1026,7 +1036,6 @@ struct MapHomeView: View {
         .onChange(of: preferences.speedUnit) { _, unit in
             legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width, unit: unit)
         }
-        .onChange(of: preferences.mapPinVisibilityMiles) { _, _ in refreshSavedPins(session.savedPins) }
         .onChange(of: session.mapStyleIndex) { _, value in
             DeveloperLogStore.shared.record("map_style_changed", ["style": String(value), "route": String(displayedRoute != nil)])
             DeveloperLogObserver.shared.recordMapEnergy(reason: "map_style")
@@ -1308,7 +1317,7 @@ struct MapHomeView: View {
                 if showsJumpHint {
                     Text(compactControls ? "Hold route to jump" : "Hold the route to place a jump marker")
                         .font(.footnote).padding(.horizontal, 12).padding(.vertical, 6)
-                        .elsepinGlass(.regular, in: Capsule()).allowsHitTesting(false)
+                        .elsepinGlass(.mapControl, in: Capsule()).allowsHitTesting(false)
                         .accessibilityIdentifier("map.routeJumpHint")
                 }
             }
@@ -1322,7 +1331,7 @@ struct MapHomeView: View {
                 Text(orientationFeedback.title)
                     .font(.footnote.weight(.semibold))
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .elsepinGlass(.regular, in: Capsule())
+                    .elsepinGlass(.mapControl, in: Capsule())
                     .layoutPriority(1)
                     .accessibilityIdentifier("map.orientationFeedback")
 #if ELSEPIN_UI_TESTING
@@ -1353,10 +1362,7 @@ struct MapHomeView: View {
                 }
             }
             if showsMapControl(.layers) {
-                MapOptionsMenu(isPresented: $showMapOptions,
-                               initialUsage: session.journey != nil || session.joystickActive ? .moving : .held,
-                               mode: session.travelMode, mapStyle: $session.mapStyleIndex)
-                    .equatable()
+                MapOptionsMenu(mapStyle: $session.mapStyleIndex)
             }
             if showsDrawTool {
                 mapButton("pencil.tip", label: "Draw a route") { beginDrawing() }
@@ -1365,7 +1371,7 @@ struct MapHomeView: View {
             #if ELSEPIN_TUNNEL_SIGNING_CHECK
             if showsVPNTool { DevelopmentVPNMapButton() }
             #endif
-        }.padding(toolbarCapsulePadding).elsepinGlass(.regular, in: Capsule())
+        }.padding(toolbarCapsulePadding).elsepinGlass(.mapControl, in: Capsule())
     }
 
     @ViewBuilder private var cameraControls: some View {
@@ -1379,12 +1385,12 @@ struct MapHomeView: View {
             .padding(toolbarCapsulePadding)
             .background {
                 Color.clear
-                    .elsepinGlass(.regular, in: Capsule())
+                    .elsepinGlass(.mapControl, in: Capsule())
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
         } else if showsMapControl(.follow) {
-            followButton.elsepinGlass(.interactive, in: Circle())
+            followButton.elsepinGlass(.mapControl, in: Circle())
         }
     }
 
@@ -1741,7 +1747,7 @@ struct MapHomeView: View {
         }
     }
 
-    private func centerOnLocation(userInitiated: Bool = false, preserveRouteZoom: Bool = false) {
+    private func centerOnLocation(userInitiated: Bool = false, preserveRouteZoom: Bool = false, snapToRouteStart: Bool = false) {
         guard visualUpdatesEnabled else { return }
         if session.joystickActive, let coordinate = session.simulated, let camera = sketchViewport.camera {
             centerJoystick(on: coordinate, camera: camera)
@@ -1764,7 +1770,11 @@ struct MapHomeView: View {
         } else {
             detail = routeDetailPosition(coordinate)
         }
-        if reduceMotion { position = detail }
+        if reduceMotion || snapToRouteStart {
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { position = detail }
+        }
         else {
             let motion: Animation = userInitiated ? .easeOut(duration: 0.25) : .linear(duration: 0.4)
             withAnimation(motion) { position = detail }
@@ -1933,18 +1943,6 @@ private struct RouteDirectionsCard: View {
             GeometryReader { proxy in
                 ScrollView(.vertical) {
                     VStack(spacing: 0) {
-                        Button(action: openSearch) {
-                            searchPreview
-                                .padding(.leading, 14)
-                                .padding(.trailing, 4)
-                                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .id(Page.search)
-                        .accessibilityLabel("Search along route")
-                        .accessibilityHidden(page != .search)
-                        .accessibilityIdentifier("map.openRouteSearch")
-
                         Button(action: openDirections) {
                             instructionPreview(animates: page != .search)
                                 .padding(.leading, 14)
@@ -1958,12 +1956,24 @@ private struct RouteDirectionsCard: View {
                         .accessibilityValue(showsInstruction ? remaining : "")
                         .accessibilityHint(showsInstruction ? "Shows all directions" : "Shows route details")
                         .accessibilityIdentifier("map.routeInstruction")
+
+                        Button(action: openSearch) {
+                            searchPreview
+                                .padding(.leading, 14)
+                                .padding(.trailing, 4)
+                                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .id(Page.search)
+                        .accessibilityLabel("Search along route")
+                        .accessibilityHidden(page != .search)
+                        .accessibilityIdentifier("map.openRouteSearch")
                     }
                     .scrollTargetLayout()
                 }
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.paging)
-                .defaultScrollAnchor(.bottom, for: .initialOffset)
+                .defaultScrollAnchor(.top, for: .initialOffset)
                 .scrollPosition(id: $page, anchor: .center)
                 // On a short card a full swipe can end outside the scroll view.
                 // Keep native tracking, then commit that swipe to its page.
@@ -1971,7 +1981,7 @@ private struct RouteDirectionsCard: View {
                     let dy = drag.translation.height
                     guard abs(dy) >= min(44, proxy.size.height * 0.6),
                           abs(dy) > abs(drag.translation.width) * 1.5 else { return }
-                    let target: Page = dy > 0 ? .search : .directions
+                    let target: Page = dy < 0 ? .search : .directions
                     guard page != target else { return }
                     withAnimation(motionAllowed ? .snappy(duration: 0.22) : nil) { page = target }
                 })
@@ -2039,7 +2049,7 @@ private struct RouteDirectionsCard: View {
         }
         .buttonStyle(.borderless)
         .background {
-            Color.clear.elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
+            Color.clear.elsepinGlass(.mapControl, in: RoundedRectangle(cornerRadius: 18))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
     }

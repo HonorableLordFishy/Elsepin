@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -30,10 +31,21 @@ final class WelcomeUseRestriction: ObservableObject {
     // This is the main app's own sandbox, outside its app group and preferences.
     private static let markerDirectory = URL.applicationSupportDirectory
         .appendingPathComponent("WelcomeUseRestriction", isDirectory: true)
-    private static let marker = markerDirectory.appendingPathComponent("locked")
+    private static let marker = markerDirectory.appendingPathComponent("confirmed")
+    private static let legacyMarker = markerDirectory.appendingPathComponent("locked")
     static var hasPersistedLock: Bool { FileManager.default.fileExists(atPath: marker.path) }
     @Published private(set) var isLocked = WelcomeUseRestriction.hasPersistedLock
-    @Published private(set) var secondsRemaining: Int?
+    private var player: AVAudioPlayer?
+
+    init() {
+        // Build 118 set its marker on selection, before anyone could confirm.
+        if !isLocked, FileManager.default.fileExists(atPath: Self.legacyMarker.path) {
+            for key in [SetupGate.defaultsKey, SetupGate.inProgressKey, SetupGate.deferredKey] {
+                UserDefaults.standard.removeObject(forKey: key)
+            }
+            try? FileManager.default.removeItem(at: Self.legacyMarker)
+        }
+    }
 
     func lock() {
         guard !isLocked else { return }
@@ -50,20 +62,42 @@ final class WelcomeUseRestriction: ObservableObject {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            secondsRemaining = 3
             isLocked = true
         }
     }
 
-    func presentLock() async {
-        while let seconds = secondsRemaining {
-            do { try await Task.sleep(for: seconds == 0 ? .milliseconds(300) : .seconds(1)) }
-            catch { return }
-            secondsRemaining = seconds == 0 ? nil : seconds - 1
+    func playMessage() async {
+        guard isLocked, let url = Bundle.main.url(forResource: "Elsepin audio file rejection", withExtension: "mp3") else { return }
+        do {
+            let clip = try AVAudioPlayer(contentsOf: url)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, options: [.mixWithOthers])
+            try session.setActive(true)
+            player = clip
+            defer { if player === clip { stopMessage() } }
+            guard !Task.isCancelled, clip.play() else { return }
+            try await Task.sleep(for: .seconds(clip.duration + 0.15))
+        } catch is CancellationError {
+            return
+        } catch {
+            DeveloperLogStore.shared.record("welcome_audio_failed", [:])
         }
     }
 
+    func stopMessage() {
+        guard let player else { return }
+        player.stop()
+        self.player = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
     #if ELSEPIN_UI_TESTING
+    static func seedLegacyLockForValidation() throws {
+        try FileManager.default.createDirectory(at: markerDirectory, withIntermediateDirectories: true)
+        try Data().write(to: legacyMarker)
+        SetupGate.markDeferred()
+    }
+
     static func resetForValidation() throws {
         if FileManager.default.fileExists(atPath: markerDirectory.path) {
             try FileManager.default.removeItem(at: markerDirectory)
@@ -81,11 +115,11 @@ struct WelcomeUseLockedView: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 14) {
-                    Text(restriction.secondsRemaining.map(String.init) ?? "NO")
+                    Text("NO")
                         .font(.system(size: headlineSize, weight: .black, design: .rounded))
                         .monospacedDigit()
                         .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier(restriction.secondsRemaining == nil ? "welcome.lock.title" : "welcome.lock.countdown")
+                        .accessibilityIdentifier("welcome.lock.title")
                     Text(WelcomeUseRestriction.reason)
                         .font(.title3)
                         .multilineTextAlignment(.center)
@@ -102,7 +136,8 @@ struct WelcomeUseLockedView: View {
         .preferredColorScheme(.dark)
         .statusBarHidden()
         .task(id: phase) {
-            if phase == .active { await restriction.presentLock() }
+            if phase == .active { await restriction.playMessage() }
+            else { restriction.stopMessage() }
         }
     }
 }
@@ -136,6 +171,7 @@ struct FirstRunView: View {
 private struct WelcomeQuizView: View {
     let onFinish: () -> Void
     @State private var slide = WelcomeSlide.intro
+    @Environment(\.scenePhase) private var scenePhase
     @State private var goalWait = 0
     @State private var goal: WelcomeGoal?
     @State private var preference: WelcomeComparisonPriority?
@@ -176,8 +212,10 @@ private struct WelcomeQuizView: View {
         .tint(accent)
         .foregroundStyle(isIntro ? .white : ink)
         .preferredColorScheme(.dark)
-        .task(id: slide) {
-            guard slide == .goal else { return }
+        .task(id: slide == .goal && goal == .cheating && scenePhase == .active) {
+            guard slide == .goal, goal == .cheating else { return }
+            goalWait = 3
+            guard scenePhase == .active else { return }
             while goalWait > 0 {
                 do { try await Task.sleep(for: .seconds(1)) } catch { return }
                 goalWait -= 1
@@ -267,11 +305,9 @@ private struct WelcomeQuizView: View {
                     if option != WelcomeGoal.allCases.first { Divider().padding(.horizontal, 16) }
                     answer(option.title, symbol: option.symbol, selected: goal == option,
                            id: "welcome.goal." + option.rawValue) {
-                        if option == .cheating {
-                            useRestriction.lock()
-                        } else {
-                            goal = option
-                        }
+                        guard option != goal else { return }
+                        goalWait = option == .cheating ? 3 : 0
+                        goal = option
                     }
                 }
             }
@@ -410,7 +446,10 @@ private struct WelcomeQuizView: View {
     private func advance() {
         switch slide {
         case .intro: go(to: .goal)
-        case .goal: if goalWait == 0, goal != nil { go(to: .priority) }
+        case .goal:
+            guard let goal, goalWait == 0, scenePhase == .active else { return }
+            if goal == .cheating { useRestriction.lock() }
+            else { go(to: .priority) }
         case .priority: if preference != nil { go(to: .comparison) }
         case .comparison:
             if goal != nil, preference != nil { onFinish() }
@@ -428,7 +467,7 @@ private struct WelcomeQuizView: View {
 
     private func go(to destination: WelcomeSlide) {
         titleFocus = false
-        goalWait = destination == .goal ? 3 : 0
+        goalWait = destination == .goal && goal == .cheating ? 3 : 0
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { slide = destination }
         DispatchQueue.main.async {
             if destination == .comparison {

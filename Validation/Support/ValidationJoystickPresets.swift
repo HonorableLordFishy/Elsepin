@@ -48,27 +48,27 @@ struct ValidationJoystickPresets: View {
                 stick: CGVector(dx: 0, dy: -1), direction: .east) else { return }
             session.setUsualSpeedMPH(5, for: .walk)
             guard session.speedMPH(for: .walk) == 5 else { return }
-            session.setUsualSpeedMPH(199, for: .drive)
+            session.setUsualSpeedMPH(89, for: .drive)
             session.changeTravelMode(.drive)
-            guard session.speedMPH(for: .drive) == 199 else { return }
+            guard session.speedMPH(for: .drive) == 89 else { return }
             session.setSpeedMPH(85, for: .drive)
             guard session.speedMPH(for: .drive) == 85,
                   let driving = await measure(speed: 85, tolerance: 3, heading: 90,
                     stick: CGVector(dx: 1, dy: 0), direction: .south) else { return }
-            session.setSpeedMPH(200, for: .drive)
-            guard session.speedMPH(for: .drive) == 200, session.usualSpeedMPH(for: .drive) == 199 else { return }
-            guard let maximum = await measure(speed: 200, tolerance: 5, heading: 0,
+            session.setSpeedMPH(90, for: .drive)
+            guard session.speedMPH(for: .drive) == 90, session.usualSpeedMPH(for: .drive) == 89 else { return }
+            guard let maximum = await measure(speed: 90, tolerance: 5, heading: 0,
                 stick: CGVector(dx: 0, dy: -1), direction: .north) else { return }
             session.setSpeedMPH(201, for: .drive)
-            guard session.speedMPH(for: .drive) == 200 else { return }
+            guard session.speedMPH(for: .drive) == 90 else { return }
             session.changeTravelMode(.walk)
             guard session.speedMPH(for: .walk) == 5 else { return }
             session.changeTravelMode(.drive)
-            guard session.speedMPH(for: .drive) == 199 else { return }
+            guard session.speedMPH(for: .drive) == 89 else { return }
             session.setSpeedMPH(85, for: .drive)
             session.stopJoystick()
             guard session.startJoystick(pairing: pairing) == nil,
-                  session.speedMPH(for: .drive) == 199 else { return }
+                  session.speedMPH(for: .drive) == 89 else { return }
             guard let data = try? JSONEncoder().encode([walking, driving, maximum]) else {
                 status = "Joystick measurement encoding failed"
                 return

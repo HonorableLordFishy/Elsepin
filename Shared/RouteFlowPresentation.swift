@@ -14,11 +14,11 @@ enum RoutePlanningReadiness: Equatable {
 
     var offersDirections: Bool { self == .failed || self == .needsDirections }
 
-    func guidance(nextRoute: Bool, cyclingUnavailable: Bool) -> String {
+    func guidance(nextRoute: Bool, cyclingUnavailable: Bool) -> String? {
         switch self {
         case .choosingPlaces: return "Choose a start and destination."
         case .finding: return "Building your preview. No movement has started."
-        case .ready: return nextRoute ? "Returns to next-route setup." : "Next: tap Start route on the map."
+        case .ready: return nextRoute ? "Returns to next-route setup." : nil
         case .failed, .needsDirections:
             return cyclingUnavailable
                 ? "Your places are kept. Try a nearby street or path, or retry directions."

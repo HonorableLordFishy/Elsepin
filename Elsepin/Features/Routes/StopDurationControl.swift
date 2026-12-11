@@ -56,10 +56,7 @@ struct StopDurationControl: View {
                     .accessibilityAddTraits(seconds == preset ? .isSelected : [])
                 }
             }
-            Text("No wait passes straight through. Maximum: 24 hours. At 24 hours, minutes and seconds are zero.")
-                .font(.caption).foregroundStyle(.secondary)
-            Text("The countdown pauses when the route is paused or interrupted.")
-                .font(.caption).foregroundStyle(.secondary)
+
         }
     }
 }

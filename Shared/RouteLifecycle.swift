@@ -39,6 +39,13 @@ final class RouteWakeSignal {
 
 enum UsualSpeedRules {
     static let preferenceKey = "locus.usualSpeeds"
+    static func migratingDriveSpeed(in stored: [String: Double]) -> [String: Double] {
+        guard let drive = stored[TravelMode.drive.rawValue] else { return stored }
+        var result = stored
+        result[TravelMode.drive.rawValue] = TravelMode.drive.migratedStoredSpeed(drive)
+        return result
+    }
+
     static func initialMPH(for mode: TravelMode) -> Double {
         switch mode {
         case .walk: return 3

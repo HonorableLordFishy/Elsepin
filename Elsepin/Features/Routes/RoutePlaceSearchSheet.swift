@@ -67,29 +67,29 @@ struct RoutePlaceSearchSheet: View {
         ElsepinEditorContainer {
             List {
                 if query.isEmpty {
-                    if allowsDeviceOrigin || session.defaultRouteOrigin != nil || session.pin != nil {
-                        Section("Use a location") {
-                            if allowsDeviceOrigin {
-                                Button {
-                                    showDeviceLocation = true
-                                } label: { Label("Use device location", systemImage: "location.fill") }
-                            }
-                            if let current = session.defaultRouteOrigin, !allowsDeviceOrigin || session.hasSession {
-                                Button { choose(current) } label: { Label(current.name, systemImage: "location") }
-                            }
-                            if let pin = session.pin {
-                                Button { choose(RoutePlace(name: session.suggestedFavoriteName(for: pin), coordinate: pin)) } label: {
-                                    Label("Currently dropped pin", systemImage: "mappin")
-                                }
-                            }
+                    Section("Use a location") {
+                        if allowsDeviceOrigin {
+                            Button {
+                                showDeviceLocation = true
+                            } label: { Label("Use device location", systemImage: "location.fill") }
                         }
+                        if let current = session.defaultRouteOrigin, !allowsDeviceOrigin || session.hasSession {
+                            Button { choose(current) } label: { Label(current.name, systemImage: "location") }
+                        }
+                        Button {
+                            guard session.pinIsPreview, let pin = session.pin else { return }
+                            choose(RoutePlace(name: session.suggestedFavoriteName(for: pin), coordinate: pin))
+                        } label: {
+                            Label("Currently dropped pin", systemImage: "mappin")
+                        }
+                        .disabled(!session.pinIsPreview || session.pin == nil)
                     }
                     if !session.recents.isEmpty {
                         Section("Recent pins") {
                             ForEach(session.recents.prefix(8)) { place in
                                 let saved = session.savedPin(at: place.coordinate)
                                 let current = saved ?? place
-                                Button { choose(RoutePlace(name: current.displayName, coordinate: current.coordinate), address: current.address ?? "") } label: {
+                                Button { openLibraryPlace(current) } label: {
                                     HStack(spacing: 10) {
                                         placeRow(current.displayName, subtitle: current.address ?? "", kind: "Pin")
                                         if current.isFavorite && saved != nil {
@@ -98,6 +98,10 @@ struct RoutePlaceSearchSheet: View {
                                     }
                                 }
                                 .accessibilityIdentifier("placeSearch.recentPin")
+                                .contextMenu { savedPlaceActions(current) }
+                                .swipeActions {
+                                    Button("Delete", role: .destructive) { session.removeRecent(place) }
+                                }
                             }
                         }
                     }
@@ -123,6 +127,9 @@ struct RoutePlaceSearchSheet: View {
                                         tripName = recent.trip.name
                                         renameTrip = true
                                     }.disabled(!library.isReady)
+                                }
+                                .swipeActions {
+                                    Button("Delete", role: .destructive) { session.removeRecentRoute(recent) }
                                 }
                             }
                         }
@@ -314,16 +321,17 @@ struct RoutePlaceSearchSheet: View {
 
     @ViewBuilder private var savedMatches: some View {
         let search = SavedNameSearch.Query(query)
-        let places = session.savedPins.filter { search.matches(fields: [$0.displayName, $0.folder ?? ""]) }
+        let places = session.savedPins.filter { search.matches(fields: [$0.displayName, $0.address ?? ""]) }
         if !places.isEmpty {
             Section("Saved pins") {
                 ForEach(places.prefix(20)) { place in
-                    Button { choose(RoutePlace(name: place.displayName, coordinate: place.coordinate), address: place.address ?? "") } label: {
+                    Button { openLibraryPlace(place) } label: {
                         HStack(spacing: 10) {
                             placeRow(place.displayName, subtitle: place.address ?? "", kind: "Pin")
                             if place.isFavorite { Image(systemName: "star.fill").font(.caption) }
                         }
                     }
+                    .contextMenu { savedPlaceActions(place) }
                 }
                 if places.count > 20 { Text("Find more pins in Library.").elsepinSupportingText() }
             }
@@ -344,6 +352,35 @@ struct RoutePlaceSearchSheet: View {
                 } header: { Text("Saved routes") } footer: {
                     Text(session.journey != nil ? "Stop your current route before opening a saved trip."
                          : "Review the trip before you tap Start route.")
+                }
+            }
+        }
+    }
+
+    private func openLibraryPlace(_ place: SavedPlace) {
+        let destination = RoutePlace(name: place.displayName, coordinate: place.coordinate)
+        if let onPreviewTeleport {
+            cancelSearch()
+            searchFocused = false
+            session.pushNamedRecent(name: destination.name, coordinate: destination.coordinate)
+            onPreviewTeleport(destination)
+            dismiss()
+        } else {
+            openPlanner(destination)
+        }
+    }
+
+    @ViewBuilder private func savedPlaceActions(_ place: SavedPlace) -> some View {
+        if onPreviewTeleport != nil {
+            Button("Show pin", systemImage: "mappin") { openLibraryPlace(place) }
+            Button("Plan a route", systemImage: "point.topleft.down.curvedto.point.bottomright.up") {
+                openPlanner(RoutePlace(name: place.displayName, coordinate: place.coordinate))
+            }
+            if session.savedPin(at: place.coordinate) == nil {
+                Button("Save pin", systemImage: "star") {
+                    let draft = PinDraft(place: nil, center: place.coordinate, selectedCoordinate: place.coordinate)
+                    draft.name = place.displayName
+                    pinEditor = draft
                 }
             }
         }

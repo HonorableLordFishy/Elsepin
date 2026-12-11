@@ -3,6 +3,7 @@ import SwiftUI
 struct AppearanceSettingsView: View {
     @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var session: SpoofSession
     @State private var showsThemes = false
     private var style: ElsepinVisualStyle { preferences.visualStyle }
 
@@ -41,7 +42,18 @@ struct AppearanceSettingsView: View {
             } header: { Text("Map surfaces") }
             .elsepinSettingsRows()
             layoutSection
+            Section {
+                NavigationLink {
+                    MarkerAppearanceSettings(usage: session.routeActive || session.joystickActive ? .moving : .held,
+                                             mode: session.travelMode)
+                } label: { Label("Location marker", systemImage: "location.circle") }
+                .accessibilityIdentifier("appearance.marker")
+            }.elsepinSettingsRows()
             mapPinsSection
+            Section("Smart") {
+                Toggle("Saved pins", isOn: $preferences.showSavedPinsOnMap)
+                Toggle("Named areas", isOn: $preferences.showNamedAreasOnMap)
+            }.elsepinSettingsRows()
         }
         .elsepinSettingsScreen().loggedNavigationTitle("Appearance").navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $showsThemes) { ThemePickerView() }
@@ -69,16 +81,6 @@ struct AppearanceSettingsView: View {
                     maximumValueLabel: { Text("Large").font(.caption) })
                     .frame(minHeight: 44)
                     .accessibilityValue("\(Int(preferences.mapPinSize)) points")
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Maximum map width").font(.body.weight(.semibold))
-                Text(SavedPinVisibility.label(miles: preferences.mapPinVisibilityMiles)).elsepinSupportingText()
-                Slider(value: $preferences.mapPinVisibilityMiles, in: SavedPinVisibility.rangeMiles, step: 0.5,
-                    label: { Text("Pin visibility range") },
-                    minimumValueLabel: { Text("Closer").font(.caption) },
-                    maximumValueLabel: { Text("Farther").font(.caption) })
-                    .frame(minHeight: 44)
-                    .accessibilityValue(SavedPinVisibility.label(miles: preferences.mapPinVisibilityMiles))
             }
             .padding(.vertical, 4)
         } header: { Text("Map pins") }.elsepinSettingsRows()

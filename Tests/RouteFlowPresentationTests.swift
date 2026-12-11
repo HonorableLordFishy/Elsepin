@@ -32,6 +32,7 @@ final class RouteFlowPresentationTests: XCTestCase {
             hasRoute: true, isLoading: false, hasError: true)
         XCTAssertEqual(state, .ready)
         XCTAssertFalse(state.offersDirections)
+        XCTAssertNil(state.guidance(nextRoute: false, cyclingUnavailable: false))
         XCTAssertEqual(state.guidance(nextRoute: true, cyclingUnavailable: false), "Returns to next-route setup.")
     }
 

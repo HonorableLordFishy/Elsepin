@@ -33,6 +33,7 @@ import UIKit
 
 struct PinEditor: View {
     @ObservedObject var draft: PinDraft
+    let centered: Bool
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var preferences: SessionPreferences
@@ -46,8 +47,9 @@ struct PinEditor: View {
     @State private var expanded = false
     @State private var retainedCamera: MapCamera?
     @State private var error: String?
-    init(draft: PinDraft) {
+    init(draft: PinDraft, centered: Bool = false) {
         self.draft = draft
+        self.centered = centered
         let location = draft.coordinate ?? draft.center
         _position = State(initialValue: location.map {
             .region(MKCoordinateRegion(center: $0, latitudinalMeters: 600, longitudinalMeters: 600))
@@ -61,6 +63,47 @@ struct PinEditor: View {
         draft.canSave && (!needsLoadedRouteNames || (library.isReady && library.isCurrentWorkspace))
     }
     var body: some View {
+        if centered, draft.hasFixedLocation, let coordinate = draft.coordinate {
+            ZStack {
+                Color.black.opacity(0.42).ignoresSafeArea()
+                    .accessibilityHidden(true)
+                ViewThatFits(in: .vertical) {
+                    namingPanel(for: coordinate)
+                    ScrollView { namingPanel(for: coordinate) }
+                }
+                .frame(maxWidth: 350)
+                .padding(20)
+            }
+        } else {
+            editor
+        }
+    }
+
+    private func namingPanel(for coordinate: CLLocationCoordinate2D) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Save pin").font(.title3.bold())
+            TextField("Pin name", text: $draft.name)
+                .textFieldStyle(.roundedBorder)
+            Toggle("Add to Favorites", isOn: $draft.favorite)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Location").font(.caption).foregroundStyle(.secondary)
+                Text(String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude))
+                    .font(.subheadline).monospacedDigit()
+            }
+            if let error { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.buttonStyle(.bordered)
+                Button("Save", action: save).buttonStyle(.borderedProminent).disabled(!canSave)
+            }
+        }
+        .padding(20)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pin.quickEditor")
+    }
+
+    private var editor: some View {
         NavigationStack {
             Form {
                 Section {
@@ -187,7 +230,6 @@ struct PinEditor: View {
             }
             .coordinateSpace(name: "pinEditorMap")
             .onChange(of: session.savedPins) { _, _ in refreshSavedPins() }
-            .onChange(of: preferences.mapPinVisibilityMiles) { _, _ in refreshSavedPins() }
         }
     }
     private func updateSavedPinViewport(_ context: MapCameraUpdateContext, proxy: MapProxy, force: Bool) {
@@ -195,8 +237,8 @@ struct PinEditor: View {
         refreshSavedPins(force: force)
     }
     private func refreshSavedPins(force: Bool = true) {
-        guard savedPinViewport.shouldRefresh(maximumMiles: preferences.mapPinVisibilityMiles, force: force) else { return }
-        let pins = savedPinViewport.isVisible(maximumMiles: preferences.mapPinVisibilityMiles)
+        guard savedPinViewport.shouldRefresh(maximumMiles: SavedPinVisibility.defaultMiles, force: force) else { return }
+        let pins = savedPinViewport.isVisible(maximumMiles: SavedPinVisibility.defaultMiles)
             ? session.savedPins.filter { $0.id != draft.existing?.id && savedPinViewport.contains($0.coordinate) } : []
         if visiblePins != pins { visiblePins = pins }
     }

@@ -65,7 +65,7 @@ enum ValidationFixture {
     static var tightTurns: Bool { scenario == "route-tight-turns" }
     static var tightTurnSpeed: Double {
         let configured = ProcessInfo.processInfo.environment["ELSEPIN_TEST_TIGHT_TURN_MPH"].flatMap(Double.init)
-        return configured.flatMap { [25.0, 85, 185, 200].contains($0) ? $0 : nil } ?? 200
+        return configured.flatMap { [25.0, 45, 85, 90].contains($0) ? $0 : nil } ?? 90
     }
     static var tightTurnZoom: Double {
         ProcessInfo.processInfo.environment["ELSEPIN_TEST_TIGHT_TURN_CAMERA"] == "wide" ? 5000 : 300
@@ -223,7 +223,7 @@ enum ValidationFixture {
         }
         if let savedMapInterface { defaults.set(savedMapInterface, forKey: MapInterfacePreferences.defaultsKey) }
         if scenario.hasPrefix("home-solid") { defaults.set(false, forKey: "locus.glassPanel") }
-        if joystickViewport { defaults.set([TravelMode.drive.rawValue: 200.0], forKey: UsualSpeedRules.preferenceKey) }
+        if joystickViewport { defaults.set([TravelMode.drive.rawValue: 90.0], forKey: UsualSpeedRules.preferenceKey) }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.removeItem(at: support.appendingPathComponent("Locus"))
         try? FileManager.default.removeItem(at: support.appendingPathComponent("SessionState/location-may-remain"))
@@ -239,7 +239,6 @@ enum ValidationFixture {
                     longitude: center.longitude + (Double(index % 18) - 8.5) * 0.002)
             }
             SavedPlace.save(pins, key: "locus.favorites")
-            UserDefaults.standard.set(SavedPinVisibility.rangeMiles.upperBound, forKey: "locus.mapPinVisibilityMiles")
         }
         // Zoom workloads use only their own disposable fixtures. The generic
         // map demo seed would put a pin on the empty map and replace all 180
@@ -284,7 +283,7 @@ enum ValidationFixture {
                     metres: paceRoute.track.cumulative[1], waitSeconds: 4)]
             }
             guard TripLibrary().save(route: paceRoute, name: paceTripName, mode: .drive,
-                                     speed: 200, smooth: false, favorite: true) else {
+                                     speed: 90, smooth: false, favorite: true) else {
                 preconditionFailure("Could not seed the disposable pace route")
             }
         } else if ["home-professional-demo", "home-library-loading", "home-native-library"].contains(scenario) {
@@ -381,7 +380,13 @@ enum ValidationFixture {
 @main struct ValidationApp: App {
     @StateObject private var useRestriction = WelcomeUseRestriction()
 
-    init() { ValidationFixture.prepare() }
+    init() {
+        ValidationFixture.prepare()
+        if ProcessInfo.processInfo.arguments.contains("--seed-legacy-welcome-lock") {
+            do { try WelcomeUseRestriction.seedLegacyLockForValidation() }
+            catch { preconditionFailure("Could not stage the legacy onboarding marker: \(error)") }
+        }
+    }
     var body: some Scene {
         WindowGroup {
             if useRestriction.isLocked { WelcomeUseLockedView(restriction: useRestriction) }
@@ -408,6 +413,7 @@ private struct ValidationHost: View {
     @State private var showSearch = false
     @State private var searchProviderCount = 0
     @State private var started = false
+    @State private var movingSeekReport = "pending"
     @State private var runSession = false
     @State private var routeIndexBackend = "pending"
     @State private var permissionsReady = false
@@ -608,6 +614,11 @@ private struct ValidationHost: View {
                         LocationEngine.releaseRouteSeekWrite()
                     }.accessibilityIdentifier("validation.releaseRouteSeekWrite").frame(minHeight: 44)
                 }
+                if MovingSeekBaseline.enabled {
+                    Text(movingSeekReport == "pending" ? "pending" : "complete")
+                        .accessibilityIdentifier("validation.movingSeekReport")
+                        .accessibilityValue(movingSeekReport)
+                }
                 if sessionScenario && !runSession {
                     Button("Start validation session") { runSession = true }
                         .accessibilityIdentifier("validation.start")
@@ -677,7 +688,6 @@ private struct ValidationHost: View {
                 }
                 if ValidationFixture.scenario == "pin-adjustment" {
                     preferences.mapPinSize = 48
-                    preferences.mapPinVisibilityMiles = 20
                     session.selectPin(ValidationFixture.points[1], name: ValidationFixture.longName)
                 }
                 if ["search", "search-cache"].contains(ValidationFixture.scenario) { showSearch = true }
@@ -697,6 +707,10 @@ private struct ValidationHost: View {
             }
             .task(id: runSession) {
                 guard runSession else { return }
+                    if MovingSeekBaseline.enabled {
+                        movingSeekReport = await MovingSeekBaseline.run(session: session, pairing: pairing)
+                        return
+                    }
                     if ValidationFixture.tightTurns {
                         session.changeTravelMode(.drive)
                         session.setSpeedMPH(ValidationFixture.tightTurnSpeed, for: .drive)

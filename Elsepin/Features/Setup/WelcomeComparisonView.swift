@@ -17,7 +17,6 @@ struct WelcomeComparisonView: View {
 
     @Environment(\.elsepinVisualStyle) private var style
     @State private var showsAllFeatures = false
-    @State private var showsSources = false
 
     private var accent: Color { ElsepinPalette.color(.accent, style: style) }
     private var ink: Color { ElsepinPalette.color(.text, style: style) }
@@ -42,7 +41,9 @@ struct WelcomeComparisonView: View {
             ForEach(ComparisonProduct.allCases) { product in
                 productCard(product)
             }
-            sourceDetails
+            Text("USD prices checked December 10, 2026. Third-party signing costs may vary.")
+                .font(.footnote)
+                .foregroundStyle(muted)
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -172,28 +173,6 @@ struct WelcomeComparisonView: View {
         }
     }
 
-    private var sourceDetails: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("USD prices checked December 10, 2026. Third-party signing costs may vary.")
-                .font(.footnote)
-                .foregroundStyle(muted)
-            disclosure("Pricing and sources", expanded: showsSources, id: "sources") {
-                showsSources.toggle()
-            }
-            if showsSources {
-                VStack(alignment: .leading, spacing: 0) {
-                    externalLink("Vanish Mobile pricing", url: ComparisonProduct.vanish.url, id: "source.vanish")
-                    externalLink("Vanish setup", url: "https://getvanish.app/iphone-location-spoofer-without-computer",
-                                 id: "source.vanish-setup")
-                    externalLink("Vanish features", url: "https://getvanish.app/vanish-vs-imyfone", id: "source.vanish-features")
-                    externalLink("Ghost Me pricing", url: ComparisonProduct.ghost.url, id: "source.ghost")
-                    externalLink("Ghost Me system requirements", url: "https://www.getghostme.com/pricing#requirements",
-                                 id: "source.ghost-requirements")
-                }
-            }
-        }
-    }
-
     private func disclosure(_ title: LocalizedStringKey, expanded: Bool, id: String,
                             action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -307,7 +286,7 @@ private enum ComparisonProduct: String, CaseIterable, Identifiable {
         let ids: [String]
         switch (self, priority) {
         case (.elsepin, .pricing): ids = ["unlimited", "routes", "places"]
-        case (.elsepin, .easeOfUse): ids = ["search", "places", "folders"]
+        case (.elsepin, .easeOfUse): ids = ["search", "places", "favorites"]
         case (.elsepin, .advancedFeatures): ids = ["routes", "drawing", "joystick"]
         case (.vanish, _): ids = ["unlimited", "routes", "places"]
         case (.ghost, _): ids = ["unlimited", "routes", "places"]
@@ -345,7 +324,7 @@ private struct ComparisonFeatureGroup: Identifiable {
     static let elsepinPersonalization = Self(id: "personalization", title: "Make it yours", features: [
         .init("search", "Search places and addresses"),
         .init("places", "Save pins, routes, and named areas"),
-        .init("folders", "Organize favorites and pins in folders"),
+        .init("favorites", "Keep favorite pins, routes, and areas together"),
         .init("backup", "Export and selectively restore your library"),
         .init("widgets", "Saved-place widgets on supported installations"),
         .init("activity", "Live Activities on supported installations"),

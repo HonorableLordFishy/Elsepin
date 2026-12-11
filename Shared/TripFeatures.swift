@@ -346,3 +346,28 @@ struct SavedTrip: Identifiable, Codable, Equatable {
         return track
     }
 }
+
+extension SavedTrip {
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        version = try fields.decode(Int.self, forKey: .version)
+        id = try fields.decode(UUID.self, forKey: .id)
+        name = try fields.decode(String.self, forKey: .name)
+        mode = try fields.decode(TravelMode.self, forKey: .mode)
+        speedMPH = mode.migratedStoredSpeed(try fields.decode(Double.self, forKey: .speedMPH))
+        smoothMovement = try fields.decode(Bool.self, forKey: .smoothMovement)
+        originName = try fields.decode(String.self, forKey: .originName)
+        destinationName = try fields.decode(String.self, forKey: .destinationName)
+        points = try fields.decode([RoutePoint].self, forKey: .points)
+        source = try fields.decode(RoutePathSource.self, forKey: .source)
+        instructions = try fields.decode([RouteInstruction].self, forKey: .instructions)
+        stops = try fields.decode([RouteStop].self, forKey: .stops)
+        calculatedAt = try fields.decode(Date.self, forKey: .calculatedAt)
+        savedAt = try fields.decode(Date.self, forKey: .savedAt)
+        travelSections = try fields.decodeIfPresent([RouteTravelSection].self, forKey: .travelSections)
+        folder = try fields.decodeIfPresent(String.self, forKey: .folder)
+        arrival = try fields.decodeIfPresent(ArrivalChoice.self, forKey: .arrival)
+        favorite = try fields.decodeIfPresent(Bool.self, forKey: .favorite)
+        pathSpans = try fields.decodeIfPresent([RoutePathSpan].self, forKey: .pathSpans)
+    }
+}

@@ -5,7 +5,7 @@ final class TripRecoveryTests: XCTestCase {
     func testCheckpointRoundTripRetainsRemainingWaitAndSettings() throws {
         var trip = fixtureTrip()
         trip.mode = .drive
-        trip.speedMPH = 200
+        trip.speedMPH = 90
         let stop = RouteStop(name: "Wait", metres: 10, waitSeconds: 60)
         trip.stops = [stop]
         var progress = RouteStopProgress()
@@ -17,7 +17,7 @@ final class TripRecoveryTests: XCTestCase {
         let decoded = try JSONDecoder().decode(TripCheckpoint.self, from: JSONEncoder().encode(checkpoint))
         XCTAssertEqual(decoded, checkpoint)
         XCTAssertEqual(decoded.stops.remainingSeconds, 59.5)
-        XCTAssertEqual(decoded.trip.speedMPH, 200)
+        XCTAssertEqual(decoded.trip.speedMPH, 90)
         let history = [RecentRoute(trip: trip, visitedAt: date)]
         let restoredHistory = try JSONDecoder().decode([RecentRoute].self, from: JSONEncoder().encode(history))
         XCTAssertEqual(RecentRoute.kept(restoredHistory, retention: .forever, enabled: true, now: date), history)
@@ -53,18 +53,18 @@ final class TripRecoveryTests: XCTestCase {
     }
     func testPanelNormalizationRemovesDuplicatesAndKeepsThree() {
         XCTAssertEqual(PanelShortcut.normalized([]), PanelShortcut.defaults)
-        XCTAssertEqual(PanelShortcut.normalized([.speed, .pause, .speed, .saved, .settings]), [.speed, .pause, .saved])
+        XCTAssertEqual(PanelShortcut.normalized([.speed, .pause, .speed, .saved, .settings]), [.speed, .pause])
     }
     func testRemovedSaverNeverAppearsInPanelChoices() {
         XCTAssertFalse(PanelShortcut.allCases.contains(.batterySaver))
-        XCTAssertEqual(PanelShortcut.normalized([.saved, .batterySaver, .settings]), [.saved])
+        XCTAssertEqual(PanelShortcut.normalized([.saved, .batterySaver, .settings]), PanelShortcut.defaults)
         XCTAssertEqual(PanelShortcut.normalized([.batterySaver]), PanelShortcut.defaults)
         XCTAssertFalse(PanelShortcut.allCases.contains(.settings))
         XCTAssertEqual(PanelShortcut.normalized([.settings]), PanelShortcut.defaults)
     }
     func testLegacySettingsShortcutStillDecodesBeforeNormalization() throws {
         let previous = try JSONDecoder().decode([PanelShortcut].self, from: Data(#"["saved","settings","joystick"]"#.utf8))
-        XCTAssertEqual(PanelShortcut.normalized(previous), [.saved, .joystick])
+        XCTAssertEqual(PanelShortcut.normalized(previous), [.joystick])
     }
 }
 

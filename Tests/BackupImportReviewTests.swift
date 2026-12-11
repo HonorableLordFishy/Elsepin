@@ -104,32 +104,13 @@ final class BackupImportReviewTests: XCTestCase {
         XCTAssertThrowsError(try LibraryBackup.decode(JSONSerialization.data(withJSONObject: json)))
     }
 
-    func testPinVisibilityRangeRoundTripsAndImportsIndependently() throws {
-        var current = try context()
-        current.preferences.display?.mapPinVisibilityMiles = 5
-        current.preferences.display?.mapPinSize = 34
+    func testLegacyPinVisibilityRangeDoesNotBecomeAnImportChoice() throws {
+        let current = try context()
         var backup = try sample("Shift-Settings-Test")
+        backup.preferences = current.preferences
         backup.preferences?.display?.mapPinVisibilityMiles = 12
-        backup.preferences?.display?.mapPinSize = 56
         let decoded = try LibraryBackup.decode(backup.encoded())
-        XCTAssertEqual(decoded.preferences?.display?.mapPinVisibilityMiles, 12)
-        let review = BackupImportReview(backup: decoded, current: current)
-        let selected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.mapPinVisibilityMiles])).preferences)
-        XCTAssertEqual(selected.display?.mapPinVisibilityMiles, 12)
-        XCTAssertEqual(selected.display?.mapPinSize, 34)
-        let unselected = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.walkSpeed])).preferences)
-        XCTAssertEqual(unselected.display?.mapPinVisibilityMiles, 5)
-    }
-
-    func testOldBackupsPreservePinVisibilityRange() throws {
-        var current = try context()
-        current.preferences.display?.mapPinVisibilityMiles = 8.5
-        let old = try sample("Shift-Settings-Test")
-        XCTAssertNil(old.preferences?.display?.mapPinVisibilityMiles)
-        let review = BackupImportReview(backup: old, current: current)
-        XCTAssertFalse(review.changes.contains { $0.key == .mapPinVisibilityMiles })
-        let result = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.walkSpeed])).preferences)
-        XCTAssertEqual(result.display?.mapPinVisibilityMiles, 8.5)
+        XCTAssertTrue(BackupImportReview(backup: decoded, current: current).changes.isEmpty)
     }
 
     func testInvalidPinVisibilityRangeRejectedBeforeImport() throws {

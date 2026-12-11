@@ -45,9 +45,14 @@ enum TravelMode: String, CaseIterable, Identifiable, Codable {
         case .walk: return 1...6
         case .run: return 1...15
         case .cycle, .eBike: return 1...35
-        case .drive: return 1...200
+        case .drive: return 1...90
         }
     }
+    /// Only speeds accepted by older builds are eligible for migration.
+    func migratedStoredSpeed(_ value: Double) -> Double {
+        self == .drive && (90...200).contains(value) ? min(value, speedRangeMPH.upperBound) : value
+    }
+
     var defaultSpeedMPH: Double { self == .eBike ? EBikeSpeed.defaultMPH : (SpeedConversion.mph(metresPerSecond: baseSpeed) * 10).rounded() / 10 }
     func clampedSpeedMPH(_ value: Double) -> Double {
         guard value.isFinite else { return defaultSpeedMPH }

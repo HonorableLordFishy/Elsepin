@@ -6,7 +6,7 @@ on:
       ui_focus:
         description: Run all validation, or a focused simulator recheck
         type: choice
-        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
+        options: [all, build-119-map, build-119-files, build-119-motion, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
         default: all
       ui_test:
         description: For single, use Class/testMethod from Validation/UITests
@@ -81,6 +81,7 @@ jobs:
         run: |
           set -o pipefail
           xcodegen generate
+          cp Elsepin.xcodeproj/project.pbxproj .build/validation-evidence/generated-project.pbxproj
           xcodebuild -project Elsepin.xcodeproj -scheme Elsepin -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device-validation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build \
@@ -197,6 +198,16 @@ jobs:
             for method in testFirstQuizDelaysContinueForThreeSeconds testLegalRowsOpenSafariAndReturnToWelcome testRecordLockForSystemUninstall; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
+          elif [[ "$UI_FOCUS" == build-119-map ]]; then
+            for method in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation testScaleAtReportedZoomLevels testMovingMarkerUsagePickerRoundTrip testStarSavesFixedPinAndTogglesWithoutRenaming testRecentPinSavesFixedLocationWithKeyboardVisible testRecentlyDeletedSelectionSpansLibraryCategories; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+            done
+          elif [[ "$UI_FOCUS" == build-119-files ]]; then
+            for method in testSettingsFilePickerAndEverythingExport testSettingsExportFileSelectiveImportAndRelaunch; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/$method")
+            done
+          elif [[ "$UI_FOCUS" == build-119-motion ]]; then
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinRouteSeekUITests")
           elif [[ "$UI_FOCUS" == build-117 ]]; then
             for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testComparisonCardsRemainReadableAtAccessibilityTextSize testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation testFirstLaunchCanDeferSetupAndSaveASearchedPin testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance testLibraryFoldersAndCategorySelection testPanelShortcutsReorderAndRemoveWithoutPersistentDeleteButtons testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
@@ -273,7 +284,7 @@ jobs:
           fi
           python3 -c 'import os, subprocess; subprocess.run(["xcrun", "simctl", "install", os.environ["VALIDATION_SIMULATOR"], ".build/simulator-validation/Build/Products/Debug-iphonesimulator/ElsepinValidation.app"], check=True, timeout=180)'
           xcrun simctl privacy "$VALIDATION_SIMULATOR" grant location-always com.n3mostudio.elsepin.validation
-          if [[ "$SIMULATOR_SUITE" == other || "$UI_FOCUS" == backups || "$UI_FOCUS" == route-history-backup || "$UI_FOCUS" == review-fixes || "$UI_FOCUS" == phone-recheck || "$UI_FOCUS" == design-review || ( "$UI_FOCUS" == single && "$UI_TEST" == ElsepinBackupUITests/* ) ]]; then
+          if [[ "$SIMULATOR_SUITE" == other || "$UI_FOCUS" == build-119-files || "$UI_FOCUS" == backups || "$UI_FOCUS" == route-history-backup || "$UI_FOCUS" == review-fixes || "$UI_FOCUS" == phone-recheck || "$UI_FOCUS" == design-review || ( "$UI_FOCUS" == single && "$UI_TEST" == ElsepinBackupUITests/* ) ]]; then
             # Register Files' local provider before interacting with document UI.
             python3 - <<'PY'
           import os, pathlib, subprocess

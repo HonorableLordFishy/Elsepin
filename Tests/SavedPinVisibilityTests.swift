@@ -2,13 +2,10 @@ import XCTest
 @testable import SessionPresentation
 
 final class SavedPinVisibilityTests: XCTestCase {
-    func testDefaultKeepsWiderNeighborhoodOverviewsVisible() {
-        // A quarter-mile scale division represents only part of the map.
-        // Even a several-mile viewport should keep its saved pins by default.
-        for miles in [0.25, 0.75, 2.5, 5] {
-            XCTAssertTrue(SavedPinVisibility.isVisible(mapWidthMeters: miles * SavedPinVisibility.metersPerMile,
-                maximumMiles: SavedPinVisibility.defaultMiles))
-        }
+    func testOneMileViewportIncludesBoundaryAndHidesBeyondIt() {
+        let mile = SavedPinVisibility.metersPerMile
+        XCTAssertTrue(SavedPinVisibility.isVisible(mapWidthMeters: mile, maximumMiles: SavedPinVisibility.defaultMiles))
+        XCTAssertFalse(SavedPinVisibility.isVisible(mapWidthMeters: mile + 1, maximumMiles: SavedPinVisibility.defaultMiles))
     }
 
     func testSliderThresholdUsesGroundMilesAndKeepsDistantOverviewsClear() {
@@ -102,8 +99,8 @@ final class SavedPinVisibilityTests: XCTestCase {
     }
 
     func testPreferenceBoundsRecoverFromInvalidStoredValues() {
-        XCTAssertEqual(SavedPinVisibility.boundedMiles(.nan), 5)
-        XCTAssertEqual(SavedPinVisibility.boundedMiles(.infinity), 5)
+        XCTAssertEqual(SavedPinVisibility.boundedMiles(.nan), 1)
+        XCTAssertEqual(SavedPinVisibility.boundedMiles(.infinity), 1)
         XCTAssertEqual(SavedPinVisibility.boundedMiles(-1), 0.5)
         XCTAssertEqual(SavedPinVisibility.boundedMiles(500), 20)
         XCTAssertEqual(SavedPinVisibility.boundedMiles(8.5), 8.5)

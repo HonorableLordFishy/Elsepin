@@ -129,10 +129,11 @@ final class ElsepinFlowUITests: XCTestCase {
                         narrow: Bool = true, cellular: Bool? = nil, failClear: Bool = false,
                         traceSpeed: Bool = false, freshCellular: Bool = false, joystickViewport: Bool = false,
                         guidedCapture: Bool = false, retainedLibraryItem: Bool = false,
-                        resetWelcomeInstallationLock: Bool = false) {
+                        resetWelcomeInstallationLock: Bool = false, seedLegacyWelcomeLock: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]
         if guidedCapture { app.launchArguments.append("--guided-capture") }
+        if seedLegacyWelcomeLock { app.launchArguments.append("--seed-legacy-welcome-lock") }
         if resetWelcomeInstallationLock { app.launchArguments.append("--reset-welcome-installation-lock") }
         if narrow { app.launchArguments.append("--narrow") }
         if large { app.launchArguments.append("--large-text") }
@@ -288,7 +289,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let data = Data(try XCTUnwrap(result.value as? String).utf8)
         let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Double]])
         XCTAssertEqual(rows.count, 3)
-        XCTAssertEqual(rows.compactMap { $0["targetMPH"] }, [3, 85, 200])
+        XCTAssertEqual(rows.compactMap { $0["targetMPH"] }, [3, 85, 90])
         for row in rows {
             XCTAssertGreaterThanOrEqual(try XCTUnwrap(row["acceptedWriteCount"]), 12)
             for field in ["acceptedMPH", "acceptedWritesPerSecond", "medianWriteIntervalMilliseconds",
@@ -432,7 +433,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let center = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let edge = slider.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5))
         center.press(forDuration: 0.05, thenDragTo: edge)
-        XCTAssertEqual(slider.value as? String, "200.0 mph")
+        XCTAssertEqual(slider.value as? String, "90.0 mph")
     }
 
     func testUsualSpeedsApplyToNewRoutesAndPersist() throws {
@@ -484,7 +485,7 @@ final class ElsepinFlowUITests: XCTestCase {
         capture("leg-walk-to-drive-inline")
         keepPath.tap()
         setDriveSpeedToMaximum()
-        let drive = 200.0
+        let drive = 90.0
         capture("27-custom-drive-leg")
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Plan a route"].waitForExistence(timeout: 5))
@@ -937,7 +938,7 @@ final class ElsepinFlowUITests: XCTestCase {
         app.buttons["Adjust movement speed"].tap()
         let slider = app.sliders["movement.speedSlider"]
         XCTAssertTrue(slider.waitForExistence(timeout: 5))
-        XCTAssertEqual(slider.value as? String, "200.0 mph")
+        XCTAssertEqual(slider.value as? String, "90.0 mph")
         app.navigationBars["Mode & speed"].buttons["Done"].tap()
 
         struct CameraReading {
@@ -1564,7 +1565,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let star = app.buttons["map.favorite"]
         XCTAssertTrue(star.waitForExistence(timeout: 10))
         star.tap()
-        let editor = app.navigationBars["Save pin"]
+        let editor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         let pinName = app.textFields["Pin name"]
         XCTAssertEqual(pinName.value as? String, "Oak entrance")
@@ -1621,6 +1622,12 @@ final class ElsepinFlowUITests: XCTestCase {
             .matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         XCTAssertTrue(recent.waitForExistence(timeout: 5))
         revealLayoutElement(recent).tap()
+        XCTAssertTrue(app.navigationBars["Where to?"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Teleport"].isHittable)
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        search.tap()
+        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        revealLayoutElement(recent).press(forDuration: 1)
         let savePin = app.buttons["Save pin"].firstMatch
         XCTAssertTrue(savePin.waitForExistence(timeout: 5))
         savePin.tap()
@@ -2008,12 +2015,7 @@ final class ElsepinFlowUITests: XCTestCase {
         assertWelcomePage("comparison")
         XCTAssertTrue(app.staticTexts["welcome.comparison.result.pricing"].exists)
         XCTAssertFalse(app.staticTexts["welcome.comparison.result.advancedFeatures"].exists)
-        let evidenceLinks = [(id: "vanish", name: "Vanish"), (id: "ghost", name: "Ghost Me")]
-        for link in evidenceLinks { XCTAssertFalse(comparisonElement("source." + link.id).exists) }
-        revealWelcomeElement(app.buttons["welcome.comparison.sources"]).tap()
-        for link in evidenceLinks {
-            XCTAssertTrue(revealWelcomeElement(comparisonElement("source." + link.id)).label.hasPrefix(link.name))
-        }
+        XCTAssertFalse(app.buttons["welcome.comparison.sources"].exists)
         openMapFromComparison()
 
         let tabs = app.tabBars.firstMatch
@@ -2038,7 +2040,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(app.buttons["appearance.themes"].value as? String, "Afterhours")
         let material = app.segmentedControls["appearance.material"]
         let glass = revealLayoutElement(material.buttons["Liquid Glass"])
-        let frosted = material.buttons["Frosted"]
+        let frosted = material.buttons["Solid"]
         XCTAssertTrue(glass.isSelected)
         XCTAssertFalse(frosted.isSelected)
         XCTAssertLessThan(glass.frame.midX, frosted.frame.midX)
@@ -2090,9 +2092,7 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("first-launch", narrow: false, guidedCapture: true)
         app.buttons["welcome.begin"].tap()
         revealWelcomeElement(app.buttons["welcome.goal.cheating"]).tap()
-        let countdown = app.staticTexts["welcome.lock.countdown"]
-        XCTAssertTrue(countdown.waitForExistence(timeout: 2))
-        captureLayout("lock-countdown", app.screenshot())
+        continueWelcomeWhenEnabled(app.buttons["welcome.continue"])
         assertLockedInstallation()
         captureLayout("locked-installation", app.screenshot())
         XCUIDevice.shared.press(.home)
@@ -2107,15 +2107,18 @@ final class ElsepinFlowUITests: XCTestCase {
     func testFirstQuizDelaysContinueForThreeSeconds() {
         launch("first-launch", narrow: false, guidedCapture: true)
         let next = app.buttons["welcome.continue"]
-        let started = ProcessInfo.processInfo.systemUptime
         app.buttons["welcome.begin"].tap()
-        XCTAssertTrue(next.waitForExistence(timeout: 5))
-        XCTAssertTrue(["3", "2", "1"].contains(next.label))
+        assertWelcomePage("goal")
+        let restricted = revealWelcomeElement(app.buttons["welcome.goal.cheating"])
+        let started = ProcessInfo.processInfo.systemUptime
+        restricted.tap()
         XCTAssertFalse(next.isEnabled)
-        app.buttons["welcome.goal.testing"].tap()
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@ AND enabled == true", "Continue"), object: next)
-        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 6), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed)
         XCTAssertGreaterThanOrEqual(ProcessInfo.processInfo.systemUptime - started, 3)
+        XCTAssertFalse(app.staticTexts["welcome.lock.title"].exists)
+        revealWelcomeElement(app.buttons["welcome.goal.testing"]).tap()
+        XCTAssertTrue(next.isEnabled)
         next.tap()
         assertWelcomePage("priority")
     }
@@ -2130,11 +2133,12 @@ final class ElsepinFlowUITests: XCTestCase {
 
     func testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation() {
         clearsInstallationLockOnTearDown = true
-        launch("first-launch", narrow: false, guidedCapture: true, resetWelcomeInstallationLock: true)
+        launch("first-launch", narrow: false, guidedCapture: true, resetWelcomeInstallationLock: true, seedLegacyWelcomeLock: true)
         assertWelcomePage("intro")
         app.buttons["welcome.begin"].tap()
         assertWelcomePage("goal")
         revealWelcomeElement(app.buttons["welcome.goal.cheating"]).tap()
+        continueWelcomeWhenEnabled(app.buttons["welcome.continue"])
         assertLockedInstallation()
         captureDarkCanvas("guided-21-installation-locked")
 
@@ -2319,27 +2323,25 @@ final class ElsepinFlowUITests: XCTestCase {
 
         let name = "Riverside Park"
         let pin = revealLayoutElement(app.buttons[name])
-        let favorite = app.buttons["Unfavorite " + name]
         let options = app.buttons["Options for " + name]
-        for action in [favorite, options] {
-            XCTAssertTrue(action.isHittable)
-            XCTAssertGreaterThanOrEqual(action.frame.width, 44)
-            XCTAssertGreaterThanOrEqual(action.frame.height, 44)
-            XCTAssertFalse(action.frame.intersects(pin.frame))
-        }
-        XCTAssertFalse(options.frame.intersects(favorite.frame))
+        XCTAssertTrue(options.isHittable)
+        XCTAssertGreaterThanOrEqual(options.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(options.frame.height, 44)
+        XCTAssertFalse(options.frame.intersects(pin.frame))
         options.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         let edit = app.buttons["Edit pin"]
         XCTAssertTrue(edit.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Move to folder…"].exists)
+        XCTAssertFalse(app.buttons["Move to folder…"].exists)
         edit.tap()
         let editor = app.navigationBars["Edit pin"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.buttons["Cancel"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(favorite.isHittable)
-        favorite.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        XCTAssertTrue(app.buttons["Favorite " + name].waitForExistence(timeout: 5))
+        options.tap()
+        app.buttons["Unfavorite"].tap()
+        options.tap()
+        XCTAssertTrue(app.buttons["Favorite"].waitForExistence(timeout: 5))
+        app.buttons["Favorite"].tap()
         XCTAssertTrue(pins.isSelected)
         XCTAssertTrue(pin.isHittable)
         XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
@@ -2373,38 +2375,22 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(route.isHittable)
         pins.tap()
         assertCategory(pins)
-        let unfiledLeading = revealLayoutElement(pin).frame.minX
-
-        revealLayoutElement(app.buttons["Options for Riverside Park"]).tap()
-        app.buttons["Move to folder…"].tap()
-        let picker = app.navigationBars["Move to folder"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["library.folder.unfiled"].isSelected)
-        revealLayoutElement(app.buttons["library.folder.choice.Weekend"]).tap()
-        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(revealLayoutElement(folder).isHittable)
-        XCTAssertEqual(pin.value as? String, "Weekend")
-        XCTAssertGreaterThan(pin.frame.minX, unfiledLeading + 4)
-        XCTAssertEqual(folder.value as? String, "Expanded")
-        captureLayout("guided-19-library-folder", app.screenshot())
-
-        folder.tap()
-        XCTAssertTrue(pin.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(folder.value as? String, "Collapsed")
+        XCTAssertTrue(pin.isHittable)
+        XCTAssertFalse(folder.exists)
+        XCTAssertTrue(app.buttons["Hudson Greenway"].exists)
+        captureLayout("guided-19-library-flat-pins", app.screenshot())
         routes.tap()
         assertCategory(routes)
         XCTAssertTrue(route.waitForExistence(timeout: 5))
+        captureLayout("build-119-library-routes", app.screenshot())
         areas.tap()
         assertCategory(areas)
-        pins.tap()
-        assertCategory(pins)
-        XCTAssertTrue(folder.waitForExistence(timeout: 5))
-        XCTAssertEqual(folder.value as? String, "Collapsed")
-        XCTAssertFalse(pin.exists)
-        folder.tap()
-        XCTAssertTrue(pin.waitForExistence(timeout: 5))
-        XCTAssertEqual(folder.value as? String, "Expanded")
-        XCTAssertTrue(app.buttons["Hudson Greenway"].exists)
+        captureLayout("build-119-library-areas", app.screenshot())
+        favorites.tap()
+        assertCategory(favorites)
+        XCTAssertTrue(pin.isHittable)
+        XCTAssertTrue(route.isHittable)
+        captureLayout("build-119-library-favorites", app.screenshot())
     }
 
     func testRecentlyDeletedSelectionSpansLibraryCategories() {
@@ -2928,7 +2914,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let upper = slider.value as? String
         try sweep(from: 0.95, to: 0.01, name: "speed-slider-fast-reverse", increasing: false)
         XCTAssertEqual(slider.value as? String, "1.0 mph")
-        let upperBounds = ["Walk": "6.0", "Run": "15.0", "Cycle": "35.0", "E-bike": "35.0", "Drive": "200.0"]
+        let upperBounds = ["Walk": "6.0", "Run": "15.0", "Cycle": "35.0", "E-bike": "35.0", "Drive": "90.0"]
         let mode = try XCTUnwrap(upperBounds.keys.first { slider.label.hasPrefix($0 + " ") })
         XCTAssertEqual(upper, upperBounds[mode].map { $0 + " mph" })
     }
@@ -2985,13 +2971,13 @@ final class ElsepinFlowUITests: XCTestCase {
         app.buttons["Show route"].tap()
         let start = app.buttons["Start route"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
-        capture("200mph-saved-route-before-start")
+        capture("90mph-saved-route-before-start")
         start.tap()
 
         let following = app.staticTexts["Following route"]
         XCTAssertTrue(following.waitForExistence(timeout: 10))
         observePlayback(for: 23)
-        let moving = try readPlaybackTrace(attachmentName: "200mph-steady-adapter-confirmations")
+        let moving = try readPlaybackTrace(attachmentName: "90mph-steady-adapter-confirmations")
         let pause = waitForPlaybackAction("Pause")
         XCTAssertTrue(following.exists, "The route must still be moving when Pause is tapped")
         pause.tap()
@@ -2999,13 +2985,13 @@ final class ElsepinFlowUITests: XCTestCase {
         let paused = try readPlaybackTrace()
         let pauseObservedAt = ProcessInfo.processInfo.systemUptime
         observePlayback(for: 4)
-        let held = try readPlaybackTrace(attachmentName: "200mph-paused-adapter-confirmations")
+        let held = try readPlaybackTrace(attachmentName: "90mph-paused-adapter-confirmations")
         let observedPause = ProcessInfo.processInfo.systemUptime - pauseObservedAt
-        capture("200mph-route-paused")
+        capture("90mph-route-paused")
         resume.tap()
         XCTAssertTrue(following.waitForExistence(timeout: 10))
         observePlayback(for: 3)
-        let resumed = try readPlaybackTrace(attachmentName: "200mph-resumed-adapter-confirmations")
+        let resumed = try readPlaybackTrace(attachmentName: "90mph-resumed-adapter-confirmations")
         confirmStop()
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
 
@@ -3031,15 +3017,15 @@ final class ElsepinFlowUITests: XCTestCase {
             Largest movement over \(observedPause) seconds of settled pause: \(pauseMovement) m.
             First movement after resume: \(resumeStep) m.
             """)
-        report.name = "200mph-independent-playback-measurement"
+        report.name = "90mph-independent-playback-measurement"
         report.lifetime = .keepAlways
         add(report)
         XCTAssertGreaterThanOrEqual(elapsed, 18)
         XCTAssertGreaterThan(latencyLow.count, 10)
         XCTAssertGreaterThan(latencyHigh.count, 10)
-        XCTAssertEqual(measuredMPH, 200, accuracy: 6)
+        XCTAssertEqual(measuredMPH, 90, accuracy: 6)
         XCTAssertEqual(pauseMovement, 0, accuracy: 0.01)
-        XCTAssertLessThanOrEqual(resumeStep, 200 * 0.44704 * 0.85)
+        XCTAssertLessThanOrEqual(resumeStep, 90 * 0.44704 * 0.85)
     }
 
     private struct DwellDeparture: Decodable {
@@ -3069,7 +3055,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let arrivalBudget = arrivalDeadline - ProcessInfo.processInfo.systemUptime
         XCTAssertTrue(arrivalBudget > 0 && app.staticTexts["Arrived"].waitForExistence(timeout: arrivalBudget),
                       "The route did not visibly arrive within 12 seconds of the timed-stop state")
-        let writes = try readPlaybackTrace(attachmentName: "200mph-timed-stop-and-turn-adapter-confirmations")
+        let writes = try readPlaybackTrace(attachmentName: "90mph-timed-stop-and-turn-adapter-confirmations")
         let arrivalIndex = try XCTUnwrap(writes.firstIndex {
             abs($0.latitude - 40.7705) < 0.000001 && abs($0.longitude + 73.981) < 0.000001
         })
@@ -3078,14 +3064,14 @@ final class ElsepinFlowUITests: XCTestCase {
         let departure = writes[departureIndex]
         let clockTrace = app.staticTexts["validation.dwellClockTrace"].label
         let evidence = XCTAttachment(string: clockTrace)
-        evidence.name = "200mph-dwell-clock-reset-and-dispatch"
+        evidence.name = "90mph-dwell-clock-reset-and-dispatch"
         evidence.lifetime = .keepAlways
         add(evidence)
         let clock = try JSONDecoder().decode(DwellDeparture.self, from: Data(clockTrace.utf8))
 
         let completed = try XCTUnwrap(writes.last)
         let elapsedSinceReset = clock.dispatchAt - clock.clockResetAt
-        let speed = 200 * 0.44704
+        let speed = 90 * 0.44704
         // The real clock integrates normal scheduler latency. A long stall
         // allows one nominal tick, and the final step is bounded by the route.
         let budget = speed * (elapsedSinceReset > 1.5 ? 0.5 : elapsedSinceReset)
@@ -3295,7 +3281,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let driveSpeed = routeControl(app.sliders["Drive speed in miles per hour"])
         let value = try XCTUnwrap(driveSpeed.value as? String)
         let persistedSpeed = try XCTUnwrap(Double(value.components(separatedBy: " ")[0]))
-        XCTAssertEqual(persistedSpeed, 200)
+        XCTAssertEqual(persistedSpeed, 90)
         XCTAssertFalse(app.buttons["session.stop"].exists)
         capture("new-route-custom-leg-after-relaunch")
     }
@@ -4688,7 +4674,7 @@ extension ElsepinFlowUITests {
         XCTAssertFalse(app.buttons["appearance.surfacePicker"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["appearance.surfacePreview"].exists)
         let materials = app.segmentedControls["appearance.material"]
-        let frosted = revealLayoutElement(materials.buttons["Frosted"])
+        let frosted = revealLayoutElement(materials.buttons["Solid"])
         let glass = materials.buttons["Liquid Glass"]
         frosted.tap()
         XCTAssertTrue(frosted.isSelected)
@@ -4708,7 +4694,7 @@ extension ElsepinFlowUITests {
     }
 
     private func capturePinVisibilitySettingsIfVisible() {
-        let range = app.sliders["Pin visibility range"]
+        let range = app.sliders["Map pin size"]
         let list = app.collectionViews.firstMatch
         guard list.exists, list.isHittable else { return }
         for _ in 0..<2 where !range.isHittable {

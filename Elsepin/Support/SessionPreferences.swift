@@ -42,13 +42,6 @@ final class SessionPreferences: ObservableObject {
             defaults.set(value, forKey: "locus.mapPinSize")
         }
     }
-    @Published var mapPinVisibilityMiles: Double {
-        didSet {
-            let value = SavedPinVisibility.boundedMiles(mapPinVisibilityMiles)
-            if value != mapPinVisibilityMiles { mapPinVisibilityMiles = value }
-            defaults.set(value, forKey: "locus.mapPinVisibilityMiles")
-        }
-    }
     @Published var material: AppearanceMaterial {
         didSet {
             guard material != oldValue,
@@ -158,7 +151,6 @@ final class SessionPreferences: ObservableObject {
         heldLocationSymbol = MapLocationSymbol.stored(.held, in: defaults)
         movingLocationSymbol = MapLocationSymbol.stored(.moving, in: defaults)
         mapPinSize = MapPinSize.bounded((defaults.object(forKey: "locus.mapPinSize") as? Double) ?? MapPinSize.defaultValue)
-        mapPinVisibilityMiles = SavedPinVisibility.boundedMiles((defaults.object(forKey: "locus.mapPinVisibilityMiles") as? Double) ?? SavedPinVisibility.defaultMiles)
         connectionAlerts = defaults.bool(forKey: "locus.connectionAlerts")
         reminderMinutes = defaults.integer(forKey: "locus.reminderMinutes")
         // Legacy color preferences remain readable in backups; themes now own color mode.
@@ -187,7 +179,6 @@ final class SessionPreferences: ObservableObject {
         heldLocationSymbol = fresh.heldLocationSymbol
         movingLocationSymbol = fresh.movingLocationSymbol
         mapPinSize = fresh.mapPinSize
-        mapPinVisibilityMiles = fresh.mapPinVisibilityMiles
         connectionAlerts = fresh.connectionAlerts
         interfaceScale = fresh.interfaceScale
         mapInterface = fresh.mapInterface

@@ -1,11 +1,11 @@
 import Foundation
 
 /// Visibility follows the ground span of the map, never camera altitude or the
-/// distance from the phone. The wider default includes neighborhood overviews.
+/// distance from the phone. Saved pins appear within a one-mile viewport.
 /// Selected pins, route markers and the simulated location are separate layers.
 enum SavedPinVisibility {
     static let rangeMiles = 0.5...20.0
-    static let defaultMiles = 5.0
+    static let defaultMiles = 1.0
     static let metersPerMile = 1_609.344
 
     static func boundedMiles(_ value: Double) -> Double {
@@ -34,6 +34,7 @@ enum SavedPinVisibility {
 
 /// A short legend segment, measured in the same horizontal projection as pin visibility.
 struct MapDistanceLegend: Equatable {
+    static let maximumBarPoints = 110.0
     let value: Double
     let unit: String
     let points: Double
@@ -42,7 +43,7 @@ struct MapDistanceLegend: Equatable {
         guard let widthMeters, widthMeters.isFinite, widthMeters > 0,
               viewportPoints.isFinite, viewportPoints > 0 else { return nil }
         let groundPerPoint = widthMeters / viewportPoints
-        let capacity = groundPerPoint * min(110, viewportPoints / 3)
+        let capacity = groundPerPoint * min(maximumBarPoints, viewportPoints / 3)
         guard capacity.isFinite, capacity > 0 else { return nil }
         let unit: String
         let metersPerUnit: Double

@@ -21,12 +21,12 @@ enum BackupSettingGroup: String, CaseIterable, Identifiable {
 
 enum BackupSettingKey: String, CaseIterable, Identifiable {
     case mapInterface, showVPNShortcut
-    case interfaceScale, mapPinSize, mapPinVisibilityMiles, turnJumpLeadSeconds
+    case interfaceScale, mapPinSize, turnJumpLeadSeconds
     case visualStyle, material, glassPanel, speedUnit, smoothMovement, preferWalkingPaths, shortcuts, walkSpeed, runSpeed, cycleSpeed, eBikeSpeed, driveSpeed, liveActivities, hideLocation, hideIslandLocation, lockScreenProgress, islandProgress, islandTimer, showFindMyStatus, showLife360Status, connectionAlerts, reminderMinutes, connectionCheckSeconds, saveRecentLocations, recentHistoryRetention, mapStyle, showSavedPinsOnMap, showNamedAreasOnMap
     var id: String { rawValue }
     var group: BackupSettingGroup {
         switch self {
-        case .visualStyle, .material, .glassPanel, .interfaceScale, .mapStyle, .showSavedPinsOnMap, .showNamedAreasOnMap, .mapPinSize, .mapPinVisibilityMiles, .mapInterface, .showVPNShortcut:
+        case .visualStyle, .material, .glassPanel, .interfaceScale, .mapStyle, .showSavedPinsOnMap, .showNamedAreasOnMap, .mapPinSize, .mapInterface, .showVPNShortcut:
             return .appearanceAndMap
         case .speedUnit, .smoothMovement, .turnJumpLeadSeconds, .preferWalkingPaths, .shortcuts, .walkSpeed, .runSpeed, .cycleSpeed, .eBikeSpeed, .driveSpeed:
             return .movement
@@ -73,7 +73,6 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .showSavedPinsOnMap: return "Pins on map"
         case .showNamedAreasOnMap: return "Areas on map"
         case .mapPinSize: return "Map pin size"
-        case .mapPinVisibilityMiles: return "Pin visibility range"
         }
     }
     func value(in p: BackupPreferences) -> BackupSettingValue? {
@@ -114,7 +113,6 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .mapInterface: return p.display?.mapInterface.map(BackupSettingValue.layout)
         case .showVPNShortcut: return p.display?.showVPNShortcut.map(BackupSettingValue.boolean)
         case .mapPinSize: return p.display?.mapPinSize.map { .text("\(Int($0)) points") }
-        case .mapPinVisibilityMiles: return p.display?.mapPinVisibilityMiles.map { .number($0) }
         }
     }
     func matchesCurrentValue(_ incoming: BackupSettingValue, in p: BackupPreferences) -> Bool {
@@ -126,7 +124,6 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .text(let text): return text
         case .layout(let layout): return "\(layout.isMinimized ? "On" : "Off") · \(layout.selection.name) · \(layout.presets.count) custom"
         case .number(let speed):
-            if self == .mapPinVisibilityMiles { return SavedPinVisibility.label(miles: speed) }
             let unit = p.speedUnit ?? .mph
             return unit.formatted(mph: speed)
         case nil: return "Not included"
@@ -171,7 +168,6 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
             case .showSavedPinsOnMap: target.showSavedPinsOnMap = source.showSavedPinsOnMap
             case .showNamedAreasOnMap: target.showNamedAreasOnMap = source.showNamedAreasOnMap
             case .mapPinSize: target.mapPinSize = source.mapPinSize
-            case .mapPinVisibilityMiles: target.mapPinVisibilityMiles = source.mapPinVisibilityMiles
             default: break
             }
             current.display = target

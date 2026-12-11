@@ -71,10 +71,22 @@ struct RecentlyDeletedView: View {
         }
         .onDisappear { sweep = nil; rowFrames = [:] }
         .elsepinScreen()
+        .listRowSpacing(0)
         .loggedNavigationTitle("Recently Deleted")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if selecting || !orderedItems.isEmpty {
+                if selecting {
+                    ToolbarItem(placement: .topBarLeading) {
+                        let allSelected = selection.ids.count == orderedItems.count
+                        Button(allSelected ? "Deselect All" : "Select All") {
+                            sweep = nil
+                            if allSelected { selection.ids.removeAll() }
+                            else { selection.selectAll(orderedItems, now: Date()) }
+                        }
+                        .accessibilityIdentifier("recentlyDeleted.selectAll")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(selecting ? "Done" : "Select") {
                         sweep = nil
@@ -126,13 +138,16 @@ struct RecentlyDeletedView: View {
     }
 
     private func itemRow(_ item: DeletedLibraryItem) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            itemLabel(item).padding(.top, 7)
-            actionsLayout {
-                restoreButton { restore([item]) }
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 4) }
-                deleteButton { deleting = DeletedItemsDeletion(items: [item]) }
-            }
+        HStack {
+            itemLabel(item).frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            Menu {
+                Button("Restore", systemImage: "arrow.uturn.backward") { restore([item]) }
+                Button("Delete permanently", systemImage: "trash", role: .destructive) {
+                    deleting = DeletedItemsDeletion(items: [item])
+                }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 44, height: 44)
+            }.buttonStyle(.borderless).accessibilityLabel("Options for " + item.payload.name)
         }
         .disabled(!bin.canEdit)
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -145,25 +160,10 @@ struct RecentlyDeletedView: View {
 
     private func selectionActions(_ items: [DeletedLibraryItem]) -> some View {
         let selected = items.filter { selection.ids.contains($0.id) }
-        let allSelected = selected.count == items.count
-        return VStack(alignment: .leading, spacing: 0) {
-            actionsLayout {
-                Button {
-                    sweep = nil
-                    if allSelected { selection.ids.removeAll() }
-                    else { selection.selectAll(items, now: Date()) }
-                } label: {
-                    Text(allSelected ? "Deselect All" : "Select All").frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("recentlyDeleted.selectAll")
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                if !selected.isEmpty {
-                    Text("\(selected.count) selected")
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
+        return VStack(spacing: 0) {
+            if !selected.isEmpty {
+                Text("\(selected.count) selected")
+                    .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
             }
             actionsLayout {
                 restoreButton {
@@ -184,9 +184,7 @@ struct RecentlyDeletedView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 4)
-        .elsepinGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 20))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
+        .background(.bar)
     }
 
     private func restoreButton(action: @escaping () -> Void) -> some View {

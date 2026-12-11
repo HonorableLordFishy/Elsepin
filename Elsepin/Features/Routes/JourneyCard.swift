@@ -120,14 +120,6 @@ struct RoutePlaybackControls: View {
                     .disabled(session.status == .stopping)
                 }
             }
-            if !compact && !session.routeStopping {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("**End route** holds the last location.")
-                    Text("**Stop spoofing** asks iOS to restore your real location.")
-                }
-                .elsepinSupportingText(.footnote)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
             if !compact && session.routeStopping {
                 Text("Waiting for the last location update to finish.")
                     .font(.footnote).foregroundStyle(.secondary)
