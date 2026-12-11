@@ -7,7 +7,6 @@ struct RootView: View {
     @Binding var incomingSessionDetails: Bool
     @State private var showSessionDetails = false
     @State private var mapPreview: RoutePlace?
-    @State private var searchMap = false
     @State private var mapToolsHeight: CGFloat = 0
     @EnvironmentObject private var privacy: AppPrivacyController
     @EnvironmentObject private var reset: AppResetController
@@ -148,7 +147,7 @@ struct RootView: View {
     private var tabs: some View {
         TabView(selection: $selectedTab) {
             Tab("Map", systemImage: "map.fill", value: RootTab.map) {
-                MapTabContent(incomingPlace: $mapPreview, incomingSearch: $searchMap,
+                MapTabContent(incomingPlace: $mapPreview,
                     showPlaces: $showPlaces, toolsHeight: $mapToolsHeight,
                     isVisible: selectedTab == .map && !planner.isPresented && !showSessionDetails && privacy.canOpenContent,
                     isDrawing: planner.isDrawing, planRoute: createRoute, showNotice: showNotice)
@@ -157,7 +156,7 @@ struct RootView: View {
             }
             Tab("Library", systemImage: "square.stack.fill", value: RootTab.library) {
                 PlacesView(isRoot: true, onTrip: openSavedTrip, onPlace: openSavedPin,
-                           onFindPlace: findPlace, onCreateRoute: createRoute)
+                           onCreateRoute: createRoute)
                     .modifier(LegacyTabBarSurface(isSolid: solidNavigation))
             }
             Tab("Settings", systemImage: "gearshape.fill", value: RootTab.settings) {
@@ -182,11 +181,6 @@ struct RootView: View {
         planner.discardPreparedRoute()
         session.selectPin(place.coordinate, name: place.displayName)
         mapPreview = RoutePlace(name: place.name, coordinate: place.coordinate)
-    }
-    private func findPlace() {
-        guard session.journey == nil, !session.isBusy, !planner.isDrawing else { showNotice("End the current route or close its editor before choosing another place."); return }
-        selectedTab = .map
-        searchMap = true
     }
     private func createRoute() {
         guard tripLibrary.isReady else { showNotice("Wait for saved routes to finish loading before creating a library route."); return }
@@ -287,7 +281,6 @@ struct RootView: View {
 
 private struct MapTabContent: View {
     @Binding var incomingPlace: RoutePlace?
-    @Binding var incomingSearch: Bool
     @Binding var showPlaces: Bool
     @Binding var toolsHeight: CGFloat
     let isVisible: Bool
@@ -299,7 +292,7 @@ private struct MapTabContent: View {
 
     var body: some View {
         MapHomeView(isVisible: isVisible, incomingPlace: $incomingPlace,
-                    incomingSearch: $incomingSearch, onToolsHeightChange: { toolsHeight = $0 },
+                    onToolsHeightChange: { toolsHeight = $0 },
                     toolsHeight: toolsHeight, trayFrame: trayFrame)
         // Preserve a fixed map viewport while the overlay's content changes.
         .overlay(alignment: .bottom) {

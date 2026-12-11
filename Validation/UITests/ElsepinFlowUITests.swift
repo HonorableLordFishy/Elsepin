@@ -1997,7 +1997,7 @@ final class ElsepinFlowUITests: XCTestCase {
 
         tabs.buttons["Library"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
-        assertEmptyLibraryActions()
+        assertEmptyFavorites()
         captureLayout("guided-07-library", app.screenshot())
 
         tabs.buttons["Settings"].tap()
@@ -2043,39 +2043,15 @@ final class ElsepinFlowUITests: XCTestCase {
         enter.tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
-        assertEmptyLibraryActions()
+        assertEmptyFavorites()
     }
 
-    private func assertEmptyLibraryActions() {
-        let find = app.buttons["library.findFirstPlace"]
-        let create = app.buttons["library.createFirstRoute"]
-        let page = app.collectionViews.firstMatch
-        for (button, title) in [(find, "Find a place"), (create, "Create a route")] {
-            revealLayoutElement(button)
-            XCTAssertEqual(button.label, title)
-            XCTAssertGreaterThan(button.frame.width, page.frame.width * 0.60, title + " collapsed horizontally")
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-            XCTAssertLessThan(button.frame.height, button.frame.width)
-
-            // A hidden title still has an accessibility label. Check the actual
-            // rendering on its side of the button, away from the icon and corners.
-            guard let image = CIImage(image: button.screenshot().image) else {
-                XCTFail("Could not read the rendered action " + title)
-                return
-            }
-            let bounds = image.extent
-            let textArea = CGRect(x: bounds.midX + bounds.width * 0.07, y: bounds.minY + bounds.height * 0.18,
-                                  width: bounds.width * 0.16, height: bounds.height * 0.64)
-            let extrema = ["CIAreaMinimum", "CIAreaMaximum"].map { filter -> Int in
-                let sample = image.applyingFilter(filter, parameters: [kCIInputExtentKey: CIVector(cgRect: textArea)])
-                var pixel = [UInt8](repeating: 0, count: 4)
-                CIContext().render(sample, toBitmap: &pixel, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
-                                   format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-                return Int(pixel[1])
-            }
-            XCTAssertGreaterThan(extrema[1] - extrema[0], 70, title + " must paint contrasting lettering")
-        }
-        XCTAssertLessThanOrEqual(find.frame.maxY, create.frame.minY + 1)
+    private func assertEmptyFavorites() {
+        XCTAssertTrue(app.staticTexts["No favorites yet"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.searchFields.firstMatch.exists)
+        XCTAssertFalse(app.textFields.firstMatch.exists)
+        XCTAssertFalse(app.buttons["Find a place"].exists)
+        reachable("library.add.favorites")
     }
 
     private func comparisonRow(_ key: String) -> XCUIElement {
@@ -2246,22 +2222,34 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
     }
 
-    func testLibraryFoldersSearchAndCategorySelection() {
+    func testLibraryFoldersAndCategorySelection() {
         launch("home-native-library", narrow: false, guidedCapture: true)
         openLibrary()
         let favorites = app.buttons["library.category.favorites"]
         let pins = app.buttons["library.category.pins"]
         let routes = app.buttons["library.category.routes"]
-        let search = app.textFields["library.search.pins"]
+        let areas = app.buttons["library.category.areas"]
+        let categories = [favorites, pins, routes, areas]
         let pin = app.buttons["Riverside Park"]
         let folder = app.buttons["library.pinFolder.Weekend"]
-        XCTAssertTrue(favorites.waitForExistence(timeout: 5))
-        XCTAssertTrue(favorites.isSelected)
+        let route = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Riverside walk")).firstMatch
+
+        func assertCategory(_ category: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(category.isSelected, category.label, file: file, line: line)
+            XCTAssertEqual(categories.filter(\.isSelected).count, 1, file: file, line: line)
+            XCTAssertFalse(app.searchFields.firstMatch.exists, category.label, file: file, line: line)
+            XCTAssertFalse(app.textFields.firstMatch.exists, category.label, file: file, line: line)
+        }
+
+        for category in categories { XCTAssertTrue(category.waitForExistence(timeout: 5)) }
+        for (left, right) in zip(categories, categories.dropFirst()) {
+            XCTAssertLessThan(left.frame.midX, right.frame.midX)
+        }
+        assertCategory(favorites)
+        XCTAssertTrue(pin.isHittable)
+        XCTAssertTrue(route.isHittable)
         pins.tap()
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        XCTAssertTrue(pins.isSelected)
-        XCTAssertFalse(favorites.isSelected)
-        XCTAssertLessThanOrEqual(pins.frame.maxY, search.frame.minY)
+        assertCategory(pins)
 
         revealLayoutElement(app.buttons["Options for Riverside Park"]).tap()
         app.buttons["Move to folder…"].tap()
@@ -2278,23 +2266,20 @@ final class ElsepinFlowUITests: XCTestCase {
         folder.tap()
         XCTAssertTrue(pin.waitForNonExistence(timeout: 5))
         XCTAssertEqual(folder.value as? String, "Collapsed")
-        search.tap()
-        search.typeText("Riverside\n")
-        XCTAssertTrue(pin.waitForExistence(timeout: 5), "Search should reveal matching pins inside collapsed folders")
-        XCTAssertFalse(app.buttons["Hudson Greenway"].exists)
-
         routes.tap()
-        let routeSearch = app.textFields["library.search.routes"]
-        XCTAssertTrue(routeSearch.waitForExistence(timeout: 5))
-        XCTAssertTrue(routes.isSelected)
-        XCTAssertNotEqual(routeSearch.value as? String, "Riverside")
+        assertCategory(routes)
+        XCTAssertTrue(route.waitForExistence(timeout: 5))
+        areas.tap()
+        assertCategory(areas)
         pins.tap()
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        XCTAssertEqual(search.value as? String, "Riverside")
-        app.buttons["library.search.clear"].tap()
+        assertCategory(pins)
         XCTAssertTrue(folder.waitForExistence(timeout: 5))
         XCTAssertEqual(folder.value as? String, "Collapsed")
         XCTAssertFalse(pin.exists)
+        folder.tap()
+        XCTAssertTrue(pin.waitForExistence(timeout: 5))
+        XCTAssertEqual(folder.value as? String, "Expanded")
+        XCTAssertTrue(app.buttons["Hudson Greenway"].exists)
     }
 
     func testRecentlyDeletedSelectionSpansLibraryCategories() {
@@ -3818,7 +3803,7 @@ final class ElsepinFlowUITests: XCTestCase {
     private func exerciseFirstLaunchAndPinSearch(large: Bool) {
         launch("first-launch", large: large, narrow: false)
         enterLibraryFromWelcome()
-        revealLayoutElement(app.buttons["library.findFirstPlace"]).tap()
+        openMapSearch()
         let field = app.textFields["route.searchField"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
@@ -3897,6 +3882,13 @@ final class ElsepinFlowUITests: XCTestCase {
         app.buttons["welcome.open"].tap()
         XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Library"].isSelected)
+    }
+
+    private func openMapSearch() {
+        app.tabBars.buttons["Map"].tap()
+        let search = app.buttons["map.whereTo"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
     }
 
     private func inspectInitialPairingOptions() {
@@ -3991,7 +3983,7 @@ final class ElsepinFlowUITests: XCTestCase {
     func testSuggestionResolutionKeepsRowsInPlace() {
         launch("first-launch", narrow: false)
         enterLibraryFromWelcome()
-        revealLayoutElement(app.buttons["library.findFirstPlace"]).tap()
+        openMapSearch()
         let field = app.textFields["route.searchField"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         field.tap()
@@ -4050,13 +4042,26 @@ final class ElsepinFlowUITests: XCTestCase {
     func testLibraryEmptyState() {
         launch("empty")
         openLibrary()
-        let find = app.buttons["library.findFirstPlace"]
-        XCTAssertTrue(find.waitForExistence(timeout: 10))
-        assertEmptyLibraryActions()
-        XCTAssertTrue(find.isHittable)
+        assertEmptyFavorites()
         capture("13-library-empty")
-        find.tap()
-        XCTAssertTrue(app.textFields["route.searchField"].waitForExistence(timeout: 10))
+
+        let add = app.buttons["library.add.favorites"]
+        add.tap()
+        let addPin = app.buttons["Add favorite pin"]
+        XCTAssertTrue(addPin.waitForExistence(timeout: 5))
+        addPin.tap()
+        let pinEditor = app.navigationBars["Save pin"]
+        XCTAssertTrue(pinEditor.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.switches["Add to Favorites"].value as? String, "1")
+        pinEditor.buttons["Cancel"].tap()
+        XCTAssertTrue(pinEditor.waitForNonExistence(timeout: 5))
+
+        add.tap()
+        app.buttons["Create a route"].tap()
+        let planner = app.navigationBars["Plan a route"]
+        XCTAssertTrue(planner.waitForExistence(timeout: 10))
+        planner.buttons["Cancel"].tap()
+        XCTAssertTrue(planner.waitForNonExistence(timeout: 5))
     }
     func testLibraryLongNamesLargeDark() {
         launch("idle", large: true, dark: true, fallback: true)

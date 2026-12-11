@@ -284,29 +284,23 @@ struct LibraryFolderSection<Rows: View>: View {
     let title: String
     let identifier: String
     @Binding var collapsedFolders: Set<String>
-    let revealsMatches: Bool
     @ViewBuilder let rows: () -> Rows
 
-    private var isExpanded: Bool { revealsMatches || !collapsedFolders.contains(title) }
+    private var isExpanded: Bool { !collapsedFolders.contains(title) }
 
     var body: some View {
         Section {
-            if revealsMatches {
-                folderLabel
-                    .accessibilityAddTraits(.isHeader)
-            } else {
-                Button {
-                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0)) {
-                        if collapsedFolders.contains(title) { collapsedFolders.remove(title) }
-                        else { collapsedFolders.insert(title) }
-                    }
-                } label: {
-                    folderLabel
+            Button {
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0)) {
+                    if collapsedFolders.contains(title) { collapsedFolders.remove(title) }
+                    else { collapsedFolders.insert(title) }
                 }
-                .buttonStyle(ElsepinActionStyle(kind: .row))
-                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-                .accessibilityIdentifier(identifier)
+            } label: {
+                folderLabel
             }
+            .buttonStyle(ElsepinActionStyle(kind: .row))
+            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityIdentifier(identifier)
             if isExpanded { rows() }
         }.elsepinSettingsRows()
     }
@@ -321,12 +315,10 @@ struct LibraryFolderSection<Rows: View>: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            if !revealsMatches {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
-            }
+            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
         .font(.subheadline.weight(.semibold))
         .padding(.vertical, 4)

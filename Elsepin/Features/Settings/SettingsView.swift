@@ -654,11 +654,10 @@ struct PlacesView: View {
     var isRoot = false
     var onTrip: (SavedTrip) -> Void = { _ in }
     var onPlace: (SavedPlace) -> Void = { _ in }
-    var onFindPlace: (() -> Void)? = nil
     var onCreateRoute: (() -> Void)? = nil
 
     private enum Category: String, CaseIterable {
-        case pins = "Pins", routes = "Routes", areas = "Areas", favorites = "Favorites"
+        case favorites = "Favorites", pins = "Pins", routes = "Routes", areas = "Areas"
 
         var symbol: String {
             switch self {
@@ -674,8 +673,6 @@ struct PlacesView: View {
 
     @State private var category = Category.favorites
     @Namespace private var categorySelection
-    @State private var searches: [Category: String] = [:]
-    @FocusState private var searchFocused: Bool
     @State private var collapsedPinFolders: Set<String> = []
     @State private var collapsedRouteFolders: Set<String> = []
     @State private var pinEditor: PinDraft?
@@ -683,8 +680,6 @@ struct PlacesView: View {
     @State private var folderPlace: SavedPlace?
     @State private var deletingPlace: SavedPlace?
 
-    private var search: String { searches[category, default: ""] }
-    private var isSearching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var favoriteCount: Int {
         session.favorites.count + library.trips.lazy.filter(\.isFavorite).count
     }
@@ -701,14 +696,10 @@ struct PlacesView: View {
                 .elsepinScreen()
                 .listRowSpacing(0)
                 .listSectionSpacing(16 + scale.extraTextSpacing)
-                .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !searchFocused { addControl }
-                }
+                .safeAreaInset(edge: .bottom, spacing: 0) { addControl }
                 .loggedNavigationTitle("Library")
                 .navigationBarTitleDisplayMode(.inline)
-                .onChange(of: category) { _, _ in searchFocused = false }
                 .toolbar {
                     if !isRoot {
                         ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
@@ -753,7 +744,7 @@ struct PlacesView: View {
             case .routes:
                 routeSections(favoritesOnly: false)
             case .areas:
-                NamedAreasSection(search: search, onEdit: editArea)
+                NamedAreasSection(onEdit: editArea)
             case .favorites:
                 favorites
             }
@@ -775,49 +766,10 @@ struct PlacesView: View {
     }
 
     private var libraryHeader: some View {
-        VStack(spacing: 8) {
-            categoryNavigation
-            searchField
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-        .background(ElsepinPalette.color(.canvas, style: style), ignoresSafeAreaEdges: [])
-    }
-
-    private var searchField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            TextField("Search \(category.id)", text: Binding(
-                get: { search },
-                set: { searches[category] = $0 }
-            ))
-            .id(category)
-            .focused($searchFocused)
-            .submitLabel(.search)
-            .onSubmit { searchFocused = false }
-            .autocorrectionDisabled()
-            .accessibilityIdentifier("library.search." + category.id)
-            if !search.isEmpty {
-                Button {
-                    searches[category] = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
-                .accessibilityIdentifier("library.search.clear")
-            }
-        }
-        .font(.subheadline)
-        .padding(.leading, 12)
-        .padding(.trailing, search.isEmpty ? 12 : 0)
-        .frame(minHeight: 44)
-        .background(ElsepinPalette.color(.surface, style: style), in: Capsule())
+        categoryNavigation
+            .padding(.horizontal, 16)
+            .padding(.bottom, 8)
+            .background(ElsepinPalette.color(.canvas, style: style), ignoresSafeAreaEdges: [])
     }
 
     @ViewBuilder private var categoryNavigation: some View {
@@ -976,12 +928,10 @@ struct PlacesView: View {
     }
 
     @ViewBuilder private var pins: some View {
-        let query = SavedNameSearch.Query(search)
-        let shownPins = session.savedPins.filter { query.matches(fields: [$0.displayName, $0.folder ?? ""]) }
-        let groups = Dictionary(grouping: shownPins, by: \.folder)
-        if shownPins.isEmpty {
+        let groups = Dictionary(grouping: session.savedPins, by: \.folder)
+        if groups.isEmpty {
             Section {
-                Text(isSearching ? "No matching pins" : "No pins").elsepinSupportingText()
+                Text("No pins").elsepinSupportingText()
             }.elsepinSettingsRows()
         }
         if let unfiled = groups[nil] {
@@ -991,72 +941,29 @@ struct PlacesView: View {
         }
         ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
             LibraryFolderSection(title: folder, identifier: "library.pinFolder." + folder,
-                                 collapsedFolders: $collapsedPinFolders, revealsMatches: isSearching) {
+                                 collapsedFolders: $collapsedPinFolders) {
                 ForEach(groups[folder] ?? []) { pinRow($0) }
             }
         }
     }
 
     @ViewBuilder private var favorites: some View {
-        let query = SavedNameSearch.Query(search)
-        let pins = session.favorites.filter { query.matches(fields: [$0.displayName, $0.folder ?? ""]) }
-        let matchingRoutes = library.trips.contains { $0.isFavorite && query.matches(trip: $0) }
+        let pins = session.favorites
         if !pins.isEmpty {
             Section("Pins") {
                 ForEach(pins) { pinRow($0) }
             }.elsepinSettingsRows()
         }
-        if library.isReady, pins.isEmpty, !matchingRoutes {
-            if isSearching {
-                Section {
-                    Text("No matching favorites").elsepinSupportingText()
-                }.elsepinSettingsRows()
-            } else if session.journey == nil, !session.isBusy {
-                Section {
-                    emptyFavoriteActions
-                }.elsepinSettingsRows()
-            }
+        if library.isReady, pins.isEmpty, !library.trips.contains(where: \.isFavorite) {
+            Section {
+                Text("No favorites yet").elsepinSupportingText()
+            }.elsepinSettingsRows()
         }
         routeSections(favoritesOnly: true)
     }
 
-    @ViewBuilder private var emptyFavoriteActions: some View {
-        if session.savedPins.isEmpty && library.trips.isEmpty {
-            VStack(spacing: 4) {
-                Button {
-                    if let onFindPlace { onFindPlace() } else { addPin(favorite: true) }
-                } label: {
-                    Label(onFindPlace == nil ? "Add pin" : "Find a place",
-                          systemImage: onFindPlace == nil ? "plus" : "magnifyingglass")
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                }
-                .buttonStyle(ElsepinActionStyle(immediatePress: true))
-                .accessibilityIdentifier(onFindPlace == nil ? "library.addFirstPin" : "library.findFirstPlace")
-                if let onCreateRoute {
-                    Button(action: onCreateRoute) {
-                        Text("Create a route")
-                            .font(.subheadline.weight(.semibold))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("library.createFirstRoute")
-                }
-            }
-            .padding(.vertical, 8)
-        } else if !session.savedPins.isEmpty {
-            Button("Browse pins", systemImage: Category.pins.symbol) { category = .pins }
-                .frame(minHeight: 44)
-        } else {
-            Button("Browse routes", systemImage: Category.routes.symbol) { category = .routes }
-                .frame(minHeight: 44)
-        }
-    }
-
     private func routeSections(favoritesOnly: Bool) -> some View {
-        SavedTripsSection(onChoose: onTrip, favoritesOnly: favoritesOnly, search: search,
+        SavedTripsSection(onChoose: onTrip, favoritesOnly: favoritesOnly,
                           folders: folders, collapsedFolders: $collapsedRouteFolders)
     }
 

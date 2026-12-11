@@ -140,7 +140,7 @@ Write `PASS`, `FAIL`, or `BLOCKED` beside each step. `BLOCKED` means a prerequis
 ## 10. Saved routes, drawing, areas, folders, and restoration
 
 105. Open TEST ROUTE, change its name to **TEST ROUTE EDIT**, save, reopen, and confirm the edit. Open its edit-history/version screen and restore the earlier version; inspect the restored name/stops/path.
-106. Assign it to **TESTS** using the folder control. Filter/search Library by that folder and by the route name. Check Favorites and Routes independently.
+106. Assign the route to **TESTS**. In Library, check that **Favorites** comes first. Open **Routes**, expand **TESTS**, and confirm the saved route appears. Collapse the folder and confirm its entries are hidden.
 107. In a new route draft, open **More options → Draw an exact path**. Tap at least three points, undo one, add it back, then use the available drawing tool. Two-finger pan/zoom should not add unwanted points.
 108. Edit a point/corner in that path, cancel once, then save a short path as **TEST DRAWN**. Open its Preview; it should use your drawn geometry, not silently replace it with road directions.
 109. Use **Export selected route** to save a GPX. Start another draft and use **Import GPX** on that file. Inspect the imported geometry before saving. Cancel a second GPX import without changing the current draft.

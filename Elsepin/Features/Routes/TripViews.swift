@@ -60,7 +60,6 @@ struct SavedTripsSection: View {
     @EnvironmentObject private var session: SpoofSession
     let onChoose: (SavedTrip) -> Void
     let favoritesOnly: Bool
-    let search: String
     let folders: [String]
     @Binding var collapsedFolders: Set<String>
     @State private var editingPath: SavedTrip?
@@ -110,20 +109,18 @@ struct SavedTripsSection: View {
         if !library.isReady {
             Section { TripLibraryLoadStatus() }.elsepinSettingsRows()
         } else {
-            let query = SavedNameSearch.Query(search)
-            let trips = library.trips.filter { (!favoritesOnly || $0.isFavorite) && query.matches(trip: $0) }
             if favoritesOnly {
+                let trips = library.trips.filter(\.isFavorite)
                 if !trips.isEmpty {
                     Section("Routes") {
                         ForEach(trips) { tripRow($0) }
                     }.elsepinSettingsRows()
                 }
             } else {
-                let hasQuery = !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                let groups = Dictionary(grouping: trips, by: \.folder)
-                if trips.isEmpty {
+                let groups = Dictionary(grouping: library.trips, by: \.folder)
+                if groups.isEmpty {
                     Section {
-                        Text(hasQuery ? "No matching routes" : "No routes").elsepinSupportingText()
+                        Text("No routes").elsepinSupportingText()
                     }.elsepinSettingsRows()
                 }
                 if let unfiled = groups[nil] {
@@ -133,7 +130,7 @@ struct SavedTripsSection: View {
                 }
                 ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
                     LibraryFolderSection(title: folder, identifier: "library.routeFolder." + folder,
-                                         collapsedFolders: $collapsedFolders, revealsMatches: hasQuery) {
+                                         collapsedFolders: $collapsedFolders) {
                         ForEach(groups[folder] ?? []) { tripRow($0) }
                     }
                 }

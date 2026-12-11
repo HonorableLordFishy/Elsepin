@@ -2,20 +2,17 @@ import MapKit
 import SwiftUI
 
 struct NamedAreasSection: View {
-    var search = ""
     var onEdit: (NamedArea?) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: SpoofSession
     @State private var deletingArea: NamedArea?
 
     var body: some View {
-        let search = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        let shownAreas = session.namedAreas.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
         Section {
-            if shownAreas.isEmpty {
-                Text(search.isEmpty ? "No areas" : "No matching areas").elsepinSupportingText()
+            if session.namedAreas.isEmpty {
+                Text("No areas").elsepinSupportingText()
             }
-            ForEach(shownAreas) { area in
+            ForEach(session.namedAreas) { area in
                 Button { onEdit(area) } label: {
                     HStack(spacing: 12) {
                         if !typeSize.isAccessibilitySize { ElsepinRowIcon(symbol: "square.dashed").frame(width: 40) }

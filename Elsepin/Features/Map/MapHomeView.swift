@@ -7,7 +7,6 @@ import UIKit.UIGestureRecognizerSubclass
 struct MapHomeView: View {
     var isVisible = true
     @Binding var incomingPlace: RoutePlace?
-    @Binding var incomingSearch: Bool
     var onToolsHeightChange: (CGFloat) -> Void = { _ in }
     var toolsHeight: CGFloat = 0
     var trayFrame: CGRect = .zero
@@ -1024,11 +1023,6 @@ struct MapHomeView: View {
             DeveloperLogObserver.shared.recordMapEnergy(reason: "map_style")
         }
         .onReceive(NotificationCenter.default.publisher(for: .elsepinDrawRoute)) { _ in beginDrawing() }
-        .onChange(of: incomingSearch, initial: true) { _, requested in
-            guard requested else { return }
-            incomingSearch = false
-            showSearch = true
-        }
         .onReceive(NotificationCenter.default.publisher(for: .elsepinPreviewPlace)) { note in
             guard let place = note.object as? RoutePlace else { return }
             previewPlace(place)
