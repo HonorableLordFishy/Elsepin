@@ -31,8 +31,10 @@ final class ElsepinBackupUITests: XCTestCase {
         let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
         XCTAssertTrue(picker.waitForExistence(timeout: 25), "Native Files did not finish presenting")
         filesNavigationPhase(.surfaceReady, surface: .picker, started: started)
+        // On a cold provider the system navigation bar can exist while its
+        // first accessibility snapshots are still loading.
         navigateToLocalFilesStorage(in: app, navigation: picker, surface: .picker,
-                                   locationTimeout: 10, titleTimeout: 20, started: started)
+                                   locationTimeout: 45, titleTimeout: 30, started: started)
     }
     private func localStorageTitle(in navigation: XCUIElement) -> XCUIElement {
         navigation.descendants(matching: .any).matching(NSPredicate(format: "identifier != 'BackButton' AND (label == %@ OR label BEGINSWITH %@)",
@@ -126,9 +128,9 @@ final class ElsepinBackupUITests: XCTestCase {
             let localBack = localFilesBackButton(in: navigation)
             let browseBack = browseFilesBackButton(in: navigation)
             let destination = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                title.exists || self.localFilesLocation(in: application, navigation: navigation)?.isHittable == true
-                    || (!selectedParent && (localBack.isHittable || browseBack.isHittable))
+                title.exists || (!selectedParent && (localBack.isHittable || browseBack.isHittable))
                     || (!selectedBrowse && browse.isHittable)
+                    || self.localFilesLocation(in: application, navigation: navigation)?.isHittable == true
             }, object: nil)
             guard XCTWaiter.wait(for: [destination], timeout: max(0, deadline - ProcessInfo.processInfo.systemUptime)) == .completed else {
                 filesNavigationPhase(.destinationUnavailable, surface: surface, started: started)
