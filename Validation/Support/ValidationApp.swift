@@ -763,3 +763,84 @@ private func currentTightTurnPages(in export: Data) -> [String] {
     }
     return finished ? pages : []
 }
+
+// A visual study for the iPhone simulator. It is compiled only in the validation app.
+struct NativeFavoritesConcept: View {
+    @Environment(\.elsepinVisualStyle) private var style
+
+    private struct Place: Identifiable {
+        let name: String
+        let detail: String
+        let icon: String
+        let color: Color
+        var id: String { name }
+    }
+    private let rows = [
+        Place(name: "Crystal Cove", detail: "Beach · Newport Coast", icon: "beach.umbrella.fill", color: .teal),
+        Place(name: "Coast Highway", detail: "Driving route · 12.4 mi", icon: "car.fill", color: .indigo),
+        Place(name: "Back Bay", detail: "Named area · Newport Beach", icon: "square.dashed", color: .green),
+        Place(name: "Lido Marina", detail: "Marina · Newport Beach", icon: "sailboat.fill", color: .blue),
+        Place(name: "Balboa Pier", detail: "Pier · Balboa Peninsula", icon: "mappin", color: .purple),
+        Place(name: "Cliff Drive Walk", detail: "Walking route · 1.8 mi", icon: "figure.walk", color: .orange),
+        Place(name: "Little Corona", detail: "Beach · Corona del Mar", icon: "water.waves", color: .cyan),
+        Place(name: "Heisler Park", detail: "Park · Laguna Beach", icon: "leaf.fill", color: .green)
+    ]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 15) {
+                HStack {
+                    Text("Library").elsepinTitle(.largeTitle)
+                    Spacer()
+                    Image(systemName: "plus")
+                        .font(.headline.weight(.semibold))
+                        .foregroundStyle(ElsepinPalette.color(.accent, style: style))
+                        .frame(width: 36, height: 36)
+                        .elsepinGlass(.regular, allowInLowPower: false, in: Circle())
+                        .accessibilityLabel("Add")
+                }
+                HStack(spacing: 2) {
+                    ForEach(["Favorites", "Pins", "Routes", "Areas"], id: \.self) { label in
+                        let selected = label == "Favorites"
+                        Text(label)
+                            .font(.subheadline.weight(selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? ElsepinPalette.color(.accent, style: style) : ElsepinPalette.color(.muted, style: style))
+                            .frame(maxWidth: .infinity, minHeight: 35)
+                            .background {
+                                if selected {
+                                    Capsule().fill(ElsepinPalette.color(.accent, style: style).opacity(0.13))
+                                }
+                            }
+                    }
+                }
+                VStack(spacing: 0) {
+                    ForEach(rows) { row in
+                        HStack(spacing: 12) {
+                            Image(systemName: row.icon)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 29, height: 29)
+                                .background(row.color.gradient, in: Circle())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(row.name).elsepinTitle(.body, fallbackWeight: .semibold)
+                                Text(row.detail).elsepinSupportingText(.subheadline)
+                            }
+                            Spacer(minLength: 8)
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(ElsepinPalette.color(.accent, style: style))
+                                .frame(width: 34, height: 44)
+                                .accessibilityLabel("More actions for " + row.name)
+                        }
+                        .padding(.leading, 16).padding(.trailing, 8)
+                        .frame(minHeight: 69)
+                        if row.id != rows.last?.id { Divider().padding(.leading, 57) }
+                    }
+                }
+                .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+            }
+            .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 12)
+        }
+        .background { ElsepinCanvas() }
+    }
+}

@@ -161,8 +161,7 @@ struct RootView: View {
                     .modifier(ElsepinTabBarSurface())
             }
             Tab("Library", systemImage: "square.stack.fill", value: RootTab.library) {
-                PlacesView(isRoot: true, onTrip: openSavedTrip, onPlace: openSavedPin,
-                           onCreateRoute: createRoute)
+                libraryTabContent
                     .modifier(ElsepinTabBarSurface())
             }
             Tab("Settings", systemImage: "gearshape.fill", value: RootTab.settings) {
@@ -170,6 +169,22 @@ struct RootView: View {
                     .modifier(ElsepinTabBarSurface())
             }
         }
+    }
+
+    @ViewBuilder private var libraryTabContent: some View {
+        #if ELSEPIN_UI_TESTING
+        if ValidationFixture.scenario == "favorites-concept" {
+            NativeFavoritesConcept()
+        } else {
+            libraryScreen
+        }
+        #else
+        libraryScreen
+        #endif
+    }
+
+    private var libraryScreen: some View {
+        PlacesView(isRoot: true, onTrip: openSavedTrip, onPlace: openSavedPin, onCreateRoute: createRoute)
     }
 
     private func openSavedTrip(_ trip: SavedTrip) {

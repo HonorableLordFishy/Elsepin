@@ -2243,6 +2243,16 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Sign in"].exists, file: file, line: line)
     }
 
+    func testNativeFavoritesConcept() {
+        launch("favorites-concept", dark: true, narrow: false, guidedCapture: true)
+        let library = app.tabBars.buttons["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 15))
+        library.tap()
+        XCTAssertTrue(app.staticTexts["Crystal Cove"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Balboa Pier"].isHittable)
+        captureLayout("native-favorites-places-concept", app.screenshot())
+    }
+
     func testDemoIdleMapLibraryAndSettings() {
         launch("home-professional-demo", narrow: false, guidedCapture: true)
         let tabs = app.tabBars.firstMatch
