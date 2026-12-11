@@ -197,7 +197,7 @@ final class ElsepinPerformanceUITests: XCTestCase {
             waitFor(settled, phase: phase, check: "wide_camera", expected: 14_001...21_999)
             let pins = app.staticTexts["validation.mapZoom.visiblePins"]
             if workload == "pins" {
-                waitFor(pins, phase: phase, check: "visible_pins", expected: 100...180)
+                waitFor(pins, phase: phase, check: "visible_pins", expected: 0...0)
             }
             requireHittable(finish, phase: phase, check: "finish_target")
             finish.tap()

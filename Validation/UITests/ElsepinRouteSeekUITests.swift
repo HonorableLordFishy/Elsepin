@@ -125,6 +125,7 @@ final class ElsepinRouteSeekUITests: XCTestCase {
         guard rows.count == 5, rows.allSatisfy({ $0.count == 5 }) else { return XCTFail("Missing observations") }
         XCTAssertGreaterThan(rows[0][1], 30)
         XCTAssertEqual(rows[0][1], rows[1][1], accuracy: 0.001, "Moved before any acknowledgement")
+        XCTAssertEqual(rows[0][2], rows[2][2], accuracy: 0.05, "The confirmed marker moved before the seek was acknowledged")
         XCTAssertEqual(rows[1][3], 1)
         XCTAssertEqual(rows[2][3], 1)
         XCTAssertEqual(rows[3][1], 0, accuracy: 0.01)

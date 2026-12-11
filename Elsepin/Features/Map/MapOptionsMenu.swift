@@ -10,7 +10,7 @@ struct MapOptionsMenu: View {
                 Text("Standard").tag(0)
                 Text("Satellite").tag(2)
                 Text("Satellite + names").tag(1)
-            }
+            }.pickerStyle(.inline)
         } label: {
             Image(systemName: "square.3.layers.3d")
                 .font(.system(size: 20))

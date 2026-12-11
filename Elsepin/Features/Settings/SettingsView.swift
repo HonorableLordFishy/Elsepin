@@ -609,6 +609,7 @@ struct PlacesView: View {
     @Environment(\.interfaceScale) private var scale
     @Environment(\.elsepinVisualStyle) private var style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: SpoofSession
@@ -651,7 +652,9 @@ struct PlacesView: View {
     var body: some View {
         NavigationStack {
             content
-                .elsepinScreen()
+                .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .background { ElsepinCanvas() }
                 .listRowSpacing(0)
                 .listSectionSpacing(16 + scale.extraTextSpacing)
                 .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
@@ -759,7 +762,7 @@ struct PlacesView: View {
                 .background {
                     if selected {
                         Capsule()
-                            .fill(Color.primary.opacity(0.10))
+                            .fill(colorScheme == .dark ? Color.black.opacity(0.36) : Color.white.opacity(0.85))
                             .matchedGeometryEffect(id: "selection", in: categorySelection)
                             .allowsHitTesting(false)
                     }
@@ -924,7 +927,7 @@ struct PlacesView: View {
             }
             .buttonStyle(ElsepinActionStyle(kind: .row))
             .accessibilityLabel(place.displayName)
-            .accessibilityValue(place.address ?? "")
+            .accessibilityValue(place.isFavorite ? "Favorite" : "Saved")
             .accessibilityHint("Shows this pin on the map.")
 
             HStack(spacing: 4) {

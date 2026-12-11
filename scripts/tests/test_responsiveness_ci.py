@@ -731,7 +731,7 @@ class ResponsivenessReportTests(unittest.TestCase):
 
 
 class TightTurnEvidenceTests(unittest.TestCase):
-    def fixture(self, mph=200, zoom="close", camera="fixed"):
+    def fixture(self, mph=90, zoom="close", camera="fixed"):
         return {"mph": mph, "zoom": zoom, "camera": camera,
                 "write": [[500 * i, 40 * i, 40 * (i + 1), 500, 60, 2 if i == 0 else 0,
                            2, 0, 8 if i == 0 else 0, mph, 0] for i in range(6)],
@@ -788,7 +788,7 @@ class TightTurnEvidenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             directory = Path(temp)
             manifest = self.write_attachments(directory, [
-                self.fixture(25), self.fixture(85), self.fixture(185), self.fixture(200)
+                self.fixture(25), self.fixture(85), self.fixture(45), self.fixture(90)
             ])
             low, high, fastest = manifest
             lowest, other_low = low["attachments"]
@@ -797,7 +797,7 @@ class TightTurnEvidenceTests(unittest.TestCase):
             other_low["exportedFileName"] = high_attachment["exportedFileName"]
             fastest["attachments"].append({**high_attachment, "exportedFileName": "PRIVATE"})
             fastest["attachments"].append({
-                "suggestedHumanReadableName": "tight-turns-200-close-fixed-viewport_0.txt",
+                "suggestedHumanReadableName": "tight-turns-90-close-fixed-viewport_0.txt",
                 "exportedFileName": "PRIVATE",
             })
             manifest.append({
@@ -807,9 +807,9 @@ class TightTurnEvidenceTests(unittest.TestCase):
             (directory / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
             records, conflicts, rejected, status = ci.read_tight_turn_attachments(directory)
             self.assertEqual(status, "exported")
-            self.assertEqual(set(records), {(185, "close", "fixed"), (200, "close", "fixed")})
+            self.assertEqual(set(records), {(45, "close", "fixed"), (90, "close", "fixed")})
             self.assertEqual(conflicts, set())
-            self.assertEqual(rejected, {(25, "close", "fixed"), (85, "close", "fixed"), (185, "close", "fixed")})
+            self.assertEqual(rejected, {(25, "close", "fixed"), (85, "close", "fixed"), (45, "close", "fixed")})
 
     def test_attachment_reader_accepts_export_renames_and_test_identifier_urls(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -835,21 +835,21 @@ class TightTurnEvidenceTests(unittest.TestCase):
             case = self.fixture()
             chunks = self.log_chunks(case)
             self.assertGreater(len(chunks), 1)
-            missing_piece = self.log_chunks(self.fixture(185))[:-1]
+            missing_piece = self.log_chunks(self.fixture(45))[:-1]
             mismatched_payload = [line.replace("25-close-fixed", "85-close-fixed") for line in self.log_chunks(self.fixture(25))]
             bogus = "ELSEPIN_TIGHT_TURN_CHUNK 85-close-fixed 1/99 " + "A" * 720
             invalid_encoding = "ELSEPIN_TIGHT_TURN_CHUNK 25-close-fixed 1/1 A"
             logfile.write_text("\n".join([*reversed(chunks), chunks[0], *missing_piece, *mismatched_payload, bogus,
                                           invalid_encoding]), encoding="utf-8")
             measurements, conflicts = ci.tight_turn_log_records(logfile)
-            self.assertEqual(measurements, {(200, "close", "fixed"): case})
+            self.assertEqual(measurements, {(90, "close", "fixed"): case})
             self.assertFalse(conflicts)
             changed = {**case, "map": [[*row[:4], 27, *row[5:]] for row in case["map"]]}
             with logfile.open("a", encoding="utf-8") as output:
                 output.write("\n" + "\n".join(self.log_chunks(changed)))
             measurements, conflicts = ci.tight_turn_log_records(logfile)
             self.assertFalse(measurements)
-            self.assertEqual(conflicts, {(200, "close", "fixed")})
+            self.assertEqual(conflicts, {(90, "close", "fixed")})
 
     def test_report_retains_partial_evidence_and_requires_every_matched_case(self):
         cases = [self.fixture(*condition) for condition in sorted(ci.TIGHT_TURN_CASES)]

@@ -564,13 +564,22 @@ struct BottomControlsView: View {
                     .padding(.vertical, 4)
                 } else {
                     if planner.preparedRoute != nil && !session.joystickActive {
-                        preparedHeader
+                        if !collapsed { preparedHeader }
                     } else {
                         collapsibleDetails
                     }
                 }
                 VStack(spacing: traySpacing) {
-                    primaryActions
+                    if collapsed, planner.preparedRoute != nil, !session.joystickActive {
+                        let layout = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+                        layout {
+                            primaryActions
+                            preparedOptions
+                        }
+                    } else {
+                        primaryActions
+                    }
                     if session.effectivePhase == .disconnected || session.effectivePhase == .unverified {
                         SessionRetryButton().font(.caption.weight(.semibold))
                     }
@@ -1027,22 +1036,26 @@ struct BottomControlsView: View {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(prepared.route.destination.name).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if !collapsed {
-                        Text(JourneyText.distance(prepared.route.track.length)).font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text(JourneyText.distance(prepared.route.track.length)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
-                panelHandle
-                Menu {
-                    Button("Edit route", systemImage: "slider.horizontal.3") { planner.editPreparedRoute() }
-                        .disabled(session.isBusy || session.routeActive)
-                    Button("Joystick", systemImage: "gamecontroller") { activate(.joystick) }
-                        .disabled(session.isBusy || session.routeActive)
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Route options")
+                preparedOptions
             }
+        }
+    }
+
+    private var preparedOptions: some View {
+        HStack(spacing: 2) {
+            panelHandle
+            Menu {
+                Button("Edit route", systemImage: "slider.horizontal.3") { planner.editPreparedRoute() }
+                    .disabled(session.isBusy || session.routeActive)
+                Button("Joystick", systemImage: "gamecontroller") { activate(.joystick) }
+                    .disabled(session.isBusy || session.routeActive)
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Route options")
         }
     }
 

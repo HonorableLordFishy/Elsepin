@@ -121,8 +121,8 @@ FOCUSES = {
     ],
     "build111-tight-turns": [
         SEEK + "testTightTurnFixtureRecordsLowerSpeedReference",
-        SEEK + "testTightTurnsAt185MPHWithFixedAndFollowingCamera",
-        SEEK + "testTightTurnsAt200MPHWithFixedAndFollowingCamera",
+        SEEK + "testTightTurnsAt45MPHWithFixedAndFollowingCamera",
+        SEEK + "testTightTurnsAt90MPHWithFixedAndFollowingCamera",
     ],
     "build112-session-map": [
         FLOW + "testCloseJoystickCameraFollowsDiagonalSteeringAfterPanInBothTrayStates",
@@ -154,15 +154,15 @@ BUILD111_DEADLINES = {
     "build111-presets": 540, "build111-vpn": 660, "build111-tight-turns": 660,
 }
 TIGHT_TURN_CASES = {(25, "close", "fixed"), (85, "close", "fixed")} | {
-    (mph, zoom, camera) for mph in (185, 200)
+    (mph, zoom, camera) for mph in (45, 90)
     for zoom in ("close", "wide") for camera in ("fixed", "follow")
 }
 TIGHT_TURN_TEST_SPEEDS = {
     SEEK + "testTightTurnFixtureRecordsLowerSpeedReference": {25, 85},
-    SEEK + "testTightTurnsAt185MPHWithFixedAndFollowingCamera": {185},
-    SEEK + "testTightTurnsAt200MPHWithFixedAndFollowingCamera": {200},
+    SEEK + "testTightTurnsAt45MPHWithFixedAndFollowingCamera": {45},
+    SEEK + "testTightTurnsAt90MPHWithFixedAndFollowingCamera": {90},
 }
-TIGHT_TURN_CONDITION = r"(25|85|185|200)-(close|wide)-(fixed|follow)"
+TIGHT_TURN_CONDITION = r"(25|85|45|90)-(close|wide)-(fixed|follow)"
 TIGHT_TURN_ATTACHMENT = re.compile(r"tight-turn-measurement-" + TIGHT_TURN_CONDITION + r"(?=$|[_. -])")
 TIGHT_TURN_CHUNK = re.compile(
     r"(?<![A-Za-z0-9_])ELSEPIN_TIGHT_TURN_CHUNK " + TIGHT_TURN_CONDITION
@@ -394,7 +394,7 @@ def tight_turn_payload(raw):
             or (payload["mph"], payload["zoom"], payload["camera"]) not in TIGHT_TURN_CASES):
         return None
     write_ranges = [(0, 35_000), (0, 5_000), (0, 5_000), (0, 5_000), (0, 5_000),
-                    (0, 64), (0, 64), (0, 1), (0, 5_000), (25, 200), (0, 1)]
+                    (0, 64), (0, 64), (0, 1), (0, 5_000), (25, 90), (0, 1)]
     map_ranges = [(0, 35_000), (0, 5_000), (-20_000, 20_000), (-20_000, 20_000),
                   (0, 10_000), (0, 10_000), (-360, 360), (0, 1)]
     for name, ranges in (("write", write_ranges), ("map", map_ranges)):

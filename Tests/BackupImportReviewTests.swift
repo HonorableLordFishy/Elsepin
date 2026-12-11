@@ -110,7 +110,7 @@ final class BackupImportReviewTests: XCTestCase {
         backup.preferences = current.preferences
         backup.preferences?.display?.mapPinVisibilityMiles = 12
         let decoded = try LibraryBackup.decode(backup.encoded())
-        XCTAssertTrue(BackupImportReview(backup: decoded, current: current).changes.isEmpty)
+        XCTAssertTrue(BackupImportReview(backup: decoded, current: current).changedSettings.isEmpty)
     }
 
     func testInvalidPinVisibilityRangeRejectedBeforeImport() throws {
@@ -192,7 +192,7 @@ final class BackupImportReviewTests: XCTestCase {
         XCTAssertEqual(p.appearance, "light")
         XCTAssertEqual(p.speedUnit, .mph)
         XCTAssertEqual(p.usualSpeeds, ["walk": 4, "run": 6.5, "cycle": 12, "eBike": 18, "drive": 32])
-        XCTAssertEqual(p.shortcuts, [.joystick, .saved])
+        XCTAssertEqual(p.shortcuts, [.joystick])
         XCTAssertEqual(p.display?.connectionCheckSeconds, 15)
         XCTAssertEqual(p.display?.reminderMinutes, 60)
         XCTAssertEqual(p.display?.recentHistoryRetention, .forever)

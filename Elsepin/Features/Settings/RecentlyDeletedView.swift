@@ -70,7 +70,9 @@ struct RecentlyDeletedView: View {
 #endif
         }
         .onDisappear { sweep = nil; rowFrames = [:] }
-        .elsepinScreen()
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .background { ElsepinCanvas() }
         .listRowSpacing(0)
         .loggedNavigationTitle("Recently Deleted")
         .navigationBarTitleDisplayMode(.inline)

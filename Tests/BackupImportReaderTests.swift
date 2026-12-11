@@ -12,7 +12,7 @@ final class BackupImportReaderTests: XCTestCase {
             usualSpeeds: ["walk": 5 / 1.609344, "run": 10 / 1.609344, "cycle": 20 / 1.609344,
                           "eBike": 25 / 1.609344, "drive": 50 / 1.609344],
             glassPanel: false, appearance: "dark", smoothMovement: true,
-            preferWalkingPaths: true, shortcuts: [.saved, .speed, .pause],
+            preferWalkingPaths: true, shortcuts: [.speed, .pause],
             display: BackupDisplayPreferences(liveActivities: true, hideLocation: true,
                 hideIslandLocation: false, lockScreenProgress: false, islandProgress: true,
                 islandTimer: true, connectionAlerts: true, reminderMinutes: 30,
@@ -41,7 +41,7 @@ final class BackupImportReaderTests: XCTestCase {
         trip.stops = [RouteStop(name: "Wait", metres: 100, waitSeconds: 86_400)]
         return LibraryBackup(places: [BackupPlace(name: "Saved place", latitude: 40, longitude: -75)],
             trips: [trip], preferences: BackupPreferences(usualSpeeds: ["eBike": 20], glassPanel: true,
-                appearance: "dark", smoothMovement: false, preferWalkingPaths: true, shortcuts: [.saved, .speed, .pause]))
+                appearance: "dark", smoothMovement: false, preferWalkingPaths: true, shortcuts: [.speed, .pause]))
     }
 
     func testPastedJSONPreservesExactRouteAndMergesWithoutDuplicates() throws {

@@ -875,7 +875,8 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["session.stop"].exists)
         discard.tap()
         XCTAssertTrue(start.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Saved"].isHittable)
+        XCTAssertFalse(app.buttons["Saved"].exists)
+        XCTAssertTrue(app.buttons["Joystick"].isHittable)
     }
 
     func testJoystickTrayCollapsesWithoutSeparatingShortcuts() {
@@ -1058,24 +1059,23 @@ final class ElsepinFlowUITests: XCTestCase {
     private func verifyCompactMapTray(primary: XCUIElement, alternate: XCUIElement? = nil, evidence: String) {
         let tray = app.descendants(matching: .any)["map.actionTray"].firstMatch
         let handle = app.buttons["map.trayHandle"]
-        let saved = app.buttons["Saved"]
-        let joystick = app.buttons["Joystick"]
+        XCTAssertFalse(app.buttons["Saved"].exists)
+        let shortcut = alternate == nil ? app.buttons["Joystick"] : app.buttons["Route options"]
         XCTAssertTrue(primary.waitForExistence(timeout: 10))
         XCTAssertTrue(tray.waitForExistence(timeout: 5))
         XCTAssertEqual(handle.label, "Collapse controls")
 
         func verifyControls() {
-            let controls = [primary, saved, joystick, handle] + (alternate.map { [$0] } ?? [])
+            let controls = [primary, shortcut, handle] + (alternate.map { [$0] } ?? [])
             for control in controls {
                 XCTAssertTrue(control.isHittable && control.isEnabled, control.label)
                 XCTAssertGreaterThanOrEqual(control.frame.width, 43, control.label)
                 XCTAssertGreaterThanOrEqual(control.frame.height, 43, control.label)
                 XCTAssertTrue(tray.frame.insetBy(dx: -1, dy: -1).contains(control.frame), control.label)
             }
-            XCTAssertEqual(saved.frame.midY, handle.frame.midY, accuracy: 3)
-            XCTAssertEqual(joystick.frame.midY, handle.frame.midY, accuracy: 3)
-            XCTAssertFalse(saved.frame.insetBy(dx: 1, dy: 1).intersects(handle.frame))
-            XCTAssertFalse(joystick.frame.insetBy(dx: 1, dy: 1).intersects(handle.frame))
+            XCTAssertEqual(shortcut.frame.midY, handle.frame.midY, accuracy: 3)
+            XCTAssertFalse(shortcut.frame.insetBy(dx: 1, dy: 1).intersects(handle.frame))
+            if alternate != nil { XCTAssertFalse(app.buttons["Joystick"].exists) }
             if let alternate {
                 XCTAssertEqual(primary.frame.midY, alternate.frame.midY, accuracy: 3)
                 XCTAssertFalse(primary.frame.insetBy(dx: 1, dy: 1).intersects(alternate.frame))
@@ -1129,6 +1129,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let legend = app.descendants(matching: .any)["map.distanceLegend"].firstMatch
         XCTAssertTrue(legend.waitForExistence(timeout: 15))
 
+        var firstFrame: CGRect?
         for (camera, label, name) in [("feet", "100 ft", "scale-100-ft"), ("miles", "2 mi", "scale-2-mi")] {
             let control = app.buttons["validation.pin." + camera]
             XCTAssertTrue(control.waitForExistence(timeout: 5))
@@ -1137,6 +1138,14 @@ final class ElsepinFlowUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 12), .completed, "Map scale reads \(String(describing: legend.value))")
             captureLayout(name, app.screenshot())
             captureLayout(name + "-detail", legend.screenshot())
+            let frame = legend.frame
+            if let firstFrame {
+                XCTAssertEqual(frame.width, firstFrame.width, accuracy: 1)
+                XCTAssertEqual(frame.height, firstFrame.height, accuracy: 1)
+                XCTAssertEqual(frame.minY, firstFrame.minY, accuracy: 1)
+            } else {
+                firstFrame = frame
+            }
         }
     }
 
@@ -1674,8 +1683,9 @@ final class ElsepinFlowUITests: XCTestCase {
         let pins = app.buttons["library.category.pins"]
         XCTAssertTrue(pins.waitForExistence(timeout: 5))
         if !pins.isSelected { pins.tap() }
-        let toggle = app.buttons[favorite ? "Unfavorite \(name)" : "Favorite \(name)"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "The pin's saved favorite state must match the map")
+        let toggle = app.buttons[name]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, favorite ? "Favorite" : "Saved", "The pin's saved favorite state must match the map")
         XCTAssertEqual(app.buttons.matching(identifier: "Options for \(name)").count, 1,
                        "Repeated star toggles must retain a single saved identity")
     }
@@ -1785,11 +1795,12 @@ final class ElsepinFlowUITests: XCTestCase {
     private func checkIdleTray(solid: Bool) {
         launch(solid ? "home-solid" : "home-glass", narrow: false)
         XCTAssertTrue(app.staticTexts["Where to next?"].waitForExistence(timeout: 10))
-        let saved = app.buttons["Saved"]
-        XCTAssertTrue(saved.isHittable)
+        XCTAssertFalse(app.buttons["Saved"].exists)
+        let joystick = app.buttons["Joystick"]
+        XCTAssertTrue(joystick.isHittable)
         let navigation = app.tabBars.firstMatch
         XCTAssertTrue(navigation.exists)
-        let gap = navigation.frame.minY - saved.frame.maxY
+        let gap = navigation.frame.minY - joystick.frame.maxY
         XCTAssertGreaterThanOrEqual(gap, 12, "Tray actions must clear navigation")
         XCTAssertLessThanOrEqual(gap, 60, "The compact idle tray must not float above navigation")
         capture(solid ? "16-idle-solid-tray-spacing" : "17-idle-glass-tray-spacing")
@@ -2255,7 +2266,8 @@ final class ElsepinFlowUITests: XCTestCase {
         let settings = tabs.buttons["Settings"]
         XCTAssertTrue(map.waitForExistence(timeout: 10))
         XCTAssertTrue(map.isSelected)
-        reachable("Saved")
+        XCTAssertFalse(app.buttons["Saved"].exists)
+        reachable("Joystick")
         capture("demo-map-idle-light")
         let search = app.buttons["map.whereTo"]
         let searchBar = app.navigationBars["Where to?"]
@@ -2490,10 +2502,19 @@ final class ElsepinFlowUITests: XCTestCase {
         reachable("session.stop")
     }
 
+    private func openMarkerSettings() {
+        app.tabBars.buttons["Settings"].tap()
+        if !app.navigationBars["Appearance"].exists {
+            revealLayoutElement(app.buttons["settings.appearance"], towardTop: true).tap()
+        }
+        revealLayoutElement(app.buttons["appearance.marker"]).tap()
+        XCTAssertTrue(app.navigationBars["Location marker"].waitForExistence(timeout: 5))
+    }
+
     @MainActor
     private func checkMarkerUsagePicker(initiallyMoving: Bool) async {
         diagnosticPhase("map_options_requested")
-        app.buttons["Map options"].tap()
+        openMarkerSettings()
         diagnosticPhase("map_options_returned")
 
         let usagePicker = app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch
@@ -2640,81 +2661,33 @@ final class ElsepinFlowUITests: XCTestCase {
 
     func testMapOptionsLargeTextPreservesStyleAndPresentation() {
         launch("home-professional-demo", large: true)
-        let sheet = app.navigationBars["Map options"]
+        openMarkerSettings()
+        let usage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Location icon")).firstMatch
+        revealLayoutElement(usage).tap()
+        app.buttons["While moving"].tap()
+        revealLayoutElement(app.buttons["map.icon.car"]).tap()
+        XCTAssertTrue(app.navigationBars["Location marker"].exists)
         let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
+        XCTAssertTrue(preview.label.contains("Car"))
+        closeMarkerUsagePicker()
 
-        func pickerRow(_ title: String) -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@",
-                title, title + ",")).firstMatch
-        }
-        func expectPickerValue(_ row: XCUIElement, title: String, value: String) {
-            let selected = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                row.exists && ((row.value as? String) == value || row.label == title + ", " + value)
-            }, object: row)
-            XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed)
-        }
-        func expectCaption(_ caption: String) {
-            let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-                preview.exists && preview.label.contains(caption)
-            }, object: preview)
-            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 5), .completed)
-        }
-        func openOptions() {
-            let options = app.buttons["Map options"]
-            XCTAssertTrue(options.waitForExistence(timeout: 5))
-            options.tap()
-            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-            XCTAssertFalse(app.segmentedControls.containing(NSPredicate(format: "label == %@", "While moving")).firstMatch.exists,
-                           "Accessibility text uses the menu interaction")
-            let usage = revealLayoutElement(pickerRow("Location icon"), towardTop: true)
-            expectPickerValue(usage, title: "Location icon", value: "When stopped")
-            expectCaption("Held location marker")
-        }
-        func closeOptions() {
-            sheet.buttons["Done"].tap()
-            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
-            XCTAssertTrue(app.buttons["Map options"].isHittable)
-        }
-        func expectSatellite() {
-            let style = revealLayoutElement(pickerRow("Map style"))
-            expectPickerValue(style, title: "Map style", value: "Satellite + names")
-        }
-
-        openOptions()
-        pickerRow("Location icon").tap()
-        let moving = app.buttons["While moving"]
-        XCTAssertTrue(moving.waitForExistence(timeout: 5))
-        moving.tap()
-        expectPickerValue(pickerRow("Location icon"), title: "Location icon", value: "While moving")
-        expectCaption("Route or joystick marker")
-
-        revealLayoutElement(pickerRow("Map style")).tap()
+        app.buttons["Map options"].tap()
         let satellite = app.buttons["Satellite + names"]
         XCTAssertTrue(satellite.waitForExistence(timeout: 5))
         satellite.tap()
-        expectSatellite()
-        XCTAssertTrue(revealLayoutElement(app.switches["Saved pins"]).isEnabled)
-        XCTAssertTrue(revealLayoutElement(app.switches["Named areas"]).isEnabled)
-        closeOptions()
-
-        // Local usage resets on the new presentation, while the session style remains.
-        openOptions()
-        expectSatellite()
-        closeOptions()
-
-        // Reuse the existing isolated fixture-preservation path; ordinary launches reset it.
+        XCTAssertTrue(app.buttons["Map options"].isHittable)
         app.terminate()
         app.launchArguments.append("--preserve-performance-fixture")
         app.launch()
         XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 20))
-        openOptions()
-        expectSatellite()
-        closeOptions()
+        app.buttons["Map options"].tap()
+        XCTAssertTrue(app.buttons["Satellite + names"].waitForExistence(timeout: 5))
+        app.buttons["Standard"].tap()
     }
 
     private func closeMarkerUsagePicker() {
         diagnosticPhase("map_options_done_requested")
-        app.buttons["Done"].tap()
+        app.tabBars.buttons["Map"].tap()
         diagnosticPhase("map_options_done_returned")
     }
 
@@ -2774,8 +2747,8 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(pages.waitForExistence(timeout: 5))
         let directions = app.buttons["map.routeInstruction"]
         // Start inside the visible page and travel a full page plus pan slop.
-        let start = directions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
-        let end = start.withOffset(CGVector(dx: 0, dy: directions.frame.height + 40))
+        let start = directions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        let end = start.withOffset(CGVector(dx: 0, dy: -directions.frame.height - 30))
         let startPoint = start.screenPoint
         let endPoint = end.screenPoint
         recordRoutePage("before_drag", start: startPoint, end: endPoint)
@@ -2785,7 +2758,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let search = app.buttons["map.openRouteSearch"]
         let searchAppeared = search.waitForExistence(timeout: 5)
         recordRoutePage("after_wait", start: startPoint, end: endPoint)
-        XCTAssertTrue(searchAppeared, "Swiping down on directions should reveal Search")
+        XCTAssertTrue(searchAppeared, "Swiping up on directions should reveal Search")
         XCTAssertTrue(search.isHittable)
         pageSwitch.tap()
         XCTAssertTrue(search.waitForNonExistence(timeout: 5))
@@ -2795,6 +2768,8 @@ final class ElsepinFlowUITests: XCTestCase {
         let suv = app.buttons["map.icon.suv"]
         XCTAssertTrue(suv.waitForExistence(timeout: 5))
         suv.tap()
+        XCTAssertTrue(app.navigationBars["Location marker"].exists)
+        closeMarkerUsagePicker()
         let marker = app.descendants(matching: .any)["map.movingLocationMarker"].firstMatch
         XCTAssertTrue(marker.waitForExistence(timeout: 5))
         XCTAssertEqual(marker.value as? String, "SUV")
@@ -3968,8 +3943,9 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(searchBar.waitForNonExistence(timeout: 10))
         XCTAssertFalse(app.buttons["session.stop"].exists)
         openLibrary()
-        let savedFavorite = app.buttons["Unfavorite \(name)"]
+        let savedFavorite = app.buttons[name]
         XCTAssertTrue(savedFavorite.waitForExistence(timeout: 10))
+        XCTAssertEqual(savedFavorite.value as? String, "Favorite")
         capture("first-launch-saved-pin-in-library")
         app.buttons[name].tap()
         XCTAssertTrue(app.buttons["Teleport"].waitForExistence(timeout: 10))
@@ -3980,6 +3956,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["welcome.begin"].exists)
         openLibrary()
         XCTAssertTrue(savedFavorite.waitForExistence(timeout: 10))
+        XCTAssertEqual(savedFavorite.value as? String, "Favorite")
         capture("first-launch-saved-pin-after-relaunch")
         if !large {
             app.tabBars.buttons["Settings"].tap()
@@ -4289,34 +4266,36 @@ extension ElsepinFlowUITests {
         let navigation = app.navigationBars["Panel shortcuts"]
         XCTAssertTrue(navigation.waitForExistence(timeout: 5))
 
-        let saved = app.descendants(matching: .any)["panelShortcuts.current.saved"].firstMatch
+        XCTAssertFalse(app.descendants(matching: .any)["panelShortcuts.current.saved"].firstMatch.exists)
+        app.buttons["Speed"].tap()
+        let speed = app.descendants(matching: .any)["panelShortcuts.current.speed"].firstMatch
         let joystick = app.descendants(matching: .any)["panelShortcuts.current.joystick"].firstMatch
         func assertNoDeleteControls() {
             let deletes = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@",
                                                             "Delete", "Remove"))
             XCTAssertFalse(deletes.firstMatch.exists)
         }
-        XCTAssertTrue(saved.isHittable)
+        XCTAssertTrue(speed.isHittable)
         XCTAssertTrue(joystick.isHittable)
-        XCTAssertLessThan(saved.frame.midY, joystick.frame.midY)
+        XCTAssertLessThan(joystick.frame.midY, speed.frame.midY)
         assertNoDeleteControls()
 
         navigation.buttons["Edit"].tap()
         XCTAssertTrue(navigation.buttons["Done"].waitForExistence(timeout: 5))
         assertNoDeleteControls()
         let reorder = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND label CONTAINS[c] %@",
-                                                        "Reorder", "Saved")).firstMatch
+                                                        "Reorder", "Joystick")).firstMatch
         XCTAssertTrue(reorder.waitForExistence(timeout: 5))
-        let belowJoystick = joystick.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95))
+        let belowSpeed = speed.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95))
         reorder.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.3, thenDragTo: belowJoystick)
+            .press(forDuration: 0.3, thenDragTo: belowSpeed)
         navigation.buttons["Done"].tap()
-        XCTAssertLessThan(joystick.frame.midY, saved.frame.midY)
+        XCTAssertLessThan(speed.frame.midY, joystick.frame.midY)
 
-        saved.swipeLeft()
+        speed.swipeLeft()
         let remove = app.buttons["Remove"]
         if remove.exists { remove.tap() }
-        XCTAssertTrue(saved.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(speed.waitForNonExistence(timeout: 5))
         joystick.swipeLeft()
         XCTAssertFalse(remove.exists)
         XCTAssertTrue(joystick.isHittable)
@@ -4422,10 +4401,10 @@ extension ElsepinFlowUITests {
             XCTAssertFalse(app.buttons["map.follow"].exists)
             XCTAssertFalse(app.buttons["map.whereTo"].exists)
             app.buttons["Map options"].tap()
-            let sheet = app.navigationBars["Map options"]
-            XCTAssertTrue(sheet.waitForExistence(timeout: 5))
-            sheet.buttons["Done"].tap()
-            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+            let standard = app.buttons["Standard"]
+            XCTAssertTrue(standard.waitForExistence(timeout: 5))
+            standard.tap()
+            XCTAssertTrue(app.buttons["Map options"].isHittable)
         }
         assertOnlyMapOptions()
 
@@ -4617,7 +4596,8 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(mapTitle.waitForExistence(timeout: 5))
         XCTAssertTrue(map.isSelected)
         XCTAssertLessThan(mapTitle.frame.height, standardMapHeight)
-        reachable("Saved")
+        XCTAssertFalse(app.buttons["Saved"].exists)
+        reachable("Joystick")
 
         library.tap()
         XCTAssertTrue(deleted.waitForExistence(timeout: 5))
