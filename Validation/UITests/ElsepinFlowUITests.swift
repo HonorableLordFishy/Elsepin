@@ -2659,8 +2659,16 @@ final class ElsepinFlowUITests: XCTestCase {
         capturesFinalState = false
     }
 
+    func testMapOptionsPreservesStyleAndPresentation() {
+        checkMapOptions(large: false)
+    }
+
     func testMapOptionsLargeTextPreservesStyleAndPresentation() {
-        launch("home-professional-demo", large: true)
+        checkMapOptions(large: true)
+    }
+
+    private func checkMapOptions(large: Bool) {
+        launch("home-professional-demo", large: large)
         openMarkerSettings()
         let usage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Location icon")).firstMatch
         revealLayoutElement(usage).tap()
@@ -3773,9 +3781,17 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     func testDarkAccessibilityFallbackPaused() {
+        checkDarkAccessibilityFallback(large: false)
+    }
+
+    func testDarkAccessibilityFallbackPausedAtLargestText() {
+        checkDarkAccessibilityFallback(large: true)
+    }
+
+    private func checkDarkAccessibilityFallback(large: Bool) {
         restoreAccessibility = true
         configureAccessibility(true)
-        launch("paused", large: true, dark: true, fallback: true)
+        launch("paused", large: large, dark: true, fallback: true)
         reachable("session.stop"); reachable("session.pause")
         reachable("Route overview")
         reachable("map.follow")

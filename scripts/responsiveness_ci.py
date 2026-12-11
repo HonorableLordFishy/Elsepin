@@ -24,7 +24,7 @@ LAUNCH = PERF + "testWarmValidationLaunchToResponsiveBaseline"
 TABS = PERF + "testRepeatedTabJourneyBaseline"
 LEGACY_MAP_ZOOM = PERF + "testFirstAndRepeatProductionMapZoom"
 MAP_ZOOM = [LEGACY_MAP_ZOOM + name for name in ("Empty", "Pins", "Route")]
-MAP_OPTIONS = FLOW + "testMapOptionsLargeTextPreservesStyleAndPresentation"
+MAP_OPTIONS = FLOW + "testMapOptionsPreservesStyleAndPresentation"
 SELECTIVE_BACKUP = "ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch"
 SEEK_CAMERA = re.compile(
     r"(?<![A-Za-z0-9_])ELSEPIN_UI_SEEK_CAMERA "
@@ -84,7 +84,6 @@ FOCUSES = {
     ],
     "route-editing-directions": [
         FLOW + "testRestorePreviousPathAfterReopeningKeepsNewSpeed",
-        FLOW + "testTurnByTurnPreviewAndStepDistanceAtLargestText",
         FLOW + "testReviewAndJumpBeforeUpcomingTurn",
     ],
     "build111-compact": [
@@ -94,7 +93,6 @@ FOCUSES = {
         FLOW + "testMovingPauseResumeAndStop",
     ],
     "build111-legs": [
-        FLOW + "testInlineLegPathChoiceResetsAndBackDiscardsAtLargestText",
         FLOW + "testInlineNewLegDirectionsRecalculatesOnceAndPreservesSavedStops",
         FLOW + "testRestorePreviousPathAfterReopeningKeepsNewSpeed",
     ],

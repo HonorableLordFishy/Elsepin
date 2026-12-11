@@ -6,7 +6,7 @@ import re
 import shutil
 
 
-def export(attachments: Path, destination: Path, count: int = 15) -> None:
+def export(attachments: Path, destination: Path, count: int = 15, omit: tuple[int, ...] = ()) -> None:
     records = json.loads((attachments / "manifest.json").read_text())
     captures = {}
     for record in records:
@@ -17,7 +17,7 @@ def export(attachments: Path, destination: Path, count: int = 15) -> None:
                 key = match[1]
                 if key not in captures or attachment["timestamp"] > captures[key]["timestamp"]:
                     captures[key] = attachment
-    expected = list(range(1, count + 1))
+    expected = [number for number in range(1, count + 1) if number not in omit]
     if sorted(int(name.split("-")[1]) for name in captures) != expected:
         raise ValueError(f"Incomplete screenshot set: {', '.join(sorted(captures))}")
     destination.mkdir(parents=True, exist_ok=True)
@@ -30,5 +30,6 @@ if __name__ == "__main__":
     parser.add_argument("attachments", type=Path)
     parser.add_argument("destination", type=Path)
     parser.add_argument("--count", type=int, default=15)
+    parser.add_argument("--omit", type=int, action="append", default=[], help="Capture number excluded from this run")
     args = parser.parse_args()
-    export(args.attachments, args.destination, count=args.count)
+    export(args.attachments, args.destination, count=args.count, omit=tuple(args.omit))

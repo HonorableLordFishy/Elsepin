@@ -169,10 +169,9 @@ jobs:
               ElsepinFlowUITests/testSearchCancellationRejectsLateResults
               ElsepinFlowUITests/testSuggestionResolutionKeepsRowsInPlace
               ElsepinFlowUITests/testSolidAndGlassChangeRenderedMapControlPreview
-              ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPinAtLargestText
+              ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin
               ElsepinFlowUITests/testRouteSearchCoversStartMiddleAndDestination
               ElsepinFlowUITests/testRestorePreviousPathAfterReopeningKeepsNewSpeed
-              ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText
               ElsepinFlowUITests/testReviewAndJumpBeforeUpcomingTurn
               ElsepinLiveActivityUITests/testExpandedPairingShowsSyntheticCode
               ElsepinLiveActivityUITests/testExpandedIslandShowsRouteStatus
@@ -182,7 +181,6 @@ jobs:
           elif [[ "$INTERFACE_SIZE" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testInterfaceScaleUpdatesLayoutAcrossTabsAndPersists
-              ElsepinFlowUITests/testInterfaceScalePreservesAccessibilityTextAndControls
             )
           elif [[ "$CAMERA_ONLY" == "true" ]]; then
             methods=(ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit)
@@ -200,7 +198,6 @@ jobs:
           elif [[ "$VERIFY_MAP" == "true" || "$DEMO_UI" == "true" ]]; then
             methods=(
               ElsepinFlowUITests/testMovingPauseResumeAndStop
-              ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText
               ElsepinFlowUITests/testDemoIdleMapLibraryAndSettings
               ElsepinFlowUITests/testDemoActiveTurnInDarkAppearance
             )
@@ -208,7 +205,6 @@ jobs:
               methods+=(
                 ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
                 ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
-                ElsepinFlowUITests/testLargestTextLongRouteAndWrappedControls
               )
             fi
           else
@@ -216,10 +212,7 @@ jobs:
               ElsepinFlowUITests/testMovingPauseResumeAndStop
               ElsepinFlowUITests/testHeldLocationMarkerChangesSymbolWithoutPreparingOrSendingAnotherLocation
               ElsepinFlowUITests/testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit
-              ElsepinFlowUITests/testLargestTextLongRouteAndWrappedControls
-              ElsepinFlowUITests/testTurnByTurnPreviewAndStepDistanceAtLargestText
               ElsepinFlowUITests/testRouteJumpHintDismissesAfterPlacingMarker
-              ElsepinFlowUITests/testLargestTextRouteJumpWithoutMapGesture
               ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin
               ElsepinFlowUITests/testDemoIdleMapLibraryAndSettings
               ElsepinFlowUITests/testDemoActiveTurnInDarkAppearance
@@ -283,8 +276,7 @@ jobs:
           destination.mkdir()
           expected = [
               "demo-map-idle-light", "demo-library-light", "demo-settings-light",
-              "demo-route-active-light", "demo-route-active-dark", "demo-route-turn-largest-text",
-              "demo-route-instruction-largest-text"
+              "demo-route-active-light", "demo-route-active-dark"
           ]
           for test in json.loads((source / "manifest.json").read_text()):
               for attachment in test.get("attachments", []):

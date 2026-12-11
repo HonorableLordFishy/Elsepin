@@ -155,10 +155,37 @@ jobs:
         run: |
           set -o pipefail
           test_selection=()
+          # Use exclusions only for class-wide runs that also exclude individual methods.
+          exclude_other_classes() {
+            for file in Validation/UITests/*UITests.swift; do
+              class=$(basename "$file" .swift)
+              if [[ "$class" != "$1" ]]; then
+                test_selection+=("-skip-testing:ElsepinValidationUITests/$class")
+              fi
+            done
+          }
           if [[ "$SIMULATOR_SUITE" == flows ]]; then
-            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests")
+            exclude_other_classes ElsepinFlowUITests
+            # Explicit text-size focuses and individual tests can still select these cases.
+            enlarged_text_methods=(
+              testInlineLegPathChoiceResetsAndBackDiscardsAtLargestText
+              testComparisonCardsRemainReadableAtAccessibilityTextSize
+              testMapOptionsLargeTextPreservesStyleAndPresentation
+              testLargestTextRouteJumpWithoutMapGesture
+              testLargestTextLongRouteAndWrappedControls
+              testTurnByTurnPreviewAndStepDistanceAtLargestText
+              testDarkAccessibilityFallbackPausedAtLargestText
+              testFirstLaunchCanDeferSetupAndSaveASearchedPinAtLargestText
+              testLibraryLongNamesLargeDark
+              testInterfaceScalePreservesAccessibilityTextAndControls
+              testDroppedPinAddressSpacingAtLargestTextSize
+            )
+            for method in "${enlarged_text_methods[@]}"; do
+              test_selection+=("-skip-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+            done
           elif [[ "$SIMULATOR_SUITE" == other ]]; then
             test_selection+=("-skip-testing:ElsepinValidationUITests/ElsepinFlowUITests")
+            test_selection+=("-skip-testing:ElsepinValidationUITests/ElsepinImportUITests/testNarrowLargeTextDarkImportControlsRemainReachable")
           elif [[ "$UI_FOCUS" == pace-and-signals ]]; then
             for method in testConfirmedRoutePlaybackTracksSelectedPaceAndResume testRouteRestartsMovementClockAfterTimedStop testTrafficSignalStopCancelsAndPersistsAfterReopening testJoystickUsesUsualSpeedsBetweenEditsAndRestarts testMovingPauseResumeAndStop testSavedRouteStartsFromPreviewAndReconnectsPaused testSavedLegModeAndCustomSpeedsSurviveReopening; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
@@ -167,14 +194,14 @@ jobs:
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/testNativeGPXImportSizesSaveAndReopen")
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/testSettingsExportFileSelectiveImportAndRelaunch")
           elif [[ "$UI_FOCUS" == design-review ]]; then
-            for method in testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testDarkAccessibilityFallbackPaused testResetReviewShowsLossAndRetentionBeforeConfirming testDroppedPinAddressSpacingAtStandardTextSize testDroppedPinAddressSpacingAtLargestTextSize; do
+            for method in testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testDarkAccessibilityFallbackPaused testResetReviewShowsLossAndRetentionBeforeConfirming testDroppedPinAddressSpacingAtStandardTextSize; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
             for method in testSolidTabsLeaveSettingsAndPastedBackupReviewReachable testSettingsExportFileSelectiveImportAndRelaunch; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/$method")
             done
           elif [[ "$UI_FOCUS" == guided-welcome || "$UI_FOCUS" == native-polish ]]; then
-            for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testComparisonCardsRemainReadableAtAccessibilityTextSize testFirstLaunchCanDeferSetupAndSaveASearchedPin testFirstLaunchCanDeferSetupAndSaveASearchedPinAtLargestText testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance; do
+            for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testFirstLaunchCanDeferSetupAndSaveASearchedPin testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
             if [[ "$UI_FOCUS" == native-polish ]]; then
@@ -183,7 +210,7 @@ jobs:
               done
             fi
           elif [[ "$UI_FOCUS" == phone-regression ]]; then
-            for method in testSolidAndGlassChangeRenderedMapControlPreview testDemoActiveTurnInDarkAppearance testScaleAtReportedZoomLevels testComparisonCardsRemainReadableAtAccessibilityTextSize; do
+            for method in testSolidAndGlassChangeRenderedMapControlPreview testDemoActiveTurnInDarkAppearance testScaleAtReportedZoomLevels; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == phone-settings ]]; then
@@ -199,7 +226,7 @@ jobs:
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == build-119-map ]]; then
-            for method in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation testScaleAtReportedZoomLevels testMapOptionsLargeTextPreservesStyleAndPresentation testMovingMarkerUsagePickerRoundTrip testStarSavesFixedPinAndTogglesWithoutRenaming testRecentPinSavesFixedLocationWithKeyboardVisible testRecentlyDeletedSelectionSpansLibraryCategories; do
+            for method in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation testScaleAtReportedZoomLevels testMapOptionsPreservesStyleAndPresentation testMovingMarkerUsagePickerRoundTrip testStarSavesFixedPinAndTogglesWithoutRenaming testRecentPinSavesFixedLocationWithKeyboardVisible testRecentlyDeletedSelectionSpansLibraryCategories; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == build-119-files ]]; then
@@ -209,15 +236,15 @@ jobs:
           elif [[ "$UI_FOCUS" == build-119-motion ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinRouteSeekUITests")
           elif [[ "$UI_FOCUS" == build-117 ]]; then
-            for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testComparisonCardsRemainReadableAtAccessibilityTextSize testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation testFirstLaunchCanDeferSetupAndSaveASearchedPin testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance testLibraryFoldersAndCategorySelection testPanelShortcutsReorderAndRemoveWithoutPersistentDeleteButtons testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated; do
+            for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation testFirstLaunchCanDeferSetupAndSaveASearchedPin testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance testLibraryFoldersAndCategorySelection testPanelShortcutsReorderAndRemoveWithoutPersistentDeleteButtons testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == route-card ]]; then
-            for method in testMovingPauseResumeAndStop testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls; do
+            for method in testMovingPauseResumeAndStop testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == map-feedback ]]; then
-            for method in testDroppedPinAddressSpacingAtStandardTextSize testDroppedPinAddressSpacingAtLargestTextSize testRouteSearchCoversStartMiddleAndDestination; do
+            for method in testDroppedPinAddressSpacingAtStandardTextSize testRouteSearchCoversStartMiddleAndDestination; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
             for workload in Empty Pins Route; do
@@ -228,7 +255,7 @@ jobs:
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == everyday ]]; then
-            for method in testDrawnRouteAndCustomLegSurviveRelaunch testFirstLaunchCanDeferSetupAndSaveASearchedPin testFirstLaunchCanDeferSetupAndSaveASearchedPinAtLargestText testSavedRouteStartsFromPreviewAndReconnectsPaused; do
+            for method in testDrawnRouteAndCustomLegSurviveRelaunch testFirstLaunchCanDeferSetupAndSaveASearchedPin testSavedRouteStartsFromPreviewAndReconnectsPaused; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == single ]]; then
@@ -257,7 +284,7 @@ jobs:
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testDeletedSelectionAfterLongListScroll")
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testSavedPinLowerEdgeHoldOnlyMovesPreview")
           elif [[ "$UI_FOCUS" == routes ]]; then
-            for test_name in testUsualSpeedsApplyToNewRoutesAndPersist testSavedLegModeAndCustomSpeedsSurviveReopening testInlineLegPathChoiceResetsAndBackDiscardsAtLargestText testInlineNewLegDirectionsRecalculatesOnceAndPreservesSavedStops testMixedLegUsesIncomingSettingsAndUnchangedDonePreservesSections testRecalculateSavedRouteRetainsStopsAndSavesNewSpeed; do
+            for test_name in testUsualSpeedsApplyToNewRoutesAndPersist testSavedLegModeAndCustomSpeedsSurviveReopening testInlineNewLegDirectionsRecalculatesOnceAndPreservesSavedStops testMixedLegUsesIncomingSettingsAndUnchangedDonePreservesSections testRecalculateSavedRouteRetainsStopsAndSavesNewSpeed; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$test_name")
             done
           elif [[ "$UI_FOCUS" == route-search ]]; then
@@ -278,7 +305,8 @@ jobs:
           elif [[ "$UI_FOCUS" == backups ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests")
           elif [[ "$UI_FOCUS" == imports ]]; then
-            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinImportUITests")
+            exclude_other_classes ElsepinImportUITests
+            test_selection+=("-skip-testing:ElsepinValidationUITests/ElsepinImportUITests/testNarrowLargeTextDarkImportControlsRemainReachable")
           elif [[ "$UI_FOCUS" == import-text ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinImportUITests/testNarrowLargeTextDarkImportControlsRemainReachable")
           fi
@@ -394,7 +422,7 @@ jobs:
           if-no-files-found: error
       - name: Collect the clean onboarding and product screenshots
         if: success() && (inputs.ui_focus == 'guided-welcome' || inputs.ui_focus == 'native-polish')
-        run: python3 scripts/export_guided_screenshots.py .build/simulator-evidence/attachments .build/guided-screenshots --count ${{ inputs.ui_focus == 'native-polish' && 20 || 18 }}
+        run: python3 scripts/export_guided_screenshots.py .build/simulator-evidence/attachments .build/guided-screenshots --omit 15 --count ${{ inputs.ui_focus == 'native-polish' && 20 || 18 }}
       - name: Share the clean product screenshots
         if: success() && (inputs.ui_focus == 'guided-welcome' || inputs.ui_focus == 'native-polish')
         uses: actions/upload-artifact@v7

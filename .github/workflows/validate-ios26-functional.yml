@@ -189,7 +189,7 @@ jobs:
         timeout-minutes: 4
         run: |
           python3 scripts/responsiveness_ci.py report --focus startup --directory "$RUNNER_TEMP/startup"
-      - name: Check large-text Map options and saved style
+      - name: Check Map options and saved style
         id: map_options_preservation
         if: ${{ !cancelled() && steps.startup.outcome == 'success' && steps.startup_report.outcome == 'success' }}
         timeout-minutes: 23

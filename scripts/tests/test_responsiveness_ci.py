@@ -72,7 +72,6 @@ class ResponsivenessRunTests(unittest.TestCase):
         ])
         self.assertEqual(selected_by_focus["route-editing-directions"], [
             ci.FLOW + "testRestorePreviousPathAfterReopeningKeepsNewSpeed",
-            ci.FLOW + "testTurnByTurnPreviewAndStepDistanceAtLargestText",
             ci.FLOW + "testReviewAndJumpBeforeUpcomingTurn",
         ])
         self.assertEqual(selected_by_focus["startup"], [ci.STARTUP])
