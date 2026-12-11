@@ -3,6 +3,7 @@
 ## Phone feedback after build 119 · next app pass
 
 - **Map surfaces.** With Liquid Glass selected, keep the map visible through the center of the search, guidance and map controls. Tone down the bright edge on the dark controls and active route card. The current map-control treatment covers the center with the theme color and exposes a 1.5-point rim. Review beside the idle tray at standard text size.
+- **Place and route names.** Set a character limit for new and edited pin, route and area names. Count user-perceived characters, including emoji. Pick the limit during implementation. Keep existing saved names readable in full. In compact map bars, show one line ending in an ellipsis, keep the bar at its usual height, and open the full name and details when tapped.
 - **Save pin.** Present the name, Add to Favorites and coordinates in a half-height sheet with the map visible above. Use a native interactive drag so someone can pull partway down, reverse the gesture and return to half height without losing edits. Check the name field with the keyboard open.
 - **Backup export.** Anchor “Export this backup?” to the Export backup row the person tapped. The current confirmation is attached to the whole screen. Make the available action easier to recognize. While confirmation is open, the app intentionally disables the underlying row to prevent duplicate exports.
 
