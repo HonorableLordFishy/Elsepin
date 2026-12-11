@@ -558,6 +558,46 @@ final class ElsepinBackupUITests: XCTestCase {
         }
     }
 
+    func testBuild118SettingsFilePickerAndEverythingExport() {
+        app = XCUIApplication()
+        app.launchArguments = ["--elsepin-ui-test"]
+        app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "home-solid-backup"
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        prepareFilesProvider(returningTo: settings)
+        settings.tap()
+        visible(app.buttons["Import & export"]).tap()
+        XCTAssertTrue(app.navigationBars["Import & export"].waitForExistence(timeout: 10))
+        let choose = app.buttons["Choose backup file"]
+        XCTAssertTrue(choose.isHittable)
+        capture("research-118-backup-settings")
+
+        choose.tap()
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 25))
+        capture("research-118-native-choose-file")
+        picker.buttons["Cancel"].tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(choose.isEnabled)
+
+        visible(app.buttons["Export backup"]).tap()
+        let everything = app.buttons["Export everything"]
+        XCTAssertTrue(everything.waitForExistence(timeout: 10))
+        capture("research-118-export-everything")
+        everything.tap()
+        openLocalFilesStorage()
+        saveToLocalFiles()
+        XCTAssertTrue(app.staticTexts["Backup exported."].waitForExistence(timeout: 15))
+
+        visible(choose).tap()
+        let review = app.navigationBars["Review import"]
+        selectFile(named: "Elsepin-Library.json", captureName: "research-118-exported-file", until: review)
+        XCTAssertTrue(review.exists)
+        XCTAssertFalse(visible(app.buttons["backup.review.apply"]).isEnabled)
+        capture("research-118-backup-review")
+    }
+
     func testSolidTabsLeaveSettingsAndPastedBackupReviewReachable() {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]
