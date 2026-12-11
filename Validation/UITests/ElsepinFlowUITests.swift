@@ -2349,11 +2349,22 @@ final class ElsepinFlowUITests: XCTestCase {
         captureLayout("guided-11-active-route", app.screenshot())
 
         reachable("route.actions")
+        let applicationFrame = app.frame
         app.buttons["route.actions"].tap()
         let movement = app.buttons["Mode & speed"]
         XCTAssertTrue(movement.waitForExistence(timeout: 5))
         captureLayout("guided-18-route-actions", app.screenshot())
-        movement.tap()
+        // The native menu can expose the row before UIKit publishes a usable rectangle.
+        let visibleRow = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+            let frame = movement.frame
+            return !frame.isEmpty && !frame.isInfinite && applicationFrame.contains(frame)
+        }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [visibleRow], timeout: 10), .completed)
+        let row = movement.frame
+        XCTAssertTrue(!row.isEmpty && !row.isInfinite && applicationFrame.contains(row))
+        // A visible native menu row can still report an invalid AX activation point on iOS 27.2.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+            .withOffset(CGVector(dx: row.midX - applicationFrame.minX, dy: row.midY - applicationFrame.minY)).tap()
         let sheet = app.navigationBars["Mode & speed"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         sheet.buttons["Done"].tap()
