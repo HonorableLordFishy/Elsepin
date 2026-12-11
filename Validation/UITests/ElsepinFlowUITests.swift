@@ -2061,6 +2061,49 @@ final class ElsepinFlowUITests: XCTestCase {
         openMapFromComparison()
     }
 
+    func testLegalRowsOpenSafariAndReturnToWelcome() {
+        launch("first-launch", narrow: false, guidedCapture: true)
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for (page, rows) in [("privacy", ["website", "documentation"]), ("terms", ["website"])] {
+            app.buttons["welcome." + page].tap()
+            let heading = app.staticTexts["welcome.legal." + page]
+            XCTAssertTrue(heading.waitForExistence(timeout: 8))
+            for row in rows {
+                let link = app.descendants(matching: .any)["welcome.legal." + page + "." + row].firstMatch
+                revealWelcomeElement(link).tap()
+                if !safari.wait(for: .runningForeground, timeout: 5) {
+                    let open = springboard.alerts.buttons["Open"].firstMatch
+                    if open.exists { open.tap() }
+                }
+                XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), link.identifier)
+                app.activate()
+                XCTAssertTrue(heading.waitForExistence(timeout: 8))
+            }
+            app.buttons["welcome.legal.done"].tap()
+        }
+        assertWelcomePage("intro")
+    }
+
+    func testRecordLockForSystemUninstall() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["ELSEPIN_REAL_UNINSTALL"] == "1")
+        launch("first-launch", narrow: false, guidedCapture: true)
+        app.buttons["welcome.begin"].tap()
+        revealWelcomeElement(app.buttons["welcome.goal.cheating"]).tap()
+        assertLockedInstallation()
+        app.terminate()
+        launch("first-launch", narrow: false, guidedCapture: true)
+        assertLockedInstallation()
+    }
+
+    func testFreshSystemInstallationOpensWelcome() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["ELSEPIN_REAL_UNINSTALL"] == "1")
+        launch("first-launch", narrow: false, guidedCapture: true)
+        assertWelcomePage("intro")
+        app.buttons["welcome.begin"].tap()
+        assertWelcomePage("goal")
+    }
+
     func testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation() {
         clearsInstallationLockOnTearDown = true
         launch("first-launch", narrow: false, guidedCapture: true, resetWelcomeInstallationLock: true)
