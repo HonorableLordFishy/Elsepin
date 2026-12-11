@@ -55,6 +55,14 @@ final class AppPrivacyController: NSObject, ObservableObject {
         DispatchQueue.main.async { [weak self] in self?.unlockAutomaticallyIfNeeded() }
     }
 
+    func stopPresentingCover() {
+        if accessibilityCovered { contentWindow?.accessibilityElementsHidden = originalAccessibilityHidden }
+        accessibilityCovered = false
+        coverWindow?.isHidden = true
+        coverWindow = nil
+        contentWindow = nil
+    }
+
     func preferencesChanged() {
         access.setAuthenticationEnabled(preferences.appLockEnabled)
         refreshCover()

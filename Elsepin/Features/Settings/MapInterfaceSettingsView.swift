@@ -22,23 +22,20 @@ struct MapInterfaceSettingsView: View {
                     ForEach(layout.presets) { preset in Text(preset.name).tag(preset.id) }
                 }
                 .accessibilityIdentifier("mapInterface.preset")
-            }.elsepinSettingsRows()
-
-            Section {
                 Button("New preset", systemImage: "plus") {
                     renamingPreset = false
                     presetName = ""
                     namingPreset = true
-                }.elsepinRowAction().accessibilityIdentifier("mapInterface.newPreset")
+                }.accessibilityIdentifier("mapInterface.newPreset")
                 if isCustom {
                     Button("Rename preset", systemImage: "pencil") {
                         renamingPreset = true
                         presetName = layout.selection.name
                         namingPreset = true
-                    }.elsepinRowAction().accessibilityIdentifier("mapInterface.renamePreset")
+                    }.accessibilityIdentifier("mapInterface.renamePreset")
                     Button("Delete preset", systemImage: "trash", role: .destructive) {
                         confirmingDelete = true
-                    }.elsepinRowAction(destructive: true).accessibilityIdentifier("mapInterface.deletePreset")
+                    }.accessibilityIdentifier("mapInterface.deletePreset")
                 }
             }.elsepinSettingsRows()
 
@@ -65,8 +62,6 @@ struct MapInterfaceSettingsView: View {
                 }
             } header: {
                 Text("Map controls")
-            } footer: {
-                if !isCustom { Text("Turning on a control creates an editable copy of Minimal.") }
             }.elsepinSettingsRows()
 
         }

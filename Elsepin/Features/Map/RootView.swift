@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 struct RootView: View {
-    @Binding private var firstDestination: WelcomeGoal?
+    @Binding private var opensMapAfterWelcome: Bool
     @Binding var incomingShortcut: ElsepinShortcut?
     @Binding var incomingSessionDetails: Bool
     @State private var showSessionDetails = false
@@ -11,8 +11,6 @@ struct RootView: View {
     @EnvironmentObject private var privacy: AppPrivacyController
     @EnvironmentObject private var reset: AppResetController
     @EnvironmentObject private var session: SpoofSession
-    @EnvironmentObject private var preferences: SessionPreferences
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.elsepinVisualStyle) private var visualStyle
     @StateObject private var planner = RoutePlanner()
     @StateObject private var tripLibrary: TripLibrary
@@ -27,8 +25,8 @@ struct RootView: View {
 
     @MainActor
     init(incomingShortcut: Binding<ElsepinShortcut?>, incomingSessionDetails: Binding<Bool>,
-         firstDestination: Binding<WelcomeGoal?> = .constant(nil), tripLibrary: TripLibrary? = nil) {
-        _firstDestination = firstDestination
+         opensMapAfterWelcome: Binding<Bool> = .constant(false), tripLibrary: TripLibrary? = nil) {
+        _opensMapAfterWelcome = opensMapAfterWelcome
         _incomingShortcut = incomingShortcut
         _incomingSessionDetails = incomingSessionDetails
         _tripLibrary = StateObject(wrappedValue: tripLibrary ?? TripLibrary(deferredLoad: true))
@@ -93,7 +91,15 @@ struct RootView: View {
             RoutePlannerSheet(onDraw: { drawAfterPlanner = true }).environmentObject(planner).environmentObject(tripLibrary)
                 .environment(\.elsepinEditorEmbedded, true)
         }
-        .onAppear { DeveloperLogStore.shared.record("screen_opened", ["screen": "Map"]); publishWidgets(); openShortcutIfAllowed() }
+        .onAppear {
+            if opensMapAfterWelcome {
+                selectedTab = .map
+                opensMapAfterWelcome = false
+            }
+            DeveloperLogStore.shared.record("screen_opened", ["screen": "Map"])
+            publishWidgets()
+            openShortcutIfAllowed()
+        }
         .task { await tripLibrary.loadIfNeeded() }
         .onChange(of: tripLibrary.loadState) { _, _ in
             publishWidgets()
@@ -150,21 +156,18 @@ struct RootView: View {
                 MapTabContent(incomingPlace: $mapPreview,
                     showPlaces: $showPlaces, toolsHeight: $mapToolsHeight,
                     isVisible: selectedTab == .map && !planner.isPresented && !showSessionDetails && privacy.canOpenContent,
-                    isDrawing: planner.isDrawing, planRoute: createRoute, showNotice: showNotice)
+                    isDrawing: planner.isDrawing, showNotice: showNotice)
                     .toolbar(planner.isDrawing ? .hidden : .visible, for: .tabBar)
-                    .modifier(LegacyTabBarSurface(isSolid: solidNavigation))
+                    .modifier(ElsepinTabBarSurface())
             }
             Tab("Library", systemImage: "square.stack.fill", value: RootTab.library) {
                 PlacesView(isRoot: true, onTrip: openSavedTrip, onPlace: openSavedPin,
                            onCreateRoute: createRoute)
-                    .modifier(LegacyTabBarSurface(isSolid: solidNavigation))
+                    .modifier(ElsepinTabBarSurface())
             }
             Tab("Settings", systemImage: "gearshape.fill", value: RootTab.settings) {
-                SettingsView(isRoot: true, onWelcomeFinished: { goal in
-                    firstDestination = goal
-                    openShortcutIfAllowed()
-                })
-                    .modifier(LegacyTabBarSurface(isSolid: solidNavigation))
+                SettingsView(isRoot: true)
+                    .modifier(ElsepinTabBarSurface())
             }
         }
     }
@@ -191,13 +194,10 @@ struct RootView: View {
         planner.isPresented = true
     }
 
-    private var solidNavigation: Bool { !preferences.glassPanel || reduceTransparency }
-
     private func openShortcutIfAllowed() {
         // Let the map install its preview receiver before consuming a cold-start link.
         DispatchQueue.main.async {
             guard privacy.canOpenContent, !reset.isResetting, tripLibrary.isCurrentWorkspace else { return }
-            if incomingSessionDetails || incomingShortcut != nil { firstDestination = nil }
             if incomingSessionDetails {
                 incomingSessionDetails = false
                 guard !planner.isPresented, !planner.isDrawing else {
@@ -207,10 +207,7 @@ struct RootView: View {
                 showSessionDetails = true
                 return
             }
-            guard let shortcut = incomingShortcut else {
-                openFirstDestination()
-                return
-            }
+            guard let shortcut = incomingShortcut else { return }
             // Keep route widget requests pending until the disk snapshot is
             // available. An unread library is not a deleted saved route.
             if shortcut.kind != .place, !tripLibrary.isReady {
@@ -249,25 +246,6 @@ struct RootView: View {
         }
     }
 
-    private func openFirstDestination() {
-        guard let goal = firstDestination else { return }
-        if goal == .routes && !tripLibrary.isReady && tripLibrary.loadState != .failed { return }
-        firstDestination = nil
-        guard !planner.isPresented, !planner.isDrawing, !showSessionDetails, session.journey == nil,
-              !session.isBusy, !gpxImport.isPresented else { return }
-        switch goal {
-        case .explore: selectedTab = .map
-        case .places: selectedTab = .library
-        case .routes:
-            if tripLibrary.isReady {
-                createRoute()
-            } else {
-                selectedTab = .library
-                showNotice("Saved routes couldn’t be loaded. Retry in Library.")
-            }
-        }
-    }
-
     private func publishWidgets() {
         guard !reset.isResetting, tripLibrary.isReady, !DevModeController.shared.switching else { return }
         _ = HomeWidgetPublisher.publish(places: session.savedPins, trips: tripLibrary.trips)
@@ -285,7 +263,6 @@ private struct MapTabContent: View {
     @Binding var toolsHeight: CGFloat
     let isVisible: Bool
     let isDrawing: Bool
-    let planRoute: () -> Void
     let showNotice: (String) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var trayFrame = CGRect.zero
@@ -300,7 +277,7 @@ private struct MapTabContent: View {
                 GeometryReader { geometry in
                     VStack(spacing: 0) {
                         Spacer(minLength: 0)
-                        BottomControlsView(showPlaces: $showPlaces, planRoute: planRoute, showNotice: showNotice,
+                        BottomControlsView(showPlaces: $showPlaces, showNotice: showNotice,
                             controlsEnabled: isVisible,
                             availableHeight: max(0, geometry.size.height - toolsHeight - 38))
                             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { trayFrame = $0 }
@@ -329,19 +306,27 @@ private struct ElsepinTabBarBehavior: ViewModifier {
     }
 }
 
-private struct LegacyTabBarSurface: ViewModifier {
-    let isSolid: Bool
+private struct ElsepinTabBarSurface: ViewModifier {
+    @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.elsepinVisualStyle) private var visualStyle
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
 
     @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            // The system bar supplies Liquid Glass and honors Reduce Transparency.
+        if reduceTransparency || contrast == .increased {
+            content
+                .toolbarBackground(ElsepinPalette.color(.surface, style: visualStyle), for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
+        } else if !preferences.glassPanel {
+            content
+                .toolbarBackground(.regularMaterial, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
+        } else if #available(iOS 26.0, *) {
             content
         } else {
             content
-                .toolbarBackground(isSolid ? AnyShapeStyle(ElsepinPalette.color(.surface, style: visualStyle)) : AnyShapeStyle(.bar),
-                                   for: .tabBar)
-                .toolbarBackground(isSolid ? .visible : .automatic, for: .tabBar)
+                .toolbarBackground(.bar, for: .tabBar)
+                .toolbarBackground(.automatic, for: .tabBar)
         }
     }
 }
@@ -495,7 +480,6 @@ struct BottomControlsView: View {
     @EnvironmentObject private var planner: RoutePlanner
     @EnvironmentObject private var preferences: SessionPreferences
     @Binding var showPlaces: Bool
-    let planRoute: () -> Void
     let showNotice: (String) -> Void
     var controlsEnabled = true
     var availableHeight: CGFloat = .infinity
@@ -506,7 +490,8 @@ struct BottomControlsView: View {
     @State private var handleDrag = ControlTrayDrag()
     @GestureState private var handleTouchActive = false
     @State private var detailHeight: CGFloat = 0
-    private var activeTrayInset: CGFloat { scale.compactMetric(regular: 12, compact: 10, textSize: typeSize) }
+    private var compactMapTray: Bool { scale.usesCompactLayout && !typeSize.isAccessibilitySize }
+    private var activeTrayInset: CGFloat { scale.compactMetric(regular: 14, compact: 10, textSize: typeSize) }
     private var traySpacing: CGFloat { scale.compactMetric(regular: 10, compact: 4, textSize: typeSize) }
     private let activeTrayRadius: CGFloat = 27
     private var activeActionRadius: CGFloat { activeTrayRadius - activeTrayInset }
@@ -639,7 +624,7 @@ struct BottomControlsView: View {
             let status = RouteJourneyPresentation.subtitle(phase: session.effectivePhase, state: trip.state,
                 restored: session.restoredRouteAwaitingConnection, recovering: session.recoveringRoute)
             let remaining = JourneyText.distance(trip.remainingMetres)
-            VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 8 : 6) {
+            VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 8 : 10) {
                 if typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(status)
@@ -673,7 +658,7 @@ struct BottomControlsView: View {
                 journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(2)
             }
             .padding(.horizontal, activeTrayInset)
-            .padding(.vertical, 8)
+            .padding(.vertical, routeDetailsCollapsed || compactMapTray || typeSize.isAccessibilitySize ? 8 : 14)
             .frame(maxHeight: availableHeight, alignment: .bottom)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(ControlPanelStyle(cornerRadius: preferences.visualStyle == .bloom ? activeTrayRadius : nil))
@@ -685,14 +670,14 @@ struct BottomControlsView: View {
 
     private func journeyDetails(route: PlannedRoute, trip: JourneyProgress, status: String, remaining: String) -> some View {
         let showsDestination = session.currentRouteInstruction != nil
-        return VStack(alignment: .leading, spacing: typeSize.isAccessibilitySize ? 8 : 6) {
+        return VStack(alignment: .leading, spacing: 10) {
             let headerLayout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
             headerLayout {
                 if showsDestination || !typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 2 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                         if showsDestination {
-                            Text(route.destination.name).elsepinTitle(.subheadline, fallbackWeight: .semibold)
+                            Text(route.destination.name).elsepinTitle(.headline, fallbackWeight: .semibold)
                                 .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
                                 .multilineTextAlignment(.leading)
                         }
@@ -702,11 +687,14 @@ struct BottomControlsView: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                HStack(spacing: 0) {
+                HStack(spacing: 8) {
                     Button {
+                        // Presentation only: never change the map viewport or route commands.
                         withAnimation(session.lowPower ? nil : panelAnimation) { routeDetailsCollapsed.toggle() }
                     } label: {
-                        MapToolbarIcon(symbol: routeDetailsCollapsed ? "chevron.up" : "chevron.down")
+                        Image(systemName: routeDetailsCollapsed ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 20, weight: .semibold))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(!controlsEnabled || scenePhase != .active)
@@ -722,13 +710,13 @@ struct BottomControlsView: View {
                     Button { showMovementSheet = true } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(preferences.speedUnit.formatted(mph: session.speedMPH(for: session.travelMode)))
-                                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                                .font(.title3.weight(.semibold)).monospacedDigit()
                             Label("Target speed", systemImage: session.travelMode.icon).font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityHint("Adjust mode and speed")
                     if !typeSize.isAccessibilitySize {
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(remaining).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            Text(remaining).font(.title3.weight(.semibold)).monospacedDigit()
                             Text("Remaining").font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -782,7 +770,9 @@ struct BottomControlsView: View {
             Button("End route and hold location", systemImage: "stop.fill") { session.stopRoute() }
                 .disabled(session.isBusy || session.routeStopping)
         } label: {
-            MapToolbarIcon(symbol: "ellipsis")
+            Image(systemName: "ellipsis")
+                .font(.system(size: 20))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .menuOrder(.fixed)
         .accessibilityLabel("Route controls and shortcuts")
@@ -977,7 +967,7 @@ struct BottomControlsView: View {
                 }
             } else if !session.joystickActive && !session.hasSession && !session.isStopping &&
                         !session.pinIsPreview && session.pin == nil && session.simulated == nil && session.lastError == nil {
-                idleMapActions
+                idleMapHeading
             } else if !session.joystickActive {
                 HStack(alignment: .center, spacing: 8) {
                     traySymbol(session.pinIsPreview ? "mappin" : session.hasSession ? "location.fill" : "map")
@@ -1025,26 +1015,14 @@ struct BottomControlsView: View {
         }
     }
 
-    private var idleMapActions: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-        return layout {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Where to next?").elsepinTitle(.title2, fallbackWeight: .semibold)
-                    .accessibilityAddTraits(.isHeader)
-                Text("Tap the map to drop a pin.").elsepinSupportingText(.caption)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Button(action: planRoute) {
-                Label("Plan a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath")
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(ElsepinActionStyle(immediatePress: true, compact: true, cornerRadius: 18, horizontalPadding: 12))
-            .accessibilityIdentifier("map.planRoute")
+    private var idleMapHeading: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("Where to next?").elsepinTitle(.title3, fallbackWeight: .semibold)
+                .accessibilityAddTraits(.isHeader)
+            Text("Tap the map to drop a pin.").elsepinSupportingText(.caption)
         }
+        .padding(.leading, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func traySymbol(_ symbol: String) -> some View {

@@ -56,16 +56,3 @@ struct AppearancePresentation: ViewModifier {
             .foregroundStyle(ElsepinPalette.color(.text, style: preferences.visualStyle))
     }
 }
-
-struct AppearanceNavigationSurface: ViewModifier {
-    @EnvironmentObject private var preferences: SessionPreferences
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-    func body(content: Content) -> some View {
-        let usesGlass = SurfaceMaterialPolicy.usesGlass(selected: preferences.glassPanel,
-            reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased)
-        return content
-            .toolbarBackground(ElsepinPalette.color(.surface, style: preferences.visualStyle), for: .navigationBar)
-            .toolbarBackground(usesGlass ? .automatic : .visible, for: .navigationBar)
-    }
-}

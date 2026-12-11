@@ -1,5 +1,11 @@
 # Current work
 
+## Build 117 · Map and Settings baseline
+
+Build 117 uses build 115 (`32cbc14`) as the visual reference for Map and Settings. Afterhours, the coastal welcome and the four search-free Library tabs carry forward. Expanded pin and route folders indent their children. Map search shows the selected icon. The zoom ruler keeps its original width calculation with space below the rule. Settings uses grouped rows and swipe removal for panel shortcuts.
+
+First run has four use choices and three comparison priorities. The fourth use choice immediately shows a full-screen, spoken restriction for this app installation. The marker is stored in the app’s private Application Support directory and excluded from backup. Removing the app and its data clears it. The website and public stable release are managed separately.
+
 ## Website comparison and appearance · 10 December 2026
 
 The website now compares Vanish Mobile, Ghost Me, and Elsepin using their published prices and documented features. Its Appearance studio shares one local icon preference across the landing page, guide, privacy page, and credits. Four native captures show the map, planner, active trip, and Library. The setup guide includes FlareStore installation from iPhone and a desktop signing option. [Website verification](../website/VERIFICATION.md)

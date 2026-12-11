@@ -1,37 +1,98 @@
+import AVFoundation
 import SwiftUI
 
-enum WelcomeGoal: String, CaseIterable {
-    case places, routes, explore
+private enum WelcomeGoal: String, CaseIterable {
+    case testing, fun, strictParents, cheating
 
     var title: String {
         switch self {
-        case .places: "Save my places"
-        case .routes: "Plan a route"
-        case .explore: "Use the map controls"
+        case .testing: "Testing it out"
+        case .fun: "Just for funsies"
+        case .strictParents: "Strict Parents"
+        case .cheating: "Cheating in relationships"
         }
     }
 
     var symbol: String {
         switch self {
-        case .places: "mappin"
-        case .routes: "point.topleft.down.to.point.bottomright.curvepath"
-        case .explore: "map"
+        case .testing: "testtube.2"
+        case .fun: "sparkles"
+        case .strictParents: "person.2"
+        case .cheating: "heart.slash"
         }
     }
-
-    var feature: String {
-        switch self {
-        case .places: "Organizing places"
-        case .routes: "Route planning"
-        case .explore: "Map and pin tools"
-        }
-    }
-
-    var comparisonPriority: WelcomeComparisonPriority { self == .routes ? .routes : .places }
 }
 
-private enum WelcomePreference {
-    case features, price
+@MainActor
+final class WelcomeUseRestriction: ObservableObject {
+    static let reason = "Elsepin doesn’t support cheating in relationships."
+
+    // This is the main app's own sandbox, outside its app group and preferences.
+    private static let markerDirectory = URL.applicationSupportDirectory
+        .appendingPathComponent("WelcomeUseRestriction", isDirectory: true)
+    private static let marker = markerDirectory.appendingPathComponent("locked")
+    static var hasPersistedLock: Bool { FileManager.default.fileExists(atPath: marker.path) }
+    @Published private(set) var isLocked = WelcomeUseRestriction.hasPersistedLock
+    private lazy var speech = AVSpeechSynthesizer()
+
+    func lock() {
+        guard !isLocked else { return }
+        do {
+            var directory = Self.markerDirectory
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try directory.setResourceValues(values)
+            try Data().write(to: Self.marker, options: [.atomic, .noFileProtection])
+        } catch {
+            DeveloperLogStore.shared.record("welcome_lock_write_failed", [:])
+        }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isLocked = true }
+
+        let message = AVSpeechUtterance(string: Self.reason)
+        message.voice = AVSpeechSynthesisVoice(language: "en-US")
+        speech.usesApplicationAudioSession = false
+        speech.speak(message)
+    }
+
+    #if ELSEPIN_UI_TESTING
+    static func resetForValidation() throws {
+        if FileManager.default.fileExists(atPath: markerDirectory.path) {
+            try FileManager.default.removeItem(at: markerDirectory)
+        }
+    }
+    #endif
+}
+
+struct WelcomeUseLockedView: View {
+    @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 76
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 14) {
+                    Text("NO")
+                        .font(.system(size: headlineSize, weight: .black, design: .rounded))
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("welcome.lock.title")
+                    Text(WelcomeUseRestriction.reason)
+                        .font(.title3)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("welcome.lock.reason")
+                }
+                .padding(24)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .foregroundStyle(.white)
+        .background { Color.black.ignoresSafeArea() }
+        .preferredColorScheme(.dark)
+        .statusBarHidden()
+    }
 }
 
 private enum WelcomeSlide {
@@ -39,14 +100,12 @@ private enum WelcomeSlide {
 }
 
 struct FirstRunView: View {
-    var onClose: (() -> Void)? = nil
-    var colorScheme: ColorScheme? = nil
-    var iconSelection = ElsepinIconSelection()
-    let onFinish: (WelcomeGoal) -> Void
+    let onFinish: () -> Void
     @State private var slide = WelcomeSlide.intro
     @State private var goal: WelcomeGoal?
-    @State private var preference: WelcomePreference?
+    @State private var preference: WelcomeComparisonPriority?
     @State private var legalDocument: WelcomeLegalDocument?
+    @EnvironmentObject private var useRestriction: WelcomeUseRestriction
     @Environment(\.elsepinVisualStyle) private var style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -61,7 +120,7 @@ struct FirstRunView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !isIntro || onClose != nil { navigation }
+            if !isIntro { navigation }
             GeometryReader { proxy in
                 ScrollView {
                     page
@@ -81,7 +140,7 @@ struct FirstRunView: View {
         }
         .tint(accent)
         .foregroundStyle(isIntro ? .white : ink)
-        .preferredColorScheme(isIntro || onClose == nil ? .dark : colorScheme)
+        .preferredColorScheme(.dark)
         .sensoryFeedback(.selection, trigger: goal)
         .sensoryFeedback(.selection, trigger: preference)
         .sheet(item: $legalDocument) { WelcomeLegalView(document: $0).preferredColorScheme(.dark) }
@@ -136,17 +195,6 @@ struct FirstRunView: View {
                     .accessibilityIdentifier("welcome.back")
                 }
                 Spacer()
-                if let onClose {
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .font(.body.weight(.semibold))
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(ElsepinSettingsPressStyle())
-                    .accessibilityLabel("Close Welcome Guide")
-                    .accessibilityIdentifier("welcome.close")
-                }
             }
         }
         .padding(.horizontal, 16)
@@ -158,7 +206,7 @@ struct FirstRunView: View {
         switch slide {
         case .intro:
             HStack(spacing: 12) {
-                ElsepinAppIconPreview(selection: iconSelection, size: typeSize.isAccessibilitySize ? 54 : 46)
+                ElsepinAppIconPreview(selection: ElsepinIconSelection(), size: typeSize.isAccessibilitySize ? 54 : 46)
                 Text("Elsepin")
                     .font(.system(size: wordmarkSize, weight: .bold))
                     .tracking(-1.9)
@@ -172,26 +220,32 @@ struct FirstRunView: View {
             .padding(.top, 52)
             .padding(.bottom, 10)
         case .goal:
-            question("Where do you want to start?", id: "welcome.goal.title") {
+            question("What do you want to use this app for?", id: "welcome.goal.title") {
                 ForEach(WelcomeGoal.allCases, id: \.self) { option in
                     if option != WelcomeGoal.allCases.first { Divider().padding(.horizontal, 16) }
                     answer(option.title, symbol: option.symbol, selected: goal == option,
                            id: "welcome.goal." + option.rawValue) {
-                        if goal != option { preference = nil }
-                        goal = option
+                        if option == .cheating {
+                            useRestriction.lock()
+                        } else {
+                            goal = option
+                        }
                     }
                 }
             }
         case .priority:
             question("What matters most?", id: "welcome.priority.title") {
-                answer(goal?.feature ?? "Map and pin tools", symbol: goal?.symbol ?? "map",
-                       selected: preference == .features, id: "welcome.priority.features") { preference = .features }
+                answer("Cost and subscriptions", symbol: "creditcard", selected: preference == .pricing,
+                       id: "welcome.priority.price") { preference = .pricing }
                 Divider().padding(.horizontal, 16)
-                answer("Cost and subscriptions", symbol: "creditcard", selected: preference == .price,
-                       id: "welcome.priority.price") { preference = .price }
+                answer("Ease of use", symbol: "hand.tap", selected: preference == .easeOfUse,
+                       id: "welcome.priority.ease") { preference = .easeOfUse }
+                Divider().padding(.horizontal, 16)
+                answer("Advanced features", symbol: "slider.horizontal.3", selected: preference == .advancedFeatures,
+                       id: "welcome.priority.advanced") { preference = .advancedFeatures }
             }
         case .comparison:
-            WelcomeComparisonView(priority: preference == .price ? .pricing : goal?.comparisonPriority ?? .pricing)
+            WelcomeComparisonView(priority: preference ?? .pricing)
                 .padding(.top, 10).padding(.bottom, 22)
         }
     }
@@ -317,7 +371,7 @@ struct FirstRunView: View {
         case .goal: if goal != nil { go(to: .priority) }
         case .priority: if preference != nil { go(to: .comparison) }
         case .comparison:
-            if let goal, preference != nil { onFinish(goal) }
+            if goal != nil, preference != nil { onFinish() }
         }
     }
 
@@ -386,24 +440,62 @@ private struct WelcomeLegalView: View {
             policyTopic("On your iPhone", text: "Your saved places, routes, areas, history and settings stay on your device. Elsepin uses device authentication if you turn on app lock.")
             policyTopic("Maps and connections", text: "Apple Maps provides maps, search and directions. Pairing lets Elsepin send simulated-location commands to your iPhone. Optional helpers exchange authorized location reports when configured.")
             policyTopic("Exports", text: "Library exports contain readable location data and exclude pairing secrets and helper credentials. Diagnostic logs are shared only when you export and share them.")
-            Link("Elsepin website privacy", destination: URL(string: "https://elsepin.onrender.com/privacy.html#app")!)
-                .frame(minHeight: 44)
-            Link("Full app data and privacy documentation", destination: URL(string: "https://github.com/HonorableLordFishy/Elsepin/blob/main/docs/PRIVACY.md")!)
-                .frame(minHeight: 44)
+            legalRows {
+                externalLink("Elsepin website privacy", url: "https://elsepin.onrender.com/privacy.html#app",
+                             id: "welcome.legal.privacy.website")
+                Divider().padding(.horizontal, 16)
+                externalLink("Full app data and privacy documentation",
+                             url: "https://github.com/HonorableLordFishy/Elsepin/blob/main/docs/PRIVACY.md",
+                             id: "welcome.legal.privacy.documentation")
+            }
         }
     }
 
     private var terms: some View {
         VStack(alignment: .leading, spacing: 18) {
             policyTopic("Software licenses and notices", text: "The published notices describe the license terms for Elsepin, Shift, Locus and the components bundled with the app.")
-            NavigationLink { ElsepinAcknowledgmentsView() } label: {
-                Label("Read the published license terms", systemImage: "doc.text")
-                    .font(.headline)
-                    .frame(minHeight: 44)
+            legalRows {
+                NavigationLink { ElsepinAcknowledgmentsView() } label: {
+                    legalRow("Read the published license terms", arrow: "chevron.forward")
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("welcome.legal.terms.license")
+                Divider().padding(.horizontal, 16)
+                externalLink("Elsepin licenses and credits online", url: "https://elsepin.onrender.com/licenses.html#app-notices",
+                             id: "welcome.legal.terms.website")
             }
-            Link("Elsepin licenses and credits online", destination: URL(string: "https://elsepin.onrender.com/licenses.html#app-notices")!)
-                .frame(minHeight: 44)
         }
+    }
+
+    private func legalRows<Rows: View>(@ViewBuilder rows: () -> Rows) -> some View {
+        VStack(spacing: 0, content: rows)
+            .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func externalLink(_ title: String, url: String, id: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            legalRow(title, arrow: "arrow.up.right")
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
+    }
+
+    private func legalRow(_ title: String, arrow: String) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.body.weight(.semibold))
+                .underline()
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Image(systemName: arrow)
+                .font(.footnote.weight(.semibold))
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(ElsepinPalette.color(.accent, style: style))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .frame(minHeight: 48)
+        .contentShape(Rectangle())
     }
 
     private func policyTopic(_ title: String, text: String) -> some View {

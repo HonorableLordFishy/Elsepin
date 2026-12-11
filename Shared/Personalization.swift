@@ -22,13 +22,12 @@ enum SavedPlaceTint: String, CaseIterable, Identifiable {
 
 /// Search only local setting names and aliases. No user data or network requests.
 enum SettingsDestination: String, CaseIterable, Identifiable {
-    case minimizeMap, welcomeGuide
+    case minimizeMap
     case connection, appearance, activity, notifications, privacy, speeds, shortcuts
     case updates, widgets, recovery, experimental, remoteFindMy, report, diagnostics, about, backup
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .welcomeGuide: return "Welcome guide"
         case .minimizeMap: return "Minimize UI"
         case .updates: return "Software updates"
         case .connection: return "Connection"; case .appearance: return "Appearance"
@@ -42,7 +41,6 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
-        case .welcomeGuide: return "book"
         case .minimizeMap: return "rectangle.compress.vertical"
         case .updates: return "arrow.down.circle"
         case .connection: return "antenna.radiowaves.left.and.right"; case .appearance: return "circle.lefthalf.filled"
@@ -56,11 +54,10 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     }
     private var aliases: String {
         switch self {
-        case .welcomeGuide: return "first run onboarding tour quiz comparison compare pricing replay introduction"
         case .minimizeMap: return "minimal hide display map layout controls quiet presets"
         case .updates: return "check force manual software update updates latest release version download"
         case .connection: return "wifi wi-fi vpn localdevvpn pair pairing tunnel retry"
-        case .appearance: return "text size interface layout scale spacing density smaller larger typography material solid opaque transparency liquid glass panel theme light dark system style glacier afterhours porcelain ion ember bloom blueprint titanium prism jumpgate switchpath icon icons logo tinted"
+        case .appearance: return "text size interface layout scale spacing density smaller larger typography material frosted solid opaque transparency liquid glass panel theme light dark system style glacier afterhours porcelain ion ember bloom blueprint titanium prism jumpgate switchpath icon icons logo tinted"
         case .activity: return "lock screen lockscreen dynamic island hide location progress timer"
         case .notifications: return "alert alerts warning warnings reminders sound"
         case .privacy: return "face id passcode app switcher contents recent locations history retention"

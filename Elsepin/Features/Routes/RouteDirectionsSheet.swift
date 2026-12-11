@@ -66,7 +66,6 @@ struct RouteDirectionsSheet: View {
             }
             .background { ElsepinSettingsCanvas() }
             .tint(ElsepinTheme.accent)
-            .modifier(AppearanceNavigationSurface())
             .navigationTitle(route.instructions.isEmpty ? "Route details" : "Directions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

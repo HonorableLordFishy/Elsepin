@@ -131,7 +131,9 @@ struct SavedTripsSection: View {
                 ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
                     LibraryFolderSection(title: folder, identifier: "library.routeFolder." + folder,
                                          collapsedFolders: $collapsedFolders) {
-                        ForEach(groups[folder] ?? []) { tripRow($0) }
+                        ForEach(groups[folder] ?? []) { item in
+                            tripRow(item).padding(.leading, 20)
+                        }
                     }
                 }
             }

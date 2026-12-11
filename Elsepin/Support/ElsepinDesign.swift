@@ -15,7 +15,6 @@ struct ElsepinScreen: ViewModifier {
             .listRowSpacing(8)
             .listSectionSpacing(20 + scale.extraTextSpacing)
             .environment(\.defaultMinListRowHeight, 52)
-            .modifier(AppearanceNavigationSurface())
     }
 }
 
@@ -143,11 +142,10 @@ struct ElsepinSettingsScreen: ViewModifier {
             .scrollContentBackground(.hidden)
             .background { ElsepinSettingsCanvas() }
             .listStyle(.insetGrouped)
-            .listRowSpacing(style == .afterhours ? 6 : 0)
+            .listRowSpacing(0)
             .listSectionSpacing((style == .porcelain ? 28 : 24) + scale.extraTextSpacing)
             .environment(\.defaultMinListRowHeight, 56)
             .tint(ElsepinTheme.accent)
-            .modifier(AppearanceNavigationSurface())
     }
 }
 

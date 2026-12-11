@@ -32,7 +32,9 @@ struct MapOptionsMenu: View, Equatable {
 
     var body: some View {
         Button { isPresented = true } label: {
-            MapToolbarIcon(symbol: "square.3.layers.3d")
+            Image(systemName: "square.3.layers.3d")
+                .font(.system(size: 20))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Map options")

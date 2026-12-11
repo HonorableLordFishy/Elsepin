@@ -17,7 +17,6 @@ struct RoutePlaceSearchSheet: View {
     let onChooseTrip: ((SavedTrip) -> Void)?
     let nearbySearchRegion: MKCoordinateRegion?
     let hasPreparedRoute: Bool
-    let usesLargeTitle: Bool
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
@@ -53,7 +52,7 @@ struct RoutePlaceSearchSheet: View {
 
     init(title: String, nearbySearchRegion: MKCoordinateRegion? = nil,
          onPreviewTeleport: ((RoutePlace) -> Void)? = nil, allowsDeviceOrigin: Bool = false,
-         onChooseTrip: ((SavedTrip) -> Void)? = nil, hasPreparedRoute: Bool = false, usesLargeTitle: Bool = false,
+         onChooseTrip: ((SavedTrip) -> Void)? = nil, hasPreparedRoute: Bool = false,
          onChoose: @escaping (RoutePlace) -> Void) {
         self.title = title
         self.onChooseTrip = onChooseTrip
@@ -62,7 +61,6 @@ struct RoutePlaceSearchSheet: View {
         self.onChoose = onChoose
         self.nearbySearchRegion = nearbySearchRegion
         self.hasPreparedRoute = hasPreparedRoute
-        self.usesLargeTitle = usesLargeTitle
     }
 
     var body: some View {
@@ -193,7 +191,7 @@ struct RoutePlaceSearchSheet: View {
                 }
             }
             .elsepinSettingsScreen().loggedNavigationTitle(title)
-            .navigationBarTitleDisplayMode(usesLargeTitle ? .large : .inline)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancelSearch(); dismiss() } } } }
             .sheet(item: $selectedPlace, onDismiss: finishPlaceAction) { result in
                 PlaceActionPanel(name: result.place.name, address: result.address,

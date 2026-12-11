@@ -89,7 +89,7 @@ struct MapScaleLabel: View {
 
     var body: some View {
         let label = "\(segment.value.formatted(.number.precision(.fractionLength(0...3)))) \(segment.unit)"
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 2) {
             Text(label).font(.caption2.weight(.semibold)).monospacedDigit()
             HStack(spacing: 0) {
                 Rectangle().fill(.primary)
@@ -98,7 +98,7 @@ struct MapScaleLabel: View {
             .frame(width: segment.points, height: 3)
             .overlay(Rectangle().strokeBorder(.primary, lineWidth: 0.75))
         }
-        .padding(.horizontal, 7).padding(.vertical, 3)
+        .padding(.horizontal, 7).padding(.vertical, 6)
         .elsepinGlass(.regular, allowInLowPower: false, in: RoundedRectangle(cornerRadius: 7))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Map scale")

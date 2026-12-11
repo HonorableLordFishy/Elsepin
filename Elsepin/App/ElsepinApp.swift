@@ -11,22 +11,38 @@ struct ElsepinApp: App {
     @StateObject private var appUpdates = AppUpdateController()
     @StateObject private var reset = AppResetController()
     @StateObject private var demo = DevModeController.shared
+    @StateObject private var useRestriction = WelcomeUseRestriction()
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
     @AppStorage(SetupGate.deferredKey) private var setupDeferred = false
-    @State private var firstDestination: WelcomeGoal?
+    @State private var opensMapAfterWelcome = false
     @State private var pendingShortcut: ElsepinShortcut?
     @StateObject private var notificationNavigation = SessionNotificationNavigation.shared
     @State private var pendingImports: [PendingImport] = []
 
-    /// Skipping opens the map without claiming the connection has been verified.
+    /// Completing the welcome opens the map without claiming the connection has been verified.
     private var showMap: Bool {
         setupComplete || setupDeferred
     }
 
     var body: some Scene {
         WindowGroup {
-            styledContent
+            Group {
+                if useRestriction.isLocked { WelcomeUseLockedView() }
+                else { unlockedContent }
+            }
+            .onChange(of: useRestriction.isLocked) { _, locked in
+                guard locked else { return }
+                privacy.stopPresentingCover()
+                discardIncoming()
+                if session.hasSession { session.stop(pairing: pairing) }
+                session.becameInactive()
+            }
+        }
+    }
+
+    private var unlockedContent: some View {
+        styledContent
             .onChange(of: scenePhase) { _, phase in
                 DeveloperLogStore.shared.record("scene_changed", ["phase": String(describing: phase)])
                 DeveloperLogStore.shared.maintenance(flush: phase != .active)
@@ -101,7 +117,7 @@ struct ElsepinApp: App {
                 session.updatePowerState()
             }
             .onOpenURL { url in
-                guard !reset.isResetting, !demo.switching else { return }
+                guard !useRestriction.isLocked, !reset.isResetting, !demo.switching else { return }
                 if ["shift", "locus"].contains(url.scheme?.lowercased() ?? ""), url.host?.lowercased() == "session" {
                     notificationNavigation.pendingSessionDetails = true
                 } else { queueIncoming(url) }
@@ -117,7 +133,6 @@ struct ElsepinApp: App {
                 session.updateAutomaticRecovery(pairing: pairing, allowed: privacy.canOpenContent && showMap && scenePhase == .active && !reset.isResetting)
                 session.refreshRecentHistory()
             }
-        }
     }
 
     // Keep the presentation shell separate from lifecycle observers so SwiftUI's
@@ -126,14 +141,15 @@ struct ElsepinApp: App {
         Group {
             if showMap {
                 RootView(incomingShortcut: $pendingShortcut, incomingSessionDetails: $notificationNavigation.pendingSessionDetails,
-                         firstDestination: $firstDestination)
+                         opensMapAfterWelcome: $opensMapAfterWelcome)
                     .preferredColorScheme(preferences.colorScheme)
             } else {
-                FirstRunView { goal in
-                    firstDestination = pendingImports.isEmpty ? goal : nil
+                FirstRunView {
+                    opensMapAfterWelcome = true
                     SetupGate.markDeferred()
                     setupDeferred = true
                 }
+                .environmentObject(useRestriction)
             }
         }
         .id(reset.revision.uuidString + demo.revision.uuidString)
@@ -163,12 +179,7 @@ struct ElsepinApp: App {
         .loggedAlert(reset.noticeTitle, isPresented: Binding(get: { reset.notice != nil }, set: { if !$0 { reset.notice = nil } })) {
             Button("OK", role: .cancel) { reset.notice = nil }
         } message: { Text(reset.notice ?? "") }
-        .onChange(of: reset.revision.uuidString + demo.revision.uuidString) { _, _ in
-            pendingShortcut = nil
-            notificationNavigation.pendingSessionDetails = false
-            for item in pendingImports where item.holdsSecurityScope { item.url.stopAccessingSecurityScopedResource() }
-            pendingImports.removeAll()
-        }
+        .onChange(of: reset.revision.uuidString + demo.revision.uuidString) { _, _ in discardIncoming() }
         .background(PrivacyWindowAnchor(controller: privacy).frame(width: 0, height: 0))
         .background(DeveloperTouchAnchor().frame(width: 0, height: 0))
         .privacySensitive()
@@ -181,6 +192,13 @@ struct ElsepinApp: App {
     private struct PendingImport {
         let url: URL
         let holdsSecurityScope: Bool
+    }
+
+    private func discardIncoming() {
+        pendingShortcut = nil
+        notificationNavigation.pendingSessionDetails = false
+        for item in pendingImports where item.holdsSecurityScope { item.url.stopAccessingSecurityScopedResource() }
+        pendingImports.removeAll()
     }
 
     private func queueIncoming(_ url: URL) {
@@ -200,11 +218,11 @@ struct ElsepinApp: App {
     }
 
     private func drainIncoming() {
-        guard privacy.canOpenContent, !reset.isResetting else { return }
+        guard !useRestriction.isLocked, privacy.canOpenContent, !reset.isResetting else { return }
         // A later run-loop turn lets the map install its import receiver after
         // setup/unlock. Recheck access before processing each queued document.
         DispatchQueue.main.async {
-            guard privacy.canOpenContent, !reset.isResetting else { return }
+            guard !useRestriction.isLocked, privacy.canOpenContent, !reset.isResetting else { return }
             while let index = pendingImports.firstIndex(where: { showMap || $0.url.pathExtension.lowercased() != "gpx" }) {
                 let item = pendingImports.remove(at: index)
                 handleIncoming(item.url)

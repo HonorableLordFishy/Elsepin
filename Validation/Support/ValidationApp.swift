@@ -171,6 +171,11 @@ enum ValidationFixture {
         guard enabled, Bundle.main.bundleIdentifier == "com.n3mostudio.elsepin.validation" else {
             preconditionFailure("Disposable validation app must be launched explicitly by UI tests")
         }
+        if ProcessInfo.processInfo.arguments.contains("--reset-welcome-installation-lock") {
+            do { try WelcomeUseRestriction.resetForValidation() }
+            catch { preconditionFailure("Could not reset the disposable welcome lock: \(error)") }
+        }
+        guard !WelcomeUseRestriction.hasPersistedLock else { return }
         // Only the isolated performance fixture may preserve its seeded sandbox.
         // This avoids counting synthetic data creation as app launch work.
         if scenario == "home-professional-demo",
@@ -374,12 +379,15 @@ enum ValidationFixture {
 }
 
 @main struct ValidationApp: App {
+    @StateObject private var useRestriction = WelcomeUseRestriction()
+
     init() { ValidationFixture.prepare() }
     var body: some Scene {
         WindowGroup {
-            if ValidationFixture.scenario == "system-live-activity" { ValidationLiveActivityHarness() }
+            if useRestriction.isLocked { WelcomeUseLockedView() }
+            else if ValidationFixture.scenario == "system-live-activity" { ValidationLiveActivityHarness() }
             else if ValidationFixture.scenario == "geometry-latency" { ValidationGeometryHarness() }
-            else { ValidationHost() }
+            else { ValidationHost().environmentObject(useRestriction) }
         }
     }
 }
@@ -392,7 +400,7 @@ private struct ValidationHost: View {
     @StateObject private var updates = AppUpdateController()
     @StateObject private var reset = AppResetController()
     @StateObject private var library = TripLibrary()
-    @State private var firstDestination: WelcomeGoal?
+    @State private var opensMapAfterWelcome = false
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
     @AppStorage(SetupGate.deferredKey) private var setupDeferred = false
     @State private var shortcut: ElsepinShortcut?
@@ -462,8 +470,8 @@ private struct ValidationHost: View {
             else if ValidationFixture.scenario.hasPrefix("backup-") { ValidationBackupHarness() }
             else if ValidationFixture.scenario == "deleted-selection" { NavigationStack { RecentlyDeletedView() } }
             else if showsWelcome {
-                FirstRunView { goal in
-                    firstDestination = goal
+                FirstRunView {
+                    opensMapAfterWelcome = true
                     SetupGate.markDeferred()
                     setupDeferred = true
                 }
@@ -471,7 +479,7 @@ private struct ValidationHost: View {
             else if ValidationFixture.scenario == "home-library-loading" {
                 ValidationDeferredLibraryRoot(incomingShortcut: $shortcut, incomingSessionDetails: $details)
             }
-            else { RootView(incomingShortcut: $shortcut, incomingSessionDetails: $details, firstDestination: $firstDestination) }
+            else { RootView(incomingShortcut: $shortcut, incomingSessionDetails: $details, opensMapAfterWelcome: $opensMapAfterWelcome) }
         }
             .modifier(AppearancePresentation())
             .frame(maxWidth: ProcessInfo.processInfo.arguments.contains("--narrow") ? 320 : .infinity)

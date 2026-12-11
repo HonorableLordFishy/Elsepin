@@ -4,15 +4,12 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.interfaceScale) private var scale
     var isRoot = false
-    var onWelcomeFinished: ((WelcomeGoal) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var updates: AppUpdateController
     @Environment(\.scenePhase) private var scenePhase
     @State private var search = ""
-    @State private var showsWelcomeGuide = false
-    @State private var welcomeDestination: WelcomeGoal?
     @State private var selectedShortcut: SettingsDestination?
     @ObservedObject private var demo = DevModeController.shared
 
@@ -70,7 +67,6 @@ struct SettingsView: View {
                         setting(.experimental)
                     }
                     directorySection("App information") {
-                        setting(.welcomeGuide)
                         setting(.updates)
                         setting(.about)
                     }
@@ -95,13 +91,6 @@ struct SettingsView: View {
             }
             .elsepinSettingsScreen().loggedNavigationTitle("Settings")
             .navigationDestination(item: $selectedShortcut) { destination(for: $0) }
-            .fullScreenCover(isPresented: $showsWelcomeGuide, onDismiss: {
-                guard let goal = welcomeDestination else { return }
-                welcomeDestination = nil
-                onWelcomeFinished?(goal)
-            }) {
-                destination(for: .welcomeGuide)
-            }
             .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Find a setting")
             .contentMargins(.top, 8, for: .scrollContent)
@@ -145,25 +134,29 @@ struct SettingsView: View {
 
     private var settingsIdentity: some View {
         Section {
-            VStack(alignment: .leading, spacing: 12) {
-                SettingsThemeSample(style: preferences.visualStyle, icon: preferences.iconSelection)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
-                let layout = typeSize >= .xxxLarge
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                    : AnyLayout(HStackLayout(spacing: 12))
-                layout {
-                    Text("Appearance").elsepinTitle(.title2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityAddTraits(.isHeader)
-                    Button("Customize") { selectedShortcut = .appearance }
-                        .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
-                        .accessibilityLabel("Customize appearance")
-                        .accessibilityValue("\(preferences.visualStyle.title) theme, \(preferences.iconSelection.title) icon")
-                        .accessibilityIdentifier("settings.appearance")
+            Button { selectedShortcut = .appearance } label: {
+                HStack(spacing: 15) {
+                    if !typeSize.isAccessibilitySize {
+                        SettingsThemeSample(style: preferences.visualStyle, icon: preferences.iconSelection)
+                    }
+                    VStack(alignment: .leading, spacing: 5 + scale.extraTextSpacing) {
+                        Text("Appearance").elsepinTitle(.title2).foregroundStyle(.primary)
+                        Text("\(preferences.visualStyle.title) · \(preferences.iconSelection.title)")
+                            .elsepinSupportingText()
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                 }
+                .padding(20)
+                .multilineTextAlignment(.leading)
             }
-            .padding(16)
+            .buttonStyle(ElsepinActionStyle(kind: .row))
+            .accessibilityLabel("Appearance")
+            .accessibilityValue("\(preferences.visualStyle.title) theme, \(preferences.iconSelection.title) icon")
+            .accessibilityIdentifier("settings.appearance")
             .listRowInsets(EdgeInsets())
         }.elsepinSettingsRows()
     }
@@ -207,25 +200,6 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private func setting(_ item: SettingsDestination) -> some View {
-        if item == .welcomeGuide {
-            Button { showsWelcomeGuide = true } label: {
-                HStack(spacing: 14) {
-                    SettingsDirectoryIcon(symbol: item.symbol)
-                    Text(item.title).foregroundStyle(.primary)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
-                }.frame(minHeight: 44)
-            }
-            .buttonStyle(ElsepinActionStyle(kind: .row))
-            .accessibilityIdentifier("settings.welcomeGuide")
-        } else {
-            destinationLink(item)
-        }
-    }
-
-    @ViewBuilder private func destinationLink(_ item: SettingsDestination) -> some View {
         let value = currentValue(for: item)
         let link = NavigationLink { destination(for: item) } label: {
             HStack(spacing: 14) {
@@ -260,12 +234,6 @@ struct SettingsView: View {
 
     @ViewBuilder private func destination(for item: SettingsDestination) -> some View {
         switch item {
-        case .welcomeGuide:
-            FirstRunView(onClose: { showsWelcomeGuide = false },
-                         colorScheme: preferences.colorScheme, iconSelection: preferences.iconSelection) { goal in
-                welcomeDestination = goal
-                showsWelcomeGuide = false
-            }
         case .minimizeMap: MapInterfaceSettingsView()
         case .updates:
             List { AppUpdateStatusSection() }.elsepinSettingsScreen().loggedNavigationTitle("Software updates").navigationBarTitleDisplayMode(.inline)
@@ -942,7 +910,9 @@ struct PlacesView: View {
         ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
             LibraryFolderSection(title: folder, identifier: "library.pinFolder." + folder,
                                  collapsedFolders: $collapsedPinFolders) {
-                ForEach(groups[folder] ?? []) { pinRow($0) }
+                ForEach(groups[folder] ?? []) { item in
+                    pinRow(item).padding(.leading, 20)
+                }
             }
         }
     }

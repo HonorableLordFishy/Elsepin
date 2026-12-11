@@ -250,20 +250,28 @@ private struct ReliabilityComparisonRows: View {
 
 struct PanelShortcutsView: View {
     @EnvironmentObject private var preferences: SessionPreferences
+    private var canRemoveShortcut: Bool { preferences.panelShortcuts.count > 1 }
+
     var body: some View {
         List {
             Section {
                 ForEach(preferences.panelShortcuts) { item in
-                    Label(item.title, systemImage: item.icon).deleteDisabled(preferences.panelShortcuts.count == 1)
+                    Label(item.title, systemImage: item.icon)
+                        .accessibilityIdentifier("panelShortcuts.current.\(item.rawValue)")
+                        .swipeActions(edge: .trailing) {
+                            if canRemoveShortcut {
+                                Button("Remove", systemImage: "trash", role: .destructive) { remove(item) }
+                            }
+                        }
+                        .accessibilityActions {
+                            if canRemoveShortcut {
+                                Button("Remove", role: .destructive) { remove(item) }
+                            }
+                        }
                 }
                 .onMove { indices, destination in preferences.panelShortcuts.move(fromOffsets: indices, toOffset: destination) }
-                .onDelete { indices in
-                    var items = preferences.panelShortcuts
-                    items.remove(atOffsets: indices)
-                    preferences.panelShortcuts = items
-                }
             } header: { Text("On your panel") } footer: {
-                Text("Choose up to 3. Drag to reorder. Other controls stay in More.")
+                Text("Choose up to 3. Swipe left to remove or tap Edit to reorder.")
             }.elsepinSettingsRows()
             Section("Add a shortcut") {
                 ForEach(PanelShortcut.allCases.filter { !preferences.panelShortcuts.contains($0) }) { item in
@@ -274,8 +282,15 @@ struct PanelShortcutsView: View {
             }.elsepinSettingsRows()
             Button("Reset shortcuts") { preferences.panelShortcuts = PanelShortcut.defaults }
         }
-        .environment(\.editMode, .constant(.active))
         .elsepinSettingsScreen().loggedNavigationTitle("Panel shortcuts").navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { EditButton() }
+        }
+    }
+
+    private func remove(_ item: PanelShortcut) {
+        guard canRemoveShortcut else { return }
+        withAnimation { preferences.panelShortcuts.removeAll { $0 == item } }
     }
 }
 

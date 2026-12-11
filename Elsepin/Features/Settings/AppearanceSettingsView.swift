@@ -33,9 +33,8 @@ struct AppearanceSettingsView: View {
             }.elsepinSettingsRows()
             Section {
                 Picker("Map surfaces", selection: $preferences.material) {
-                    ForEach(AppearanceMaterial.allCases, id: \.self) { material in
-                        Text(material.title).tag(material)
-                    }
+                    Text(AppearanceMaterial.glass.title).tag(AppearanceMaterial.glass)
+                    Text(AppearanceMaterial.solid.title).tag(AppearanceMaterial.solid)
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("appearance.material")

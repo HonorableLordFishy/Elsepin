@@ -3,6 +3,7 @@ import SwiftUI
 struct UsualSpeedsSettingsView: View {
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var restorePresets = false
 
     var body: some View {
@@ -11,30 +12,12 @@ struct UsualSpeedsSettingsView: View {
                 Picker("Speed units", selection: $preferences.speedUnit) {
                     ForEach(SpeedUnit.allCases) { Text($0.title).tag($0) }
                 }
-            } footer: {
-                Text("Applies throughout Elsepin. Switching units keeps your actual speed and saved trips unchanged.")
             }.elsepinSettingsRows()
             Section {
-                Text("Your presets set the speed for new routes and the joystick. Saved routes keep their speeds.").font(.footnote).foregroundStyle(.secondary)
+                ForEach(TravelMode.allCases) { mode in speedRow(mode) }
             }.elsepinSettingsRows()
-            ForEach(TravelMode.allCases) { mode in
-                Section {
-                    HStack {
-                        Label(mode.title, systemImage: mode.icon)
-                        Spacer()
-                        Text(preferences.speedUnit.formatted(mph: session.usualSpeedMPH(for: mode)))
-                            .monospacedDigit().bold()
-                    }
-                    SpeedSlider(mph: Binding(get: { session.usualSpeedMPH(for: mode) },
-                                             set: { session.setUsualSpeedMPH($0, for: mode) }), mode: mode)
-                    Text("Allowed range: \(preferences.speedUnit.rangeLabel(for: mode))")
-                        .font(.caption).foregroundStyle(.secondary)
-                }.elsepinSettingsRows()
-            }
             Section {
                 Button("Restore starting presets") { restorePresets = true }
-            } footer: {
-                Text(TravelMode.allCases.map { "\($0.title) \(preferences.speedUnit.formatted(mph: UsualSpeedRules.value(for: $0, stored: [:])))" }.joined(separator: " · "))
             }.elsepinSettingsRows()
         }
         .elsepinSettingsScreen().loggedNavigationTitle("Usual speeds")
@@ -42,8 +25,25 @@ struct UsualSpeedsSettingsView: View {
         .loggedConfirmationDialog("Restore starting speed presets?", isPresented: $restorePresets, titleVisibility: .visible) {
             Button("Restore presets") { session.restoreStartingUsualSpeeds() }
             Button("Cancel", role: .cancel) { }
-        } message: {
-            Text("Saved and active trips keep their assigned speeds. New routes and mode changes will use the starting presets.")
         }
+    }
+
+    private func speedRow(_ mode: TravelMode) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(spacing: 12))
+        return VStack(alignment: .leading, spacing: 0) {
+            Label(mode.title, systemImage: mode.icon)
+                .accessibilityHidden(true)
+            layout {
+                Text(preferences.speedUnit.formatted(mph: session.usualSpeedMPH(for: mode)))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
+                    .accessibilityHidden(true)
+                SpeedSlider(mph: Binding(get: { session.usualSpeedMPH(for: mode) },
+                                         set: { session.setUsualSpeedMPH($0, for: mode) }), mode: mode)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
