@@ -28,7 +28,7 @@ struct ElsepinApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if useRestriction.isLocked { WelcomeUseLockedView() }
+                if useRestriction.isLocked { WelcomeUseLockedView(restriction: useRestriction) }
                 else { unlockedContent }
             }
             .onChange(of: useRestriction.isLocked) { _, locked in

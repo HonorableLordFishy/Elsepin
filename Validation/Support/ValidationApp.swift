@@ -384,7 +384,7 @@ enum ValidationFixture {
     init() { ValidationFixture.prepare() }
     var body: some Scene {
         WindowGroup {
-            if useRestriction.isLocked { WelcomeUseLockedView() }
+            if useRestriction.isLocked { WelcomeUseLockedView(restriction: useRestriction) }
             else if ValidationFixture.scenario == "system-live-activity" { ValidationLiveActivityHarness() }
             else if ValidationFixture.scenario == "geometry-latency" { ValidationGeometryHarness() }
             else { ValidationHost().environmentObject(useRestriction) }

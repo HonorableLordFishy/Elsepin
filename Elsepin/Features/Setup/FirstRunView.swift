@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import UIKit
 
 private enum WelcomeGoal: String, CaseIterable {
     case testing, fun, strictParents, cheating
@@ -25,7 +26,7 @@ private enum WelcomeGoal: String, CaseIterable {
 
 @MainActor
 final class WelcomeUseRestriction: ObservableObject {
-    static let reason = "Elsepin does not support cheating."
+    static let reason = "Like the audio says, don’t be an idiot!"
 
     // This is the main app's own sandbox, outside its app group and preferences.
     private static let markerDirectory = URL.applicationSupportDirectory
@@ -33,7 +34,15 @@ final class WelcomeUseRestriction: ObservableObject {
     private static let marker = markerDirectory.appendingPathComponent("locked")
     static var hasPersistedLock: Bool { FileManager.default.fileExists(atPath: marker.path) }
     @Published private(set) var isLocked = WelcomeUseRestriction.hasPersistedLock
-    private lazy var speech = AVSpeechSynthesizer()
+    @Published private(set) var secondsRemaining: Int?
+    private var player: AVAudioPlayer?
+    #if ELSEPIN_UI_TESTING
+    @Published private(set) var playbackStarts = 0
+    private(set) var playbackStops = 0
+    var playbackEvidence: String {
+        "\(player?.isPlaying == true):\(player?.numberOfLoops ?? 0):\(playbackStarts):\(playbackStops)"
+    }
+    #endif
 
     func lock() {
         guard !isLocked else { return }
@@ -49,12 +58,43 @@ final class WelcomeUseRestriction: ObservableObject {
         }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
-        withTransaction(transaction) { isLocked = true }
+        withTransaction(transaction) {
+            secondsRemaining = 3
+            isLocked = true
+        }
+    }
 
-        let message = AVSpeechUtterance(string: Self.reason)
-        message.voice = AVSpeechSynthesisVoice(language: "en-US")
-        speech.usesApplicationAudioSession = false
-        speech.speak(message)
+    func presentLock() async {
+        while let seconds = secondsRemaining {
+            do { try await Task.sleep(for: seconds == 0 ? .milliseconds(300) : .seconds(1)) }
+            catch { return }
+            secondsRemaining = seconds == 0 ? nil : seconds - 1
+        }
+        guard !Task.isCancelled, player?.isPlaying != true,
+              let data = NSDataAsset(name: "WelcomeLockMessage")?.data else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.ambient)
+            let message = try AVAudioPlayer(data: data)
+            message.numberOfLoops = -1
+            if message.play() {
+                player = message
+                #if ELSEPIN_UI_TESTING
+                playbackStarts += 1
+                #endif
+            }
+        } catch {
+            DeveloperLogStore.shared.record("welcome_audio_unavailable", [:])
+        }
+    }
+
+    func stopAudio() {
+        guard let player else { return }
+        player.stop()
+        self.player = nil
+        #if ELSEPIN_UI_TESTING
+        playbackStops += 1
+        #endif
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     #if ELSEPIN_UI_TESTING
@@ -67,17 +107,23 @@ final class WelcomeUseRestriction: ObservableObject {
 }
 
 struct WelcomeUseLockedView: View {
+    @ObservedObject var restriction: WelcomeUseRestriction
+    @Environment(\.scenePhase) private var phase
     @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 76
 
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: 14) {
-                    Text("NO")
+                    Text(restriction.secondsRemaining.map(String.init) ?? "NO")
                         .font(.system(size: headlineSize, weight: .black, design: .rounded))
+                        .monospacedDigit()
                         .accessibilityAddTraits(.isHeader)
-                        .accessibilityIdentifier("welcome.lock.title")
-                    Text(WelcomeUseRestriction.reason)
+                        .accessibilityIdentifier(restriction.secondsRemaining == nil ? "welcome.lock.title" : "welcome.lock.countdown")
+                        #if ELSEPIN_UI_TESTING
+                        .accessibilityValue(restriction.playbackEvidence)
+                        #endif
+                    Text(restriction.secondsRemaining == nil ? WelcomeUseRestriction.reason : "Adjust your volume to hear the instructions.")
                         .font(.title3)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("welcome.lock.reason")
@@ -92,6 +138,11 @@ struct WelcomeUseLockedView: View {
         .background { Color.black.ignoresSafeArea() }
         .preferredColorScheme(.dark)
         .statusBarHidden()
+        .task(id: phase) {
+            if phase == .active { await restriction.presentLock() }
+            else { restriction.stopAudio() }
+        }
+        .onDisappear { restriction.stopAudio() }
     }
 }
 
@@ -102,6 +153,7 @@ private enum WelcomeSlide {
 struct FirstRunView: View {
     let onFinish: () -> Void
     @State private var slide = WelcomeSlide.intro
+    @State private var goalWait = 0
     @State private var goal: WelcomeGoal?
     @State private var preference: WelcomeComparisonPriority?
     @State private var legalDocument: WelcomeLegalDocument?
@@ -141,6 +193,13 @@ struct FirstRunView: View {
         .tint(accent)
         .foregroundStyle(isIntro ? .white : ink)
         .preferredColorScheme(.dark)
+        .task(id: slide) {
+            guard slide == .goal else { return }
+            while goalWait > 0 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                goalWait -= 1
+            }
+        }
         .sensoryFeedback(.selection, trigger: goal)
         .sensoryFeedback(.selection, trigger: preference)
         .sheet(item: $legalDocument) { WelcomeLegalView(document: $0).preferredColorScheme(.dark) }
@@ -302,7 +361,7 @@ struct FirstRunView: View {
     private var footer: some View {
         VStack(spacing: 4) {
             primaryAction
-                .disabled((slide == .goal && goal == nil) || (slide == .priority && preference == nil))
+                .disabled((slide == .goal && (goal == nil || goalWait > 0)) || (slide == .priority && preference == nil))
                 .accessibilityIdentifier(actionID)
             if isIntro { legalLinks }
         }
@@ -315,7 +374,7 @@ struct FirstRunView: View {
 
     @ViewBuilder private var primaryAction: some View {
         let button = Button(action: advance) {
-            Text(actionTitle).font(.headline)
+            Text(slide == .goal && goalWait > 0 ? String(goalWait) : actionTitle).font(.headline).monospacedDigit()
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .contentShape(Capsule())
@@ -368,7 +427,7 @@ struct FirstRunView: View {
     private func advance() {
         switch slide {
         case .intro: go(to: .goal)
-        case .goal: if goal != nil { go(to: .priority) }
+        case .goal: if goalWait == 0, goal != nil { go(to: .priority) }
         case .priority: if preference != nil { go(to: .comparison) }
         case .comparison:
             if goal != nil, preference != nil { onFinish() }
@@ -386,6 +445,7 @@ struct FirstRunView: View {
 
     private func go(to destination: WelcomeSlide) {
         titleFocus = false
+        goalWait = destination == .goal ? 3 : 0
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { slide = destination }
         DispatchQueue.main.async {
             if destination == .comparison {
