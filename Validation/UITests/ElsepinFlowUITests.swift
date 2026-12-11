@@ -2251,6 +2251,11 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Crystal Cove"].waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["Balboa Pier"].isHittable)
         captureLayout("native-favorites-places-concept", app.screenshot())
+        app.buttons["concept.category.Routes"].tap()
+        XCTAssertTrue(app.buttons["concept.category.Routes"].isSelected)
+        XCTAssertTrue(app.staticTexts["Harbor Walk"].isHittable)
+        XCTAssertFalse(app.staticTexts["Crystal Cove"].exists)
+        captureLayout("native-routes-places-concept", app.screenshot())
     }
 
     func testDemoIdleMapLibraryAndSettings() {

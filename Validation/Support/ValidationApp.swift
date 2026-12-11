@@ -767,58 +767,81 @@ private func currentTightTurnPages(in export: Data) -> [String] {
 // A visual study for the iPhone simulator. It is compiled only in the validation app.
 struct NativeFavoritesConcept: View {
     @Environment(\.elsepinVisualStyle) private var style
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var category = "Favorites"
+    @Namespace private var selection
 
     private struct Place: Identifiable {
         let name: String
         let detail: String
-        let icon: String
-        let color: Color
+        let kind: String
         var id: String { name }
+
+        var symbol: String {
+            switch kind {
+            case "Routes": return "point.topleft.down.to.point.bottomright.curvepath"
+            case "Areas": return "square.dashed"
+            default: return "mappin"
+            }
+        }
+        var color: Color {
+            switch kind {
+            case "Routes": return Color(red: 0.50, green: 0.83, blue: 0.75)
+            case "Areas": return Color(red: 0.91, green: 0.74, blue: 0.45)
+            default: return Color(red: 0.80, green: 0.69, blue: 0.97)
+            }
+        }
     }
+
     private let rows = [
-        Place(name: "Crystal Cove", detail: "Pin · Laguna Beach", icon: "beach.umbrella.fill", color: .teal),
-        Place(name: "Coast Highway", detail: "Driving route · 8.4 mi", icon: "car.fill", color: .indigo),
-        Place(name: "Back Bay", detail: "Named area · Newport Beach", icon: "square.dashed", color: .green),
-        Place(name: "Lido Marina", detail: "Pin · Newport Beach", icon: "sailboat.fill", color: .blue),
-        Place(name: "Balboa Pier", detail: "Pin · Balboa Peninsula", icon: "mappin", color: .purple),
-        Place(name: "Harbor Walk", detail: "Walking route · 1.2 mi", icon: "figure.walk", color: .orange)
+        Place(name: "Crystal Cove", detail: "Pin · Laguna Beach", kind: "Pins"),
+        Place(name: "Coast Highway", detail: "Driving route · 8.4 mi", kind: "Routes"),
+        Place(name: "Back Bay", detail: "Named area · Newport Beach", kind: "Areas"),
+        Place(name: "Lido Marina", detail: "Pin · Newport Beach", kind: "Pins"),
+        Place(name: "Balboa Pier", detail: "Pin · Balboa Peninsula", kind: "Pins"),
+        Place(name: "Harbor Walk", detail: "Walking route · 1.2 mi", kind: "Routes")
     ]
+
+    private var visibleRows: [Place] {
+        category == "Favorites" ? rows : rows.filter { $0.kind == category }
+    }
+    private var accent: Color { ElsepinPalette.color(.accent, style: style) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 15) {
-                HStack {
-                    Text("Library").elsepinTitle(.largeTitle)
-                    Spacer()
-                    Image(systemName: "plus")
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(ElsepinPalette.color(.accent, style: style))
-                        .frame(width: 36, height: 36)
-                        .elsepinGlass(.regular, allowInLowPower: false, in: Circle())
-                        .accessibilityLabel("Add")
-                }
-                HStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 19) {
+                Text("Library").elsepinTitle(.largeTitle)
+                HStack(spacing: 0) {
                     ForEach(["Favorites", "Pins", "Routes", "Areas"], id: \.self) { label in
-                        let selected = label == "Favorites"
-                        Text(label)
-                            .font(.subheadline.weight(selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? ElsepinPalette.color(.accent, style: style) : ElsepinPalette.color(.muted, style: style))
-                            .frame(maxWidth: .infinity, minHeight: 35)
-                            .background {
-                                if selected {
-                                    Capsule().fill(ElsepinPalette.color(.accent, style: style).opacity(0.13))
+                        Button { category = label } label: {
+                            Text(label)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(category == label ? accent : Color.primary)
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .contentShape(Rectangle())
+                                .background {
+                                    if category == label {
+                                        Capsule().fill(Color.black.opacity(0.36))
+                                            .matchedGeometryEffect(id: "current", in: selection)
+                                    }
                                 }
-                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(category == label ? .isSelected : [])
+                        .accessibilityIdentifier("concept.category." + label)
                     }
                 }
+                .padding(3)
+                .background(.regularMaterial, in: Capsule())
+                .animation(reduceMotion ? nil : .spring(duration: 0.28, bounce: 0), value: category)
                 VStack(spacing: 0) {
-                    ForEach(rows) { row in
+                    ForEach(visibleRows) { row in
                         HStack(spacing: 12) {
-                            Image(systemName: row.icon)
+                            Image(systemName: row.symbol)
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(row.color)
                                 .frame(width: 29, height: 29)
-                                .background(row.color.gradient, in: Circle())
+                                .background(row.color.opacity(0.19), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(row.name).elsepinTitle(.body, fallbackWeight: .semibold)
                                 Text(row.detail).elsepinSupportingText(.subheadline)
@@ -826,18 +849,28 @@ struct NativeFavoritesConcept: View {
                             Spacer(minLength: 8)
                             Image(systemName: "ellipsis")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(ElsepinPalette.color(.accent, style: style))
+                                .foregroundStyle(accent)
                                 .frame(width: 34, height: 44)
                                 .accessibilityLabel("More actions for " + row.name)
                         }
                         .padding(.leading, 16).padding(.trailing, 8)
-                        .frame(minHeight: 69)
-                        if row.id != rows.last?.id { Divider().padding(.leading, 57) }
+                        .frame(minHeight: 66)
+                        if row.id != visibleRows.last?.id { Divider().padding(.leading, 57) }
                     }
                 }
-                .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+                .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 17, style: .continuous))
             }
-            .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 12)
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 12)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Image(systemName: "plus")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(accent)
+                .frame(width: 48, height: 48)
+                .elsepinGlass(.interactive, allowInLowPower: false, in: Circle())
+                .padding(.trailing, 20).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel("Add to Library")
         }
         .background { ElsepinCanvas() }
     }
