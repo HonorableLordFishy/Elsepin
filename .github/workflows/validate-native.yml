@@ -1,11 +1,12 @@
 name: Validate Elsepin (no IPA)
+run-name: Validate Elsepin · ${{ inputs.ui_focus || 'all' }}
 on:
   workflow_dispatch:
     inputs:
       ui_focus:
         description: Run all validation, or a focused simulator recheck
         type: choice
-        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, route-card, single]
+        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
         default: all
       ui_test:
         description: For single, use Class/testMethod from Validation/UITests
@@ -106,7 +107,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Portable Swift regressions
-        if: inputs.ui_focus != 'build-117' || !inputs.validate_device
+        if: '!inputs.validate_device'
         run: swift test
       - name: Prepare isolated simulator project
         env:
@@ -180,6 +181,10 @@ jobs:
                 test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
               done
             fi
+          elif [[ "$UI_FOCUS" == phone-regression ]]; then
+            for method in testSolidAndGlassChangeRenderedMapControlPreview testDemoActiveTurnInDarkAppearance testScaleAtReportedZoomLevels testComparisonCardsRemainReadableAtAccessibilityTextSize; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+            done
           elif [[ "$UI_FOCUS" == phone-settings ]]; then
             for method in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation testMinimizeSwitchComesBeforePresetAndAppearanceCardOpensAtOuterEdge testSolidAndGlassChangeRenderedMapControlPreview testUsualSpeedsApplyToNewRoutesAndPersist; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
@@ -318,10 +323,14 @@ jobs:
         if: always()
         timeout-minutes: 4
         shell: bash
+        env:
+          COLLECT_SCALE: ${{ inputs.ui_focus == 'phone-regression' || (inputs.ui_focus == 'single' && inputs.ui_test == 'ElsepinFlowUITests/testScaleAtReportedZoomLevels') }}
         run: |
           if test -f .build/simulator-evidence/UI.xcresult/Info.plist; then
             xcrun xcresulttool export attachments --path .build/simulator-evidence/UI.xcresult --output-path .build/simulator-evidence/attachments
-            python3 scripts/export_map_zoom_evidence.py .build/simulator-evidence/attachments .build/map-zoom-evidence --layout
+            export_options=()
+            if [[ "$COLLECT_SCALE" == true ]]; then export_options+=(--layout); fi
+            python3 scripts/export_map_zoom_evidence.py .build/simulator-evidence/attachments .build/map-zoom-evidence "${export_options[@]}"
             xcrun xcresulttool get test-results summary --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/summary.json
             xcrun xcresulttool get object --legacy --format json --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/result-detail.json
           fi
