@@ -247,8 +247,10 @@ enum ValidationFixture {
             }
         }
         if ProcessInfo.processInfo.arguments.contains("--retained-library-item") {
+            // Restoring a pin requires a coordinate that the saved fixtures do not occupy.
+            let deletedPoint = points[2]
             guard RecentlyDeletedStore.shared.keep(.place(BackupPlace(name: "Old pin",
-                latitude: points[1].latitude, longitude: points[1].longitude))) != nil else {
+                latitude: deletedPoint.latitude, longitude: deletedPoint.longitude))) != nil else {
                 preconditionFailure("Could not seed a deleted place for the Library navigation journey")
             }
         }
