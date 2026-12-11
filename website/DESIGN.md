@@ -121,7 +121,7 @@ components:
 
 Two iPhone screens sit on black over subdued map linework. The main action uses Bloom pink, and the approved Prism artwork identifies Elsepin. Sora headlines give the website a geometric, open character while Manrope carries readable instructions and compact controls. The direction is taken from `DIRECTION.md`, not from a catalog seed or an inferred standing preference.
 
-This system belongs only to `website/`: its homepage, guide, privacy page, credits, and error page. It does not replace the repository's native design system. The hero and gallery use documented native simulator captures. The appearance studio is a web illustration with eight source-derived themes, thirteen approved icons and rounded preview typography. Bloom, glass, and Prism Jumpgate are the illustrated defaults. The website itself remains dark independently of the illustrated device setting.
+This system belongs only to `website/`: its homepage, guide, privacy page, credits, and error page. It does not replace the repository's native design system. The hero and gallery use documented native simulator captures. The appearance studio is a web illustration with eight source-derived themes, thirteen approved icons and rounded preview typography. Afterhours, glass, and Prism Jumpgate are the illustrated defaults. The website itself remains dark independently of the illustrated device setting.
 
 **Key Characteristics:**
 
@@ -218,7 +218,7 @@ The wide header combines the approved app icon, lowercase wordmark, section link
 
 ### Native captures and illustrated phone
 
-The hero opens a prepared route. The gallery shows the route map, planner, active trip and Library in individually expandable photos. Each closes in place with its own control or Escape.
+The hero opens a prepared route. The gallery shows the route map, planner, Favorites, and active trip in individually expandable photos. Each closes in place with its own control or Escape.
 
 The illustrated phone has working Map, Library and Settings tabs. Three sample pins update the current place card. The studio announces selection changes and shares the chosen icon with site branding.
 
