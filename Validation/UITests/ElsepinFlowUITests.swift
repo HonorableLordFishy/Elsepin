@@ -2094,20 +2094,14 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(countdown.waitForExistence(timeout: 2))
         captureLayout("lock-countdown", app.screenshot())
         assertLockedInstallation()
-        func assertLoop(_ expected: String) {
-            let title = app.staticTexts["welcome.lock.title"]
-            let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", expected), object: title)
-            XCTAssertEqual(XCTWaiter.wait(for: [playing], timeout: 8), .completed)
-        }
-        assertLoop("true:-1:1:0")
-        captureLayout("lock-playing", app.screenshot())
+        captureLayout("locked-installation", app.screenshot())
         XCUIDevice.shared.press(.home)
         app.activate()
-        assertLoop("true:-1:2:1")
+        assertLockedInstallation()
         app.terminate()
         launch("first-launch", narrow: false, guidedCapture: true)
         assertLockedInstallation()
-        assertLoop("true:-1:1:0")
+        XCTAssertFalse(app.staticTexts["welcome.lock.countdown"].exists)
     }
 
     func testFirstQuizDelaysContinueForThreeSeconds() {
@@ -2160,7 +2154,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let title = app.staticTexts["welcome.lock.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.label, "NO")
-        XCTAssertEqual(app.staticTexts["welcome.lock.reason"].label, "Like the audio says, don’t be an idiot!")
+        XCTAssertEqual(app.staticTexts["welcome.lock.reason"].label, "Elsepin does not support cheating.")
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         for id in ["welcome.back", "welcome.continue", "welcome.open", "welcome.begin"] {
             XCTAssertFalse(app.buttons[id].exists)

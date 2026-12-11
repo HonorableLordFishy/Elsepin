@@ -1,4 +1,3 @@
-import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -26,7 +25,7 @@ private enum WelcomeGoal: String, CaseIterable {
 
 @MainActor
 final class WelcomeUseRestriction: ObservableObject {
-    static let reason = "Like the audio says, don’t be an idiot!"
+    static let reason = "Elsepin does not support cheating."
 
     // This is the main app's own sandbox, outside its app group and preferences.
     private static let markerDirectory = URL.applicationSupportDirectory
@@ -35,14 +34,6 @@ final class WelcomeUseRestriction: ObservableObject {
     static var hasPersistedLock: Bool { FileManager.default.fileExists(atPath: marker.path) }
     @Published private(set) var isLocked = WelcomeUseRestriction.hasPersistedLock
     @Published private(set) var secondsRemaining: Int?
-    private var player: AVAudioPlayer?
-    #if ELSEPIN_UI_TESTING
-    @Published private(set) var playbackStarts = 0
-    private(set) var playbackStops = 0
-    var playbackEvidence: String {
-        "\(player?.isPlaying == true):\(player?.numberOfLoops ?? 0):\(playbackStarts):\(playbackStops)"
-    }
-    #endif
 
     func lock() {
         guard !isLocked else { return }
@@ -70,31 +61,6 @@ final class WelcomeUseRestriction: ObservableObject {
             catch { return }
             secondsRemaining = seconds == 0 ? nil : seconds - 1
         }
-        guard !Task.isCancelled, player?.isPlaying != true,
-              let data = NSDataAsset(name: "WelcomeLockMessage")?.data else { return }
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.ambient)
-            let message = try AVAudioPlayer(data: data)
-            message.numberOfLoops = -1
-            if message.play() {
-                player = message
-                #if ELSEPIN_UI_TESTING
-                playbackStarts += 1
-                #endif
-            }
-        } catch {
-            DeveloperLogStore.shared.record("welcome_audio_unavailable", [:])
-        }
-    }
-
-    func stopAudio() {
-        guard let player else { return }
-        player.stop()
-        self.player = nil
-        #if ELSEPIN_UI_TESTING
-        playbackStops += 1
-        #endif
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     #if ELSEPIN_UI_TESTING
@@ -120,10 +86,7 @@ struct WelcomeUseLockedView: View {
                         .monospacedDigit()
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier(restriction.secondsRemaining == nil ? "welcome.lock.title" : "welcome.lock.countdown")
-                        #if ELSEPIN_UI_TESTING
-                        .accessibilityValue(restriction.playbackEvidence)
-                        #endif
-                    Text(restriction.secondsRemaining == nil ? WelcomeUseRestriction.reason : "Adjust your volume to hear the instructions.")
+                    Text(WelcomeUseRestriction.reason)
                         .font(.title3)
                         .multilineTextAlignment(.center)
                         .accessibilityIdentifier("welcome.lock.reason")
@@ -140,9 +103,7 @@ struct WelcomeUseLockedView: View {
         .statusBarHidden()
         .task(id: phase) {
             if phase == .active { await restriction.presentLock() }
-            else { restriction.stopAudio() }
         }
-        .onDisappear { restriction.stopAudio() }
     }
 }
 
