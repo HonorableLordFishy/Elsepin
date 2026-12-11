@@ -166,6 +166,56 @@ final class SessionLifetimeTests: XCTestCase {
         XCTAssertTrue(lifetime.previousLocationMayRemain)
     }
 
+    func testDefaultsObserversCanReadTheCommandGateDuringEvidenceWrites() {
+        let defaults = ObservedSessionDefaults(suiteName: suite)!
+        let lifetime = SessionLifetime(defaults: defaults)
+        let gateRead = DispatchSemaphore(value: 0)
+        var mutations: [String] = []
+        defaults.beforeMutation = { key, _ in
+            mutations.append(key)
+            DispatchQueue.global().async {
+                _ = lifetime.stopPending
+                gateRead.signal()
+            }
+            XCTAssertEqual(gateRead.wait(timeout: .now() + 2), .success)
+        }
+
+        XCTAssertTrue(lifetime.locationMayRemain())
+        lifetime.requestStop()
+        _ = lifetime.beginWrites()
+        lifetime.locationCleared()
+
+        XCTAssertEqual(mutations, [
+            "locus.unfinishedSession", "elsepin.explicitStopPending",
+            "elsepin.explicitStopPending", "locus.unfinishedSession"
+        ])
+    }
+
+    func testDelayedDefaultsWriteCannotRestoreEvidenceAfterClear() {
+        let defaults = ObservedSessionDefaults(suiteName: suite)!
+        let lifetime = SessionLifetime(defaults: defaults)
+        let publishing = DispatchSemaphore(value: 0)
+        let finish = DispatchSemaphore(value: 0)
+        defaults.beforeMutation = { key, value in
+            guard key == "locus.unfinishedSession", value == true else { return }
+            publishing.signal()
+            XCTAssertEqual(finish.wait(timeout: .now() + 2), .success)
+        }
+
+        let written = expectation(description: "route worker rewrites any stale preference")
+        DispatchQueue.global().async {
+            XCTAssertTrue(lifetime.locationMayRemain())
+            written.fulfill()
+        }
+        XCTAssertEqual(publishing.wait(timeout: .now() + 2), .success)
+        lifetime.locationCleared()
+        finish.signal()
+        wait(for: [written], timeout: 2)
+
+        XCTAssertFalse(lifetime.previousLocationMayRemain)
+        XCTAssertFalse(SessionLifetime(defaults: defaults).previousLocationMayRemain)
+    }
+
     func testCommandQueuedBeforeShutdownCannotStartAfterGateCloses() {
         let lifetime = SessionLifetime(defaults: defaults)
         let queue = DispatchQueue(label: "session-lifetime-test")
@@ -178,5 +228,19 @@ final class SessionLifetimeTests: XCTestCase {
         XCTAssertTrue(lifetime.beginTermination())
         queue.resume()
         wait(for: [finished], timeout: 2)
+    }
+}
+
+private final class ObservedSessionDefaults: UserDefaults, @unchecked Sendable {
+    var beforeMutation: ((String, Bool?) -> Void)?
+
+    override func set(_ value: Bool, forKey defaultName: String) {
+        beforeMutation?(defaultName, value)
+        super.set(value, forKey: defaultName)
+    }
+
+    override func removeObject(forKey defaultName: String) {
+        beforeMutation?(defaultName, nil)
+        super.removeObject(forKey: defaultName)
     }
 }

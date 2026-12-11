@@ -3930,14 +3930,25 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     private func answerWelcomeQuestions(goal: String, priority: String) {
+        let next = app.buttons["welcome.continue"]
+        func choose(_ identifier: String) {
+            let row = app.buttons[identifier]
+            let page = app.scrollViews.firstMatch
+            for _ in 0..<5 {
+                if row.isHittable && row.frame.midY < next.frame.minY { break }
+                page.swipeUp()
+            }
+            row.tap()
+            XCTAssertTrue(row.isSelected)
+            XCTAssertTrue(next.isEnabled)
+            next.tap()
+        }
         assertWelcomePage("intro")
         app.buttons["welcome.begin"].tap()
         assertWelcomePage("goal")
-        revealWelcomeElement(app.buttons["welcome.goal." + goal]).tap()
-        app.buttons["welcome.continue"].tap()
+        choose("welcome.goal." + goal)
         assertWelcomePage("priority")
-        revealWelcomeElement(app.buttons["welcome.priority." + priority]).tap()
-        app.buttons["welcome.continue"].tap()
+        choose("welcome.priority." + priority)
         assertWelcomePage("comparison")
     }
 
@@ -4580,7 +4591,13 @@ extension ElsepinFlowUITests {
         let glass = materials.buttons["Liquid Glass"]
         frosted.tap()
         XCTAssertTrue(frosted.isSelected)
+        app.tabBars.buttons["Map"].tap()
+        XCTAssertTrue(app.buttons["map.follow"].waitForExistence(timeout: 10))
+        captureLayout("home-map-frosted", app.screenshot())
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 5))
         glass.tap()
+        XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 5))
         XCTAssertTrue(glass.isSelected)
         XCTAssertFalse(frosted.isSelected)
         capturePinVisibilitySettingsIfVisible()

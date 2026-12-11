@@ -312,19 +312,26 @@ private struct ElsepinTabBarSurface: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
-    @ViewBuilder func body(content: Content) -> some View {
+    func body(content: Content) -> some View {
+        // Keep each tab's navigation stack mounted while its bar changes material.
+        content.background {
+            tabBarAppearance.allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var tabBarAppearance: some View {
         if reduceTransparency || contrast == .increased {
-            content
+            Color.clear
                 .toolbarBackground(ElsepinPalette.color(.surface, style: visualStyle), for: .tabBar)
                 .toolbarBackground(.visible, for: .tabBar)
         } else if !preferences.glassPanel {
-            content
+            Color.clear
                 .toolbarBackground(.regularMaterial, for: .tabBar)
                 .toolbarBackground(.visible, for: .tabBar)
         } else if #available(iOS 26.0, *) {
-            content
+            Color.clear
         } else {
-            content
+            Color.clear
                 .toolbarBackground(.bar, for: .tabBar)
                 .toolbarBackground(.automatic, for: .tabBar)
         }

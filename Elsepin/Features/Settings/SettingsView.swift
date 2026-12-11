@@ -152,6 +152,8 @@ struct SettingsView: View {
                 }
                 .padding(20)
                 .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(ElsepinActionStyle(kind: .row))
             .accessibilityLabel("Appearance")
