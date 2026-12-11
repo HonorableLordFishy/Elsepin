@@ -776,14 +776,12 @@ struct NativeFavoritesConcept: View {
         var id: String { name }
     }
     private let rows = [
-        Place(name: "Crystal Cove", detail: "Beach · Newport Coast", icon: "beach.umbrella.fill", color: .teal),
-        Place(name: "Coast Highway", detail: "Driving route · 12.4 mi", icon: "car.fill", color: .indigo),
+        Place(name: "Crystal Cove", detail: "Pin · Laguna Beach", icon: "beach.umbrella.fill", color: .teal),
+        Place(name: "Coast Highway", detail: "Driving route · 8.4 mi", icon: "car.fill", color: .indigo),
         Place(name: "Back Bay", detail: "Named area · Newport Beach", icon: "square.dashed", color: .green),
-        Place(name: "Lido Marina", detail: "Marina · Newport Beach", icon: "sailboat.fill", color: .blue),
-        Place(name: "Balboa Pier", detail: "Pier · Balboa Peninsula", icon: "mappin", color: .purple),
-        Place(name: "Cliff Drive Walk", detail: "Walking route · 1.8 mi", icon: "figure.walk", color: .orange),
-        Place(name: "Little Corona", detail: "Beach · Corona del Mar", icon: "water.waves", color: .cyan),
-        Place(name: "Heisler Park", detail: "Park · Laguna Beach", icon: "leaf.fill", color: .green)
+        Place(name: "Lido Marina", detail: "Pin · Newport Beach", icon: "sailboat.fill", color: .blue),
+        Place(name: "Balboa Pier", detail: "Pin · Balboa Peninsula", icon: "mappin", color: .purple),
+        Place(name: "Harbor Walk", detail: "Walking route · 1.2 mi", icon: "figure.walk", color: .orange)
     ]
 
     var body: some View {
