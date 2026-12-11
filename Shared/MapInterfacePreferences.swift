@@ -119,7 +119,10 @@ struct MapInterfacePreferences: Codable, Equatable {
     /// The single rule used by the map: the view mode, the saved preset and the
     /// current route context all agree before a control appears.
     func shows(_ control: OptionalMapControl, context: MapInterfaceContext, vpnShortcut: Bool) -> Bool {
-        mode.permits(control) && shows(control) && context.permits(control, vpnShortcut: vpnShortcut)
+        guard mode.permits(control), context.permits(control, vpnShortcut: vpnShortcut) else { return false }
+        // Simple always shows its four controls. It does not inherit a hidden
+        // Advanced preset, and it never rewrites the saved preset or Minimize UI.
+        return isSimple || shows(control)
     }
     mutating func addPreset(named name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
