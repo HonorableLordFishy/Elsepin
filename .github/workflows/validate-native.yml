@@ -6,7 +6,7 @@ on:
       ui_focus:
         description: Run all validation, or a focused simulator recheck
         type: choice
-        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
+        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, route-baseline-118, single]
         default: all
       ui_test:
         description: For single, use Class/testMethod from Validation/UITests
@@ -45,6 +45,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: e30de4e042bb1dcf36282fe706cc47ed0ab7a00a
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -61,6 +63,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: e30de4e042bb1dcf36282fe706cc47ed0ab7a00a
       - name: Toolchain and native dependencies
         run: |
           xcodebuild -version
@@ -106,6 +110,8 @@ jobs:
     timeout-minutes: ${{ matrix.suite == 'focused' && 55 || 90 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: e30de4e042bb1dcf36282fe706cc47ed0ab7a00a
       - name: Portable Swift regressions
         if: '!inputs.validate_device'
         run: swift test
@@ -200,6 +206,10 @@ jobs:
           elif [[ "$UI_FOCUS" == build-117 ]]; then
             for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testComparisonCardsRemainReadableAtAccessibilityTextSize testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation testFirstLaunchCanDeferSetupAndSaveASearchedPin testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance testLibraryFoldersAndCategorySelection testPanelShortcutsReorderAndRemoveWithoutPersistentDeleteButtons testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+            done
+          elif [[ "$UI_FOCUS" == route-baseline-118 ]]; then
+            for method in testPausedJumpWaitsForAcknowledgementAndKeepsDetailZoom testBackwardJumpRefreshesChangedLeadAndRevealsEarlierPoint testTightTurnFixtureRecordsLowerSpeedReference; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinRouteSeekUITests/$method")
             done
           elif [[ "$UI_FOCUS" == route-card ]]; then
             for method in testMovingPauseResumeAndStop testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls; do
