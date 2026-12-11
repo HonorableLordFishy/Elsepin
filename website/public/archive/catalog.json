@@ -895,7 +895,7 @@
   {
    "title": "Welcome flow and package update",
    "version": "2.6.1",
-   "release": "Development build",
+   "release": "Verified test package",
    "notes": [
     "Updated the bundled onboarding audio resource and aligned the app and extension build numbers for packaging."
    ],
@@ -4791,7 +4791,7 @@
   {
    "title": "Files, address cards and cellular Stop",
    "version": "2.6.1",
-   "release": "Development build",
+   "release": "Verified test package",
    "notes": [
     "Preserved track names through GPX review and kept long addresses readable.",
     "Added cellular Stop confirmation and introduced simulated traffic lights."
