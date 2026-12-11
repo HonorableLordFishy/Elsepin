@@ -2668,7 +2668,7 @@ final class ElsepinFlowUITests: XCTestCase {
         revealLayoutElement(app.buttons["map.icon.car"]).tap()
         XCTAssertTrue(app.navigationBars["Location marker"].exists)
         let preview = app.descendants(matching: .any)["map.iconPreview"].firstMatch
-        XCTAssertTrue(preview.label.contains("Car"))
+        XCTAssertTrue(revealLayoutElement(preview, towardTop: true).label.contains("Car"))
         closeMarkerUsagePicker()
 
         app.buttons["Map options"].tap()

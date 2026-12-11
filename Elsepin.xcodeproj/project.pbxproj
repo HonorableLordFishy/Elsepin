@@ -294,6 +294,7 @@
 		E945F9E81D799DD50E21B8C6 /* MapViewportSafety.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C0D3C948D711997BD9ED8D /* MapViewportSafety.swift */; };
 		E97286CE8CE341987F6DAE3F /* ReliabilityRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80F71E784C4719EAB27FD8A6 /* ReliabilityRun.swift */; };
 		E9C623102D808E42630CD3A1 /* ShiftIcon-TitaniumJumpgate-Default.png in Resources */ = {isa = PBXBuildFile; fileRef = 6A09FA5A3A1C03592CAA97CB /* ShiftIcon-TitaniumJumpgate-Default.png */; };
+		EA587C4277256024EBBC6153 /* Elsepin audio file rejection.mp3 in Resources */ = {isa = PBXBuildFile; fileRef = 92208C1F8A896A232096C77C /* Elsepin audio file rejection.mp3 */; };
 		EB171CF45161147EBFFC46FD /* DrawnPathEdit.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAD7B0E27628435D96F697F1 /* DrawnPathEdit.swift */; };
 		EB23F8B892D43AF5DE92137D /* ShiftIcon-Glacier-Dark.png in Resources */ = {isa = PBXBuildFile; fileRef = 91215A8A4B88905B3E8F3462 /* ShiftIcon-Glacier-Dark.png */; };
 		EBF033B07CDB0A265A09684B /* JourneyCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF72EE65679066E91167C428 /* JourneyCard.swift */; };
@@ -305,6 +306,7 @@
 		F19BCF195CEAD146BDBD2889 /* RouteContinuation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C38DA74804B7376034C831DE /* RouteContinuation.swift */; };
 		F3C25A474C7E803BA7B1F384 /* DevModeController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 839A6DF887F3D7561E7EFAD9 /* DevModeController.swift */; };
 		F3F8211038477C83453C3D8D /* DisplayEnergyPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AEE1A2F364B5B02465086B4 /* DisplayEnergyPolicy.swift */; };
+		F48FCE9A45FB77BA493DEB3C /* MarkerAppearanceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F06C90D6F1BB75635AA293 /* MarkerAppearanceSettings.swift */; };
 		F4B5EA97368DA2732AAC837A /* PinLocationLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1EEAAC737A1AB69383A758 /* PinLocationLookup.swift */; };
 		F5D159980182700404303707 /* MapPanProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F299ABE121EE9E434FD444A /* MapPanProjection.swift */; };
 		FA6A363A40119AF03C46EFE4 /* SessionTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE00353300D8B659C098668E /* SessionTimelineView.swift */; };
@@ -438,6 +440,7 @@
 		6FE082877FBF0E4D951FA300 /* TripRecoveryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripRecoveryStore.swift; sourceTree = "<group>"; };
 		712C3C0DF03EAD87F1D475FA /* SavedPinMapViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPinMapViewport.swift; sourceTree = "<group>"; };
 		7195F31ACD57E4E720B3EF19 /* SpeedUnit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeedUnit.swift; sourceTree = "<group>"; };
+		71F06C90D6F1BB75635AA293 /* MarkerAppearanceSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkerAppearanceSettings.swift; sourceTree = "<group>"; };
 		734DE0D75B273500647512AF /* ActivityPresentationViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityPresentationViews.swift; sourceTree = "<group>"; };
 		73DFEF0B8D1F9AA700234F5B /* TripResumePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripResumePolicy.swift; sourceTree = "<group>"; };
 		73F7FE433588CD0398A4334B /* RouteMapGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteMapGeometry.swift; sourceTree = "<group>"; };
@@ -469,6 +472,7 @@
 		914E1648D1EBCF779A3F021C /* RouteEditing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteEditing.swift; sourceTree = "<group>"; };
 		9158E288CD84D6B842948B65 /* AppearancePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePolicy.swift; sourceTree = "<group>"; };
 		91E4D4FC5F886CCE1359003A /* ElsepinApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElsepinApp.swift; sourceTree = "<group>"; };
+		92208C1F8A896A232096C77C /* Elsepin audio file rejection.mp3 */ = {isa = PBXFileReference; lastKnownFileType = audio.mp3; path = "Elsepin audio file rejection.mp3"; sourceTree = "<group>"; };
 		93E90BDAEE0A54E1FF1C11A6 /* SavedPinVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedPinVisibility.swift; sourceTree = "<group>"; };
 		9568A0E070836A2491700958 /* ShiftIcon-PrismJumpgate-Default.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "ShiftIcon-PrismJumpgate-Default.png"; sourceTree = "<group>"; };
 		95A9707726CCD10993DF7F5F /* route_index.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = route_index.h; sourceTree = "<group>"; };
@@ -660,6 +664,7 @@
 				1FD6D28F89C02102F774CECD /* HomeWidgetsSettingsView.swift */,
 				12243C9628600362182FE04B /* LibraryBackupView.swift */,
 				656DA346A822E007C417D43B /* MapInterfaceSettingsView.swift */,
+				71F06C90D6F1BB75635AA293 /* MarkerAppearanceSettings.swift */,
 				132C7749B24D25FEE6F0456E /* NamedAreasView.swift */,
 				8D0B7FBDE26299980EB72F2B /* PairOnDeviceView.swift */,
 				0D42E532FB1CFC4AEBE7E407 /* PinEditor.swift */,
@@ -954,6 +959,7 @@
 			isa = PBXGroup;
 			children = (
 				C7B5CDD9D67730B556687728 /* Assets.xcassets */,
+				92208C1F8A896A232096C77C /* Elsepin audio file rejection.mp3 */,
 				AFDAF30C477BF3B583527A50 /* Elsepin-FindMy-Cloud.zip */,
 				0C0472F3EC0262A4D67273B5 /* Elsepin-Windows-Helper.zip */,
 				37ED4BF1F6FF4881A8E97A0C /* Elsepin.entitlements */,
@@ -1054,6 +1060,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				812341B93574D9127A57E7B9 /* Assets.xcassets in Resources */,
+				EA587C4277256024EBBC6153 /* Elsepin audio file rejection.mp3 in Resources */,
 				3ECD04B342A59B9CC6CFD540 /* Elsepin-FindMy-Cloud.zip in Resources */,
 				865277D0B876921ADFB804CC /* Elsepin-Windows-Helper.zip in Resources */,
 				3FFC1F9E897A9748D6906397 /* OpenSourceNotices.txt in Resources */,
@@ -1189,6 +1196,7 @@
 				80262B2F3C5A45FDA5E91B29 /* MapPinHitArea.swift in Sources */,
 				68E4E655FC25EE58772DCD20 /* MapPinSize.swift in Sources */,
 				338516873AE8B7E8A73ACABB /* MapViewportSafety.swift in Sources */,
+				F48FCE9A45FB77BA493DEB3C /* MarkerAppearanceSettings.swift in Sources */,
 				DE0EB3A6F8A6E383DB2FA7E1 /* NamedArea.swift in Sources */,
 				C65BD9B4A8E130DAB8B05603 /* NamedAreasView.swift in Sources */,
 				E33209E57014EE552CF8B1EB /* NativeRouteTouch.swift in Sources */,
