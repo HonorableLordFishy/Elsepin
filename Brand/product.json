@@ -5,7 +5,7 @@
   "primaryIcon": "AppIconPrismJumpgate",
   "defaultTheme": "afterhours",
   "version": "2.6.1",
-  "build": 117,
+  "build": 118,
   "releaseState": "development",
   "releaseChannel": "stable",
   "compatibility": {

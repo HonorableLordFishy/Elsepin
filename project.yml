@@ -113,7 +113,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.n3mostudio.shift.activity
         PRODUCT_NAME: ElsepinActivity
         MARKETING_VERSION: "2.6.1"
-        CURRENT_PROJECT_VERSION: "117"
+        CURRENT_PROJECT_VERSION: "118"
         CODE_SIGN_ENTITLEMENTS: ElsepinActivity/ElsepinActivity.entitlements
         INFOPLIST_FILE: ElsepinActivity/Info.plist
         GENERATE_INFOPLIST_FILE: false
