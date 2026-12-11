@@ -5,7 +5,7 @@ on:
       ui_focus:
         description: Run all validation, or a focused simulator recheck
         type: choice
-        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, route-card, single]
+        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, route-card, single]
         default: all
       ui_test:
         description: For single, use Class/testMethod from Validation/UITests
@@ -149,6 +149,7 @@ jobs:
           UI_FOCUS: ${{ inputs.ui_focus }}
           UI_TEST: ${{ inputs.ui_test }}
           SIMULATOR_SUITE: ${{ matrix.suite }}
+          TEST_RUNNER_ELSEPIN_REAL_UNINSTALL: ${{ inputs.ui_focus == 'phone-legal' && '1' || '' }}
         run: |
           set -o pipefail
           test_selection=()
@@ -179,6 +180,18 @@ jobs:
                 test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
               done
             fi
+          elif [[ "$UI_FOCUS" == phone-settings ]]; then
+            for method in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation testMinimizeSwitchComesBeforePresetAndAppearanceCardOpensAtOuterEdge testSolidAndGlassChangeRenderedMapControlPreview testUsualSpeedsApplyToNewRoutesAndPersist; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+            done
+          elif [[ "$UI_FOCUS" == phone-trips ]]; then
+            for method in testSearchSubmitFailureAndRetry testSearchDismissalAndForegroundInterruption testSavedRouteStartsFromPreviewAndReconnectsPaused testMovingPauseResumeAndStop testMovementSpeedResetRestoresModeDefault; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+            done
+          elif [[ "$UI_FOCUS" == phone-legal ]]; then
+            for method in testLegalRowsOpenSafariAndReturnToWelcome testRecordLockForSystemUninstall; do
+              test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+            done
           elif [[ "$UI_FOCUS" == build-117 ]]; then
             for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testComparisonCardsRemainReadableAtAccessibilityTextSize testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation testFirstLaunchCanDeferSetupAndSaveASearchedPin testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance testLibraryFoldersAndCategorySelection testPanelShortcutsReorderAndRemoveWithoutPersistentDeleteButtons testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
@@ -280,6 +293,27 @@ jobs:
             -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
             "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building \
             2>&1 | tee .build/simulator-evidence/ui-tests.log | xcbeautify
+      - name: Uninstall the locked app and check the fresh welcome screen
+        if: inputs.ui_focus == 'phone-legal'
+        shell: bash
+        env:
+          TEST_RUNNER_ELSEPIN_REAL_UNINSTALL: '1'
+        run: |
+          set -euo pipefail
+          bundle=com.n3mostudio.elsepin.validation
+          container=$(xcrun simctl get_app_container "$VALIDATION_SIMULATOR" "$bundle" data)
+          marker="Library/Application Support/WelcomeUseRestriction/locked"
+          test -f "$container/$marker"
+          installed_path=$(xcrun simctl get_app_container "$VALIDATION_SIMULATOR" "$bundle" app)
+          xcrun simctl uninstall "$VALIDATION_SIMULATOR" "$bundle"
+          app_path=".build/simulator-validation/Build/Products/Debug-iphonesimulator/$(basename "$installed_path")"
+          xcrun simctl install "$VALIDATION_SIMULATOR" "$app_path"
+          fresh_container=$(xcrun simctl get_app_container "$VALIDATION_SIMULATOR" "$bundle" data)
+          test ! -f "$fresh_container/$marker"
+          xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Debug \
+            -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" -derivedDataPath .build/simulator-validation \
+            -parallel-testing-enabled NO -test-timeouts-enabled YES -only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testFreshSystemInstallationOpensWelcome \
+            CODE_SIGNING_ALLOWED=NO test-without-building 2>&1 | tee .build/simulator-evidence/reinstall-check.log | xcbeautify
       - name: Export screenshots and test results
         if: always()
         timeout-minutes: 4
@@ -287,7 +321,7 @@ jobs:
         run: |
           if test -f .build/simulator-evidence/UI.xcresult/Info.plist; then
             xcrun xcresulttool export attachments --path .build/simulator-evidence/UI.xcresult --output-path .build/simulator-evidence/attachments
-            python3 scripts/export_map_zoom_evidence.py .build/simulator-evidence/attachments .build/map-zoom-evidence
+            python3 scripts/export_map_zoom_evidence.py .build/simulator-evidence/attachments .build/map-zoom-evidence --layout
             xcrun xcresulttool get test-results summary --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/summary.json
             xcrun xcresulttool get object --legacy --format json --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/result-detail.json
           fi

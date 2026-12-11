@@ -46,6 +46,9 @@ LAYOUT = {
     "ElsepinFlowUITests/testRestorePreviousPathAfterReopeningKeepsNewSpeed": {
         "route-planner-after-path-restore", "route-leg-recalculated-drive", "route-leg-restored-walk",
     },
+    "ElsepinFlowUITests/testScaleAtReportedZoomLevels": {
+        "scale-100-ft", "scale-100-ft-detail", "scale-2-mi", "scale-2-mi-detail",
+    },
     "ElsepinFlowUITests/testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated": {
         "moving-route-close", "moving-route-wide",
     },

@@ -1123,6 +1123,22 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Plan a route"].waitForExistence(timeout: 5))
     }
 
+    func testScaleAtReportedZoomLevels() {
+        launch("map-pins", narrow: false)
+        let legend = app.descendants(matching: .any)["map.distanceLegend"].firstMatch
+        XCTAssertTrue(legend.waitForExistence(timeout: 15))
+
+        for (camera, label, name) in [("feet", "100 ft", "scale-100-ft"), ("miles", "2 mi", "scale-2-mi")] {
+            let control = app.buttons["validation.pin." + camera]
+            XCTAssertTrue(control.waitForExistence(timeout: 5))
+            control.tap()
+            let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", label), object: legend)
+            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 12), .completed, "Map scale reads \(String(describing: legend.value))")
+            captureLayout(name, app.screenshot())
+            captureLayout(name + "-detail", legend.screenshot())
+        }
+    }
+
     func testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated() {
         launch("map-pins", narrow: false)
         reachable("session.pause"); reachable("session.stop")
@@ -2043,6 +2059,49 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(revealWelcomeElement(comparisonElement("vanish")).label.hasPrefix("Vanish Mobile"))
         XCTAssertTrue(revealWelcomeElement(comparisonElement("ghost")).label.hasPrefix("Ghost Me"))
         openMapFromComparison()
+    }
+
+    func testLegalRowsOpenSafariAndReturnToWelcome() {
+        launch("first-launch", narrow: false, guidedCapture: true)
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for (page, rows) in [("privacy", ["website", "documentation"]), ("terms", ["website"])] {
+            app.buttons["welcome." + page].tap()
+            let heading = app.staticTexts["welcome.legal." + page]
+            XCTAssertTrue(heading.waitForExistence(timeout: 8))
+            for row in rows {
+                let link = app.descendants(matching: .any)["welcome.legal." + page + "." + row].firstMatch
+                revealWelcomeElement(link).tap()
+                if !safari.wait(for: .runningForeground, timeout: 5) {
+                    let open = springboard.alerts.buttons["Open"].firstMatch
+                    if open.exists { open.tap() }
+                }
+                XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15), link.identifier)
+                app.activate()
+                XCTAssertTrue(heading.waitForExistence(timeout: 8))
+            }
+            app.buttons["welcome.legal.done"].tap()
+        }
+        assertWelcomePage("intro")
+    }
+
+    func testRecordLockForSystemUninstall() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["ELSEPIN_REAL_UNINSTALL"] == "1")
+        launch("first-launch", narrow: false, guidedCapture: true)
+        app.buttons["welcome.begin"].tap()
+        revealWelcomeElement(app.buttons["welcome.goal.cheating"]).tap()
+        assertLockedInstallation()
+        app.terminate()
+        launch("first-launch", narrow: false, guidedCapture: true)
+        assertLockedInstallation()
+    }
+
+    func testFreshSystemInstallationOpensWelcome() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["ELSEPIN_REAL_UNINSTALL"] == "1")
+        launch("first-launch", narrow: false, guidedCapture: true)
+        assertWelcomePage("intro")
+        app.buttons["welcome.begin"].tap()
+        assertWelcomePage("goal")
     }
 
     func testFourthWelcomeAnswerLocksAcrossRelaunchUntilFreshInstallation() {
