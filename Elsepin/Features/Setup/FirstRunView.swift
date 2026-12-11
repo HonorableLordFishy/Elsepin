@@ -25,7 +25,7 @@ private enum WelcomeGoal: String, CaseIterable {
 
 @MainActor
 final class WelcomeUseRestriction: ObservableObject {
-    static let reason = "Elsepin doesn’t support cheating in relationships."
+    static let reason = "Elsepin does not support cheating."
 
     // This is the main app's own sandbox, outside its app group and preferences.
     private static let markerDirectory = URL.applicationSupportDirectory

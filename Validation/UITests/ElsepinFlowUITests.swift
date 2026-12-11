@@ -2130,7 +2130,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let title = app.staticTexts["welcome.lock.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         XCTAssertEqual(title.label, "NO")
-        XCTAssertEqual(app.staticTexts["welcome.lock.reason"].label, "Elsepin doesn’t support cheating in relationships.")
+        XCTAssertEqual(app.staticTexts["welcome.lock.reason"].label, "Elsepin does not support cheating.")
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         for id in ["welcome.back", "welcome.continue", "welcome.open", "welcome.begin"] {
             XCTAssertFalse(app.buttons[id].exists)
