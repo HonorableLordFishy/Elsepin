@@ -105,17 +105,36 @@ struct LibraryBackupView: View {
                 }
                 .disabled(inputUnavailable || !library.isCurrentWorkspace)
                 .accessibilityIdentifier("backup.export")
-                // Anchor the confirmation to this row. On regular-width
-                // presentations the popover arrow follows the row through
-                // scrolling and rotation; compact iPhones keep the native sheet.
-                .loggedConfirmationDialog("Export this backup?", isPresented: $confirmExport, titleVisibility: .visible) {
-                    Button("Export \(exportScope.title.lowercased())") {
-                        message = nil
-                        preparingExport = exportScope
+                // A custom popover keeps the question anchored to this row on
+                // iPhone and iPad. The system confirmation dialog on iOS 26
+                // exposes its action as a nested pair, so a single-match query
+                // found two buttons, and it hides Cancel in the compact popover.
+                .popover(isPresented: $confirmExport, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Export this backup?").font(.headline)
+                        Text("Anyone with this file can read the settings and places you include. Pairing files and helper keys stay private.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Button {
+                            confirmExport = false
+                            message = nil
+                            preparingExport = exportScope
+                        } label: {
+                            Text("Export \(exportScope.title.lowercased())")
+                                .font(.body.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent).tint(ElsepinTheme.accent)
+                        .accessibilityIdentifier("backup.export.confirm")
+                        Button("Cancel", role: .cancel) { confirmExport = false }
+                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .accessibilityIdentifier("backup.export.confirm")
-                    Button("Cancel", role: .cancel) { }
-                } message: { Text("Anyone with this file can read the settings and places you include. Pairing files and helper keys stay private.") }
+                    .padding(20)
+                    .frame(width: 300)
+                    .presentationCompactAdaptation(typeSize.isAccessibilitySize ? .sheet : .popover)
+                    .onAppear { DeveloperLogStore.shared.record("dialog_requested", ["title": "Export this backup?"]) }
+                    .onDisappear { DeveloperLogStore.shared.record("dialog_dismissed", ["title": "Export this backup?"]) }
+                }
                 if preparingExport != nil { ProgressView("Preparing backup…") }
             } header: { Text("Export a backup") }.elsepinSettingsRows()
             Section {
