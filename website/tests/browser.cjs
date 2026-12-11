@@ -133,6 +133,15 @@ async function tapInViewport(page, target) {
           ['Pick a location','Plan your route','Keep your favorites','Follow the trip']);
         for (const width of [390, 1440]) {
           await page.setViewportSize({width, height: 844});
+          const cards = page.locator('#experience .capture-photo');
+          await page.locator('.hero-photo summary').click();
+          for (const [key, index] of [['ArrowRight', 1], ['ArrowLeft', 0], ['ArrowLeft', 3], ['ArrowRight', 0]]) {
+            await page.keyboard.press(key);
+            await cards.nth(index).locator('.photo-close').waitFor();
+            assert.equal(await page.locator('.photo-viewer[open]').count(), 1);
+            assert(await cards.nth(index).locator('summary').evaluate(el => el === document.activeElement));
+          }
+          await page.keyboard.press('Escape');
           for (const viewer of await page.locator('.photo-viewer').all()) {
             const toggle = viewer.locator('summary');
             await toggle.scrollIntoViewIfNeeded();
