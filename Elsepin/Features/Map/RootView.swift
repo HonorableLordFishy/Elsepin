@@ -873,7 +873,9 @@ struct BottomControlsView: View {
     }
 
     private func journeyDetails(route: PlannedRoute, trip: JourneyProgress, status: String, remaining: String) -> some View {
-        let showsDestination = session.currentRouteInstruction != nil
+        // The destination stays visible while the route is active, even between
+        // turn instructions. The compact label keeps one line and opens details.
+        let showsDestination = session.journey != nil
         return VStack(alignment: .leading, spacing: 10) {
             let headerLayout = typeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))

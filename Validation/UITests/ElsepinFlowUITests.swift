@@ -2672,8 +2672,7 @@ final class ElsepinFlowUITests: XCTestCase {
     private func checkMapOptions(large: Bool) {
         launch("home-professional-demo", large: large)
         openMarkerSettings()
-        let usage = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Location icon")).firstMatch
-        revealLayoutElement(usage).tap()
+        XCTAssertTrue(app.segmentedControls["Location icon"].waitForExistence(timeout: 5))
         app.buttons["While moving"].tap()
         revealLayoutElement(app.buttons["map.icon.car"]).tap()
         XCTAssertTrue(app.navigationBars["Location marker"].exists)
@@ -4421,8 +4420,11 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(app.staticTexts["Tap the map to choose a place."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["session.stop"].exists)
 
-        // Search reaches the same card, not the advanced action panel.
-        app.buttons["map.whereTo"].tap()
+        // Search reaches the same card, not the advanced action panel. The
+        // validation banner covers the button's center, so tap its lower edge.
+        let searchButton = app.buttons["map.whereTo"]
+        XCTAssertTrue(searchButton.waitForExistence(timeout: 5))
+        searchButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()
         let query = app.textFields["route.searchField"]
         XCTAssertTrue(query.waitForExistence(timeout: 5))
         query.tap()
@@ -4466,6 +4468,8 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(app.staticTexts["Tap the map to choose a place."].waitForExistence(timeout: 10))
         openInterfaceScale()
         XCTAssertTrue(app.segmentedControls["appearance.mapView"].buttons["Simple"].isSelected)
+        // Leave the shared simulator in the default Advanced view for later tests.
+        app.segmentedControls["appearance.mapView"].buttons["Advanced"].tap()
     }
 
     func testCompactPhoneSavePinKeepsFieldsAndActionsAboveKeyboard() {
