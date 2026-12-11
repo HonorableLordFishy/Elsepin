@@ -408,6 +408,7 @@ private struct ValidationHost: View {
     @State private var showSearch = false
     @State private var searchProviderCount = 0
     @State private var started = false
+    @State private var movingSeekReport = "pending"
     @State private var runSession = false
     @State private var routeIndexBackend = "pending"
     @State private var permissionsReady = false
@@ -520,6 +521,10 @@ private struct ValidationHost: View {
                             .accessibilityLabel(routeDwellTrace)
                             .accessibilityIdentifier("validation.dwellClockTrace")
                     }
+                    if MovingSeekBaseline.enabled {
+                        movingSeekReport = await MovingSeekBaseline.run(session: session, pairing: pairing)
+                        return
+                    }
                     if ValidationFixture.tightTurns {
                         Text("Route capture").accessibilityLabel(String(routeTurnPages.count))
                             .accessibilityIdentifier("validation.turnCapture")
@@ -607,6 +612,11 @@ private struct ValidationHost: View {
                     Button("Finish route jump write") {
                         LocationEngine.releaseRouteSeekWrite()
                     }.accessibilityIdentifier("validation.releaseRouteSeekWrite").frame(minHeight: 44)
+                }
+                if MovingSeekBaseline.enabled {
+                    Text(movingSeekReport == "pending" ? "pending" : "complete")
+                        .accessibilityIdentifier("validation.movingSeekReport")
+                        .accessibilityValue(movingSeekReport)
                 }
                 if sessionScenario && !runSession {
                     Button("Start validation session") { runSession = true }

@@ -114,6 +114,27 @@ final class ElsepinRouteSeekUITests: XCTestCase {
         return release
     }
 
+    func testMovingBackwardJumpWithEarlierWriteInFlight() throws {
+        launch("moving", environment: ["ELSEPIN_MOVING_SEEK_BASELINE": "1"])
+        let report = app.staticTexts["validation.movingSeekReport"]
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "complete"), object: report)
+        XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 55), .completed)
+        let value = try XCTUnwrap(report.value as? String)
+        FileHandle.standardError.write(Data(("MOVING_SEEK_BASELINE " + value + "\n").utf8))
+        let rows = try JSONDecoder().decode([[Double]].self, from: Data(value.utf8))
+        guard rows.count == 5, rows.allSatisfy({ $0.count == 5 }) else { return XCTFail("Missing observations") }
+        XCTAssertGreaterThan(rows[0][1], 30)
+        XCTAssertEqual(rows[0][1], rows[1][1], accuracy: 0.001, "Moved before any acknowledgement")
+        XCTAssertEqual(rows[1][3], 1)
+        XCTAssertEqual(rows[2][3], 1)
+        XCTAssertEqual(rows[3][1], 0, accuracy: 0.01)
+        XCTAssertEqual(rows[3][2], 0, accuracy: 0.05)
+        XCTAssertEqual(rows[3][3], 0)
+        XCTAssertEqual(rows[3][4], 0)
+        XCTAssertGreaterThan(rows[4][1], rows[3][1], "Failed to resume automatically")
+        XCTAssertEqual(rows[0][1], rows[2][1], accuracy: 0.05, "An older acknowledgement moved progress while the backward jump was pending")
+    }
+
     func testPausedJumpWaitsForAcknowledgementAndKeepsDetailZoom() throws {
         openPausedRoute(outcome: "accept")
         let start = try baselineCamera()

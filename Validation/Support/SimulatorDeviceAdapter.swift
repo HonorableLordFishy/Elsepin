@@ -116,6 +116,7 @@ enum LocationEngine {
             guard !Task.isCancelled else { return .failure(.notActive) }
             if outcome == "fail" { return .failure(.tunnelUnreachable) }
         }
+        if await MovingSeekBaseline.enabled { await MovingSeekBaseline.interceptWrite() }
         let observePlayback = ValidationFixture.routePace || ValidationFixture.tightTurns || ValidationFixture.scenario == "joystick-presets"
         let latency = observePlayback ? playbackLatencyMillis() : 60
         let startedAt = ProcessInfo.processInfo.systemUptime
