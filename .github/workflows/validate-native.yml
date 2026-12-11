@@ -287,7 +287,7 @@ jobs:
         run: |
           if test -f .build/simulator-evidence/UI.xcresult/Info.plist; then
             xcrun xcresulttool export attachments --path .build/simulator-evidence/UI.xcresult --output-path .build/simulator-evidence/attachments
-            python3 scripts/export_map_zoom_evidence.py .build/simulator-evidence/attachments .build/map-zoom-evidence
+            python3 scripts/export_map_zoom_evidence.py .build/simulator-evidence/attachments .build/map-zoom-evidence --layout
             xcrun xcresulttool get test-results summary --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/summary.json
             xcrun xcresulttool get object --legacy --format json --path .build/simulator-evidence/UI.xcresult > .build/simulator-evidence/result-detail.json
           fi

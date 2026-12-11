@@ -524,11 +524,20 @@ struct MapHomeView: View {
         switch action {
         case "near":
             position = .camera(MapCamera(centerCoordinate: center, distance: 1_500))
-        case "edge":
+        case "edge", "feet", "miles":
             // Specify a ground span directly. A prior pinch can finish between a
             // camera-distance read and a projection read, mixing different zooms.
             let point = MKMapPoint(center)
-            let span = 0.9 * SavedPinVisibility.metersPerMile / MKMetersPerMapPointAtLatitude(center.latitude)
+            let groundWidth: Double
+            if action == "edge" {
+                groundWidth = 0.9 * SavedPinVisibility.metersPerMile
+            } else {
+                // Pick a ground span inside each reported scale interval. The live
+                // projection still calculates the label and rule width on the map.
+                let rulerCapacity = action == "feet" ? 145 * 0.3048 : 2.25 * SavedPinVisibility.metersPerMile
+                groundWidth = rulerCapacity * mapSize.width / min(110, mapSize.width / 3)
+            }
+            let span = groundWidth / MKMetersPerMapPointAtLatitude(center.latitude)
             position = .rect(MKMapRect(x: point.x - span / 2, y: point.y - span / 8,
                                        width: span, height: span / 4))
         case "rotate":

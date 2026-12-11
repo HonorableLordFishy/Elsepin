@@ -1123,6 +1123,22 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Plan a route"].waitForExistence(timeout: 5))
     }
 
+    func testScaleAtReportedZoomLevels() {
+        launch("map-pins", narrow: false)
+        let legend = app.descendants(matching: .any)["map.distanceLegend"].firstMatch
+        XCTAssertTrue(legend.waitForExistence(timeout: 15))
+
+        for (camera, label, name) in [("feet", "100 ft", "scale-100-ft"), ("miles", "2 mi", "scale-2-mi")] {
+            let control = app.buttons["validation.pin." + camera]
+            XCTAssertTrue(control.waitForExistence(timeout: 5))
+            control.tap()
+            let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", label), object: legend)
+            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 12), .completed, "Map scale reads \(String(describing: legend.value))")
+            captureLayout(name, app.screenshot())
+            captureLayout(name + "-detail", legend.screenshot())
+        }
+    }
+
     func testSavedPinsCrossCutoffDuringPinchAndStayVisibleWhenRotated() {
         launch("map-pins", narrow: false)
         reachable("session.pause"); reachable("session.stop")

@@ -116,7 +116,7 @@ struct ValidationPinVisibilityControls: View {
                 Text(String(probe.settled)).accessibilityIdentifier("validation.pinSettled")
             }
             HStack {
-                ForEach(["near", "edge", "rotate"], id: \.self) { action in
+                ForEach(["near", "edge", "rotate", "feet", "miles"], id: \.self) { action in
                     Button { move(action) } label: {
                         Text(action).frame(width: 54, height: 44).contentShape(Rectangle())
                     }.accessibilityIdentifier("validation.pin." + action)
