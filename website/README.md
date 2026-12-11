@@ -24,7 +24,7 @@ contains unexpected files, move that export aside for inspection and rebuild.
 
 ## Product truth
 
-- `Shared/ElsepinAppearance.swift`: theme colors and default (Bloom).
+- `Shared/ElsepinAppearance.swift`: theme colors and Afterhours default.
 - `Shared/AppearancePolicy.swift`: theme-owned light/dark mode, Glacier following
   the device, and solid/glass material. Native typography is fixed; the old website
   font picker was inaccurate and is removed.
@@ -52,7 +52,8 @@ The studio previews the eight native palettes and thirteen approved icons. Glaci
 - `public/liquid-glass.js`: standalone optical renderer for the illustrated map behind the hero screenshot link.
 - `public/app.js`: shared navigation, hero lens initialization and a native
   preview dialog. The same studio node moves into the dialog and returns when
-  closed, preserving all choices and restoring focus/scroll position.
+  closed, preserving the choices, focus and scroll position. The hero link
+  goes to the inline studio when a modal cannot open.
 - `public/site-icon.js`: validated, local-only icon preference shared across website pages.
 - `public/symbols.svg`: authored SVG control symbols; approved app icons are separate.
 - `public/guide.html`, `privacy.html`, `licenses.html`, `404.html`: complete supporting pages.
@@ -70,7 +71,9 @@ can gently move the gallery images into position as they enter the viewport.
 Reduced motion keeps them still. Reduced transparency gives the hero screenshot
 control a solid surface. Each photo enlarges inside its card, with a visible
 Close preview control. Native disclosures also open and close with JavaScript disabled.
-With JavaScript enabled, Escape or a click outside the card closes the photo. The interactive studio's three sample pins, Map, Library and
+With JavaScript enabled, opening a photo brings Close into reach when needed. Closing
+returns to the original page position. Escape or a click outside the card closes the photo.
+The interactive studio's three sample pins, Map, Library and
 Settings screens are illustrations. The tabs use the iPhone layout, with a filled icon above each label in a floating capsule. Liquid Glass refracts supported backdrops, with translucent surfaces in other browsers and opaque surfaces when reduced transparency is enabled. All actions stay on the page.
 
 Explicit `tabindex="0"` on links retains DOM order while making links reachable

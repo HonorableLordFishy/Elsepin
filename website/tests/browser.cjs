@@ -65,6 +65,15 @@ async function capture(page, name, selector) {
   if (selector) await page.locator(selector).screenshot({path:path.join(output,name+'.png')});
   else await page.screenshot({path:path.join(output,name+'.png'),fullPage:true});
 }
+async function tapInViewport(page, target) {
+  const point = await target.evaluate(node => {
+    const box = node.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    return {x,y,visible:box.top >= 0 && box.bottom <= innerHeight && node.contains(document.elementFromPoint(x,y))};
+  });
+  assert(point.visible,`Expected a visible touch target without scrolling: ${target}`);
+  await page.touchscreen.tap(point.x,point.y);
+}
 
 (async()=>{
   for (const engine of ['chromium','webkit']) {
@@ -120,7 +129,8 @@ async function capture(page, name, selector) {
     await check(engine + ': photos open inline and close in the same spot at phone and desktop widths',async()=>{
       const originalSize = page.viewportSize();
       try {
-        assert.equal(await page.locator('#experience .photo-viewer').count(),4);
+        assert.deepEqual(await page.locator('#experience .capture-tile h3').allTextContents(),
+          ['Pick a location','Plan your route','Keep your favorites','Follow the trip']);
         for (const width of [390, 1440]) {
           await page.setViewportSize({width, height: 844});
           for (const viewer of await page.locator('.photo-viewer').all()) {
@@ -160,8 +170,47 @@ async function capture(page, name, selector) {
         await capture(page,engine+'-native-gallery','#experience');
       } finally { await page.setViewportSize(originalSize); }
     });
+    await check(engine + ': phone touch opens both previews and keeps Close reachable',async()=>{
+      const {context,page} = await newPage(activeBrowser,{viewport:{width:320,height:480},isMobile:true,hasTouch:true,deviceScaleFactor:2});
+      try {
+        await go(page);
+        const dialog = page.locator('#preview-dialog');
+        const close = page.locator('#close-preview');
+        for (const trigger of await page.locator('[data-open-preview]').all()) {
+          await trigger.scrollIntoViewIfNeeded();
+          const position = await page.evaluate(()=>scrollY);
+          await tapInViewport(page,trigger);
+          await dialog.waitFor();
+          const scroller = dialog.locator('.dialog-scroll');
+          assert(await scroller.evaluate(node=>{
+            node.scrollTop = node.scrollHeight;
+            return node.scrollTop > 0;
+          }));
+          await tapInViewport(page,close);
+          await page.waitForFunction(()=>document.querySelector('#studio-slot #studio-body'));
+          assert(await trigger.evaluate(node=>node===document.activeElement));
+          assert(Math.abs(await page.evaluate(()=>scrollY)-position)<2);
+        }
+        for (const viewer of await page.locator('.photo-viewer').all()) {
+          const summary = viewer.locator('summary');
+          const edge = await summary.evaluate(node=>{
+            scrollTo({top:scrollY+node.getBoundingClientRect().top-innerHeight+60,behavior:'instant'});
+            const rect = node.getBoundingClientRect();
+            return {x:rect.left+rect.width/2,y:rect.top+30,scroll:scrollY};
+          });
+          await page.touchscreen.tap(edge.x,edge.y);
+          const closePhoto = viewer.locator('.photo-close');
+          await closePhoto.waitFor();
+          await viewer.locator('.photo-scroll').evaluate(node=>{node.scrollTop=node.scrollHeight;});
+          await tapInViewport(page,closePhoto);
+          assert.equal(await viewer.evaluate(node=>node.open),false);
+          assert(await summary.evaluate(node=>node===document.activeElement));
+          assert(Math.abs(await page.evaluate(()=>scrollY)-edge.scroll)<2);
+        }
+      } finally { await context.close(); }
+    });
     await check(engine + ': screenshots, pricing and setup work with WebGL unavailable',async()=>{
-      const {context: fallback, page: plain}=await newPage(activeBrowser,{viewport:{width:390,height:844}});
+      const {context: fallback, page: plain}=await newPage(activeBrowser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
       try {
         await plain.addInitScript(()=>{
           const getContext=HTMLCanvasElement.prototype.getContext;
@@ -173,6 +222,10 @@ async function capture(page, name, selector) {
         assert(['fallback','opaque'].includes(await plain.locator('#route-atlas').getAttribute('data-elsepin-glass')));
         assert(await plain.locator('.hero-capture').evaluate(img=>img.complete&&img.naturalWidth===720));
         assert(await plain.locator('.route-lens').isVisible());
+        await tapInViewport(plain,plain.locator('.hero-preview'));
+        assert(await plain.locator('#preview-dialog').isVisible());
+        await tapInViewport(plain,plain.locator('#close-preview'));
+        await plain.waitForFunction(()=>document.querySelector('#studio-slot #studio-body'));
         const cards = plain.locator('#pricing .plan-card');
         const names = await cards.locator('h3').allTextContents();
         assert.deepEqual(names.map(name=>name.trim()),['Vanish Mobile','Ghost Me','Elsepin']);
@@ -193,6 +246,29 @@ async function capture(page, name, selector) {
         await plain.locator('.site-header a[href="guide.html"]').click();
         assert.match(await plain.title(),/Setup guide/);
       } finally { await fallback.close(); }
+    });
+    await check(engine + ': competitor plans open separate tabs and keep the comparison in place',async()=>{
+      const {context,page} = await newPage(activeBrowser,{viewport:{width:1440,height:900}});
+      try {
+        const destinations = ['https://getvanish.app/mobile','https://www.getghostme.com/pricing'];
+        for (const url of destinations) {
+          await context.route(url,route=>route.fulfill({body:'<!doctype html><title>External plan</title>',contentType:'text/html'}));
+        }
+        await go(page);
+        const original = page.url();
+        for (const url of destinations) {
+          const link = page.locator(`#pricing .plan-action[href="${url}"]`);
+          await link.scrollIntoViewIfNeeded();
+          const position = await page.evaluate(()=>scrollY);
+          const [popup] = await Promise.all([page.waitForEvent('popup'),link.click()]);
+          await popup.waitForLoadState();
+          assert.equal(popup.url(),url);
+          assert(await popup.evaluate(()=>window.opener===null && document.referrer===''));
+          assert.equal(page.url(),original);
+          assert(Math.abs(await page.evaluate(()=>scrollY)-position)<2);
+          await popup.close();
+        }
+      } finally { await context.close(); }
     });
     await check(engine + ': every theme updates the preview palette',async()=>{
       await page.emulateMedia({colorScheme:'light'});
@@ -367,8 +443,9 @@ async function capture(page, name, selector) {
       await page.locator('[data-theme=afterhours]').click();
       await page.addStyleTag({content:'html {font-size:200% !important;scroll-behavior:auto !important}'});
       await layout(page); await page.locator('button[data-screen=library]').click(); await layout(page);
+      const rows = await page.locator('.studio-collections button').evaluateAll(buttons=>buttons.map(button=>button.offsetTop));
+      assert(rows.every((row,index)=>!index||row>rows[index-1]),'Library controls should use separate rows at large text sizes');
       assert(await page.locator('#preview-dialog').evaluate(node=>node.getBoundingClientRect().width>=innerWidth-20));
-      await page.locator('#preview-dialog').evaluate(node=>{node.scrollTop=0;});
       await page.screenshot({path:path.join(output,engine+'-dialog-large.png')});
       await page.locator('#close-preview').click();
       await page.waitForFunction(()=>!document.body.classList.contains('preview-open'));
@@ -431,6 +508,10 @@ async function capture(page, name, selector) {
         assert(await page.locator('#navigation').isVisible());
         assert(await page.locator('noscript').isVisible());
         await layout(page);
+        await page.locator('.hero-preview').click();
+        await page.waitForURL(url=>url.hash==='#studio');
+        assert.equal(await page.locator('#theme-name').innerText(),'Afterhours');
+        assert.equal(await page.locator('#phone').evaluate(node=>getComputedStyle(node).getPropertyValue('--accent').trim()),'#d1b4ff');
         const photo = page.locator('.library-tile .photo-viewer');
         await photo.locator('summary').click();
         await photo.locator('.photo-close').click();
@@ -439,6 +520,21 @@ async function capture(page, name, selector) {
         assert.match(await page.title(),/Setup guide/);
       }
       finally { await context.close(); }
+    });
+    await check(engine + ': unavailable modal opens the inline studio from Preview the app',async()=>{
+      const {context,page} = await newPage(activeBrowser,{viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+      try {
+        await page.addInitScript(()=>{HTMLDialogElement.prototype.showModal=undefined;});
+        await go(page);
+        await tapInViewport(page,page.locator('.hero-preview'));
+        await page.waitForURL(url=>url.hash==='#studio');
+        assert.equal(await page.locator('#studio-slot #studio-body').count(),1);
+        assert.equal(await page.locator('#preview-dialog').isVisible(),false);
+        assert.equal(await page.locator('.preview-jump').isVisible(),false);
+        assert.equal(await page.locator('body.preview-open').count(),0);
+        await page.locator('[data-theme=ion]').tap();
+        assert.equal(await page.locator('#theme-name').innerText(),'Ion');
+      } finally { await context.close(); }
     });
     await check(engine + ': failed preview catalog leaves navigation and recovery usable',async()=>{
       const {context,page}=await newPage(activeBrowser,{viewport:{width:320,height:800}});
