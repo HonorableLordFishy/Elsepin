@@ -1,5 +1,11 @@
 # Current work
 
+## Phone feedback after build 119 · next app pass
+
+- **Map surfaces.** With Liquid Glass selected, keep the map visible through the center of the search, guidance and map controls. Tone down the bright edge on the dark controls and active route card. The current map-control treatment covers the center with the theme color and exposes a 1.5-point rim. Review beside the idle tray at standard text size.
+- **Save pin.** Present the name, Add to Favorites and coordinates in a half-height sheet with the map visible above. Use a native interactive drag so someone can pull partway down, reverse the gesture and return to half height without losing edits. Check the name field with the keyboard open.
+- **Backup export.** Anchor “Export this backup?” to the Export backup row the person tapped. The current confirmation is attached to the whole screen. Make the available action easier to recognize. While confirmation is open, the app intentionally disables the underlying row to prevent duplicate exports.
+
 ## Build 117 · Map and Settings baseline
 
 Build 117 uses build 115 (`32cbc14`) as the visual reference for Map and Settings. Afterhours, the coastal welcome and the four search-free Library tabs carry forward. Expanded pin and route folders indent their children. Map search shows the selected icon. The zoom ruler keeps its original width calculation with space below the rule. Settings uses grouped rows and swipe removal for panel shortcuts.
