@@ -1969,7 +1969,7 @@ final class ElsepinFlowUITests: XCTestCase {
         testing.tap()
         XCTAssertTrue(testing.isSelected)
         captureDarkCanvas("guided-03-goal")
-        next.tap()
+        continueWelcomeWhenEnabled(next)
 
         assertWelcomePage("priority")
         XCTAssertFalse(next.isEnabled)
@@ -4012,6 +4012,12 @@ final class ElsepinFlowUITests: XCTestCase {
         }
     }
 
+    private func continueWelcomeWhenEnabled(_ button: XCUIElement) {
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: button)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        button.tap()
+    }
+
     private func answerWelcomeQuestions(goal: String, priority: String) {
         let next = app.buttons["welcome.continue"]
         func choose(_ identifier: String) {
@@ -4023,9 +4029,7 @@ final class ElsepinFlowUITests: XCTestCase {
             }
             row.tap()
             XCTAssertTrue(row.isSelected)
-            let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: next)
-            XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
-            next.tap()
+            continueWelcomeWhenEnabled(next)
         }
         assertWelcomePage("intro")
         app.buttons["welcome.begin"].tap()
