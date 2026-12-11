@@ -44,11 +44,11 @@ final class AppResetTests: XCTestCase {
             XCTAssertTrue(MovementDefaults.loadSmoothMovement(from: defaults), scope.rawValue)
         }
     }
-    func testInterfaceScaleLoadsFromItsWorkspaceAndResetsToStandard() throws {
+    func testInterfaceScaleLoadsFromItsWorkspaceAndResetsToUltraCompact() throws {
         let personal = try storage()
         let demo = try storage()
         personal.set(Data(#"{"material":"solid","textSize":"large"}"#.utf8), forKey: AppearanceOverrides.defaultsKey)
-        XCTAssertEqual(InterfaceScale.stored(in: personal), .standard)
+        XCTAssertEqual(InterfaceScale.stored(in: personal), .ultraCompact)
 
         XCTAssertEqual(InterfaceScale.allCases, [.ultraCompact, .extraCompact, .smallest, .small, .standard, .large, .largest])
         XCTAssertEqual(InterfaceScale.allCases.map(\.rawValue), Array(-2...4))
@@ -56,13 +56,13 @@ final class AppResetTests: XCTestCase {
             personal.set(scale.rawValue, forKey: InterfaceScale.defaultsKey)
             XCTAssertEqual(InterfaceScale.stored(in: personal), scale)
         }
-        XCTAssertEqual(InterfaceScale.stored(in: demo), .standard)
+        XCTAssertEqual(InterfaceScale.stored(in: demo), .ultraCompact)
 
         AppResetRules.clearPreferences(in: personal, scope: .settings)
         XCTAssertNil(personal.object(forKey: InterfaceScale.defaultsKey))
-        XCTAssertEqual(InterfaceScale.stored(in: personal), .standard)
+        XCTAssertEqual(InterfaceScale.stored(in: personal), .ultraCompact)
         personal.set(100, forKey: InterfaceScale.defaultsKey)
-        XCTAssertEqual(InterfaceScale.stored(in: personal), .standard)
+        XCTAssertEqual(InterfaceScale.stored(in: personal), .ultraCompact)
     }
     func testSettingsScopeDoesNotDeleteAnyDataOrPairing() {
         XCTAssertEqual(AppResetScope.settings.stages, [.settings, .icon])

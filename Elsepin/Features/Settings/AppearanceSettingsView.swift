@@ -31,6 +31,16 @@ struct AppearanceSettingsView: View {
                 .accessibilityValue(preferences.iconSelection.title)
                 .accessibilityIdentifier("appearance.appIcon")
             }.elsepinSettingsRows()
+            Section {
+                Picker("Map surfaces", selection: $preferences.material) {
+                    ForEach(AppearanceMaterial.allCases, id: \.self) { material in
+                        Text(material.title).tag(material)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("appearance.material")
+            } header: { Text("Map surfaces") }
+            .elsepinSettingsRows()
             layoutSection
             mapPinsSection
         }
@@ -72,9 +82,7 @@ struct AppearanceSettingsView: View {
                     .accessibilityValue(SavedPinVisibility.label(miles: preferences.mapPinVisibilityMiles))
             }
             .padding(.vertical, 4)
-        } header: { Text("Map pins") } footer: {
-            Text("Saved pins hide when the full map is wider than this range. The scale bar shows the distance of the short line it draws.")
-        }.elsepinSettingsRows()
+        } header: { Text("Map pins") }.elsepinSettingsRows()
     }
 
     private func sizeStep(_ offset: Int, symbol: String, label: String) -> some View {
@@ -130,11 +138,7 @@ struct AppearanceSettingsView: View {
                     .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
                     .accessibilityIdentifier("appearance.resetScale")
             }
-        } header: { Text("Text & spacing") } footer: {
-            Text(typeSize.isAccessibilitySize
-                ? "Your iPhone’s accessibility text size takes priority. You can still adjust spacing."
-                : "Smaller sizes leave more space between labels.")
-        }.elsepinSettingsRows()
+        } header: { Text("Text & spacing") }.elsepinSettingsRows()
     }
 
     private var layoutPreview: some View {

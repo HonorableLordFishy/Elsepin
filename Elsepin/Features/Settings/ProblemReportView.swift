@@ -18,7 +18,6 @@ struct ProblemReportView: View {
     var body: some View {
         Form {
             Section {
-                Text("Review your report before sharing. Nothing is sent automatically.")
                 Picker("What went wrong?", selection: $category) {
                     ForEach(ProblemCategory.allCases) { Text($0.rawValue).tag($0) }
                 }
@@ -34,8 +33,6 @@ struct ProblemReportView: View {
                         }
                     Text("\(notes.count)/2,000 characters").font(.caption).foregroundStyle(.secondary)
                 }
-            } footer: {
-                Text("Describe what happened. Only include details you want to share.")
             }.elsepinSettingsRows()
             Section {
                 Button {
@@ -47,7 +44,7 @@ struct ProblemReportView: View {
                         .contentShape(Rectangle())
                 }
             } footer: {
-                Text("Automatic details exclude locations and account information. Your notes are included if enabled.")
+                Text("Automatic details exclude locations and account information. Review any notes before sharing.")
             }.elsepinSettingsRows()
             Section {
                 DisclosureGroup("Report options") {
@@ -89,14 +86,11 @@ private struct ProblemReportPreview: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Back") { dismiss() } }
             }
             .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 6) {
-                    ShareLink(item: text) {
-                        Label("Share this report", systemImage: "square.and.arrow.up")
-                            .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderedProminent)
-                    Text("Choose where to send it in the next screen.").font(.caption).foregroundStyle(.secondary)
+                ShareLink(item: text) {
+                    Label("Share this report", systemImage: "square.and.arrow.up")
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                 }
+                .buttonStyle(.borderedProminent)
                 .padding().background(ElsepinPalette.surface)
             }
         }

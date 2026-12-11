@@ -20,7 +20,7 @@ final class DevModeDatasetTests: XCTestCase {
         let sample = DevModeDataset.make(at: now)
         XCTAssertTrue(sample.backup.places.contains { $0.isFavorite })
         XCTAssertTrue(sample.backup.places.contains { !$0.isFavorite })
-        XCTAssertTrue(sample.backup.places.allSatisfy { $0.name.hasPrefix("Demo ") && $0.folder != nil })
+        XCTAssertTrue(sample.backup.places.allSatisfy { !$0.name.isEmpty && $0.folder != nil })
         XCTAssertEqual(sample.backup.trips.map(\.mode), [.walk, .cycle, .drive, .eBike, .run, .walk])
         XCTAssertEqual(sample.backup.trips.flatMap(\.stops).map(\.waitSeconds), [15, 45, 7_200, 30, 10, 20, 90])
         XCTAssertTrue(sample.backup.trips.allSatisfy { $0.source == .drawn && $0.instructions.isEmpty })

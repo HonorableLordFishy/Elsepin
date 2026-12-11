@@ -13,7 +13,7 @@ struct DeveloperLogExportSection: View {
 
     var body: some View {
         Section {
-            Text("Developer logs include exact locations. Record one when you need to investigate a specific problem.")
+            Text("Developer logs include exact locations.")
                 .elsepinSupportingText()
             Toggle("Record developer log", isOn: $recording)
                 .onChange(of: recording) { _, value in
@@ -21,11 +21,10 @@ struct DeveloperLogExportSection: View {
                     DeveloperLogObserver.shared.updateEnergySampling()
                     DeveloperLogObserver.shared.updateNetworkMonitors()
                 }
-            Button { confirmExport = true
-            } label: {
+            Button { confirmExport = true } label: {
                 Label(preparing ? "Preparing log…" : "Export data log for developer", systemImage: "doc.text.magnifyingglass")
                     .frame(minHeight: 44)
-            }.disabled(preparing)
+            }.elsepinRowAction().disabled(preparing)
             DisclosureGroup("Log tools") {
                 NavigationLink { SessionTimelineView() } label: { Label("Session timeline", systemImage: "clock") }
                 ProblemMomentButton()
@@ -50,22 +49,17 @@ struct DeveloperLogExportSection: View {
                 }
             }
             if let summary {
-                Text("This batch: \(summary.start.formatted(date: .abbreviated, time: .shortened)) → \(summary.end.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text(ByteCountFormatter.string(fromByteCount: Int64(summary.bytes), countStyle: .file))
-                    .font(.caption).foregroundStyle(.secondary)
                 if summary.omitted > 0 { Text("The storage limit was reached. Some events were not recorded.").font(.caption).foregroundStyle(ElsepinTheme.statusWarn) }
                 if summary.storageError { Text("Some events could not be saved. Check free storage.").font(.caption).foregroundStyle(ElsepinTheme.statusWarn) }
             }
             if let message { Text(message).font(.footnote).foregroundStyle(.secondary) }
             Button("Clear developer log", role: .destructive) { confirmClear = true }
             SettingsHelp(title: "What gets recorded?", lines: [
-                "Actions, taps, exact coordinates, route and connection steps, CPU/memory/heat samples, and iOS crash/hang reports when available. Passwords, pairing files, and keyboard text are excluded.",
-                "The log resets every 48 hours when Elsepin can run. Files you exported are yours to delete. Storage is capped at 256 MB.",
-                "iOS does not report every force-close or Airplane Mode change. Use Log tools → Mark a test event for those."
+                "Actions, exact locations, route and connection steps, and available performance or crash reports. Passwords, pairing files, and keyboard text are excluded.",
+                "Use Log tools → Mark a test event for Airplane Mode changes or force-closes that iOS may not report."
             ])
         } header: { Text("Developer log") } footer: {
-            Text("Logs stay on this iPhone and reset every 48 hours. Export a copy to share it.")
+            Text("Logs stay on this iPhone and reset after 48 hours when Elsepin can run.")
         }.elsepinSettingsRows()
         .task { summary = await DeveloperLogStore.shared.summary() }
         .loggedConfirmationDialog("Export a developer log?", isPresented: $confirmExport, titleVisibility: .visible) {
@@ -82,11 +76,11 @@ struct DeveloperLogExportSection: View {
                 }
 
             }
-        } message: { Text("Includes exact locations and a history of your actions. This is a diagnostic file, not a backup. Review it before sharing.") }
+        } message: { Text("This diagnostic file includes exact locations and a history of your actions. Review it before sharing.") }
         .fileExporter(isPresented: $exporting, document: document, contentType: .plainText,
                       defaultFilename: "Elsepin-developer-log.jsonl") { result in
             switch result {
-            case .success: message = "Log exported. It includes exact locations; share it only with someone you choose."
+            case .success: message = "Log exported. Share it only with someone you choose."
             case .failure: message = "Export was cancelled or couldn’t finish. The current log is still on this phone."
             }
             document = DeveloperLogDocument()
@@ -118,7 +112,7 @@ struct SessionRetryButton: View {
                     Text(session.isBusy ? "Retrying…" : "Retry")
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }
-            .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+            .elsepinRowAction()
             .accessibilityLabel("Retry connection")
             .disabled(session.isBusy)
         }

@@ -2,9 +2,9 @@ import XCTest
 @testable import SessionPresentation
 
 final class AppearancePolicyTests: XCTestCase {
-    func testIonStartsDarkAndSolidWithTheReferencePalette() {
+    func testIonStartsDarkWithClearGlassAndTheReferencePalette() {
         XCTAssertEqual(ElsepinVisualStyle.ion.defaultAppearance, "dark")
-        XCTAssertEqual(AppearanceOverrides().material(for: .ion), .solid)
+        XCTAssertEqual(AppearanceOverrides().material(for: .ion), .glass)
         XCTAssertEqual(ElsepinVisualStyle.ion.hex(.canvas, dark: true), 0x10170D)
         XCTAssertEqual(ElsepinVisualStyle.ion.hex(.surface, dark: true), 0x20291C)
         XCTAssertEqual(ElsepinVisualStyle.ion.hex(.accent, dark: true), 0xD7FF4F)
@@ -25,10 +25,10 @@ final class AppearancePolicyTests: XCTestCase {
         let decoded = try JSONDecoder().decode(AppearanceOverrides.self, from: legacy)
         XCTAssertEqual(decoded, AppearanceOverrides(material: .glass))
     }
-    func testDefaultThemeIsBloomWithSolidSurface() {
-        XCTAssertEqual(ElsepinAppearanceSelection().style, .bloom)
-        XCTAssertEqual(AppearanceOverrides().material, .solid)
-        XCTAssertEqual(AppearanceOverrides().material(for: .bloom), .solid)
+    func testFreshAppearanceIsDarkWithLiquidGlass() {
+        XCTAssertEqual(ElsepinAppearanceSelection().style, .afterhours)
+        XCTAssertEqual(AppearanceOverrides().material, .glass)
+        XCTAssertEqual(ElsepinAppearanceSelection().style.defaultAppearance, "dark")
     }
     func testOnlyConcreteSurfacesAreOfferedInOrder() {
         XCTAssertEqual(AppearanceMaterial.allCases, [.solid, .glass])
@@ -71,7 +71,7 @@ final class AppearancePolicyTests: XCTestCase {
         var incoming = old
         incoming.visualStyle = .ion; incoming.material = .solid
         try BackupSettingKey.material.applying(from: incoming, to: &old)
-        XCTAssertNil(old.material)
+        XCTAssertEqual(old.material, .solid)
         try BackupSettingKey.visualStyle.applying(from: incoming, to: &old)
         XCTAssertEqual(old.visualStyle, .ion)
         XCTAssertNil(old.textSize)

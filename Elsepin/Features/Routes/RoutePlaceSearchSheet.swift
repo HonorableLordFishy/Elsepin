@@ -16,6 +16,8 @@ struct RoutePlaceSearchSheet: View {
     let allowsDeviceOrigin: Bool
     let onChooseTrip: ((SavedTrip) -> Void)?
     let nearbySearchRegion: MKCoordinateRegion?
+    let hasPreparedRoute: Bool
+    let usesLargeTitle: Bool
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
@@ -46,11 +48,12 @@ struct RoutePlaceSearchSheet: View {
     #endif
     @FocusState private var searchFocused: Bool
     private var isResolving: Bool { searchTask != nil }
+    private var allowsSearchArea: Bool { hasPreparedRoute || (session.journey != nil && session.activeRoute != nil) }
     @MainActor private static var recentSearches = PlaceSearchCache<PlaceSearchPage>()
 
     init(title: String, nearbySearchRegion: MKCoordinateRegion? = nil,
          onPreviewTeleport: ((RoutePlace) -> Void)? = nil, allowsDeviceOrigin: Bool = false,
-         onChooseTrip: ((SavedTrip) -> Void)? = nil, initialSearchRegion: MKCoordinateRegion? = nil,
+         onChooseTrip: ((SavedTrip) -> Void)? = nil, hasPreparedRoute: Bool = false, usesLargeTitle: Bool = false,
          onChoose: @escaping (RoutePlace) -> Void) {
         self.title = title
         self.onChooseTrip = onChooseTrip
@@ -58,7 +61,8 @@ struct RoutePlaceSearchSheet: View {
         self.allowsDeviceOrigin = allowsDeviceOrigin
         self.onChoose = onChoose
         self.nearbySearchRegion = nearbySearchRegion
-        _searchArea = State(initialValue: initialSearchRegion)
+        self.hasPreparedRoute = hasPreparedRoute
+        self.usesLargeTitle = usesLargeTitle
     }
 
     var body: some View {
@@ -163,7 +167,7 @@ struct RoutePlaceSearchSheet: View {
                 VStack(spacing: 0) {
                     RouteSearchField(query: $query, focused: $searchFocused,
                                      prompt: "Saved name, address, or place", submit: searchAll)
-                    areaControls
+                    if allowsSearchArea || isResolving { areaControls }
                 }.background(ElsepinCanvas())
             }
             .onAppear {
@@ -182,8 +186,14 @@ struct RoutePlaceSearchSheet: View {
                 resultNote = nil
                 error = nil
             }
+            .onChange(of: allowsSearchArea) { _, allowed in
+                if !allowed, searchArea != nil || showSearchArea {
+                    showSearchArea = false
+                    changeSearchArea(nil)
+                }
+            }
             .elsepinSettingsScreen().loggedNavigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(usesLargeTitle ? .large : .inline)
             .toolbar { if !embedded { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancelSearch(); dismiss() } } } }
             .sheet(item: $selectedPlace, onDismiss: finishPlaceAction) { result in
                 PlaceActionPanel(name: result.place.name, address: result.address,
@@ -216,16 +226,19 @@ struct RoutePlaceSearchSheet: View {
 
     private var areaControls: some View {
         HStack {
-            Button {
-                searchFocused = false
-                cancelSearch()
-                showSearchArea = true
-            } label: {
-                Label(searchArea == nil ? "Search area" : "Search in map area", systemImage: "map")
-                    .fixedSize(horizontal: false, vertical: true)
+            if allowsSearchArea {
+                Button {
+                    searchFocused = false
+                    cancelSearch()
+                    showSearchArea = true
+                } label: {
+                    Label(searchArea == nil ? "Search area" : "Search in map area", systemImage: "map")
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+                .layoutPriority(1)
+                .accessibilityIdentifier("placeSearch.area")
             }
-            .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
-            .layoutPriority(1)
             Spacer()
             if isResolving {
                 Button { cancelSearch() } label: {

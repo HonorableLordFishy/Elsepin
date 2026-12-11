@@ -80,7 +80,7 @@ async function capture(page, name, selector) {
     });
     await check(engine + ': initial preview matches native defaults', async()=>{
       assert.equal(await page.getAttribute('body','data-preview-ready'),'true');
-      assert.equal(await page.locator('[data-theme][aria-pressed=true]').getAttribute('data-theme'),'bloom');
+      assert.equal(await page.locator('[data-theme][aria-pressed=true]').getAttribute('data-theme'),'afterhours');
       assert.equal(await page.locator('[data-icon][aria-pressed=true]').count(),1);
       assert.equal(await page.locator('#mode, #surface, #mode-help, #demo-teleport').count(),0);
       assert.equal(await page.locator('#studio select').count(),0);
@@ -279,7 +279,7 @@ async function capture(page, name, selector) {
       assert.equal(await page.locator('#phone').getAttribute('data-screen'),'map');
       assert.equal(await page.locator('#tray-title').innerText(),'Waterfront');
       assert.equal(await page.locator('#icon-name').innerText(),'Prism Jumpgate');
-      assert.equal(await page.locator('#theme-name').innerText(),'Bloom');
+      assert.equal(await page.locator('#theme-name').innerText(),'Afterhours');
       await capture(page,engine+'-studio','#studio');
     });
     await check(engine + ': the selected icon follows the guide, privacy page, credits and home',async()=>{

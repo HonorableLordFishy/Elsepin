@@ -6,42 +6,49 @@ struct NamedAreasSection: View {
     var onEdit: (NamedArea?) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: SpoofSession
+    @State private var deletingArea: NamedArea?
+
     var body: some View {
+        let search = search.trimmingCharacters(in: .whitespacesAndNewlines)
         let shownAreas = session.namedAreas.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
         Section {
-            Button { onEdit(nil) } label: { Label("Draw a named area", systemImage: "plus").frame(minHeight: 44) }.elsepinRowAction()
-                .disabled(session.namedAreas.count >= 100)
-            if session.namedAreas.isEmpty {
-                Text("Draw a boundary to name your sent location while it’s inside.")
-                    .elsepinSupportingText()
-                    .padding(.vertical, 4)
-            } else if shownAreas.isEmpty {
-                Text("No areas match this search.")
-                    .elsepinSupportingText()
-                    .padding(.vertical, 4)
+            if shownAreas.isEmpty {
+                Text(search.isEmpty ? "No areas" : "No matching areas").elsepinSupportingText()
             }
             ForEach(shownAreas) { area in
                 Button { onEdit(area) } label: {
                     HStack(spacing: 12) {
                         if !typeSize.isAccessibilitySize { ElsepinRowIcon(symbol: "square.dashed").frame(width: 40) }
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(area.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                            Text(area.name).elsepinTitle(.body, fallbackWeight: .semibold).foregroundStyle(.primary)
                             Text("\(area.points.count) corners").font(.footnote).foregroundStyle(.secondary)
                         }.fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        if !typeSize.isAccessibilitySize {
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
-                        }
                     }
                     .multilineTextAlignment(.leading)
                     .padding(.vertical, 4)
                     .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
                 }
-                .swipeActions { Button("Delete", role: .destructive) { session.deleteNamedArea(area) } }
+                .buttonStyle(.borderless)
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button("Delete", systemImage: "trash") { deletingArea = area }.tint(.red)
+                }
+                .contextMenu {
+                    Button("Delete area", systemImage: "trash", role: .destructive) { deletingArea = area }
+                }
             }
-        } footer: {
-            Text("Area names appear in Elsepin and its Live Activity. Find My uses its own place labels.")
-        }.elsepinSettingsRows()
+        }
+        .elsepinSettingsRows()
+        .loggedAlert("Delete area?", isPresented: Binding(get: { deletingArea != nil }, set: { if !$0 { deletingArea = nil } })) {
+            Button("Cancel", role: .cancel) { deletingArea = nil }
+            if let area = deletingArea {
+                Button("Delete area", role: .destructive) {
+                    session.deleteNamedArea(area)
+                    deletingArea = nil
+                }
+            }
+        } message: {
+            Text("\(deletingArea?.name ?? "This area") will move to Recently Deleted.")
+        }
     }
 }
 

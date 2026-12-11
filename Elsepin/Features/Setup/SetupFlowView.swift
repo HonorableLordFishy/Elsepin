@@ -84,7 +84,7 @@ struct SetupFlowView: View {
                     }
                     DisclosureGroup(isExpanded: $pairingOptionsExpanded) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Choose the RPPairing file made for this iPhone with idevice_pair, or paste its contents.")
+                            Text("Use an RPPairing file from idevice_pair.")
                                 .elsepinSupportingText(.footnote).padding(.vertical, 6)
                             Button("Import pairing file") { showImporter = true }.elsepinRowAction()
                             Button("Paste pairing file") {
@@ -172,14 +172,11 @@ struct SetupFlowView: View {
         VStack(alignment: style == .afterhours ? .center : .leading, spacing: 8) {
             Text(verified ? "Connection verified" : "Connect your iPhone")
                 .elsepinTitle(.largeTitle).accessibilityAddTraits(.isHeader)
-            if !setupBlocked { Text(setupDescription).elsepinSupportingText(.body) }
+            if !setupBlocked && !verified && !needsPairing {
+                Text("The connection check keeps your location in place.").elsepinSupportingText(.body)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
-    }
-    private var setupDescription: String {
-        if verified { return "You’re ready to choose a pin or route on the map." }
-        if needsPairing { return "Join Wi-Fi and pair this iPhone to simulate a location. You can import a saved pairing file in Pairing options." }
-        return "Your pairing is saved. Check the connection over Wi-Fi. The check keeps your location in place."
     }
     // Row leading inset + icon width + label gap aligns each rule with the text.
     private var rowDivider: some View { Divider().padding(.leading, 16 + 38 + 12) }
@@ -200,7 +197,8 @@ struct SetupFlowView: View {
                 Image(systemName: "arrow.up.forward.app").foregroundStyle(.secondary).accessibilityHidden(true)
             }
         }
-        .padding(16).frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
         .contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 
@@ -215,10 +213,10 @@ struct SetupFlowView: View {
         case .advertising:
             VStack(alignment: .leading, spacing: 10) {
                 ProgressView("Waiting for iPhone Settings")
-                Text("In Settings, go to Privacy & Security → Developer Mode → Pair with Elsepin. Tap Pair, then enter your iPhone passcode.")
+                Text("In Settings, open Privacy & Security › Developer Mode › Pair with Elsepin. Tap Pair and enter your iPhone passcode.")
                     .elsepinSupportingText()
-                Text("Touch and hold Elsepin in the Dynamic Island for the code. If Live Activities are off, check the notification or return here.")
-                    .font(.caption).foregroundStyle(.secondary)
+                Text("Touch and hold the Dynamic Island for the code, or check the pairing notification or this screen.")
+                    .elsepinSupportingText(.footnote)
             }
         case .deviceConnected: ProgressView("Preparing pairing code")
         case .awaitingPIN(let pin):

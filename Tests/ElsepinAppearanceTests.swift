@@ -60,7 +60,7 @@ final class ElsepinAppearanceTests: XCTestCase {
     func testExistingSelectionsRetainTheirStorageAndInstalledNames() {
         XCTAssertEqual(ElsepinAppearanceSelection.styleKey, "shift.visualStyle")
         XCTAssertEqual(ElsepinAppearanceSelection.iconKey, "shift.appIcon")
-        XCTAssertEqual(ElsepinAppearanceSelection().style, .bloom)
+        XCTAssertEqual(ElsepinAppearanceSelection().style, .afterhours)
         XCTAssertEqual(ElsepinIconSelection().design, .prismJumpgate)
         let names = ["AppIcon", "AppIconGlacierDark", "AppIconGlacierTinted",
                      "AppIconAfterhours", "AppIconAfterhoursDark", "AppIconAfterhoursTinted",
@@ -76,7 +76,7 @@ final class ElsepinAppearanceTests: XCTestCase {
             XCTAssertNil(ElsepinIconSelection.installed(named: "AppIcon" + design.assetStem + "Tinted"))
         }
     }
-    func testOlderActivityStillDecodesAndUsesBloomFallback() throws {
+    func testOlderActivityStillDecodesAndUsesDefaultPalette() throws {
         let old = SessionSnapshot(phase: .active, startedAt: Date(timeIntervalSince1970: 100), lastConfirmedAt: nil,
                                   expiresAt: nil, place: nil, lowPower: false)
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
@@ -85,7 +85,7 @@ final class ElsepinAppearanceTests: XCTestCase {
         let decoded = try JSONDecoder().decode(SessionSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertNil(decoded.visualStyle)
         XCTAssertNil(decoded.iconDesign)
-        XCTAssertEqual(ElsepinVisualStyle(storedValue: decoded.visualStyle), .bloom)
+        XCTAssertEqual(ElsepinVisualStyle(storedValue: decoded.visualStyle), .afterhours)
         XCTAssertEqual(decoded.phase, .active)
     }
     func testTextAndActionsMeetContrastInEveryPalette() {

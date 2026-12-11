@@ -414,7 +414,7 @@ final class SpoofSession: ObservableObject {
                 showSavedPinsOnMap: preferences.showSavedPinsOnMap, showNamedAreasOnMap: preferences.showNamedAreasOnMap,
                 mapPinSize: preferences.mapPinSize, mapPinVisibilityMiles: preferences.mapPinVisibilityMiles,
                 mapInterface: preferences.mapInterface, showVPNShortcut: preferences.showVPNShortcut), speedUnit: preferences.speedUnit,
-            visualStyle: preferences.visualStyle, material: .glass,
+            visualStyle: preferences.visualStyle, material: preferences.material,
             font: AppearanceFixed.font, textSize: AppearanceFixed.textSize,
             turnJumpLeadSeconds: preferences.turnJumpLeadSeconds)
         backup.setInterfaceScale(preferences.interfaceScale)
@@ -435,6 +435,7 @@ final class SpoofSession: ObservableObject {
             }
             usualSpeeds = settings.usualSpeeds
             if let style = settings.visualStyle { preferences.visualStyle = style }
+            if let material = settings.material { preferences.material = material }
             if let scale = settings.resolvedInterfaceScale { preferences.interfaceScale = scale }
             if let lead = settings.turnJumpLeadSeconds { preferences.turnJumpLeadSeconds = lead }
             preferences.appearance = "theme"

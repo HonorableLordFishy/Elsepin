@@ -49,35 +49,46 @@ struct PairOnDeviceView: View {
 
     private var scrollContent: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                if host.phase != .idle { statusCard }
-                if host.phase != .succeeded { steps }
-
-                actions
+            VStack(alignment: .leading, spacing: 16) {
+                status
+                if !host.isBusy && host.phase != .succeeded {
+                    steps
+                }
             }
             .padding(mode == .embedded ? 16 : 20)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            actions
+                .padding(.horizontal, 20).padding(.vertical, 8)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .background(ElsepinPalette.canvas)
         }
     }
 
     private var steps: some View {
-        // These are instructions, not inferred completion states. The native
-        // pairing service remains the only source of success or a real code.
-        VStack(alignment: .leading, spacing: 0) {
-            step(1, title: "Start here", detail: "Tap Start pairing. Allow Local Network and Location when asked.")
-            step(2, title: "Open iPhone Settings", detail: "Privacy & Security › Developer Mode › Pair with Elsepin. Tap Pair, then enter your unlock passcode.")
-            step(3, title: "Enter the pairing code", detail: "Touch and hold the Dynamic Island for the six digits. If it’s blank, check the pairing notification or return here. Enter the code in the second Settings prompt.", isLast: true)
+        VStack(alignment: .leading, spacing: 14) {
+            step(1, title: "Start pairing", detail: "Allow Local Network and Location when asked.")
+            step(2, title: "Pair in iPhone Settings", detail: settingsInstructions)
+            step(3, title: "Enter the six-digit code", detail: codeInstructions)
         }
-        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func step(_ n: Int, title: String, detail: String, isLast: Bool = false) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text("\(n)").font(.caption.weight(.semibold))
+    private var settingsInstructions: String {
+        "Go to Privacy & Security › Developer Mode › Pair with Elsepin. Tap Pair and enter your iPhone passcode."
+    }
+
+    private var codeInstructions: String {
+        "Touch and hold the Dynamic Island for the code, or check the pairing notification or this screen. Enter it in the second Settings prompt."
+    }
+
+    private func step(_ n: Int, title: String, detail: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(n).").font(.subheadline.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(ElsepinTheme.accent)
-                .frame(width: 24, height: 24)
-                .background(ElsepinTheme.accent.opacity(0.10), in: Circle())
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.subheadline.weight(.semibold))
@@ -85,51 +96,28 @@ struct PairOnDeviceView: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, isLast ? 0 : 20)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        // Background receives the final wrapped row height. It needs no
-        // geometry state, timer or animated progress/completion assumption.
-        .background(alignment: .leading) {
-            if !isLast {
-                Rectangle().fill(ElsepinTheme.accent.opacity(0.22))
-                    .frame(width: 1).padding(.leading, 11.5).padding(.top, 24)
-            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(n) of 3. \(title). \(detail)")
     }
 
     @ViewBuilder
-    private var statusCard: some View {
+    private var status: some View {
         VStack(alignment: .leading, spacing: 8) {
             switch host.phase {
             case .idle:
-                Label("Ready when you are", systemImage: "antenna.radiowaves.left.and.right")
-                    .foregroundStyle(.secondary)
+                EmptyView()
             case .stopping:
                 ProgressView("Finishing the previous pairing attempt…")
             case .advertising:
-                ProgressView()
-                Text("Waiting for Settings…")
-                    .font(.headline)
-                Text("In Developer Mode tap Pair with Elsepin → Pair.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
-                Text("Keep Elsepin running while you pair in Settings.")
-                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.leading)
+                ProgressView("Waiting for iPhone Settings…")
+                Text(settingsInstructions).elsepinSupportingText()
+                Text(codeInstructions).elsepinSupportingText()
+                Text("Keep Elsepin running while you pair.").elsepinSupportingText(.footnote)
             case .deviceConnected:
-                ProgressView()
-                Text("iPhone connected")
-                    .font(.headline)
-                Text("Generating your 6-digit code…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                ProgressView("Preparing your pairing code…")
             case .awaitingPIN(let pin):
-                Text("Enter this code in Settings")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                Text("Enter this code in the second Settings prompt").font(.headline)
                 Text(pin)
                     .font(.system(size: codeSize, weight: .bold, design: .rounded))
                     .lineLimit(1).minimumScaleFactor(0.5).tracking(4)
@@ -138,40 +126,22 @@ struct PairOnDeviceView: View {
                     .textSelection(.enabled)
                     .accessibilityLabel("Pairing code \(pin.map(String.init).joined(separator: " "))")
                     .privacySensitive()
-                Text("Second prompt only — after your unlock passcode.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
             case .succeeded:
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.largeTitle)
+                Label("iPhone paired", systemImage: "checkmark.circle.fill")
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(ElsepinTheme.statusGood)
-                Text("Paired")
-                    .font(.title3.weight(.bold))
-                Text(mode == .embedded
-                     ? "Next we’ll set up LocalDevVPN."
-                     : "RPPairing file saved. Connect LocalDevVPN, then teleport.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
+                Text("Connect LocalDevVPN before starting a session.").elsepinSupportingText()
             case .failed(let message):
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.largeTitle)
+                Label("Pairing failed", systemImage: "exclamationmark.triangle")
+                    .font(.headline)
                     .foregroundStyle(ElsepinTheme.statusWarn)
-                Text("Pairing failed")
-                    .font(.title3.weight(.bold))
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.leading)
+                Text(message).elsepinSupportingText()
             }
             if preferences.liveActivities, host.isBusy {
                 ActivityAvailabilityRow(controller: session.activity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     @ViewBuilder
@@ -202,7 +172,7 @@ struct PairOnDeviceView: View {
             .buttonStyle(ElsepinActionStyle())
         case .stopping, .advertising, .deviceConnected, .awaitingPIN:
             Button("Stop pairing") { host.resetToIdle() }
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .elsepinRowAction()
         }
     }
 }

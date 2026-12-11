@@ -3,9 +3,9 @@
   "sourceRepository": "HonorableLordFishy/Elsepin",
   "releaseRepository": "N3moStudio/Elsepin-Releases",
   "primaryIcon": "AppIconPrismJumpgate",
-  "defaultTheme": "bloom",
+  "defaultTheme": "afterhours",
   "version": "2.6.1",
-  "build": 115,
+  "build": 116,
   "releaseState": "development",
   "releaseChannel": "stable",
   "compatibility": {

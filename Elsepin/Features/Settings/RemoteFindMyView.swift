@@ -44,13 +44,15 @@ struct RemoteFindMyView: View {
                         Link(destination: website.appendingPathComponent("nearby")) {
                             Label("Nearby alerts", systemImage: "bell.badge").frame(minHeight: 44)
                         }
-                    } footer: { Text("Managed on your website. Pause nearby alerts there.") }.elsepinSettingsRows()
+                    }.elsepinSettingsRows()
                 }
             } else {
-                Section { Text("Connect your helper to check Find My Devices or Life360.").foregroundStyle(.secondary) }.elsepinSettingsRows()
+                Section {
+                    NavigationLink("Connect your helper") { RemoteFindMySetupView() }
+                }.elsepinSettingsRows()
             }
             Section("Advanced") {
-                NavigationLink(remote.paired ? "Connection settings" : "Connect your helper") { RemoteFindMySetupView() }
+                if remote.paired { NavigationLink("Connection settings") { RemoteFindMySetupView() } }
                 if let website = remote.helperWebsite {
                     Link(destination: website) { Label("Open helper / sign in", systemImage: "safari").frame(minHeight: 44) }
                 }
@@ -134,7 +136,7 @@ private struct RemoteFindMySetupView: View {
                 Button { showImport = true } label: {
                     Label("Import setup file instead", systemImage: "square.and.arrow.down").frame(minHeight: 44)
                 }
-            } footer: { Text("Choose your helper’s pairing file.") }.elsepinSettingsRows()
+            }.elsepinSettingsRows()
             Section("Need a helper?") {
                 if let file = Bundle.main.url(forResource: "Elsepin-FindMy-Cloud", withExtension: "zip") {
                     ShareLink(item: file) { Label("Download helper files", systemImage: "square.and.arrow.up").frame(minHeight: 44) }

@@ -6,6 +6,9 @@ import Foundation
 enum AppearanceMaterial: String, Codable, CaseIterable, Sendable {
     case solid, glass
 
+    // Keep the existing wire values for older backups.
+    var title: String { self == .glass ? "Liquid Glass" : "Frosted" }
+
     init(from decoder: Decoder) throws {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
@@ -42,7 +45,7 @@ enum InterfaceScale: Int, Codable, CaseIterable, Sendable {
     var usesCompactLayout: Bool { rawValue <= Self.smallest.rawValue }
 
     static func stored(in defaults: UserDefaults) -> Self {
-        (defaults.object(forKey: defaultsKey) as? Int).flatMap(Self.init(rawValue:)) ?? .standard
+        (defaults.object(forKey: defaultsKey) as? Int).flatMap(Self.init(rawValue:)) ?? .ultraCompact
     }
 
     var title: String {
@@ -62,7 +65,18 @@ enum InterfaceScale: Int, Codable, CaseIterable, Sendable {
 /// `textSize` values are ignored when decoding.
 struct AppearanceOverrides: Codable, Equatable, Sendable {
     static let defaultsKey = "shift.appearanceOverrides.v1"
-    var material = AppearanceMaterial.solid
+    var material = AppearanceMaterial.glass
+
+    static func stored(in defaults: UserDefaults) -> Self {
+        if let data = defaults.data(forKey: defaultsKey),
+           let overrides = try? JSONDecoder().decode(Self.self, from: data) {
+            return overrides
+        }
+        if let legacyGlass = defaults.object(forKey: "locus.glassPanel") as? Bool {
+            return Self(material: legacyGlass ? .glass : .solid)
+        }
+        return Self()
+    }
 
     func material(for style: ElsepinVisualStyle) -> AppearanceMaterial { material }
 }

@@ -14,11 +14,9 @@ struct HomeWidgetsSettingsView: View {
         List {
             Section {
                 SettingsHelp(title: "Add a widget", lines: [
-                    "Hold an empty spot on your Home Screen → Edit → Add Widget → Elsepin.",
-                    "Choose Location shortcut, then hold the added widget → Edit Widget. Pick any saved place or route start. Add more widgets and choose a different location for each.",
-                    "Tapping only sets a preview pin. You must tap Teleport to pin in Elsepin, even when spoofing is already active. Your current session keeps running until you choose otherwise.",
-                    "Favorite shortcut and Saved shortcuts use the shared selections below.",
-                    "The medium widget shows 2 shortcuts; the large one shows 4. Some signing setups cannot share widget data; any error appears here."
+                    "Hold an empty spot on your Home Screen, then choose Edit → Add Widget → Elsepin.",
+                    "For a Location shortcut, hold the widget and tap Edit Widget to choose a saved place or route start.",
+                    "Widget shortcuts prepare a pin. Tap Teleport to pin in Elsepin to move, including during an active session."
                 ])
             }.elsepinSettingsRows()
             if ready {

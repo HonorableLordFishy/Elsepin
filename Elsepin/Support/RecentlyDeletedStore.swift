@@ -37,7 +37,8 @@ final class RecentlyDeletedStore: ObservableObject {
         guard updated.count <= 2000 else { error = "Recently Deleted is full. Permanently delete an item there first."; return nil }
         return write(updated) ? entry.id : nil
     }
-    @discardableResult func remove(_ id: UUID) -> Bool { write(items.filter { $0.id != id }) }
+    @discardableResult func remove(_ id: UUID) -> Bool { remove([id]) }
+    @discardableResult func remove(_ ids: Set<UUID>) -> Bool { write(items.filter { !ids.contains($0.id) }) }
     @discardableResult func clear(kind: String) -> Bool { write(items.filter { $0.payload.kind != kind }) }
     @discardableResult func permanentlyDelete(_ plan: DeletedItemsDeletion, now: Date = Date()) -> Bool {
         guard !loadFailed else { return false }

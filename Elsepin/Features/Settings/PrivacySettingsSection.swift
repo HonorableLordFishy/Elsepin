@@ -59,11 +59,6 @@ struct PrivacySettingsView: View {
                 Text("App protection always covers Elsepin while it is inactive.")
                     .font(.caption).foregroundStyle(.secondary)
             }
-            SettingsHelp(lines: [
-                "App Switcher hiding covers Elsepin when you leave it. Face ID falls back to your iPhone passcode.",
-                "These options are designed to keep a session running, but background testing is unfinished. Leave them off if reliability is your priority.",
-                "Lock Screen and Dynamic Island privacy are in Settings → Live Activities."
-            ])
             if let error = protection.error {
                 Text(error).font(.footnote).foregroundStyle(ElsepinTheme.statusWarn)
             }

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.interfaceScale) private var scale
     var isRoot = false
-    var onWelcomeFinished: ((WelcomeGoal?) -> Void)? = nil
+    var onWelcomeFinished: ((WelcomeGoal) -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var preferences: SessionPreferences
@@ -145,31 +145,25 @@ struct SettingsView: View {
 
     private var settingsIdentity: some View {
         Section {
-            Button { selectedShortcut = .appearance } label: {
-                HStack(spacing: 15) {
-                    if !typeSize.isAccessibilitySize {
-                        SettingsThemeSample(style: preferences.visualStyle, icon: preferences.iconSelection)
-                    }
-                    VStack(alignment: .leading, spacing: 5 + scale.extraTextSpacing) {
-                        Text("Appearance").elsepinTitle(.title2).foregroundStyle(.primary)
-                        Text(preferences.visualStyle.title + " · " + preferences.iconSelection.title)
-                            .elsepinSupportingText()
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 12) {
+                SettingsThemeSample(style: preferences.visualStyle, icon: preferences.iconSelection)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                let layout = typeSize >= .xxxLarge
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
+                    Text("Appearance").elsepinTitle(.title2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                    Button("Customize") { selectedShortcut = .appearance }
+                        .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+                        .accessibilityLabel("Customize appearance")
+                        .accessibilityValue("\(preferences.visualStyle.title) theme, \(preferences.iconSelection.title) icon")
+                        .accessibilityIdentifier("settings.appearance")
                 }
-                .padding(16)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(ElsepinActionStyle(kind: .row))
-            .accessibilityLabel("Appearance")
-            .accessibilityValue("\(preferences.visualStyle.title) theme, \(preferences.iconSelection.title) icon")
-            .accessibilityIdentifier("settings.appearance")
+            .padding(16)
             .listRowInsets(EdgeInsets())
         }.elsepinSettingsRows()
     }
@@ -267,8 +261,9 @@ struct SettingsView: View {
     @ViewBuilder private func destination(for item: SettingsDestination) -> some View {
         switch item {
         case .welcomeGuide:
-            FirstRunView { goal in
-                welcomeDestination = goal ?? .explore
+            FirstRunView(onClose: { showsWelcomeGuide = false },
+                         colorScheme: preferences.colorScheme, iconSelection: preferences.iconSelection) { goal in
+                welcomeDestination = goal
                 showsWelcomeGuide = false
             }
         case .minimizeMap: MapInterfaceSettingsView()
@@ -335,14 +330,18 @@ private struct SettingsThemeSample: View {
 
 private struct SettingsConnectionSummary: View {
     @Environment(\.interfaceScale) private var scale
+    @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
     var body: some View {
-        ForegroundTimeline { _ in
+        ForegroundTimeline(enabled: session.hasSession) { _ in
             HStack(spacing: 14) {
                 SettingsDirectoryIcon(symbol: SettingsDestination.connection.symbol)
                 VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
                     Text("Connection").font(.body).foregroundStyle(.primary)
-                    Text(session.effectivePhase.title).font(.subheadline).foregroundStyle(session.effectivePhase.color)
+                    let needsPairing = !pairing.hasPairingFile && !session.hasSession
+                    Text(needsPairing ? "Pair your iPhone" : session.statusTitle)
+                        .font(.subheadline)
+                        .foregroundStyle(needsPairing || session.showsClosedSessionNotice ? Color.secondary : session.effectivePhase.color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -372,89 +371,144 @@ struct SettingsHelp: View {
 struct ConnectionSettingsView: View {
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
-    @State private var showImporter = false
-    @State private var showPairOnDevice = false
-    @State private var confirmRemovePairing = false
+    @EnvironmentObject private var preferences: SessionPreferences
     @State private var showSetupChecklist = false
-    private var pairingChangeBlocked: Bool { session.hasSession || session.isBusy }
-    private var supportsOnDevicePairing: Bool {
-        if #available(iOS 27.0, *) { return true }
-        return false
-    }
+
     var body: some View {
         List {
             SessionSettingsSections(category: .connection)
+            ConnectionPairingSection()
             Section {
+                Button("Review setup checklist", systemImage: "checklist") { showSetupChecklist = true }
+                    .frame(minHeight: 44)
+                    .disabled(session.hasSession || session.isBusy)
                 NavigationLink("Development tunnel") { DevelopmentTunnelSettingsView() }
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("settings.developmentTunnel")
             }.elsepinSettingsRows()
-            Section {
-                Button { showSetupChecklist = true } label: { Label("Review setup checklist", systemImage: "checklist").frame(minHeight: 44) }
-                    .disabled(session.hasSession || session.isBusy)
-                if session.hasSession { Text("Stop spoofing before running a setup check.").font(.footnote).foregroundStyle(.secondary) }
-            }.elsepinSettingsRows()
-            Section("iPhone pairing") {
-                Label(pairing.hasPairingFile ? "Pairing file ready" : "Pairing needed",
-                      systemImage: pairing.hasPairingFile ? "checkmark.circle" : "exclamationmark.circle")
-                    .foregroundStyle(pairing.hasPairingFile ? ElsepinTheme.statusGood : ElsepinTheme.statusWarn)
-                if supportsOnDevicePairing {
-                    Button("Pair on this iPhone") { showPairOnDevice = true }.frame(minHeight: 44)
-                        .disabled(pairingChangeBlocked)
-                }
-                DisclosureGroup("Import or manage pairing") {
-                    Button("Import pairing file") { showImporter = true }.frame(minHeight: 44)
-                    Button("Paste pairing file") {
-                        guard canReplacePairing() else { return }
-                        do { try pairing.importPairingFromClipboard() }
-                        catch { session.lastError = error.localizedDescription }
-                    }.frame(minHeight: 44)
-                    if pairing.hasPairingFile {
-                        Button("Remove pairing file", role: .destructive) { confirmRemovePairing = true }
-                            .frame(minHeight: 44)
+            Section("Connection checks") {
+                Stepper(value: $preferences.connectionCheckSeconds, in: 3...15) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Check interval")
+                        Text("\(preferences.connectionCheckSeconds) seconds").elsepinSupportingText()
                     }
-                    Text("Use an RPPairing file from idevice_pair. A SideStore pairing file is different.")
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-                .disabled(pairingChangeBlocked)
-                if session.hasSession { Text("Stop spoofing before changing this iPhone’s pairing.").font(.footnote).foregroundStyle(.secondary) }
-                SettingsHelp(title: "Pairing help", lines: [
-                    supportsOnDevicePairing
-                        ? "Tap Pair on this iPhone, then follow the code shown there. No computer is needed."
-                        : "Create an RPPairing file with idevice_pair on a computer, then import it here.",
-                    "Choose the pairing file from Files, or paste its contents when file selection is unavailable."
-                ])
+                }.frame(minHeight: 44)
             }.elsepinSettingsRows()
         }
         .elsepinSettingsScreen().loggedNavigationTitle("Connection").navigationBarTitleDisplayMode(.inline)
-        .sheet(isPresented: $showImporter) {
-            PairingDocumentPicker(onPick: { url in
-                showImporter = false
-                guard canReplacePairing() else { return }
-                do { try pairing.importPairing(from: url) }
-                catch { session.lastError = error.localizedDescription }
-            }, onCancel: { showImporter = false }).ignoresSafeArea()
-        }
-        .loggedConfirmationDialog("Remove this iPhone’s pairing?", isPresented: $confirmRemovePairing, titleVisibility: .visible) {
-            Button("Remove pairing", role: .destructive) {
-                guard canReplacePairing() else { return }
-                do { try pairing.removePairing() } catch { session.lastError = error.localizedDescription }
-            }
-        } message: { Text("You’ll need to pair this iPhone again before sending another location. Saved places and routes stay here.") }
         .sheet(isPresented: $showSetupChecklist) {
             SetupFlowView(initialStep: SetupGate.initialStep(hasPairingFile: pairing.hasPairingFile), isReview: true, onFinished: {
                 SetupGate.markComplete(); showSetupChecklist = false
             }, onSkip: { showSetupChecklist = false })
         }
+    }
+}
+
+struct ConnectionPairingSection: View {
+    @EnvironmentObject private var pairing: PairingStore
+    @EnvironmentObject private var session: SpoofSession
+    @State private var showImporter = false
+    @State private var showPairOnDevice = false
+    @State private var confirmRemovePairing = false
+    @State private var pairingError: String?
+    private var pairingChangeBlocked: Bool { session.hasSession || session.isBusy }
+    private var supportsOnDevicePairing: Bool {
+        if #available(iOS 27.0, *) { return true }
+        return false
+    }
+
+    var body: some View {
+        Section {
+            Label(pairing.hasPairingFile ? "Pairing file ready" : "Pairing needed",
+                  systemImage: pairing.hasPairingFile ? "checkmark.circle" : "exclamationmark.circle")
+                .foregroundStyle(pairing.hasPairingFile ? ElsepinTheme.statusGood : ElsepinTheme.statusWarn)
+                .accessibilityIdentifier("connection.pairingStatus")
+            if let pairingError {
+                Text(pairingError).font(.footnote).foregroundStyle(ElsepinTheme.statusWarn)
+            }
+            if pairing.hasPairingFile {
+                DisclosureGroup("Manage pairing") {
+                    if supportsOnDevicePairing { pairOnDevice }
+                    importFile
+                    pasteFile
+                    Button("Remove pairing file", role: .destructive) { confirmRemovePairing = true }
+                        .elsepinRowAction(destructive: true)
+                    Text("Use an RPPairing file from idevice_pair. SideStore files are separate.")
+                        .elsepinSupportingText(.footnote)
+                }.disabled(pairingChangeBlocked)
+            } else {
+                if supportsOnDevicePairing {
+                    pairOnDevice.disabled(pairingChangeBlocked)
+                }
+                importFile.disabled(pairingChangeBlocked)
+                DisclosureGroup("More pairing options") {
+                    pasteFile
+                    Text("Use an RPPairing file from idevice_pair. SideStore files are separate.")
+                        .elsepinSupportingText(.footnote)
+                }.disabled(pairingChangeBlocked)
+            }
+        } header: {
+            Text("iPhone pairing")
+        } footer: {
+            if session.hasSession {
+                Text("Stop spoofing before changing this iPhone’s pairing.")
+            } else if !pairing.hasPairingFile && !supportsOnDevicePairing {
+                Text("Create an RPPairing file with idevice_pair on a computer.")
+            }
+        }
+        .elsepinSettingsRows()
+        .sheet(isPresented: $showImporter) {
+            PairingDocumentPicker(onPick: { url in
+                showImporter = false
+                guard canReplacePairing() else { return }
+                do { try pairing.importPairing(from: url) }
+                catch { pairingError = error.localizedDescription }
+            }, onCancel: { showImporter = false }).ignoresSafeArea()
+        }
+        .loggedConfirmationDialog("Remove this iPhone’s pairing?", isPresented: $confirmRemovePairing, titleVisibility: .visible) {
+            Button("Remove pairing", role: .destructive) {
+                guard canReplacePairing() else { return }
+                do { try pairing.removePairing(); pairingError = nil }
+                catch { pairingError = error.localizedDescription }
+            }
+        } message: { Text("You’ll need to pair this iPhone again before sending another location. Saved places and routes stay here.") }
         .sheet(isPresented: $showPairOnDevice) { PairOnDeviceView().environmentObject(pairing) }
         .onChange(of: pairingChangeBlocked) { _, blocked in
             if blocked { showPairOnDevice = false }
         }
     }
 
+    private var pairOnDevice: some View {
+        Button("Pair on this iPhone", systemImage: "key") {
+            pairingError = nil
+            showPairOnDevice = true
+        }
+            .buttonStyle(ElsepinActionStyle(kind: pairing.hasPairingFile ? .secondary : .primary,
+                                         immediatePress: true, compact: true, fullWidth: true))
+            .accessibilityIdentifier("connection.pairOnDevice")
+    }
+
+    private var importFile: some View {
+        Button("Import pairing file", systemImage: "square.and.arrow.down") {
+            pairingError = nil
+            showImporter = true
+        }
+            .buttonStyle(ElsepinActionStyle(kind: !pairing.hasPairingFile && !supportsOnDevicePairing ? .primary : .secondary,
+                                         immediatePress: true, compact: true, fullWidth: true))
+            .accessibilityIdentifier("connection.importPairing")
+    }
+
+    private var pasteFile: some View {
+        Button("Paste pairing file", systemImage: "document.on.clipboard") {
+            guard canReplacePairing() else { return }
+            do { try pairing.importPairingFromClipboard(); pairingError = nil }
+            catch { pairingError = error.localizedDescription }
+        }.elsepinRowAction()
+    }
+
     private func canReplacePairing() -> Bool {
         guard !pairingChangeBlocked else {
-            session.lastError = "Stop spoofing before changing this iPhone’s pairing."
+            pairingError = "Stop spoofing before changing this iPhone’s pairing."
             return false
         }
         return true
@@ -591,47 +645,74 @@ struct PlacesView: View {
     @Environment(\.interfaceScale) private var scale
     @Environment(\.elsepinVisualStyle) private var style
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var isRoot = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var library: TripLibrary
-    private enum Category: String, CaseIterable {
-        case favorites = "Favorites", pins = "Pins", routes = "Routes", areas = "Areas"
+    @ObservedObject private var bin = RecentlyDeletedStore.shared
 
-        var symbol: String {
-            switch self {
-            case .favorites: "star"
-            case .pins: "mappin"
-            case .routes: "point.topleft.down.to.point.bottomright.curvepath"
-            case .areas: "square.dashed"
-            }
-        }
-
-        var identifier: String { "library.category." + rawValue.lowercased() }
-    }
-    @State private var category = Category.favorites
-    @State private var search = ""
-    @ObservedObject private var demo = DevModeController.shared
-    @State private var selectedFolder: String?
-    @State private var pinEditor: PinDraft?
-    @State private var areaEditor: NamedAreaDraft?
-    @State private var folderPlace: SavedPlace?
-    @State private var deletingPlace: SavedPlace?
+    var isRoot = false
     var onTrip: (SavedTrip) -> Void = { _ in }
     var onPlace: (SavedPlace) -> Void = { _ in }
     var onFindPlace: (() -> Void)? = nil
     var onCreateRoute: (() -> Void)? = nil
 
+    private enum Category: String, CaseIterable {
+        case pins = "Pins", routes = "Routes", areas = "Areas", favorites = "Favorites"
+
+        var symbol: String {
+            switch self {
+            case .pins: "mappin"
+            case .routes: "point.topleft.down.to.point.bottomright.curvepath"
+            case .areas: "square.dashed"
+            case .favorites: "star"
+            }
+        }
+
+        var id: String { rawValue.lowercased() }
+    }
+
+    @State private var category = Category.favorites
+    @Namespace private var categorySelection
+    @State private var searches: [Category: String] = [:]
+    @FocusState private var searchFocused: Bool
+    @State private var collapsedPinFolders: Set<String> = []
+    @State private var collapsedRouteFolders: Set<String> = []
+    @State private var pinEditor: PinDraft?
+    @State private var areaEditor: NamedAreaDraft?
+    @State private var folderPlace: SavedPlace?
+    @State private var deletingPlace: SavedPlace?
+
+    private var search: String { searches[category, default: ""] }
+    private var isSearching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var favoriteCount: Int {
+        session.favorites.count + library.trips.lazy.filter(\.isFavorite).count
+    }
+    private var folders: [String] {
+        Set(session.savedPins.compactMap(\.folder) + library.trips.compactMap(\.folder)).sorted()
+    }
+    private var canCreateRoute: Bool {
+        onCreateRoute != nil && library.isReady && session.journey == nil && !session.isBusy
+    }
+
     var body: some View {
         NavigationStack {
-            searchableContent
-                .listRowSpacing(0)
-                .listSectionSpacing(24 + scale.extraTextSpacing)
+            content
                 .elsepinScreen()
+                .listRowSpacing(0)
+                .listSectionSpacing(16 + scale.extraTextSpacing)
+                .scrollDismissesKeyboard(.interactively)
+                .safeAreaInset(edge: .top, spacing: 0) { libraryHeader }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !searchFocused { addControl }
+                }
                 .loggedNavigationTitle("Library")
-                .onChange(of: category) { _, _ in search = "" }
-                .toolbar { if !isRoot { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } } }
+                .onChange(of: category) { _, _ in searchFocused = false }
+                .toolbar {
+                    if !isRoot {
+                        ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                    }
+                }
                 .fullScreenCover(item: $pinEditor) { draft in PinEditor(draft: draft) }
                 .fullScreenCover(item: $areaEditor) { draft in
                     NamedAreaEditor(draft: draft) { area in
@@ -641,237 +722,147 @@ struct PlacesView: View {
                 .sheet(item: $folderPlace) { place in
                     LibraryFolderSheet(current: place.folder, folders: folders) { session.moveFavorite(place, folder: $0) }
                 }
-                .loggedConfirmationDialog("Delete pin?", isPresented: Binding(get: { deletingPlace != nil }, set: { if !$0 { deletingPlace = nil } }), titleVisibility: .visible) {
-                    Button("Delete pin", role: .destructive) {
-                        if let deletingPlace { session.removeFavorite(deletingPlace) }
-                        deletingPlace = nil
-                    }
+                .loggedAlert("Delete pin?", isPresented: Binding(get: { deletingPlace != nil }, set: { if !$0 { deletingPlace = nil } })) {
                     Button("Cancel", role: .cancel) { deletingPlace = nil }
+                    if let place = deletingPlace {
+                        Button("Delete pin", role: .destructive) {
+                            session.removeFavorite(place)
+                            deletingPlace = nil
+                        }
+                    }
                 } message: {
-                    Text("\(deletingPlace?.displayName ?? "This pin") will move to Recently Deleted for 30 days.")
+                    Text("\(deletingPlace?.displayName ?? "This pin") will move to Recently Deleted.")
                 }
-        }
-    }
-
-    @ViewBuilder private var searchableContent: some View {
-        if category == .favorites && favoriteCount == 0 && search.isEmpty {
-            content
-        } else {
-            content.searchable(text: $search, prompt: "Search \(category.rawValue.lowercased())")
-        }
-    }
-
-    private var favoriteCount: Int {
-        session.favorites.count + library.trips.lazy.filter(\.isFavorite).count
-    }
-
-    private func itemCount(_ category: Category) -> Int? {
-        switch category {
-        case .favorites: library.isReady ? favoriteCount : nil
-        case .pins: session.savedPins.count
-        case .routes: library.isReady ? library.trips.count : nil
-        case .areas: session.namedAreas.count
         }
     }
 
     private var content: some View {
-        let visibleFolders = category == .areas ? [] : folders
-        let pins = category == .favorites || category == .pins ? shownPins : []
-        let showsEmptyFavorites = category == .favorites && favoriteCount == 0
-            && library.isReady && library.error == nil && session.savedPinRecoveryCount == 0
-            && session.journey == nil && !session.isBusy
-        return List {
-            Section {
-                categoryNavigation
-            }
-            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            .listRowBackground(Color.clear)
-            .listRowSeparator(.hidden)
-            if (category == .pins || (category == .routes && library.isReady)) && !visibleFolders.isEmpty {
+        List {
+            if (category == .favorites || category == .pins) && session.savedPinRecoveryCount > 0 {
                 Section {
-                    Picker(selection: $selectedFolder) {
-                        Text("All saved items").tag(String?.none)
-                        ForEach(visibleFolders, id: \.self) { Text($0).tag(Optional($0)) }
-                    } label: {
-                        Label("Folder", systemImage: "folder")
+                    NavigationLink { SavedPlaceRecoveryView() } label: {
+                        Label("Some saved-place data couldn't be read. Review recovery copies.", systemImage: "exclamationmark.triangle")
+                            .font(.subheadline)
                     }
-                    .frame(minHeight: 44)
                 }.elsepinSettingsRows()
             }
-            if showsEmptyFavorites {
+            switch category {
+            case .pins:
+                pins
+            case .routes:
+                routeSections(favoritesOnly: false)
+            case .areas:
+                NamedAreasSection(search: search, onEdit: editArea)
+            case .favorites:
+                favorites
+            }
+            if bin.items.contains(where: { $0.isRetained(at: Date()) }) {
                 Section {
-                    emptyFavorites
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(.hidden)
-                .elsepinSettingsRows()
-            } else if category == .favorites || category == .pins {
+                    NavigationLink { RecentlyDeletedView() } label: {
+                        Label("Recently Deleted", systemImage: "trash")
+                            .font(.subheadline.weight(.semibold))
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("library.recentlyDeleted")
+                }.elsepinSettingsRows()
+            } else if let error = bin.error {
                 Section {
-                    if session.savedPinRecoveryCount > 0 {
-                        NavigationLink { SavedPlaceRecoveryView() } label: {
-                            Label("Some saved-place data couldn't be read. Review recovery copies.", systemImage: "exclamationmark.triangle")
-                                .font(.subheadline)
-                        }
-                    }
-                    if category == .pins {
-                        Button("Add pin", systemImage: "mappin.and.ellipse") {
-                            pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
-                        }.elsepinRowAction()
-                    }
-                    if pins.isEmpty {
-                        Text(!search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No pins match this search."
-                             : category == .favorites ? "Star a pin to find it here."
-                             : selectedFolder != nil ? "No pins in this folder."
-                             : "Name pins on the map, or add one here.")
-                            .elsepinSupportingText()
-                            .padding(.vertical, 4)
-                    }
-                    ForEach(pins) { place in pinRow(place) }
-                } header: {
-                    if category == .favorites { Text("Pins") }
+                    Text(error).elsepinSupportingText().foregroundStyle(ElsepinTheme.statusWarn)
                 }.elsepinSettingsRows()
             }
-            if !showsEmptyFavorites && (category == .favorites || category == .routes) {
-                SavedTripsSection(onChoose: onTrip, favoritesOnly: category == .favorites,
-                                  search: search,
-                                  folder: category == .favorites ? nil : selectedFolder, folders: visibleFolders, onCreate: onCreateRoute)
-            }
-            if category == .areas {
-                NamedAreasSection(search: search) { area in
-                    areaEditor = NamedAreaDraft(area: area, center: session.pin ?? session.simulated ?? session.realCoordinate)
-                }
-            }
-            Section {
-                NavigationLink { RecentlyDeletedView() } label: { Label("Recently Deleted", systemImage: "trash") }
-            }.elsepinSettingsRows()
         }
-    }
-    private var emptyFavorites: some View {
-        let hasSavedItems = !session.savedPins.isEmpty || !library.trips.isEmpty
-        return VStack(alignment: .leading, spacing: 0) {
-            LibraryMapSample()
-                .frame(height: 82)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(hasSavedItems ? "Star your favorites" : "Save your first place")
-                        .elsepinTitle(.title2, fallbackWeight: .semibold)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(hasSavedItems
-                         ? "Star a saved pin or route to find it here."
-                         : "Find a spot on the map and save it for your next visit.")
-                        .elsepinSupportingText(.subheadline)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if hasSavedItems {
-                    if !session.savedPins.isEmpty {
-                        Button("Browse pins", systemImage: "mappin") { category = .pins }
-                            .buttonStyle(ElsepinActionStyle(immediatePress: true))
-                    } else {
-                        Button("Browse routes", systemImage: Category.routes.symbol) { category = .routes }
-                            .buttonStyle(ElsepinActionStyle(immediatePress: true))
-                    }
-                } else {
-                    VStack(spacing: 4) { firstActions }
-                }
-            }
-            .padding(16)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    @ViewBuilder private var firstActions: some View {
-        Button {
-            if let onFindPlace {
-                onFindPlace()
-            } else {
-                pinEditor = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
-            }
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: onFindPlace == nil ? "plus" : "magnifyingglass")
-                    .accessibilityHidden(true)
-                Text(onFindPlace == nil ? "Add pin" : "Find a place")
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity)
+    private var libraryHeader: some View {
+        VStack(spacing: 8) {
+            categoryNavigation
+            searchField
         }
-        .buttonStyle(ElsepinActionStyle(immediatePress: true))
-        .accessibilityIdentifier(onFindPlace == nil ? "library.addFirstPin" : "library.findFirstPlace")
-        if let onCreateRoute {
-            Button(action: onCreateRoute) {
-                Text("Create a route")
-                    .font(.subheadline.weight(.semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .contentShape(Rectangle())
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+        .background { ElsepinCanvas().allowsHitTesting(false).accessibilityHidden(true) }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Search \(category.id)", text: Binding(
+                get: { search },
+                set: { searches[category] = $0 }
+            ))
+            .id(category)
+            .focused($searchFocused)
+            .submitLabel(.search)
+            .onSubmit { searchFocused = false }
+            .autocorrectionDisabled()
+            .accessibilityIdentifier("library.search." + category.id)
+            if !search.isEmpty {
+                Button {
+                    searches[category] = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+                .accessibilityIdentifier("library.search.clear")
             }
-            .buttonStyle(.borderless)
-            .accessibilityIdentifier("library.createFirstRoute")
         }
+        .font(.subheadline)
+        .padding(.leading, 12)
+        .padding(.trailing, search.isEmpty ? 12 : 0)
+        .frame(minHeight: 44)
+        .background(ElsepinPalette.color(.surface, style: style), in: Capsule())
     }
 
     @ViewBuilder private var categoryNavigation: some View {
         if typeSize.isAccessibilitySize {
             categoryMenu
         } else {
-            Grid(horizontalSpacing: 0, verticalSpacing: 0) {
-                GridRow { categoryCell(.favorites); categoryCell(.pins) }
-                Divider().gridCellColumns(2)
-                GridRow { categoryCell(.routes); categoryCell(.areas) }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(Category.allCases, id: \.self) { categoryCell($0) }
+                }
+                .padding(3)
+                .elsepinGlass(.regular, allowInLowPower: false, in: Capsule())
+                .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0), value: category)
+                .accessibilityIdentifier("library.category.selector")
+
+                categoryMenu
             }
-            .padding(.horizontal, 2)
-            .background(ElsepinPalette.color(.surface, style: style),
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
     private func categoryCell(_ item: Category) -> some View {
-        let isSelected = item == category
+        let selected = item == category
         let count = itemCount(item)
         return Button {
             category = item
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: item.symbol)
-                    .symbolVariant(isSelected ? .fill : .none)
-                    .font(.subheadline.weight(.semibold))
-                    .frame(width: 25, height: 25)
-                    .foregroundStyle(isSelected ? ElsepinTheme.onAccent : ElsepinTheme.accent)
-                    .background(isSelected ? ElsepinTheme.accent : Color.clear, in: Circle())
-                Text(item.rawValue)
-                    .font(.subheadline.weight(isSelected ? .bold : .medium))
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if let count {
-                    Text(count, format: .number)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                        .contentTransition(reduceMotion ? .identity : .numericText(value: Double(count)))
-                        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: count)
+            Text(item.rawValue)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(selected ? .primary : .secondary)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.horizontal, 6)
+                .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44)
+                .background {
+                    if selected {
+                        Capsule()
+                            .fill(ElsepinTheme.accent.opacity(0.16))
+                            .matchedGeometryEffect(id: "selection", in: categorySelection)
+                            .allowsHitTesting(false)
+                    }
                 }
-            }
-            .foregroundStyle(.primary)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .contentShape(Rectangle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(ElsepinActionStyle(kind: .row))
-        .overlay(alignment: .trailing) {
-            if item == .favorites || item == .routes {
-                Rectangle()
-                    .fill(Color(uiColor: .separator))
-                    .frame(width: 0.5)
-                    .padding(.vertical, 9)
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-            }
-        }
-        .accessibilityLabel(item.rawValue)
         .accessibilityValue(count.map { $0 == 1 ? "1 item" : "\($0) items" } ?? "")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier(item.identifier)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("library.category." + item.id)
     }
 
     private var categoryMenu: some View {
@@ -884,31 +875,191 @@ struct PlacesView: View {
         } label: {
             HStack(spacing: 12) {
                 Label(category.rawValue, systemImage: category.symbol)
-                    .font(.body.weight(.semibold))
+                    .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.caption.weight(.semibold))
                     .accessibilityHidden(true)
             }
-            .padding(10)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 5)
             .frame(minHeight: 48)
             .contentShape(Rectangle())
         }
-        .buttonStyle(ElsepinActionStyle(kind: .row))
-        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .buttonStyle(.plain)
+        .elsepinGlass(.regular, allowInLowPower: false, in: Capsule())
         .accessibilityLabel("Library category")
         .accessibilityValue(category.rawValue)
         .accessibilityIdentifier("library.category")
     }
-    private var folders: [String] { Array(Set(session.savedPins.compactMap(\.folder) + library.trips.compactMap(\.folder))).sorted() }
-    private var shownPins: [SavedPlace] {
-        let query = SavedNameSearch.Query(search)
-        let candidates = category == .favorites ? session.favorites : session.savedPins
-        return candidates.filter {
-            (category == .favorites || selectedFolder == nil || $0.folder == selectedFolder)
-                && query.matches(fields: [$0.displayName, $0.folder ?? ""])
+
+    private func itemCount(_ category: Category) -> Int? {
+        switch category {
+        case .pins: session.savedPins.count
+        case .routes: library.isReady ? library.trips.count : nil
+        case .areas: session.namedAreas.count
+        case .favorites: library.isReady ? favoriteCount : nil
         }
     }
+
+    private var addControl: some View {
+        Group {
+            if category == .favorites {
+                Menu {
+                    Button("Add favorite pin", systemImage: "mappin") { addPin(favorite: true) }
+                        .disabled(session.savedPins.count >= 1000)
+                    if let onCreateRoute {
+                        Button("Create a route", systemImage: Category.routes.symbol, action: onCreateRoute)
+                            .disabled(!canCreateRoute)
+                    }
+                } label: {
+                    addIcon
+                }
+                .accessibilityLabel("Add to Library")
+            } else {
+                Button {
+                    switch category {
+                    case .pins: addPin()
+                    case .routes: onCreateRoute?()
+                    case .areas: editArea(nil)
+                    case .favorites: break
+                    }
+                } label: {
+                    addIcon
+                }
+                .disabled(addDisabled)
+                .accessibilityLabel(addTitle)
+            }
+        }
+        .buttonStyle(ElsepinActionStyle(kind: .row))
+        .frame(width: 48, height: 48)
+        .accessibilityIdentifier("library.add." + category.id)
+        .padding(.trailing, 20)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private var addIcon: some View {
+        Image(systemName: "plus")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(ElsepinTheme.accent)
+            .frame(width: 48, height: 48)
+            .elsepinGlass(.interactive, allowInLowPower: false, in: Circle())
+    }
+
+    private var addTitle: String {
+        switch category {
+        case .pins: "Add pin"
+        case .routes: "Create a route"
+        case .areas: "Draw a named area"
+        case .favorites: "Add to Library"
+        }
+    }
+
+    private var addDisabled: Bool {
+        switch category {
+        case .pins: session.savedPins.count >= 1000
+        case .routes: !canCreateRoute
+        case .areas: session.namedAreas.count >= 100
+        case .favorites: false
+        }
+    }
+
+    private func addPin(favorite: Bool = false) {
+        let draft = PinDraft(place: nil, center: session.pin ?? session.simulated ?? session.realCoordinate)
+        draft.favorite = favorite
+        pinEditor = draft
+    }
+
+    private func editArea(_ area: NamedArea?) {
+        areaEditor = NamedAreaDraft(area: area, center: session.pin ?? session.simulated ?? session.realCoordinate)
+    }
+
+    @ViewBuilder private var pins: some View {
+        let query = SavedNameSearch.Query(search)
+        let shownPins = session.savedPins.filter { query.matches(fields: [$0.displayName, $0.folder ?? ""]) }
+        let groups = Dictionary(grouping: shownPins, by: \.folder)
+        if shownPins.isEmpty {
+            Section {
+                Text(isSearching ? "No matching pins" : "No pins").elsepinSupportingText()
+            }.elsepinSettingsRows()
+        }
+        if let unfiled = groups[nil] {
+            Section {
+                ForEach(unfiled) { pinRow($0) }
+            }.elsepinSettingsRows()
+        }
+        ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
+            LibraryFolderSection(title: folder, identifier: "library.pinFolder." + folder,
+                                 collapsedFolders: $collapsedPinFolders, revealsMatches: isSearching) {
+                ForEach(groups[folder] ?? []) { pinRow($0) }
+            }
+        }
+    }
+
+    @ViewBuilder private var favorites: some View {
+        let query = SavedNameSearch.Query(search)
+        let pins = session.favorites.filter { query.matches(fields: [$0.displayName, $0.folder ?? ""]) }
+        let matchingRoutes = library.trips.contains { $0.isFavorite && query.matches(trip: $0) }
+        if !pins.isEmpty {
+            Section("Pins") {
+                ForEach(pins) { pinRow($0) }
+            }.elsepinSettingsRows()
+        }
+        if library.isReady, pins.isEmpty, !matchingRoutes {
+            if isSearching {
+                Section {
+                    Text("No matching favorites").elsepinSupportingText()
+                }.elsepinSettingsRows()
+            } else if session.journey == nil, !session.isBusy {
+                Section {
+                    emptyFavoriteActions
+                }.elsepinSettingsRows()
+            }
+        }
+        routeSections(favoritesOnly: true)
+    }
+
+    @ViewBuilder private var emptyFavoriteActions: some View {
+        if session.savedPins.isEmpty && library.trips.isEmpty {
+            VStack(spacing: 4) {
+                Button {
+                    if let onFindPlace { onFindPlace() } else { addPin(favorite: true) }
+                } label: {
+                    Label(onFindPlace == nil ? "Add pin" : "Find a place",
+                          systemImage: onFindPlace == nil ? "plus" : "magnifyingglass")
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(ElsepinActionStyle(immediatePress: true))
+                .accessibilityIdentifier(onFindPlace == nil ? "library.addFirstPin" : "library.findFirstPlace")
+                if let onCreateRoute {
+                    Button(action: onCreateRoute) {
+                        Text("Create a route")
+                            .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("library.createFirstRoute")
+                }
+            }
+            .padding(.vertical, 8)
+        } else if !session.savedPins.isEmpty {
+            Button("Browse pins", systemImage: Category.pins.symbol) { category = .pins }
+                .frame(minHeight: 44)
+        } else {
+            Button("Browse routes", systemImage: Category.routes.symbol) { category = .routes }
+                .frame(minHeight: 44)
+        }
+    }
+
+    private func routeSections(favoritesOnly: Bool) -> some View {
+        SavedTripsSection(onChoose: onTrip, favoritesOnly: favoritesOnly, search: search,
+                          folders: folders, collapsedFolders: $collapsedRouteFolders)
+    }
+
     private func pinRow(_ place: SavedPlace) -> some View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -921,7 +1072,7 @@ struct PlacesView: View {
                     }
                     VStack(alignment: .leading, spacing: 3 + scale.extraTextSpacing) {
                         Text(place.displayName).elsepinTitle(.body, fallbackWeight: .semibold)
-                        if let folder = place.folder, selectedFolder == nil || category == .favorites {
+                        if let folder = place.folder, category == .favorites {
                             Text(folder).elsepinSupportingText(.footnote)
                         }
                     }
@@ -929,10 +1080,6 @@ struct PlacesView: View {
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
                 }
                 .padding(.vertical, 5)
                 .frame(minHeight: 48)
@@ -954,7 +1101,7 @@ struct PlacesView: View {
                 Menu {
                     Button("Edit pin", systemImage: "pencil") { pinEditor = PinDraft(place: place, center: place.coordinate) }
                     Button("Move to folder…", systemImage: "folder") { folderPlace = place }
-                    Button("Delete pin", role: .destructive) { deletingPlace = place }
+                    Button("Delete pin", systemImage: "trash", role: .destructive) { deletingPlace = place }
                 } label: {
                     pinActionIcon("ellipsis", color: .secondary)
                 }
@@ -978,53 +1125,5 @@ struct PlacesView: View {
             .background(Color.primary.opacity(0.06), in: Circle())
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-    }
-
-}
-
-/// A static street-map vignette for the empty library.
-private struct LibraryMapSample: View {
-    @Environment(\.elsepinVisualStyle) private var style
-
-    var body: some View {
-        let paper = ElsepinPalette.color(.surface, style: style)
-        let ink = ElsepinPalette.color(.accent, style: style)
-        let water = ElsepinPalette.color(.secondary, style: style)
-        Canvas { context, size in
-            let bounds = CGRect(origin: .zero, size: size)
-            context.fill(Path(bounds), with: .color(paper))
-            context.fill(Path(bounds), with: .color(ink.opacity(0.15)))
-
-            // Center-crop the map at a uniform scale so blocks keep their proportions.
-            let mapScale = max(size.width / 360, size.height / 88)
-            context.translateBy(x: (size.width - 360 * mapScale) / 2, y: (size.height - 88 * mapScale) / 2)
-            context.scaleBy(x: mapScale, y: mapScale)
-
-            var streets = context
-            streets.rotate(by: .degrees(-17))
-            var grid = Path()
-            for x in stride(from: -44, through: 440, by: 31) {
-                grid.move(to: CGPoint(x: x, y: -80))
-                grid.addLine(to: CGPoint(x: x, y: 240))
-            }
-            for y in stride(from: -80, through: 240, by: 24) {
-                grid.move(to: CGPoint(x: -74, y: y))
-                grid.addLine(to: CGPoint(x: 440, y: y))
-            }
-            streets.stroke(grid, with: .color(paper), lineWidth: 4)
-
-            var river = Path()
-            river.move(to: CGPoint(x: -8, y: 43))
-            river.addCurve(to: CGPoint(x: 109, y: 79), control1: CGPoint(x: 57, y: 26), control2: CGPoint(x: 72, y: 48))
-            river.addCurve(to: CGPoint(x: 217, y: 107), control1: CGPoint(x: 144, y: 108), control2: CGPoint(x: 168, y: 111))
-            context.stroke(river, with: .color(paper), lineWidth: 22)
-            context.stroke(river, with: .color(water.opacity(0.75)), lineWidth: 16)
-
-            var stamp = context.resolve(Image(systemName: "mappin.circle.fill"))
-            let marker = CGRect(x: 193, y: 12, width: 38, height: 38)
-            context.fill(Path(ellipseIn: marker.insetBy(dx: 3, dy: 3)), with: .color(paper))
-            stamp.shading = .color(ink)
-            context.draw(stamp, in: marker)
-        }
     }
 }

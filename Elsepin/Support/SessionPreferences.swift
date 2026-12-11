@@ -49,8 +49,14 @@ final class SessionPreferences: ObservableObject {
             defaults.set(value, forKey: "locus.mapPinVisibilityMiles")
         }
     }
-    // Retained in exports for readers of the legacy backup format.
-    let glassPanel = true
+    @Published var material: AppearanceMaterial {
+        didSet {
+            guard material != oldValue,
+                  let data = try? JSONEncoder().encode(AppearanceOverrides(material: material)) else { return }
+            defaults.set(data, forKey: AppearanceOverrides.defaultsKey)
+        }
+    }
+    var glassPanel: Bool { material == .glass }
     @Published var interfaceScale: InterfaceScale {
         didSet {
             let defaults = self.defaults
@@ -121,8 +127,7 @@ final class SessionPreferences: ObservableObject {
         let branding = ElsepinAppearanceSelection(defaults: defaults)
         visualStyle = branding.style
         iconSelection = ElsepinAppearanceSelection(defaults: device).icon
-        defaults.removeObject(forKey: AppearanceOverrides.defaultsKey)
-        defaults.removeObject(forKey: "locus.glassPanel")
+        material = AppearanceOverrides.stored(in: defaults).material
         interfaceScale = InterfaceScale.stored(in: defaults)
         connectionCheckSeconds = SessionTiming.checkSeconds(defaults.object(forKey: "shift.connectionCheckSeconds") as? Int ?? SessionTiming.defaultCheckSeconds)
         panelShortcuts = PanelShortcut.normalized((defaults.stringArray(forKey: "locus.panelShortcuts") ?? []).compactMap(PanelShortcut.init(rawValue:)))
@@ -131,7 +136,7 @@ final class SessionPreferences: ObservableObject {
             "locus.hideIslandLocation": false,
             "locus.connectionAlerts": true, "locus.reminderMinutes": 0,
             "locus.appearance": "theme", "locus.lockScreenProgress": true,
-            "locus.islandProgress": true, "locus.islandTimer": true, "locus.glassPanel": true,
+            "locus.islandProgress": true, "locus.islandTimer": true,
             "locus.showFindMyStatus": true, "locus.showLife360Status": true,
             "locus.showSavedPinsOnMap": true, "locus.showNamedAreasOnMap": true,
             "locus.appLockEnabled": false, "locus.hideInAppSwitcher": false,
@@ -191,6 +196,7 @@ final class SessionPreferences: ObservableObject {
         appearance = fresh.appearance; appLockEnabled = fresh.appLockEnabled
         hideInAppSwitcher = fresh.hideInAppSwitcher; saveRecentLocations = fresh.saveRecentLocations
         recentHistoryRetention = fresh.recentHistoryRetention; panelShortcuts = fresh.panelShortcuts
+        material = fresh.material
         visualStyle = fresh.visualStyle
         publishAppearance()
     }

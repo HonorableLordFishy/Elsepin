@@ -2,25 +2,13 @@ import SwiftUI
 
 struct RouteModeMenu: View {
     @EnvironmentObject private var session: SpoofSession
-    @EnvironmentObject private var pairing: PairingStore
-    @State private var proposed: TravelMode?
-    @State private var showRouteChoice = false
-    @State private var showSectionOverride = false
 
     var body: some View {
         Menu {
             ForEach(TravelMode.allCases) { mode in
                 Button {
                     guard mode != session.travelMode else { return }
-                    if session.routeActive, session.travelMode.routeNetwork != mode.routeNetwork {
-                        proposed = mode
-                        showRouteChoice = true
-                    } else if session.routeSectionSettingsEnabled {
-                        proposed = mode
-                        showSectionOverride = true
-                    } else {
-                        session.changeTravelMode(mode, keepCurrentPath: !session.routeActive)
-                    }
+                    session.changeTravelMode(mode, keepCurrentPath: true)
                 } label: {
                     Label(mode.title, systemImage: mode == session.travelMode ? "checkmark" : mode.icon)
                 }
@@ -28,8 +16,7 @@ struct RouteModeMenu: View {
             if session.routeSectionSettingsEnabled {
                 Divider()
                 Button("Use \(session.travelMode.title.lowercased()) for the rest") {
-                    proposed = session.travelMode
-                    showSectionOverride = true
+                    session.changeTravelMode(session.travelMode, keepCurrentPath: true)
                 }
             }
         } label: {
@@ -43,25 +30,7 @@ struct RouteModeMenu: View {
         }
         .disabled(!session.canEditRouteMovement || (session.journey != nil && !session.isSpoofing))
         .accessibilityLabel("Change travel mode")
-        .loggedConfirmationDialog("Replace remaining section settings?", isPresented: $showSectionOverride, titleVisibility: .visible) {
-            if let proposed {
-                Button("Use \(proposed.title.lowercased()) for the rest") {
-                    session.changeTravelMode(proposed, keepCurrentPath: true)
-                }
-            }
-            Button("Cancel", role: .cancel) { proposed = nil }
-        } message: {
-            Text("Switch modes for all remaining sections on this path. To adjust just this section, change its speed. Your saved trip stays the same.")
-        }
-        .loggedConfirmationDialog("Change to \(proposed?.title ?? "another mode")?", isPresented: $showRouteChoice, titleVisibility: .visible) {
-            if let proposed {
-                Button("Find a new \(proposed.title.lowercased()) route") { session.reroute(to: proposed, pairing: pairing) }
-                Button("Keep this path, use \(proposed.title.lowercased()) speed") { session.changeTravelMode(proposed, keepCurrentPath: true) }
-            }
-            Button("Cancel", role: .cancel) { proposed = nil }
-        } message: {
-            Text("Find directions from your current location or keep this path at the new speed. Both choices apply the mode to all remaining sections.")
-        }
+        .accessibilityValue(session.travelMode.title)
     }
 }
 
@@ -95,12 +64,6 @@ struct MovementSpeedControl: View {
                 .accessibilityLabel("Increase speed")
             }
             .buttonStyle(.borderless)
-            HStack {
-                Text(preferences.speedUnit.rangeLabel(for: mode))
-                Spacer()
-                Text(preferences.speedUnit.alternate.formatted(mph: session.speedMPH(for: mode)))
-            }
-            .font(.caption).foregroundStyle(.secondary)
             Button {
                 session.resetToUsualSpeed(for: mode)
             } label: {
@@ -120,18 +83,12 @@ struct MovementSpeedControl: View {
                 Text("This route only.").font(.caption).foregroundStyle(.secondary)
             }
             if session.routeSectionSettingsEnabled {
-                Text("Speed changes affect this section. Switching modes applies to all remaining sections.")
+                Text("Speed applies to this section. Mode applies to the rest of the route.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if session.journey != nil {
                 Text("Recent sent speed: \(preferences.speedUnit.formatted(mph: SpeedConversion.mph(metresPerSecond: session.currentRouteSpeed)))")
                     .font(.caption).foregroundStyle(.secondary)
-            }
-            if session.journey != nil {
-                Text(session.currentSmoothMovement
-                 ? "Changes apply on the next update. Smooth movement speeds up gradually and slows for corners and stops, so the current speed can be below your target. Turn it off for a constant target speed."
-                 : "Changes apply on the next update at the selected speed. Connection delays can still slow travel. Recent sent speed measures confirmed route distance over time, not another app's speed reading.")
-                .font(.caption2).foregroundStyle(.secondary)
             } else if session.joystickActive {
                 Text("Push farther for more speed, up to your target. Release to stop moving.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -148,14 +105,6 @@ struct MovementControlsSheet: View {
         NavigationStack {
             Form {
                 Section { RouteModeMenu(); MovementSpeedControl() }.elsepinSettingsRows()
-                if let route = session.activeRoute {
-                    Section {
-                        Text(route.source.title)
-                        if let note = route.source.playbackNote(mode: session.travelMode) { Text(note).foregroundStyle(ElsepinTheme.statusWarn) }
-                        Text("Changing between driving and another mode lets you keep this path or find new directions.")
-                            .elsepinSupportingText(.footnote)
-                    }.elsepinSettingsRows()
-                }
                 if session.routeRerouting {
                     Section {
                         ProgressView("Finding your new route…")

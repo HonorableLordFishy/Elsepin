@@ -45,11 +45,21 @@ struct ElsepinLiveActivity: Widget {
                     ActivityBrand(state: state)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ActivityHeaderStatus(context: context, onIsland: true, now: now)
+                    if state.pairing == nil {
+                        ActivityHeaderStatus(context: context, onIsland: true, now: now)
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ActivityContentDetails(state: state, onIsland: true, systemIsStale: context.isStale, now: now)
-                        .padding(.horizontal, 5).padding(.bottom, 3)
+                    HStack(alignment: .top, spacing: 8) {
+                        if state.pairing != nil {
+                            Image(systemName: "key.fill")
+                                .font(.headline).foregroundStyle(palette.color(.accent))
+                                .fixedSize()
+                                .accessibilityHidden(true)
+                        }
+                        ActivityContentDetails(state: state, onIsland: true, systemIsStale: context.isStale, now: now)
+                    }
+                    .padding(.horizontal, 5).padding(.bottom, 3)
                 }
             } compactLeading: {
                 Image(systemName: symbol).foregroundStyle(palette.status(phase))

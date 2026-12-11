@@ -1,12 +1,12 @@
 """Export the named, clean PNG attachments from the guided-welcome XCTest journey."""
+import argparse
 import json
 from pathlib import Path
 import re
 import shutil
-import sys
 
 
-def export(attachments: Path, destination: Path) -> None:
+def export(attachments: Path, destination: Path, count: int = 15) -> None:
     records = json.loads((attachments / "manifest.json").read_text())
     captures = {}
     for record in records:
@@ -17,7 +17,7 @@ def export(attachments: Path, destination: Path) -> None:
                 key = match[1]
                 if key not in captures or attachment["timestamp"] > captures[key]["timestamp"]:
                     captures[key] = attachment
-    expected = list(range(1, 16))
+    expected = list(range(1, count + 1))
     if sorted(int(name.split("-")[1]) for name in captures) != expected:
         raise ValueError(f"Incomplete screenshot set: {', '.join(sorted(captures))}")
     destination.mkdir(parents=True, exist_ok=True)
@@ -26,4 +26,9 @@ def export(attachments: Path, destination: Path) -> None:
 
 
 if __name__ == "__main__":
-    export(Path(sys.argv[1]), Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("attachments", type=Path)
+    parser.add_argument("destination", type=Path)
+    parser.add_argument("--count", type=int, default=15)
+    args = parser.parse_args()
+    export(args.attachments, args.destination, count=args.count)

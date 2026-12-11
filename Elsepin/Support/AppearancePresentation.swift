@@ -23,7 +23,7 @@ extension InterfaceScale {
 }
 
 private struct InterfaceScaleKey: EnvironmentKey {
-    static let defaultValue = InterfaceScale.standard
+    static let defaultValue = InterfaceScale.ultraCompact
 }
 
 private struct SystemDynamicTypeSizeKey: EnvironmentKey {

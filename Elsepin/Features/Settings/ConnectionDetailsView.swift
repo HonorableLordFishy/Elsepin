@@ -6,6 +6,7 @@ struct ConnectionDetailsView: View {
     var body: some View {
         List {
             SessionSettingsSections(category: .connection)
+            ConnectionPairingSection()
             Section("Find My evidence") {
                 FindMyEvidenceSummary(useWindows: computer.enabled)
                 NavigationLink("Find My & Life360 checks") { FindMyChecksView() }

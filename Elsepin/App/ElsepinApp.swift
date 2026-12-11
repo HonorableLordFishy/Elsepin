@@ -127,9 +127,10 @@ struct ElsepinApp: App {
             if showMap {
                 RootView(incomingShortcut: $pendingShortcut, incomingSessionDetails: $notificationNavigation.pendingSessionDetails,
                          firstDestination: $firstDestination)
+                    .preferredColorScheme(preferences.colorScheme)
             } else {
                 FirstRunView { goal in
-                    firstDestination = pendingImports.isEmpty ? (goal ?? .explore) : nil
+                    firstDestination = pendingImports.isEmpty ? goal : nil
                     SetupGate.markDeferred()
                     setupDeferred = true
                 }
@@ -174,7 +175,6 @@ struct ElsepinApp: App {
         .environment(\.elsepinVisualStyle, preferences.visualStyle)
         .environment(\.elsepinIconDesign, preferences.iconSelection.design)
         .background(ElsepinAppearanceAnchor(style: preferences.visualStyle).frame(width: 0, height: 0))
-        .preferredColorScheme(preferences.colorScheme)
         .tint(ElsepinPalette.color(.accent, style: preferences.visualStyle))
     }
 

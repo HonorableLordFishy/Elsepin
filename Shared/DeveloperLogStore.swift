@@ -208,6 +208,7 @@ final class DeveloperLogStore: @unchecked Sendable {
                         "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown",
                         "build": Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown",
                         "format": "Elsepin developer log v1, one JSON object per line; UTC time, Unix timeMilliseconds and monotonic uptime",
+                        "log_bytes": String(self.byteCount),
                         "window_start": self.window?.startedAt.ISO8601Format() ?? "unknown",
                         "window_end": self.window?.endsAt.ISO8601Format() ?? "unknown",
                         "privacy": "Includes exact locations sent by Elsepin and optional problem notes you enter. Pairing code notification contents are excluded. No automatic keyboard capture, credentials, pairing file, or automatic upload.",

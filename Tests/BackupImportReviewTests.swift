@@ -426,30 +426,20 @@ final class BackupImportReviewTests: XCTestCase {
         let same = BackupImportReview(backup: backup, current: current)
         XCTAssertTrue(same.settingChanges(in: try same.plan(BackupImportSelection(settings: [.mapPinSize]))).isEmpty)
     }
-    func testRetiredSurfaceFieldsDecodeButDoNotAppearInComparisonOrApply() throws {
+    func testSurfaceCanBeRestoredIndependentlyAndMissingMaterialPreservesTheSelection() throws {
         var backup = try sample("Shift-Settings-Test")
         var current = try context()
         current.preferences.material = .glass
-        current.preferences.glassPanel = true
-        let retired: Set<BackupSettingKey> = [.material, .glassPanel]
-        let legacyMaterials: [AppearanceMaterial?] = [nil, .solid]
-        for material in legacyMaterials {
+        backup.preferences?.glassPanel = false
+        for material in [AppearanceMaterial?.none, .solid] {
             backup.preferences?.material = material
-            backup.preferences?.glassPanel = false
-            let decoded = try LibraryBackup.decode(backup.encoded())
-            let incoming = try XCTUnwrap(decoded.preferences)
-            XCTAssertEqual(incoming.material, material)
-            XCTAssertFalse(incoming.glassPanel)
-            let review = BackupImportReview(backup: decoded, current: current)
-            XCTAssertFalse(review.changes.contains { retired.contains($0.key) })
-            let plan = try review.plan(BackupImportSelection(settings: retired))
-            XCTAssertEqual(plan.count, 0)
-            var result = current.preferences
-            for key in retired {
-                XCTAssertNil(key.value(in: incoming))
-                try key.applying(from: incoming, to: &result)
+            let review = BackupImportReview(backup: backup, current: current)
+            XCTAssertFalse(review.changes.contains { $0.key == .glassPanel })
+            let plan = try review.plan(BackupImportSelection(settings: [.material]))
+            XCTAssertEqual(plan.count, material == nil ? 0 : 1)
+            if material != nil {
+                XCTAssertEqual(plan.preferences?.material, .solid)
             }
-            XCTAssertEqual(result, current.preferences)
         }
     }
     func testSummaryHandlesPluralAndEmptySelections() throws {

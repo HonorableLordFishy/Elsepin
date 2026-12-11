@@ -56,15 +56,13 @@ struct ArrivalControls: View {
 struct SavedTripsSection: View {
     @Environment(\.interfaceScale) private var scale
     @Environment(\.dynamicTypeSize) private var typeSize
-    @EnvironmentObject private var preferences: SessionPreferences
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var session: SpoofSession
     let onChoose: (SavedTrip) -> Void
-    var favoritesOnly = false
-    var search = ""
-    var folder: String?
-    var folders: [String] = []
-    var onCreate: (() -> Void)? = nil
+    let favoritesOnly: Bool
+    let search: String
+    let folders: [String]
+    @Binding var collapsedFolders: Set<String>
     @State private var editingPath: SavedTrip?
     @State private var folderTrip: SavedTrip?
     @State private var historyTrip: SavedTrip?
@@ -73,112 +71,133 @@ struct SavedTripsSection: View {
     @State private var name = ""
     @State private var copyNotice: String?
 
-    private var shownTrips: [SavedTrip] {
-        let query = SavedNameSearch.Query(search)
-        return library.trips.filter {
-            (!favoritesOnly || $0.isFavorite) && (folder == nil || $0.folder == folder) && query.matches(trip: $0)
+    var body: some View {
+        sections
+            .sheet(item: $historyTrip) { trip in TripEditHistoryView(tripID: trip.id) }
+            .sheet(item: $editingPath) { trip in
+                PathEditorSheet(title: "Edit path", points: trip.points, hasStops: !trip.stops.isEmpty || !(trip.travelSections ?? []).isEmpty) { points in
+                    library.replaceDrawnPath(trip, points: points) ? nil : library.error ?? "Couldn't save this path."
+                }
+            }
+            .sheet(item: $folderTrip) { trip in
+                LibraryFolderSheet(current: trip.folder, folders: folders) { library.move(trip, folder: $0) }
+            }
+            .loggedAlert("Rename trip", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+                TextField("Trip name", text: $name)
+                Button("Cancel", role: .cancel) { renaming = nil }
+                Button("Save") { if let renaming { library.rename(renaming, to: name) }; renaming = nil }
+            }
+            .loggedAlert("Delete route?", isPresented: Binding(get: { deletingTrip != nil }, set: { if !$0 { deletingTrip = nil } })) {
+                Button("Cancel", role: .cancel) { deletingTrip = nil }
+                if let trip = deletingTrip {
+                    Button("Delete route", role: .destructive) {
+                        if session.activeSavedTripID != trip.id { library.remove(trip) }
+                        deletingTrip = nil
+                    }
+                    .disabled(session.activeSavedTripID == trip.id)
+                }
+            } message: {
+                Text("\(deletingTrip?.name ?? "This route") will move to Recently Deleted.")
+            }
+            .task(id: copyNotice) {
+                guard copyNotice != nil else { return }
+                do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
+                copyNotice = nil
+            }
+    }
+
+    @ViewBuilder private var sections: some View {
+        if !library.isReady {
+            Section { TripLibraryLoadStatus() }.elsepinSettingsRows()
+        } else {
+            let query = SavedNameSearch.Query(search)
+            let trips = library.trips.filter { (!favoritesOnly || $0.isFavorite) && query.matches(trip: $0) }
+            if favoritesOnly {
+                if !trips.isEmpty {
+                    Section("Routes") {
+                        ForEach(trips) { tripRow($0) }
+                    }.elsepinSettingsRows()
+                }
+            } else {
+                let hasQuery = !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                let groups = Dictionary(grouping: trips, by: \.folder)
+                if trips.isEmpty {
+                    Section {
+                        Text(hasQuery ? "No matching routes" : "No routes").elsepinSupportingText()
+                    }.elsepinSettingsRows()
+                }
+                if let unfiled = groups[nil] {
+                    Section {
+                        ForEach(unfiled) { tripRow($0) }
+                    }.elsepinSettingsRows()
+                }
+                ForEach(groups.keys.compactMap { $0 }.sorted(), id: \.self) { folder in
+                    LibraryFolderSection(title: folder, identifier: "library.routeFolder." + folder,
+                                         collapsedFolders: $collapsedFolders, revealsMatches: hasQuery) {
+                        ForEach(groups[folder] ?? []) { tripRow($0) }
+                    }
+                }
+            }
+            if copyNotice != nil || library.error != nil || session.journey != nil {
+                Section {
+                    if let copyNotice {
+                        Label(copyNotice, systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary)
+                    }
+                    if let error = library.error {
+                        Text(error).font(.caption).foregroundStyle(ElsepinTheme.statusWarn)
+                    }
+                    if session.journey != nil {
+                        Text("Stop your current route before opening another.").elsepinSupportingText()
+                    }
+                }.elsepinSettingsRows()
+            }
         }
     }
 
-    var body: some View {
-        let trips = library.isReady ? shownTrips : []
-        Section {
-            if !library.isReady { TripLibraryLoadStatus() }
-            if library.isReady, trips.isEmpty {
-                Text(!search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "No routes match this search."
-                     : folder != nil ? "No routes in this folder."
-                     : favoritesOnly ? "Star a saved route to find it here."
-                     : "Create a route here, or save one from the map.")
-                    .elsepinSupportingText()
-                    .padding(.vertical, 4)
-            }
-            if library.isReady, let onCreate, !favoritesOnly {
-                Button("Create a route", systemImage: "point.topleft.down.to.point.bottomright.curvepath", action: onCreate).elsepinRowAction()
-                    .frame(minHeight: 44)
-            }
-            ForEach(trips) { trip in
-                let layout = typeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                    : AnyLayout(HStackLayout(spacing: 4))
-                layout {
-                    Button { onChoose(trip) } label: {
-                        HStack(spacing: 12) {
-                            if !typeSize.isAccessibilitySize {
-                                ElsepinRowIcon(symbol: trip.mode.icon).frame(width: 40)
-                            }
-                            VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
-                                Text(trip.name).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                                Text("\(trip.originName) → \(trip.destinationName)")
-                                    .font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                                Text("\(trip.mode.title) · \(preferences.speedUnit.formatted(mph: trip.speedMPH)) · \(trip.stops.count) stops")
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                            .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                            if !typeSize.isAccessibilitySize {
-                                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary).accessibilityHidden(true)
-                            }
-                        }
-                        .multilineTextAlignment(.leading)
-                        .padding(.vertical, 4)
-                        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading).contentShape(Rectangle())
+    private func tripRow(_ trip: SavedTrip) -> some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
+            Button { onChoose(trip) } label: {
+                HStack(spacing: 12) {
+                    if !typeSize.isAccessibilitySize {
+                        ElsepinRowIcon(symbol: trip.mode.icon).frame(width: 40)
                     }
-                    .buttonStyle(.borderless).disabled(session.journey != nil || session.isBusy)
-                    Menu { tripActions(trip) } label: {
-                        Image(systemName: "ellipsis").font(.system(size: 18, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
-                    }.buttonStyle(.borderless).accessibilityLabel("Options for \(trip.name)")
+                    VStack(alignment: .leading, spacing: 4 + scale.extraTextSpacing) {
+                        Text(trip.name).elsepinTitle(.body, fallbackWeight: .semibold).foregroundStyle(.primary)
+                        Text("\(trip.originName) → \(trip.destinationName)")
+                            .font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                        Text("\(trip.mode.title) · \(trip.stops.count) \(trip.stops.count == 1 ? "stop" : "stops")")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                 }
-                .contextMenu { tripActions(trip) }
-                .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    Button { duplicate(trip, edit: false) } label: { Label("Duplicate", systemImage: "doc.on.doc") }.tint(ElsepinTheme.accent)
-                    Button("History") { historyTrip = trip }.tint(.indigo)
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button("Delete", systemImage: "trash") { deletingTrip = trip }
-                        .tint(.red).disabled(session.activeSavedTripID == trip.id)
-                    Button(trip.isFavorite ? "Unfavorite" : "Favorite", systemImage: trip.isFavorite ? "star.slash" : "star") {
-                        library.toggleFavorite(trip)
-                    }.tint(.orange)
-                    Button("Rename", systemImage: "pencil") { renaming = trip; name = trip.name }.tint(.gray)
-                }
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            if let copyNotice { Label(copyNotice, systemImage: "checkmark.circle").font(.caption).foregroundStyle(.secondary) }
-            if library.isReady, let error = library.error { Text(error).font(.caption).foregroundStyle(ElsepinTheme.statusWarn) }
-        } header: {
-            if favoritesOnly { Text("Routes") }
-        } footer: {
-            if session.journey != nil { Text("Stop your current route before opening another.") }
+            .buttonStyle(.borderless).disabled(session.journey != nil || session.isBusy)
+            Menu { tripActions(trip) } label: {
+                Image(systemName: "ellipsis").font(.body.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }.buttonStyle(.borderless).accessibilityLabel("Options for \(trip.name)")
         }
-        .elsepinSettingsRows()
-        .sheet(item: $historyTrip) { trip in TripEditHistoryView(tripID: trip.id) }
-        .sheet(item: $editingPath) { trip in
-            PathEditorSheet(title: "Edit path", points: trip.points, hasStops: !trip.stops.isEmpty || !(trip.travelSections ?? []).isEmpty) { points in
-                library.replaceDrawnPath(trip, points: points) ? nil : library.error ?? "Couldn't save this path."
-            }
+        .contextMenu { tripActions(trip) }
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            Button { duplicate(trip, edit: false) } label: { Label("Duplicate", systemImage: "doc.on.doc") }.tint(ElsepinTheme.accent)
+            Button("History") { historyTrip = trip }.tint(.indigo)
         }
-        .sheet(item: $folderTrip) { trip in
-            LibraryFolderSheet(current: trip.folder, folders: folders) { library.move(trip, folder: $0) }
-        }
-        .loggedAlert("Rename trip", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Trip name", text: $name)
-            Button("Cancel", role: .cancel) { renaming = nil }
-            Button("Save") { if let renaming { library.rename(renaming, to: name) }; renaming = nil }
-        }
-        .loggedConfirmationDialog("Delete route?", isPresented: Binding(get: { deletingTrip != nil }, set: { if !$0 { deletingTrip = nil } }), titleVisibility: .visible) {
-            Button("Delete route", role: .destructive) {
-                if let deletingTrip, session.activeSavedTripID != deletingTrip.id { library.remove(deletingTrip) }
-                deletingTrip = nil
-            }.disabled(deletingTrip?.id == session.activeSavedTripID)
-            Button("Cancel", role: .cancel) { deletingTrip = nil }
-        } message: {
-            Text("\(deletingTrip?.name ?? "This route") will move to Recently Deleted for 30 days. An active route cannot be deleted.")
-        }
-        .task(id: copyNotice) {
-            guard copyNotice != nil else { return }
-            do { try await Task.sleep(nanoseconds: 4_000_000_000) } catch { return }
-            copyNotice = nil
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Delete", systemImage: "trash") { deletingTrip = trip }
+                .tint(.red).disabled(session.activeSavedTripID == trip.id)
+            Button(trip.isFavorite ? "Unfavorite" : "Favorite", systemImage: trip.isFavorite ? "star.slash" : "star") {
+                library.toggleFavorite(trip)
+            }.tint(.orange)
+            Button("Rename", systemImage: "pencil") { renaming = trip; name = trip.name }.tint(.gray)
         }
     }
 

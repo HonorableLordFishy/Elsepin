@@ -1094,7 +1094,8 @@ struct MapHomeView: View {
         .sheet(isPresented: $showSearch, onDismiss: finishPlaceSearch) {
             RoutePlaceSearchSheet(title: "Where to?", nearbySearchRegion: savedPinViewport.rect.map { MKCoordinateRegion($0) }, onPreviewTeleport: { place in
                 pendingPin = place
-            }, onChooseTrip: { trip in pendingSavedTrip = trip }) { place in pendingDestination = place }
+            }, onChooseTrip: { trip in pendingSavedTrip = trip },
+               hasPreparedRoute: planner.preparedRoute != nil, usesLargeTitle: true) { place in pendingDestination = place }
                 .dynamicTypeSize(typeSize)
         }
     }
@@ -1164,7 +1165,7 @@ struct MapHomeView: View {
     private var toolbarSpacing: CGFloat {
         interfaceScale.compactMetric(regular: typeSize.isAccessibilitySize ? 6 : 8, compact: 6, textSize: typeSize)
     }
-    private var toolbarCapsulePadding: CGFloat { typeSize.isAccessibilitySize || compactControls ? 2 : 4 }
+    private let toolbarCapsulePadding: CGFloat = 2
 
     private func showsMapControl(_ control: OptionalMapControl) -> Bool {
         let context: MapInterfaceContext = session.journey != nil ? (session.routePaused ? .paused : .running)
@@ -1246,11 +1247,11 @@ struct MapHomeView: View {
                 let step = session.currentRouteInstruction
                 let stepDistance = step?.usesStepDistance(routeSource: route.source) == true
                 let endDistance = stepDistance ? (step?.endDistance ?? route.track.length) : route.track.length
-                let distance = JourneyText.distance(max(0, endDistance - journey.travelledMetres))
+                let remainingMetres = max(0, endDistance - journey.travelledMetres)
                 RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
-                                    remaining: stepDistance ? "\(distance) left in this step" : "\(distance) remaining",
-                                    compactStepDistance: stepDistance ? distance : nil,
+                                    remainingMetres: remainingMetres, showsStepDistance: stepDistance,
                                     showsInstruction: step != nil,
+                                    motionAllowed: !reduceMotion && !session.lowPower,
                                     showsDirectionsPage: showsMapControl(.directions),
                                     showsSearchPage: showsMapControl(.search),
                                     openDirections: {
@@ -1265,8 +1266,8 @@ struct MapHomeView: View {
                 Button { showSearch = true } label: {
                     HStack(spacing: 10) {
                         ElsepinAppMark().foregroundStyle(ElsepinTheme.onAccent)
-                            .frame(width: compactControls ? 16 : 19, height: compactControls ? 16 : 19)
-                            .frame(width: compactControls ? 28 : 34, height: compactControls ? 28 : 34)
+                            .frame(width: 16, height: 16)
+                            .frame(width: 28, height: 28)
                             .background(ElsepinTheme.accent, in: Circle())
                             .accessibilityHidden(true)
                         Text("Where do you want to go?")
@@ -1278,11 +1279,11 @@ struct MapHomeView: View {
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.secondary).accessibilityHidden(true)
                     }
-                    .padding(.leading, interfaceScale.compactMetric(regular: 10, compact: 8, textSize: typeSize))
-                    .padding(.trailing, interfaceScale.compactMetric(regular: 18, compact: 12, textSize: typeSize))
-                    .padding(.vertical, interfaceScale.compactMetric(regular: 7, compact: 4, textSize: typeSize))
-                    .frame(minHeight: compactControls ? 44 : 50)
-                    .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                    .padding(.leading, 8)
+                    .padding(.trailing, 14)
+                    .padding(.vertical, 4)
+                    .frame(minHeight: 44)
+                    .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     .contentShape(Rectangle())
                 }.buttonStyle(ElsepinActionStyle(kind: .row))
                 .accessibilityIdentifier("map.whereTo")
@@ -1404,10 +1405,7 @@ struct MapHomeView: View {
                 if voiceOverEnabled { UIAccessibility.post(notification: .announcement, argument: title) }
             }
         } label: {
-            Image(systemName: facingTravel ? "location.north.line.fill" : (followMovement ? "location.fill" : "location"))
-                .font(.system(size: compactControls ? 17 : 20))
-                .frame(width: compactControls ? 44 : 46, height: compactControls ? 44 : 46)
-                .contentShape(Rectangle())
+            MapToolbarIcon(symbol: facingTravel ? "location.north.line.fill" : (followMovement ? "location.fill" : "location"))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(togglesOrientation ? (facingTravel ? "Face north" : "Face direction of travel") : "Follow latest location")
@@ -1538,7 +1536,7 @@ struct MapHomeView: View {
                 recordQueuedJump()
                 selection = nil
             } label: {
-                Image(systemName: "arrow.uturn.backward").frame(width: 44, height: 44).contentShape(Circle())
+                MapToolbarIcon(symbol: "arrow.uturn.backward")
             }
             .buttonStyle(.plain).elsepinGlass(.interactive, in: Circle())
             .disabled(!session.canUndoJump)
@@ -1637,7 +1635,7 @@ struct MapHomeView: View {
         withAnimation(drawingAnimation) { planner.isDrawing = true }
     }
     private func mapButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: icon).font(.system(size: 20)).frame(width: 44, height: 44).contentShape(Rectangle()) }
+        Button(action: action) { MapToolbarIcon(symbol: icon) }
             .buttonStyle(.plain).accessibilityLabel(label)
     }
     private func toggleRouteOverview() {
@@ -1857,34 +1855,49 @@ private struct RouteJumpSheet: View {
     }
 }
 
+struct MapToolbarIcon: View {
+    let symbol: String
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 17, weight: .semibold))
+            .frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+}
+
 private struct RouteDirectionsCard: View {
-    @Environment(\.interfaceScale) private var scale
     let instruction: String
-    let remaining: String
-    let compactStepDistance: String?
+    let remainingMetres: Double
+    let showsStepDistance: Bool
     let showsInstruction: Bool
+    let motionAllowed: Bool
     let showsDirectionsPage: Bool
     let showsSearchPage: Bool
     let openDirections: () -> Void
     let openSearch: () -> Void
     private enum Page: Hashable { case search, directions }
     @State private var page: Page? = .directions
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var compact: Bool { scale.usesCompactLayout && !typeSize.isAccessibilitySize }
+    private var distance: String { JourneyText.distance(remainingMetres) }
+    private var remaining: String { showsStepDistance ? "\(distance) left in this step" : "\(distance) remaining" }
 
-    private var instructionPreview: some View {
-        HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 4 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
+    private func instructionPreview(animates: Bool = true) -> some View {
+        let transitionEnabled = animates && motionAllowed
+        let directionChange: Animation? = transitionEnabled ? .easeOut(duration: 0.18) : nil
+        let distanceLabel = showsStepDistance ? distance : remaining
+        return HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(instruction)
-                    .elsepinTitle(typeSize.isAccessibilitySize || compact ? .subheadline : showsInstruction ? .title3 : .headline,
-                        fallbackWeight: .semibold)
-                    .lineLimit(typeSize.isAccessibilitySize || compact || !showsInstruction ? 2 : 3)
+                    .elsepinTitle(.subheadline, fallbackWeight: .semibold)
+                    .lineLimit(2)
+                    .contentTransition(transitionEnabled ? .opacity : .identity)
+                    .animation(directionChange, value: instruction)
                 if showsInstruction {
-                    Text(typeSize.isAccessibilitySize || compact ? (compactStepDistance ?? remaining) : remaining)
-                        .font(typeSize.isAccessibilitySize ? .caption2 : .footnote.weight(.medium))
+                    Text(distanceLabel)
+                        .font(typeSize.isAccessibilitySize ? .caption2 : .caption.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
+                        .contentTransition(transitionEnabled ? .numericText(value: remainingMetres) : .identity)
+                        .animation(directionChange, value: distanceLabel)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1899,7 +1912,7 @@ private struct RouteDirectionsCard: View {
 
     private var searchPreview: some View {
         Label(typeSize.isAccessibilitySize ? "Search" : "Search along route", systemImage: "magnifyingglass")
-            .font(.headline)
+            .font(.subheadline.weight(.semibold))
             .lineLimit(2)
             .foregroundStyle(.primary)
             .fixedSize(horizontal: false, vertical: true)
@@ -1909,13 +1922,13 @@ private struct RouteDirectionsCard: View {
         // Both pages fit their labels at the current width and text size. Native
         // paging preserves direct tracking and lets a new drag interrupt settling.
         ZStack(alignment: .leading) {
-            instructionPreview
+            instructionPreview(animates: false)
             searchPreview
         }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.leading, scale.compactMetric(regular: 14, compact: 14, step: 2, textSize: typeSize))
+        .padding(.leading, 12)
         .padding(.trailing, 4)
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .hidden()
         .accessibilityHidden(true)
         .overlay {
@@ -1924,7 +1937,7 @@ private struct RouteDirectionsCard: View {
                     VStack(spacing: 0) {
                         Button(action: openSearch) {
                             searchPreview
-                                .padding(.leading, 14)
+                                .padding(.leading, 12)
                                 .padding(.trailing, 4)
                                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -1935,8 +1948,8 @@ private struct RouteDirectionsCard: View {
                         .accessibilityIdentifier("map.openRouteSearch")
 
                         Button(action: openDirections) {
-                            instructionPreview
-                                .padding(.leading, 14)
+                            instructionPreview(animates: page != .search)
+                                .padding(.leading, 12)
                                 .padding(.trailing, 4)
                                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
                                 .contentShape(Rectangle())
@@ -1962,7 +1975,7 @@ private struct RouteDirectionsCard: View {
                           abs(dy) > abs(drag.translation.width) * 1.5 else { return }
                     let target: Page = dy > 0 ? .search : .directions
                     guard page != target else { return }
-                    withAnimation(reduceMotion ? nil : .snappy) { page = target }
+                    withAnimation(motionAllowed ? .snappy(duration: 0.22) : nil) { page = target }
                 })
                 .accessibilityIdentifier("map.routePages")
             }
@@ -1972,21 +1985,10 @@ private struct RouteDirectionsCard: View {
     private var pageButton: some View {
         Button {
             let target: Page = page == .search ? .directions : .search
-            withAnimation(reduceMotion ? nil : .snappy) { page = target }
+            withAnimation(motionAllowed ? .snappy(duration: 0.22) : nil) { page = target }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
-                    .font(.system(size: 16, weight: .semibold))
-                if typeSize <= .large {
-                    Text(page == .search ? (showsInstruction ? "Directions" : "Route") : "Search")
-                        .font(.footnote.weight(.semibold))
-                        .fixedSize()
-                }
-            }
-            .foregroundStyle(ElsepinTheme.accent)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
+            MapToolbarIcon(symbol: page == .search ? "list.bullet" : "magnifyingglass")
+                .foregroundStyle(ElsepinTheme.accent)
         }
         .accessibilityLabel(page == .search
             ? (showsInstruction ? "Show current instruction" : "Show route details")
@@ -2004,9 +2006,9 @@ private struct RouteDirectionsCard: View {
                 }.padding(.trailing, 4)
             } else if showsDirectionsPage {
                 Button(action: openDirections) {
-                    instructionPreview
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
+                    instructionPreview()
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -2017,8 +2019,8 @@ private struct RouteDirectionsCard: View {
             } else if showsSearchPage {
                 Button(action: openSearch) {
                     searchPreview
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
@@ -2028,7 +2030,7 @@ private struct RouteDirectionsCard: View {
         }
         .buttonStyle(.borderless)
         .background {
-            Color.clear.elsepinGlass(.regular, in: RoundedRectangle(cornerRadius: 18))
+            Color.clear.elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
     }

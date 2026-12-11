@@ -55,7 +55,7 @@ class WebsiteExportTests(unittest.TestCase):
         catalog = builder.catalog()
         self.assertEqual(len(catalog['themes']), 8)
         self.assertEqual(len(catalog['icons']), 13)
-        self.assertEqual(catalog['defaults']['theme'], 'bloom')
+        self.assertEqual(catalog['defaults']['theme'], 'afterhours')
         self.assertEqual(catalog['defaults']['icon'], catalog['icons'][0]['id'])
         modes = {item['id']: item['mode'] for item in catalog['themes']}
         self.assertEqual(modes['glacier'], 'system')

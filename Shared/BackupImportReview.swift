@@ -79,7 +79,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
     func value(in p: BackupPreferences) -> BackupSettingValue? {
         switch self {
         case .visualStyle: return p.visualStyle.map { .text($0.title) }
-        case .material, .glassPanel: return nil // Retired fields still decode in old backups.
+        case .material: return p.material.map { .text($0.title) }
+        case .glassPanel: return nil // Legacy duplicate field.
         case .interfaceScale: return p.resolvedInterfaceScale.map { .text($0.title) }
         case .speedUnit: return p.speedUnit.map { .text($0.title) }
         case .smoothMovement: return .boolean(p.smoothMovement)
@@ -135,7 +136,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         guard value(in: incoming) != nil else { return }
         switch self {
         case .visualStyle: current.visualStyle = incoming.visualStyle
-        case .material, .glassPanel: break
+        case .material: current.material = incoming.material
+        case .glassPanel: break
         case .interfaceScale: current.setInterfaceScale(incoming.resolvedInterfaceScale)
         case .speedUnit: current.speedUnit = incoming.speedUnit
         case .smoothMovement: current.smoothMovement = incoming.smoothMovement

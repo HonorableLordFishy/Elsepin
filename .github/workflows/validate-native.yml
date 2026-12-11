@@ -5,7 +5,7 @@ on:
       ui_focus:
         description: Run all validation, or a focused simulator recheck
         type: choice
-        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, route-card, single]
+        options: [all, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, route-card, single]
         default: all
       ui_test:
         description: For single, use Class/testMethod from Validation/UITests
@@ -169,10 +169,15 @@ jobs:
             for method in testSolidTabsLeaveSettingsAndPastedBackupReviewReachable testSettingsExportFileSelectiveImportAndRelaunch; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/$method")
             done
-          elif [[ "$UI_FOCUS" == guided-welcome ]]; then
+          elif [[ "$UI_FOCUS" == guided-welcome || "$UI_FOCUS" == native-polish ]]; then
             for method in testNoAccountWelcomeOpensMapLibraryAndAppearance testComparisonRowsRemainReadableAtAccessibilityTextSize testFirstLaunchCanDeferSetupAndSaveASearchedPin testFirstLaunchCanDeferSetupAndSaveASearchedPinAtLargestText testDemoIdleMapLibraryAndSettings testDemoActiveTurnInDarkAppearance; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
+            if [[ "$UI_FOCUS" == native-polish ]]; then
+              for method in testLibraryFoldersSearchAndCategorySelection testRecentlyDeletedSelectionSpansLibraryCategories testFreshCellularTeleportExplainsWiFiBeforeStarting testFailedStateOffersRecovery; do
+                test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
+              done
+            fi
           elif [[ "$UI_FOCUS" == route-card ]]; then
             for method in testMovingPauseResumeAndStop testRouteSearchCoversStartMiddleAndDestination testRouteCameraStartsAtTheRouteAndRestoresDetailAfterFit testLargestTextLongRouteAndWrappedControls; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
@@ -329,10 +334,10 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Collect the clean onboarding and product screenshots
-        if: success() && inputs.ui_focus == 'guided-welcome'
-        run: python3 scripts/export_guided_screenshots.py .build/simulator-evidence/attachments .build/guided-screenshots
+        if: success() && (inputs.ui_focus == 'guided-welcome' || inputs.ui_focus == 'native-polish')
+        run: python3 scripts/export_guided_screenshots.py .build/simulator-evidence/attachments .build/guided-screenshots --count ${{ inputs.ui_focus == 'native-polish' && 20 || 18 }}
       - name: Share the clean product screenshots
-        if: success() && inputs.ui_focus == 'guided-welcome'
+        if: success() && (inputs.ui_focus == 'guided-welcome' || inputs.ui_focus == 'native-polish')
         uses: actions/upload-artifact@v7
         with:
           name: Elsepin-product-screenshots

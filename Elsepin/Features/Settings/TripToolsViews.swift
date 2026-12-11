@@ -279,31 +279,127 @@ struct PanelShortcutsView: View {
     }
 }
 
+struct LibraryFolderSection<Rows: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let title: String
+    let identifier: String
+    @Binding var collapsedFolders: Set<String>
+    let revealsMatches: Bool
+    @ViewBuilder let rows: () -> Rows
+
+    private var isExpanded: Bool { revealsMatches || !collapsedFolders.contains(title) }
+
+    var body: some View {
+        Section {
+            if revealsMatches {
+                folderLabel
+                    .accessibilityAddTraits(.isHeader)
+            } else {
+                Button {
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.25, bounce: 0)) {
+                        if collapsedFolders.contains(title) { collapsedFolders.remove(title) }
+                        else { collapsedFolders.insert(title) }
+                    }
+                } label: {
+                    folderLabel
+                }
+                .buttonStyle(ElsepinActionStyle(kind: .row))
+                .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
+                .accessibilityIdentifier(identifier)
+            }
+            if isExpanded { rows() }
+        }.elsepinSettingsRows()
+    }
+
+    private var folderLabel: some View {
+        HStack(spacing: 10) {
+            Image(systemName: isExpanded ? "folder.fill" : "folder")
+                .foregroundStyle(ElsepinTheme.accent)
+                .accessibilityHidden(true)
+            Text(title)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            if !revealsMatches {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .font(.subheadline.weight(.semibold))
+        .padding(.vertical, 4)
+        .frame(minHeight: 44)
+        .contentShape(Rectangle())
+    }
+}
+
 struct LibraryFolderSheet: View {
     var current: String?
     let folders: [String]
     let onChoose: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
+
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("New folder name", text: $name).onChange(of: name) { _, value in name = String(value.prefix(60)) }
-                    Button("Save to this folder") { choose(name) }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                Section("Existing folders") {
-                    Button("No folder") { choose("") }
+            List {
+                Section("Folders") {
+                    folderChoice(nil, title: "No folder", icon: "tray", identifier: "library.folder.unfiled")
                     ForEach(folders, id: \.self) { folder in
-                        Button { choose(folder) } label: {
-                            HStack { Text(folder); Spacer(); if folder == current { Image(systemName: "checkmark") } }
-                                .frame(minHeight: 44).contentShape(Rectangle())
-                        }
+                        folderChoice(folder, title: folder, icon: "folder", identifier: "library.folder.choice." + folder)
                     }
-                }
-            }.elsepinScreen().loggedNavigationTitle("Choose folder").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+                }.elsepinSettingsRows()
+
+                Section("New folder") {
+                    TextField("Folder name", text: $name)
+                        .frame(minHeight: 44)
+                        .submitLabel(.done)
+                        .onSubmit { if !trimmedName.isEmpty { choose(trimmedName) } }
+                        .onChange(of: name) { _, value in
+                            if value.count > 60 { name = String(value.prefix(60)) }
+                        }
+                        .accessibilityIdentifier("library.folder.newName")
+                    Button("Create folder", systemImage: "folder.badge.plus") { choose(trimmedName) }
+                        .frame(minHeight: 44)
+                        .disabled(trimmedName.isEmpty)
+                        .accessibilityIdentifier("library.folder.create")
+                }.elsepinSettingsRows()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .elsepinSettingsScreen()
+            .loggedNavigationTitle("Move to folder")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
     }
+
+    private func folderChoice(_ folder: String?, title: String, icon: String, identifier: String) -> some View {
+        let isCurrent = current == folder
+        return Button { choose(folder ?? "") } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .foregroundStyle(ElsepinTheme.accent)
+                    .accessibilityHidden(true)
+                Text(title).foregroundStyle(.primary)
+                Spacer(minLength: 4)
+                if isCurrent {
+                    Image(systemName: "checkmark")
+                        .foregroundStyle(ElsepinTheme.accent)
+                        .accessibilityHidden(true)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ElsepinActionStyle(kind: .row))
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityIdentifier(identifier)
+    }
+
     private func choose(_ value: String) { onChoose(value); dismiss() }
 }

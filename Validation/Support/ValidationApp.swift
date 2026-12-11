@@ -135,10 +135,12 @@ enum ValidationFixture {
         if scenario == "route-search-coverage" {
             return makeRoute(searchCorridorPoints, start: "Test search start", end: "Test search destination")
         }
-        if scenario == "route-directions-step" {
+        if scenario == "route-directions-step" || scenario == "route-directions-demo" {
             let firstLeg = RoutePoint(points[0]).distance(to: RoutePoint(points[1]))
             let end = firstLeg + RoutePoint(points[1]).distance(to: RoutePoint(points[2]))
-            return makeRoute(points, start: "Test garden entrance", end: longName,
+            let demo = scenario == "route-directions-demo"
+            var route = makeRoute(points, start: demo ? "Riverside Park" : "Test garden entrance",
+                             end: demo ? "Hudson Greenway" : longName,
                              source: .apple(.walking), instructions: [
                                 RouteInstruction(id: 0, text: "Turn left onto Riverside Walk", endDistance: firstLeg,
                                     isTurnByTurn: true, maneuver: .init(metres: 0, point: RoutePoint(points[0]))),
@@ -147,6 +149,8 @@ enum ValidationFixture {
                                 RouteInstruction(id: 2, text: "Arrive at the orchard", endDistance: end,
                                     isTurnByTurn: true, maneuver: .init(metres: end, point: RoutePoint(points[2])))
                              ])
+            if demo { route.name = "Riverside Walk" }
+            return route
         }
         return makeRoute(points, start: "Test garden entrance", end: longName)
     }
@@ -242,6 +246,12 @@ enum ValidationFixture {
                     latitude: points[1].latitude, longitude: points[1].longitude)))
             }
         }
+        if ProcessInfo.processInfo.arguments.contains("--retained-library-item") {
+            guard RecentlyDeletedStore.shared.keep(.place(BackupPlace(name: "Old pin",
+                latitude: points[1].latitude, longitude: points[1].longitude))) != nil else {
+                preconditionFailure("Could not seed a deleted place for the Library navigation journey")
+            }
+        }
         if nativeGPXRoundTrip {
             do { guard try ValidationNativeGPX.seedRoundTrip() else { preconditionFailure("Could not save disposable GPX export route") } }
             catch { preconditionFailure("Could not seed disposable GPX export route: \(error)") }
@@ -270,17 +280,32 @@ enum ValidationFixture {
                                      speed: 200, smooth: false, favorite: true) else {
                 preconditionFailure("Could not seed the disposable pace route")
             }
-        } else if scenario == "home-professional-demo" || scenario == "home-library-loading" {
+        } else if ["home-professional-demo", "home-library-loading", "home-native-library"].contains(scenario) {
+            let testsFolders = scenario == "home-native-library"
             SavedPlace.save([
                 SavedPlace(name: "Riverside Park", latitude: points[0].latitude, longitude: points[0].longitude,
                            icon: SavedPlaceSymbol.star.rawValue, color: "mint", favorite: true),
                 SavedPlace(name: "Hudson Greenway", latitude: points[1].latitude, longitude: points[1].longitude,
-                           favorite: true)
+                           folder: testsFolders ? "Weekend" : nil, favorite: true)
             ], key: "locus.favorites")
             let loop = makeRoute(points, start: "Riverside Park", end: "Hudson Greenway")
-            guard TripLibrary().save(route: loop, name: "Riverside walk", mode: .walk,
-                                     speed: 1.4, smooth: false, favorite: true) else {
+            let library = TripLibrary()
+            guard library.save(route: loop, name: "Riverside walk", mode: .walk,
+                               speed: 1.4, smooth: false, favorite: true) else {
                 preconditionFailure("Could not seed the disposable gallery route")
+            }
+            if testsFolders {
+                guard let saved = library.trips.first else {
+                    preconditionFailure("Could not read the saved route for the Library journey")
+                }
+                var deletedTrip = saved
+                deletedTrip.id = UUID()
+                deletedTrip.name = "Old route"
+                let deletedArea = NamedArea(name: "Old area", points: points.map { RoutePoint($0) })
+                guard RecentlyDeletedStore.shared.keep(.trip(deletedTrip)) != nil,
+                      RecentlyDeletedStore.shared.keep(.area(deletedArea)) != nil else {
+                    preconditionFailure("Could not seed deleted routes and areas for the Library journey")
+                }
             }
             if scenario == "home-library-loading" {
                 guard let saved = TripLibrary().trips.first else {
@@ -403,7 +428,8 @@ private struct ValidationHost: View {
     private var sessionScenario: Bool {
         ValidationFixture.routeIdentityScenario
             || ["moving", "paused", "connecting", "failed", "map-pins", "route-search-replacement",
-                "route-search-coverage", "route-camera", "route-directions-step", "route-tight-turns"].contains(ValidationFixture.scenario)
+                "route-search-coverage", "route-camera", "route-directions-step", "route-directions-demo",
+                "route-tight-turns"].contains(ValidationFixture.scenario)
     }
 
     private func replaceRoute() async {
@@ -428,7 +454,7 @@ private struct ValidationHost: View {
             else if ValidationFixture.scenario == "deleted-selection" { NavigationStack { RecentlyDeletedView() } }
             else if ValidationFixture.firstLaunch && !setupComplete && !setupDeferred {
                 FirstRunView { goal in
-                    firstDestination = goal ?? .explore
+                    firstDestination = goal
                     SetupGate.markDeferred()
                     setupDeferred = true
                 }
@@ -609,7 +635,8 @@ private struct ValidationHost: View {
             .environment(\.elsepinIconDesign, preferences.iconSelection.design)
             .environment(\.stopNetworkPathOverride, ValidationFixture.stopNetworkPath)
             .environment(\.dynamicTypeSize, ValidationFixture.largeText ? .accessibility5 : .large)
-            .preferredColorScheme(ValidationFixture.dark ? .dark : .light)
+            .preferredColorScheme(ValidationFixture.firstLaunch && !setupComplete && !setupDeferred
+                                  ? nil : ValidationFixture.dark ? .dark : .light)
             .tint(ElsepinPalette.color(.accent, style: preferences.visualStyle))
             .onReceive(NotificationCenter.default.publisher(for: ValidationFixture.routeReplacementRequest)) { _ in
                 Task { await replaceRoute() }

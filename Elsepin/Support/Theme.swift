@@ -38,8 +38,7 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
     var allowInLowPower = true
 
     func body(content: Content) -> some View {
-        if !SurfaceMaterialPolicy.usesGlass(selected: preferences.glassPanel, reduceTransparency: reduceTransparency,
-                increasedContrast: contrast == .increased, lowPower: session.lowPower, allowInLowPower: allowInLowPower) {
+        if reduceTransparency || contrast == .increased {
             let outline = ElsepinPalette.color(.muted, style: preferences.visualStyle)
             content
                 .background(shape.fill(ElsepinPalette.color(.surface, style: preferences.visualStyle)))
@@ -48,13 +47,18 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
                         .allowsHitTesting(false)
                 }
                 .contentShape(shape)
+        } else if !preferences.glassPanel || (session.lowPower && !allowInLowPower) {
+            content
+                .background(.regularMaterial, in: shape)
+                .overlay { shape.stroke(ElsepinTheme.panelStroke, lineWidth: 1).allowsHitTesting(false) }
+                .contentShape(shape)
         } else if #available(iOS 26.0, *) {
             content
                 .background {
                     if style == .mapLabel {
                         // Keep map labels legible over imagery in either appearance.
                         shape.fill(ElsepinPalette.color(.surface, style: preferences.visualStyle)
-                            .opacity(colorScheme == .dark ? 0.68 : 0.56))
+                            .opacity(colorScheme == .dark ? 0.25 : 0.22))
                             .allowsHitTesting(false)
                     }
                 }
@@ -76,7 +80,7 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
 
     @available(iOS 26.0, *)
     private var glass: Glass {
-        var g: Glass = style == .clear || style == .mapLabel ? .clear : .regular
+        var g: Glass = .clear
         if style == .interactive || style == .mapLabel { g = g.interactive() }
         if let tint { g = g.tint(tint) }
         return g

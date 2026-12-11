@@ -3,8 +3,8 @@ import Foundation
 /// Interface style and Home Screen artwork deliberately have separate storage.
 enum ElsepinVisualStyle: String, CaseIterable, Identifiable, Sendable {
     case glacier, afterhours, porcelain, ion, ember, bloom, blueprint, titanium
-    static let defaultStyle = ElsepinVisualStyle.bloom
-    /// Retired themes map to the current default so old backups and saved choices still load.
+    static let defaultStyle = ElsepinVisualStyle.afterhours
+    /// Keep the historical replacement for retired themes when opening an older backup.
     static let retiredStyles: [String: ElsepinVisualStyle] = ["abyss": .bloom]
     var id: String { rawValue }
     var title: String { rawValue.capitalized }

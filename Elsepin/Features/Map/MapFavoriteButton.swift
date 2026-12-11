@@ -23,9 +23,8 @@ struct MapFavoriteButton: View {
     var body: some View {
         if route != nil || coordinate != nil {
             Button(action: toggle) {
-                Image(systemName: isFavorite ? "star.fill" : "star")
-                    .font(.system(size: 20))
-                    .foregroundStyle(isFavorite ? ElsepinTheme.accent : Color.primary).frame(width: 44, height: 44).contentShape(Rectangle())
+                MapToolbarIcon(symbol: isFavorite ? "star.fill" : "star")
+                    .foregroundStyle(isFavorite ? ElsepinTheme.accent : Color.primary)
             }.buttonStyle(.plain)
                 .accessibilityLabel((isFavorite ? "Unfavorite " : "Favorite ") + (route == nil ? "pin" : "route"))
                 .accessibilityIdentifier("map.favorite")

@@ -21,7 +21,7 @@ DETAILS = {
     'porcelain': 'Chalk and graphite. Quiet, with just enough contrast.',
     'ion': 'Citron and graphite. A bright point in a dark palette.',
     'ember': 'Copper highlights on warm charcoal.',
-    'bloom': 'Petal pink and berry. The app’s default, with a softer side.',
+    'bloom': 'Petal pink and berry.',
     'blueprint': 'Pale paper and cobalt. Clear from the first glance.',
     'titanium': 'Platinum details on a grounded ink canvas.',
 }
@@ -56,7 +56,7 @@ def catalog():
     default = re.search(r'static let defaultStyle = ElsepinVisualStyle\.(\w+)', source).group(1)
     product = json.loads((ROOT / 'Brand/product.json').read_text(encoding='utf-8'))
     assert product['defaultTheme'] == default, 'Brand inventory must match the native theme default.'
-    return dict(themes=themes, icons=icons, defaults=dict(theme=default, icon=icons[0]['id'], material='solid'))
+    return dict(themes=themes, icons=icons, defaults=dict(theme=default, icon=icons[0]['id'], material='glass'))
 
 
 def page_tokens():

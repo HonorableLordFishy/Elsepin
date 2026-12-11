@@ -4,10 +4,14 @@ import UIKit
 struct SessionSettingsSections: View {
     enum Category { case activity, warnings, connection }
     var category: Category = .activity
-    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var preferences: SessionPreferences
+    private var showsConnectionStatus: Bool {
+        pairing.hasPairingFile || session.hasSession || session.isBusy || session.lastError != nil
+            || session.statusTitle != SessionPhase.idle.title
+    }
+
     var body: some View {
         if category == .activity {
             Section("Preview") { ElsepinActivityPreview() }.listRowBackground(Color.clear)
@@ -16,10 +20,6 @@ struct SessionSettingsSections: View {
                     Label("Enable Live Activities", systemImage: "platter.filled.top.iphone")
                 }
                 if preferences.liveActivities { ActivityAvailabilityRow(controller: session.activity) }
-            } footer: {
-                if !preferences.liveActivities {
-                    Text("Turn on Live Activities to customize the Lock Screen and Dynamic Island.")
-                }
             }.elsepinSettingsRows()
             Section("Lock Screen") {
                 Toggle("Hide location name", isOn: $preferences.hideLocation)
@@ -36,13 +36,6 @@ struct SessionSettingsSections: View {
             } header: { Text("Service status") } footer: {
                 Text("Hiding a status keeps its checks running. Manage checks in Find My & Life360.")
             }.elsepinSettingsRows().disabled(!preferences.liveActivities)
-            Section {
-                SettingsHelp(lines: [
-                    "Touch and hold the Dynamic Island for details. iOS decides where the activity appears.",
-                    "Use the map’s tag button to name a spot within about 5 meters. For a larger place, open Areas in the Library.",
-                    "These names appear only in Elsepin."
-                ])
-            }.elsepinSettingsRows()
         }
         if category == .warnings {
             Section {
@@ -60,35 +53,35 @@ struct SessionSettingsSections: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
                     }
                 }
-                SettingsHelp(lines: [
-                    "Elsepin warns you when it detects a connection problem. It can only check while iOS lets it run.",
-                    "Focus or notification settings can silence warnings. A reminder never stops your session."
-                ])
+            } footer: {
+                Text("Warnings depend on iOS background and notification settings. Session reminders leave the session running.")
             }.elsepinSettingsRows()
         }
-        if category == .connection {
+        if category == .connection && showsConnectionStatus {
             Section("Status") {
-                ForegroundTimeline { _ in
-                    LabeledContent("Connection") {
+                ForegroundTimeline(enabled: session.hasSession) { _ in
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(session.statusTitle)
+                            .font(.headline)
                             .foregroundStyle(session.showsClosedSessionNotice ? Color.secondary : session.effectivePhase.color)
+                            .accessibilityIdentifier("connection.status")
+                        if session.isSpoofing && !session.isStopping && !SessionLifetime.shared.stopPending,
+                           let last = session.lastConfirmedAt {
+                            Text("Last location update \(last, style: .relative)")
+                                .elsepinSupportingText()
+                                .accessibilityIdentifier("connection.lastUpdate")
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Last iPhone acknowledgement")
-                        if let last = session.lastConfirmedAt { Text(last, style: .relative).font(.caption) }
-                        else { Text("No update acknowledged").font(.caption) }
-                    }
-                    Spacer(minLength: 4)
+                if session.clearUnconfirmed {
+                    Button { session.retryClear(pairing: pairing) } label: {
+                        if session.isStopping { ProgressView("Clearing…") }
+                        else { Text("Retry clear") }
+                    }.elsepinRowAction()
+                    .disabled(session.isStopping)
+                } else {
                     SessionRetryButton()
-                    if session.clearUnconfirmed {
-                        Button { session.retryClear(pairing: pairing) } label: {
-                            if session.isStopping { ProgressView("Clearing…") }
-                            else { Text("Retry clear") }
-                        }.buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
-                        .disabled(session.isStopping)
-                    }
                 }
                 if let error = session.lastError { Text(error).font(.footnote).foregroundStyle(ElsepinTheme.statusWarn) }
                 if session.hasSession {
@@ -108,13 +101,6 @@ struct SessionSettingsSections: View {
                     .navigationTitle("Connection help")
                     .navigationBarTitleDisplayMode(.inline)
                 }
-            }.elsepinSettingsRows()
-            Section("Connection checks") {
-                Stepper(value: $preferences.connectionCheckSeconds, in: 3...15) {
-                    LabeledContent("Check every", value: "\(preferences.connectionCheckSeconds) seconds")
-                }.frame(minHeight: 44)
-                Text("Updates Elsepin’s connection status, Live Activity, and Dynamic Island. Shorter intervals use more battery. Apple’s Find My refresh timing is separate.")
-                    .font(.footnote).foregroundStyle(.secondary)
             }.elsepinSettingsRows()
         }
     }
