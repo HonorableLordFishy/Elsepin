@@ -16,8 +16,10 @@ enum ValidationGestureTrace {
 struct ValidationGestureTraceView: View {
     @AppStorage("validation.gestureTrace") private var trace = "No gesture events"
     var body: some View {
-        Text(trace).font(.system(size: 8)).lineLimit(8)
-            .accessibilityIdentifier("validation.gestureTrace").allowsHitTesting(false)
+        if !ProcessInfo.processInfo.arguments.contains("--guided-capture") {
+            Text(trace).font(.system(size: 8)).lineLimit(8)
+                .accessibilityIdentifier("validation.gestureTrace").allowsHitTesting(false)
+        }
     }
 }
 

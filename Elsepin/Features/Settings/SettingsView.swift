@@ -707,6 +707,7 @@ struct PlacesView: View {
                     if !searchFocused { addControl }
                 }
                 .loggedNavigationTitle("Library")
+                .navigationBarTitleDisplayMode(.inline)
                 .onChange(of: category) { _, _ in searchFocused = false }
                 .toolbar {
                     if !isRoot {
@@ -780,7 +781,7 @@ struct PlacesView: View {
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
-        .background { ElsepinCanvas().allowsHitTesting(false).accessibilityHidden(true) }
+        .background(ElsepinPalette.color(.canvas, style: style), ignoresSafeAreaEdges: [])
     }
 
     private var searchField: some View {

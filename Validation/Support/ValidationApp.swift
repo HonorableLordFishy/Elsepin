@@ -434,6 +434,13 @@ private struct ValidationHost: View {
                 "route-tight-turns"].contains(ValidationFixture.scenario)
     }
 
+    private var showsWelcome: Bool { ValidationFixture.firstLaunch && !setupComplete && !setupDeferred }
+
+    private var colorScheme: ColorScheme? {
+        if ValidationFixture.firstLaunch { return showsWelcome ? .dark : preferences.colorScheme }
+        return ValidationFixture.dark ? .dark : .light
+    }
+
     private func replaceRoute() async {
         guard session.routeActive else { return }
         session.stopRoute()
@@ -454,7 +461,7 @@ private struct ValidationHost: View {
             else if ValidationFixture.scenario == "import-review" { ValidationImportHarness() }
             else if ValidationFixture.scenario.hasPrefix("backup-") { ValidationBackupHarness() }
             else if ValidationFixture.scenario == "deleted-selection" { NavigationStack { RecentlyDeletedView() } }
-            else if ValidationFixture.firstLaunch && !setupComplete && !setupDeferred {
+            else if showsWelcome {
                 FirstRunView { goal in
                     firstDestination = goal
                     SetupGate.markDeferred()
@@ -637,8 +644,7 @@ private struct ValidationHost: View {
             .environment(\.elsepinIconDesign, preferences.iconSelection.design)
             .environment(\.stopNetworkPathOverride, ValidationFixture.stopNetworkPath)
             .environment(\.dynamicTypeSize, ValidationFixture.largeText ? .accessibility5 : .large)
-            .preferredColorScheme(ValidationFixture.firstLaunch && !setupComplete && !setupDeferred
-                                  ? nil : ValidationFixture.dark ? .dark : .light)
+            .preferredColorScheme(colorScheme)
             .tint(ElsepinPalette.color(.accent, style: preferences.visualStyle))
             .onReceive(NotificationCenter.default.publisher(for: ValidationFixture.routeReplacementRequest)) { _ in
                 Task { await replaceRoute() }

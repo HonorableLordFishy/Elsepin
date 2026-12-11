@@ -1903,7 +1903,8 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("first-launch", narrow: false, guidedCapture: true)
         assertWelcomePage("intro")
         let welcome = app.screenshot()
-        assertDarkWelcome(in: welcome)
+        assertDarkBackground(in: welcome, region: CGRect(x: 0.12, y: 0.83, width: 0.76, height: 0.07),
+                             screenName: "Welcome artwork")
         captureLayout("guided-01-welcome", welcome)
         for (id, title) in [("privacy", "Privacy Policy"), ("terms", "Terms of Service")] {
             let link = app.buttons["welcome." + id]
@@ -1927,7 +1928,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let routes = app.buttons["welcome.goal.routes"]
         routes.tap()
         XCTAssertTrue(routes.isSelected)
-        captureLayout("guided-03-goal", app.screenshot())
+        captureDarkCanvas("guided-03-goal")
         next.tap()
 
         assertWelcomePage("priority")
@@ -1935,7 +1936,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let features = app.buttons["welcome.priority.features"]
         features.tap()
         XCTAssertTrue(features.isSelected)
-        captureLayout("guided-04-priority", app.screenshot())
+        captureDarkCanvas("guided-04-priority")
         next.tap()
 
         assertWelcomePage("comparison")
@@ -1950,7 +1951,7 @@ final class ElsepinFlowUITests: XCTestCase {
         }
         assertComparisonValues(in: comparisonRow("setup"))
         assertComparisonValues(in: comparisonRow("daily"))
-        captureLayout("guided-05-comparison", app.screenshot())
+        captureDarkCanvas("guided-05-comparison")
 
         let more = app.buttons["welcome.comparison.more"]
         XCTAssertFalse(comparisonRow("joystick").exists)
@@ -2002,17 +2003,17 @@ final class ElsepinFlowUITests: XCTestCase {
         tabs.buttons["Settings"].tap()
         let card = app.buttons["settings.appearance"]
         XCTAssertTrue(card.waitForExistence(timeout: 10))
-        captureLayout("guided-08-settings", app.screenshot())
+        captureDarkCanvas("guided-08-settings")
         revealLayoutElement(card).tap()
         XCTAssertTrue(app.navigationBars["Appearance"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["appearance.previewTitle"].exists)
-        captureLayout("guided-09-appearance", app.screenshot())
+        captureDarkCanvas("guided-09-appearance")
         XCTAssertEqual(app.buttons["appearance.themes"].value as? String, "Afterhours")
         let material = app.segmentedControls["appearance.material"]
         XCTAssertTrue(revealLayoutElement(material.buttons["Liquid Glass"]).isSelected)
         XCTAssertFalse(material.buttons["Frosted"].isSelected)
         expectInterfaceScale("Ultra compact")
-        captureLayout("guided-17-appearance-defaults", app.screenshot())
+        captureDarkCanvas("guided-17-appearance-defaults")
     }
 
     func testComparisonRowsRemainReadableAtAccessibilityTextSize() {
@@ -2104,15 +2105,22 @@ final class ElsepinFlowUITests: XCTestCase {
         return element
     }
 
-    private func assertDarkWelcome(in screenshot: XCUIScreenshot) {
+    private func captureDarkCanvas(_ name: String) {
+        let screenshot = app.screenshot()
+        // The leading gutter stays clear of content and navigation controls.
+        assertDarkBackground(in: screenshot, region: CGRect(x: 0.02, y: 0.32, width: 0.02, height: 0.50),
+                             screenName: name)
+        captureLayout(name, screenshot)
+    }
+
+    private func assertDarkBackground(in screenshot: XCUIScreenshot, region: CGRect, screenName: String) {
         guard let screen = CIImage(image: screenshot.image) else {
-            XCTFail("The welcome screenshot could not be read.")
+            XCTFail("Could not read the screenshot for \(screenName).")
             return
         }
-        // The upper background should stay dark even when the simulator uses light mode.
         let bounds = screen.extent
-        let background = CGRect(x: bounds.minX + bounds.width * 0.12, y: bounds.minY + bounds.height * 0.83,
-                                width: bounds.width * 0.76, height: bounds.height * 0.07)
+        let background = CGRect(x: bounds.minX + bounds.width * region.minX, y: bounds.minY + bounds.height * region.minY,
+                                width: bounds.width * region.width, height: bounds.height * region.height)
         let average = screen.applyingFilter("CIAreaAverage", parameters: [
             kCIInputExtentKey: CIVector(cgRect: background)
         ])
@@ -2120,7 +2128,7 @@ final class ElsepinFlowUITests: XCTestCase {
         CIContext().render(average, toBitmap: &sample, rowBytes: 4,
                            bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
                            format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
-        XCTAssertLessThan(sample.prefix(3).max() ?? 255, 128, "Welcome should render a dark background.")
+        XCTAssertLessThan(sample.prefix(3).max() ?? 255, 128, "\(screenName) should render a dark background.")
     }
 
     private func assertWelcomePage(_ current: String, file: StaticString = #filePath, line: UInt = #line) {
