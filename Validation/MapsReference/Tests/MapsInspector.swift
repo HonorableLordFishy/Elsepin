@@ -37,43 +37,51 @@ final class MapsInspector: XCTestCase {
         }
     }
 
+    private func openPlaces() -> Bool {
+        let header = maps.buttons.matching(identifier: "SectionHeader").matching(NSPredicate(format: "label == %@", "Places")).firstMatch
+        if !header.isHittable {
+            let from = maps.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            from.press(forDuration: 0.07, thenDragTo: maps.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)))
+        }
+        guard header.isHittable else { return false }
+        header.tap()
+        Thread.sleep(forTimeInterval: 2)
+        return !header.isHittable || maps.navigationBars.firstMatch.exists || maps.buttons["Close"].isHittable
+    }
+
     func testInspectPlaces() {
         maps.launch()
         handleIntro()
-        record("01-first-launch")
-        for landmark in ["Ferry Building", "Coit Tower"] {
-            if host.state == .notRunning { host.launch() } else { host.activate() }
-            host.links[landmark].tap()
-            guard maps.wait(for: .runningForeground, timeout: 10) else { break }
-            handleIntro()
-            record("02-landmark-" + landmark)
-            let saveLabels = ["Add to Places", "Add to Library", "Save to Places", "Save Place", "Pin", "Add to Favorites"]
-            if !tap(saveLabels, in: maps) {
-                if tap(["More", "More actions", "More options"], in: maps) {
-                    record("03-landmark-actions-" + landmark)
-                    _ = tap(saveLabels, in: maps)
+        record("01-map")
+        let opened = openPlaces()
+        record("02-inside-places")
+        if tap(["Saved Places", "Saved", "All Places", "All Saved Places", "Places you saved"], in: maps)
+            || tap(["Saved Places"], in: maps, contains: true) {
+            Thread.sleep(forTimeInterval: 1.5)
+            record("03-inside-saved")
+        }
+        if tap(["Pinned", "Pinned Places"], in: maps) {
+            Thread.sleep(forTimeInterval: 1)
+            record("04-inside-pinned")
+        }
+        // Record the real empty-state UI first. Where Maps exposes Add, try a public landmark.
+        if tap(["Add", "Add Places", "Add a place", "Add Place", "Add to Places"], in: maps) {
+            record("05-add")
+            let field = maps.searchFields.firstMatch.exists ? maps.searchFields.firstMatch : maps.textFields.firstMatch
+            if field.isHittable {
+                field.tap()
+                field.typeText("Ferry Building")
+                Thread.sleep(forTimeInterval: 3)
+                record("06-results")
+                if tap(["Ferry Building"], in: maps, contains: true) {
+                    Thread.sleep(forTimeInterval: 1)
+                    record("07-landmark")
+                    _ = tap(["Add", "Save", "Done", "Add to Places", "Add to Library"], in: maps)
+                    Thread.sleep(forTimeInterval: 1)
+                    record("08-saved")
                 }
             }
-            _ = tap(["Done", "Close", "Close Place Card"], in: maps)
         }
-        maps.terminate()
-        maps.launch()
-        handleIntro()
-        record("04-back-to-map")
-        for index in 0..<4 {
-            if tap(["Places", "Saved Places", "All Places", "View Places"], in: maps) ||
-                tap(["Saved Places", "All Places"], in: maps, contains: true) {
-                record("06-opened-places")
-                return
-            }
-            if tap(["Library", "More in Library", "My Library"], in: maps) {
-                record("05-library")
-                continue
-            }
-            let from = maps.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.81))
-            from.press(forDuration: 0.1, thenDragTo: maps.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)))
-            record("05-expand-" + String(index))
-        }
-        XCTFail("Could not verify an opened Places list. Inspect the recorded hierarchies.")
+        XCTAssertTrue(opened, "Check the screenshots and accessibility trees to verify a real list.")
     }
 }
