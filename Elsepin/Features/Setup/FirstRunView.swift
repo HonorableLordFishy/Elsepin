@@ -112,6 +112,28 @@ private enum WelcomeSlide {
 }
 
 struct FirstRunView: View {
+    let onOpenMap: () -> Void
+    @AppStorage(SetupGate.inProgressKey) private var setupInProgress = false
+    @EnvironmentObject private var pairing: PairingStore
+    @EnvironmentObject private var preferences: SessionPreferences
+
+    var body: some View {
+        if setupInProgress {
+            SetupFlowView(initialStep: SetupGate.initialStep(hasPairingFile: pairing.hasPairingFile), onFinished: {
+                onOpenMap()
+                SetupGate.markComplete()
+            }, onSkip: {
+                onOpenMap()
+                SetupGate.markDeferred()
+            })
+            .preferredColorScheme(preferences.colorScheme)
+        } else {
+            WelcomeQuizView { setupInProgress = true }
+        }
+    }
+}
+
+private struct WelcomeQuizView: View {
     let onFinish: () -> Void
     @State private var slide = WelcomeSlide.intro
     @State private var goalWait = 0
@@ -375,7 +397,7 @@ struct FirstRunView: View {
         .accessibilityIdentifier("welcome." + document.rawValue)
     }
 
-    private var actionTitle: String { slide == .comparison ? "Open Elsepin" : "Continue" }
+    private var actionTitle: String { slide == .comparison ? "Continue to setup" : "Continue" }
 
     private var actionID: String {
         switch slide {

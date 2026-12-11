@@ -470,11 +470,7 @@ private struct ValidationHost: View {
             else if ValidationFixture.scenario.hasPrefix("backup-") { ValidationBackupHarness() }
             else if ValidationFixture.scenario == "deleted-selection" { NavigationStack { RecentlyDeletedView() } }
             else if showsWelcome {
-                FirstRunView {
-                    opensMapAfterWelcome = true
-                    SetupGate.markDeferred()
-                    setupDeferred = true
-                }
+                FirstRunView { opensMapAfterWelcome = true }
             }
             else if ValidationFixture.scenario == "home-library-loading" {
                 ValidationDeferredLibraryRoot(incomingShortcut: $shortcut, incomingSessionDetails: $details)

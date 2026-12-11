@@ -20,7 +20,7 @@ struct ElsepinApp: App {
     @StateObject private var notificationNavigation = SessionNotificationNavigation.shared
     @State private var pendingImports: [PendingImport] = []
 
-    /// Completing the welcome opens the map without claiming the connection has been verified.
+    /// The map opens after connection verification or an explicit choice to set up later.
     private var showMap: Bool {
         setupComplete || setupDeferred
     }
@@ -144,12 +144,8 @@ struct ElsepinApp: App {
                          opensMapAfterWelcome: $opensMapAfterWelcome)
                     .preferredColorScheme(preferences.colorScheme)
             } else {
-                FirstRunView {
-                    opensMapAfterWelcome = true
-                    SetupGate.markDeferred()
-                    setupDeferred = true
-                }
-                .environmentObject(useRestriction)
+                FirstRunView { opensMapAfterWelcome = true }
+                    .environmentObject(useRestriction)
             }
         }
         .id(reset.revision.uuidString + demo.revision.uuidString)

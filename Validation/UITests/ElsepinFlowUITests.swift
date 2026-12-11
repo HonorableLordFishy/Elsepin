@@ -3945,7 +3945,7 @@ final class ElsepinFlowUITests: XCTestCase {
     private func exerciseFirstLaunchAndPinSearch(large: Bool) {
         launch("first-launch", large: large, narrow: false)
         answerWelcomeQuestions(goal: "strictParents", priority: "ease")
-        openMapFromComparison()
+        openMapFromComparison(resumeSetup: !large)
         openMapSearch()
         let field = app.textFields["route.searchField"]
         XCTAssertTrue(field.waitForExistence(timeout: 10))
@@ -4036,10 +4036,23 @@ final class ElsepinFlowUITests: XCTestCase {
         assertWelcomePage("comparison")
     }
 
-    private func openMapFromComparison() {
-        let open = app.buttons["welcome.open"]
-        XCTAssertTrue(open.isHittable)
-        open.tap()
+    private func openMapFromComparison(resumeSetup: Bool = false) {
+        let setup = app.buttons["welcome.open"]
+        XCTAssertEqual(setup.label, "Continue to setup")
+        XCTAssertTrue(setup.isHittable)
+        setup.tap()
+        let later = app.buttons["Set up later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Connect your iPhone"].exists)
+        XCTAssertFalse(app.tabBars.buttons["Map"].exists)
+        if resumeSetup {
+            relaunchWithEverydayData()
+            XCTAssertTrue(later.waitForExistence(timeout: 10))
+            XCTAssertFalse(app.buttons["welcome.begin"].exists)
+        }
+        XCTAssertTrue(later.isHittable)
+        captureLayout("first-launch-iphone-setup", app.screenshot())
+        later.tap()
         let map = app.tabBars.buttons["Map"]
         XCTAssertTrue(map.waitForExistence(timeout: 10))
         XCTAssertTrue(map.isSelected)

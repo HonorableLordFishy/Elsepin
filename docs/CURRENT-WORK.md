@@ -4,7 +4,7 @@
 
 Build 117 uses build 115 (`32cbc14`) as the visual reference for Map and Settings. Afterhours, the coastal welcome and the four search-free Library tabs carry forward. Expanded pin and route folders indent their children. Map search shows the selected icon. The zoom ruler keeps its original width calculation with space below the rule. Settings uses grouped rows and swipe removal for panel shortcuts.
 
-First run has four use choices and three comparison priorities. The fourth use choice immediately shows a full-screen restriction for this app installation. The marker is stored in the app’s private Application Support directory and excluded from backup. Removing the app and its data clears it. The website and public stable release are managed separately. The first question gates Continue for three seconds. Selecting the restricted answer shows a separate countdown, followed by a visual message. A locked relaunch opens the final screen directly.
+First run has four use choices and three comparison priorities. The comparison leads to the iPhone setup checklist. People can verify the connection or choose Set up later to open the map. An interrupted checklist resumes on relaunch. The fourth use choice immediately shows a full-screen restriction for this app installation. The marker is stored in the app’s private Application Support directory and excluded from backup. Removing the app and its data clears it. The website and public stable release are managed separately. The first question gates Continue for three seconds. Selecting the restricted answer shows a separate countdown, followed by a visual message. A locked relaunch opens the final screen directly.
 
 ## Website comparison and appearance · 10 December 2026
 
