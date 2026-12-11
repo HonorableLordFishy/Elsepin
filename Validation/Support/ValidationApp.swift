@@ -521,10 +521,6 @@ private struct ValidationHost: View {
                             .accessibilityLabel(routeDwellTrace)
                             .accessibilityIdentifier("validation.dwellClockTrace")
                     }
-                    if MovingSeekBaseline.enabled {
-                        movingSeekReport = await MovingSeekBaseline.run(session: session, pairing: pairing)
-                        return
-                    }
                     if ValidationFixture.tightTurns {
                         Text("Route capture").accessibilityLabel(String(routeTurnPages.count))
                             .accessibilityIdentifier("validation.turnCapture")
@@ -707,6 +703,10 @@ private struct ValidationHost: View {
             }
             .task(id: runSession) {
                 guard runSession else { return }
+                    if MovingSeekBaseline.enabled {
+                        movingSeekReport = await MovingSeekBaseline.run(session: session, pairing: pairing)
+                        return
+                    }
                     if ValidationFixture.tightTurns {
                         session.changeTravelMode(.drive)
                         session.setSpeedMPH(ValidationFixture.tightTurnSpeed, for: .drive)
