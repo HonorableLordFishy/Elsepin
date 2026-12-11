@@ -42,4 +42,25 @@ final class AppDataWorkspaceTests: XCTestCase {
         XCTAssertFalse(workspace.isDemo)
         XCTAssertFalse(AppDataWorkspace(personal: defaults, directory: folder, suitePrefix: name).isDemo)
     }
+
+    func testDemoMapModeStaysIsolatedFromThePersonalPreference() throws {
+        let name = "workspace-map-mode." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        defer { defaults.removePersistentDomain(forName: name); try? FileManager.default.removeItem(at: folder) }
+        let workspace = AppDataWorkspace(personal: defaults, directory: folder, suitePrefix: name)
+        try workspace.activateDemo { candidate in
+            var layout = MapInterfacePreferences()
+            layout.mode = .simple
+            candidate.defaults.set(try JSONEncoder().encode(layout), forKey: MapInterfacePreferences.defaultsKey)
+        }
+        let demo = try XCTUnwrap(workspace.context.defaults.data(forKey: MapInterfacePreferences.defaultsKey)
+            .flatMap { try? JSONDecoder().decode(MapInterfacePreferences.self, from: $0) })
+        XCTAssertEqual(demo.mode, .simple)
+        XCTAssertNil(defaults.data(forKey: MapInterfacePreferences.defaultsKey))
+
+        workspace.deactivateDemo()
+        XCTAssertNil(workspace.context.defaults.data(forKey: MapInterfacePreferences.defaultsKey))
+        XCTAssertEqual(MapInterfacePreferences().mode, .advanced)
+    }
 }

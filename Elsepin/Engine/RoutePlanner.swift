@@ -50,6 +50,8 @@ final class RoutePlanner: ObservableObject {
     }
 
     @Published private(set) var preparedRoute: PreparedRoute?
+    /// Set only by `previewPlan`; consumed by the next successful build.
+    private var stagesPreviewAfterBuild = false
     @Published var editingTripID: UUID?
     @Published var savesToLibraryOnCompletion = false
     @Published var draftNextRoute: NextRoutePlan?
@@ -323,6 +325,28 @@ final class RoutePlanner: ObservableObject {
         isPresented = true
         rebuild(mode: mode, preserving: previous)
     }
+
+    /// Simple map: plan and stage the preview without opening the full planner.
+    /// Returns false when there is no origin yet, so the normal planner stays
+    /// visible and the choice is not a dead end.
+    @discardableResult
+    func previewPlan(to place: RoutePlace, defaultOrigin: RoutePlace?, mode: TravelMode) -> Bool {
+        let previous = draftSnapshot()
+        destination = place
+        origin = defaultOrigin ?? origin
+        // Do not present the planner just to dismiss it. A true→false toggle can
+        // commit the cover and run `onDismiss`, which would cancel this build.
+        isPresented = false
+        rebuild(mode: mode, preserving: previous)
+        guard origin != nil else {
+            // No origin yet: the planner is the explicit recovery path.
+            isPresented = true
+            return false
+        }
+        // `rebuild` clears this through `cancel`, so request staging after it.
+        stagesPreviewAfterBuild = true
+        return true
+    }
     func setOrigin(_ place: RoutePlace, mode: TravelMode) {
         let previous = draftSnapshot()
         origin = place
@@ -385,6 +409,7 @@ final class RoutePlanner: ObservableObject {
         draftName = nil
     }
     func cancel() {
+        stagesPreviewAfterBuild = false
         generation = UUID()
         task?.cancel()
         task = nil
@@ -462,6 +487,16 @@ final class RoutePlanner: ObservableObject {
                 self.isLoading = false
                 self.task = nil
                 self.clearDirectionsRecovery()
+                if self.stagesPreviewAfterBuild {
+                    self.stagesPreviewAfterBuild = false
+                    if !self.prepareSelectedRoute(mode: self.draftMode, speedMPH: self.draftSpeedMPH,
+                                                  smoothMovement: self.draftSmoothMovement) {
+                        // Keep a recovery path when the chosen mode cannot use
+                        // this route; never leave Simple with silent nothing.
+                        self.error = "This route needs a different travel mode. Review it in the planner."
+                        self.isPresented = true
+                    }
+                }
             } catch {
                 DeveloperLogStore.shared.record("route_plan_failed", ["attempt": token.uuidString,
                     "domain": (error as NSError).domain, "code": String((error as NSError).code),
@@ -472,6 +507,12 @@ final class RoutePlanner: ObservableObject {
                 self.canRestorePreviousRoute = self.previousDraft != nil
                 self.isLoading = false
                 self.task = nil
+                if self.stagesPreviewAfterBuild {
+                    // The Simple map hid the planner for this build. Reopen it so
+                    // the failure message and its recovery choices stay reachable.
+                    self.stagesPreviewAfterBuild = false
+                    self.isPresented = true
+                }
             }
         }
     }
@@ -494,7 +535,15 @@ final class RoutePlanner: ObservableObject {
         origin = route.origin
         destination = route.destination
         alternatives = [route]
-        if let name { renameRoute(name) }
+        // A name that came with the file or provider is data, not a new user
+        // name. Keep it in full up to the stored-format limit.
+        if let name {
+            let imported = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+            if !imported.isEmpty {
+                draftName = imported
+                for index in alternatives.indices { alternatives[index].name = imported }
+            }
+        }
         selectedID = route.id
         error = nil
         isPresented = true
@@ -615,7 +664,8 @@ final class RoutePlanner: ObservableObject {
     }
     func addPathStop(name: String, fraction: Double, wait: Double, signal: SimulatedTrafficLight? = nil) {
         guard let route = selectedRoute, route.stops.count < 20, fraction.isFinite, wait.isFinite else { return }
-        let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        let title = NameLimit.normalized(name)
+        guard title.isEmpty || NameLimit.acceptsNewName(title) else { error = NameLimit.tooLongMessage; return }
         let stop = RouteStop(name: title.isEmpty ? "Stop \(route.stops.count + 1)" : title,
             metres: min(1, max(0, fraction)) * route.track.length, waitSeconds: StopDuration.normalized(wait), signal: signal)
         guard let index = alternatives.firstIndex(where: { $0.id == route.id }) else { return }
@@ -638,11 +688,15 @@ final class RoutePlanner: ObservableObject {
     var hasSectionSettings: Bool { !sectionChoices.isEmpty }
 
     func renameRoute(_ value: String) {
-        let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = NameLimit.normalized(value)
         guard !name.isEmpty else { return }
-        let clipped = String(name.prefix(120))
-        draftName = clipped
-        for index in alternatives.indices { alternatives[index].name = clipped }
+        let existing = draftName ?? selectedRoute?.name
+        guard NameLimit.acceptsSave(name, replacing: existing) else {
+            error = NameLimit.tooLongMessage
+            return
+        }
+        draftName = name
+        for index in alternatives.indices { alternatives[index].name = name }
     }
 
     func replaceWaypoint(_ id: UUID, with place: RoutePlace, mode: TravelMode) {

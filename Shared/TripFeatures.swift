@@ -316,12 +316,19 @@ struct SavedTrip: Identifiable, Codable, Equatable {
         var copy = self
         copy.id = UUID()
         copy.savedAt = now
-        let base = String(name.prefix(100))
+        // A duplicate is a generated new name, so it must fit the current cap.
+        // Keep the marker intact and shorten only the generated copy, never a
+        // grapheme; the original keeps its full legacy name.
+        func copyTitle(_ marker: String) -> String {
+            let room = max(0, NameLimit.maximumCharacters - marker.count)
+            let base = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(room))
+            return (base + marker).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
         let used = Set(existingNames.map { $0.lowercased() })
-        var title = base + " (copy)"
+        var title = copyTitle(" (copy)")
         var number = 2
         while used.contains(title.lowercased()) {
-            title = base + " (copy \(number))"
+            title = copyTitle(" (copy \(number))")
             number += 1
         }
         copy.name = title

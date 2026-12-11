@@ -505,6 +505,7 @@ struct BottomControlsView: View {
     @State private var handleDrag = ControlTrayDrag()
     @GestureState private var handleTouchActive = false
     @State private var detailHeight: CGFloat = 0
+    @State private var simplePinEditor: PinDraft?
     private var compactMapTray: Bool { scale.usesCompactLayout && !typeSize.isAccessibilitySize }
     private var activeTrayInset: CGFloat { scale.compactMetric(regular: 14, compact: 10, textSize: typeSize) }
     private var traySpacing: CGFloat { scale.compactMetric(regular: 10, compact: 4, textSize: typeSize) }
@@ -536,7 +537,9 @@ struct BottomControlsView: View {
                 Text(SpoofSession.stoppedNote).font(.footnote).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if preferences.mapInterface.isMinimized {
+            if preferences.mapInterface.isSimple {
+                simplePanel
+            } else if preferences.mapInterface.isMinimized {
                 minimizedPanel
             } else if session.journey != nil {
                 compactJourneyPanel
@@ -607,6 +610,10 @@ struct BottomControlsView: View {
             }
         }
         .sheet(isPresented: $showMovementSheet) { MovementControlsSheet() }
+        .sheet(item: $simplePinEditor) { draft in
+            PinEditor(draft: draft, centered: true)
+                .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $showRecovery) {
             NavigationStack {
                 TripRecoveryView().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { showRecovery = false } } }
@@ -647,6 +654,173 @@ struct BottomControlsView: View {
             .clipped()
             .allowsHitTesting((!canCollapse || !collapsed) && !handleTouchActive)
             .accessibilityHidden(canCollapse && collapsed)
+    }
+
+    /// Simple keeps one card at a time. It reuses the existing route panel, so
+    /// progress, Pause/Resume and Stop are the shipped commands, not copies.
+    @ViewBuilder private var simplePanel: some View {
+        if session.journey != nil {
+            compactJourneyPanel
+        } else if planner.preparedRoute != nil {
+            simplePreparedCard
+        } else if session.joystickActive {
+            VStack(spacing: traySpacing) {
+                HStack(spacing: 8) {
+                    Button { session.stopJoystick() } label: {
+                        Label("Close joystick", systemImage: "gamecontroller")
+                    }.buttonStyle(ElsepinActionStyle(kind: .secondary, compact: true))
+                    Spacer(minLength: 0)
+                    JoystickPad(radius: 27, inputEnabled: joystickInputEnabled) { session.updateJoystick(vector: $0) }
+                }
+                if session.hasSession { stopSpoofing }
+            }
+            .padding(activeTrayInset)
+            .modifier(ControlPanelStyle(cornerRadius: activeTrayRadius, active: true))
+        } else if session.pinIsPreview, let pin = session.pin {
+            simplePlaceCard(pin)
+        } else if session.hasSession {
+            // Only a real session gets a holding card. An idle error is shown by
+            // the app-level alert, not as a fake location with a dead Stop.
+            simpleHoldCard
+        }
+    }
+
+    private var simplePreparedCard: some View {
+        Group {
+            if let prepared = planner.preparedRoute {
+                VStack(alignment: .leading, spacing: 8) {
+                    // The compact name opens the full details on tap, like the
+                    // Advanced preview header.
+                    Button { planner.isPresented = true } label: {
+                        Text(prepared.route.destination.name)
+                            .font(.headline.weight(.semibold))
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(prepared.route.destination.name)
+                    .accessibilityHint("Opens the full route details")
+                    .accessibilityIdentifier("route.preparedName")
+                    Text("Preview · \(JourneyText.distance(prepared.route.track.length))")
+                        .font(.caption).foregroundStyle(.secondary)
+                    PreparedRouteControls(prepared: prepared, compact: true)
+                }
+                .padding(activeTrayInset)
+                .modifier(ControlPanelStyle(cornerRadius: activeTrayRadius, active: true))
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("simple.routePreview")
+            }
+        }
+    }
+
+    private func simplePlaceCard(_ pin: CLLocationCoordinate2D) -> some View {
+        let name = session.suggestedFavoriteName(for: pin)
+        let coordinate = String(format: "%.5f, %.5f", pin.latitude, pin.longitude)
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name)
+                        .font(.headline.weight(.semibold))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .accessibilityLabel(name)
+                    Text(coordinate)
+                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Button { saveSimplePin(pin) } label: {
+                    Image(systemName: session.savedPin(at: pin) == nil ? "star" : "star.fill")
+                        .font(.system(size: 15, weight: .semibold))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Save pin")
+                .accessibilityIdentifier("simple.save")
+                Button { session.clearPinPreview() } label: {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss place")
+                .accessibilityIdentifier("simple.dismiss")
+            }
+            layout {
+                Button { session.teleport(to: pin, pairing: pairing) } label: {
+                    Label("Teleport here", systemImage: "location.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(ElsepinActionStyle(immediatePress: true, compact: true))
+                .disabled(session.isBusy)
+                .accessibilityIdentifier("simple.teleport")
+                Button { routeFromSimpleSelection(pin, name: name) } label: {
+                    Label("Route here", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
+                .disabled(session.isBusy)
+                .accessibilityIdentifier("simple.route")
+            }
+            // A new preview can sit over a held location. Keep Stop in this card
+            // instead of hiding it behind another tray.
+            if session.hasSession { stopSpoofing }
+        }
+        .padding(activeTrayInset)
+        .modifier(ControlPanelStyle(cornerRadius: activeTrayRadius, active: true))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("simple.placeCard")
+    }
+
+    /// Route here uses the same planner and preview as every other entry.
+    /// It never starts movement; Start route stays an explicit choice.
+    private func routeFromSimpleSelection(_ pin: CLLocationCoordinate2D, name: String) {
+        guard session.journey == nil, !session.isBusy else { return }
+        let place = RoutePlace(name: name, coordinate: pin)
+        session.pushNamedRecent(name: name, coordinate: pin)
+        planner.initializeDraftIfNeeded(mode: session.travelMode,
+            speedMPH: session.usualSpeedMPH(for: session.travelMode), smoothMovement: session.smoothMovement)
+        planner.previewPlan(to: place, defaultOrigin: session.defaultRouteOrigin, mode: session.travelMode)
+    }
+
+    /// Save pin opens the same half-height editor as the map star. Save writes
+    /// once; Cancel or a downward dismissal writes nothing.
+    private func saveSimplePin(_ pin: CLLocationCoordinate2D) {
+        let saved = session.savedPin(at: pin)
+        let draft = PinDraft(place: saved, center: pin, selectedCoordinate: pin)
+        draft.name = saved?.name ?? session.suggestedFavoriteName(for: pin)
+        simplePinEditor = draft
+    }
+
+    /// Holding a location still shows an immediately available Stop.
+    private var simpleHoldCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                traySymbol("location.fill")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.isStopping ? "Stopping session" : "Holding location")
+                        .font(.subheadline.weight(.semibold))
+                    if let point = session.simulated {
+                        Text(session.suggestedFavoriteName(for: point))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            if let error = session.lastError {
+                Text(error).font(.caption).foregroundStyle(ElsepinTheme.statusWarn)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            stopSpoofing
+        }
+        .padding(activeTrayInset)
+        .modifier(ControlPanelStyle(cornerRadius: activeTrayRadius, active: true))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("simple.holdingCard")
     }
 
     @ViewBuilder private var compactJourneyPanel: some View {
@@ -707,9 +881,21 @@ struct BottomControlsView: View {
                 if showsDestination || !typeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 2 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
                         if showsDestination {
-                            Text(route.destination.name).elsepinTitle(.headline, fallbackWeight: .semibold)
-                                .lineLimit(typeSize.isAccessibilitySize ? nil : routeDetailsCollapsed ? 1 : 2)
-                                .multilineTextAlignment(.leading)
+                            // Compact name labels use one line and a tail ellipsis.
+                            // Tapping opens the full details without a route command.
+                            Button { planner.isPresented = true } label: {
+                                Text(route.destination.name).elsepinTitle(.headline, fallbackWeight: .semibold)
+                                    .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .multilineTextAlignment(.leading)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!controlsEnabled || scenePhase != .active)
+                            .accessibilityLabel(route.destination.name)
+                            .accessibilityHint("Opens the full destination name and route details")
+                            .accessibilityIdentifier("route.destinationName")
                         }
                         if !typeSize.isAccessibilitySize {
                             Text(status).font(showsDestination ? .caption : .subheadline.weight(.semibold))
@@ -1035,7 +1221,17 @@ struct BottomControlsView: View {
         if let prepared = planner.preparedRoute {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(prepared.route.destination.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Button { planner.isPresented = true } label: {
+                        Text(prepared.route.destination.name).font(.subheadline.weight(.semibold))
+                            .lineLimit(1).truncationMode(.tail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(session.isBusy || session.routeActive)
+                    .accessibilityLabel(prepared.route.destination.name)
+                    .accessibilityHint("Opens the full destination name and route details")
+                    .accessibilityIdentifier("route.preparedName")
                     Text(JourneyText.distance(prepared.route.track.length)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)

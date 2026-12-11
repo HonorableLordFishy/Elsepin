@@ -66,11 +66,18 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
                 .contentShape(shape)
         } else if #available(iOS 26.0, *) {
             if style == .mapLabel || style == .mapControl {
+                // Let roads, water and land show through the center. The old
+                // theme-colored inset covered the glass and left a bright rim.
+                let edgeColor = colorScheme == .dark ? Color.white : Color.black
                 content
                     .background {
-                        // Cover the refracting center while leaving a narrow native glass rim.
-                        shape.fill(.clear).glassEffect(.regular, in: shape)
-                        shape.fill(themeSurface).padding(1.5)
+                        shape.fill(.clear)
+                            .glassEffect(.regular, in: shape)
+                    }
+                    .overlay {
+                        shape.stroke(edgeColor.opacity(MapGlassPolicy.edgeOpacity(dark: colorScheme == .dark)),
+                                     lineWidth: MapGlassPolicy.edgeWidth)
+                            .allowsHitTesting(false)
                     }
                     .contentShape(shape)
             } else {

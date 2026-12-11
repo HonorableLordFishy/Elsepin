@@ -44,14 +44,18 @@ struct SavedPlaceEditorSheet: View {
         _symbol = State(initialValue: place.symbol)
         _tint = State(initialValue: place.tint)
     }
-    private var cleanedName: String { String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)) }
+    private var cleanedName: String { NameLimit.normalized(name) }
+    private var canSave: Bool { NameLimit.acceptsSave(name, replacing: place.name) }
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     HStack(spacing: 14) {
                         SavedPlaceBadge(symbol: symbol, tint: tint)
-                        TextField("Place name", text: $name).accessibilityLabel("Place name")
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextField("Place name", text: $name).accessibilityLabel("Place name")
+                            NameLimitCaption(text: name, existing: place.name)
+                        }
                     }.frame(minHeight: 52)
                 }.elsepinSettingsRows()
                 Section("Icon") {
@@ -90,7 +94,7 @@ struct SavedPlaceEditorSheet: View {
                     Button("Save") {
                         error = onSave(cleanedName, symbol, tint)
                         if error == nil { dismiss() }
-                    }.disabled(cleanedName.isEmpty)
+                    }.disabled(!canSave)
                 }
             }
         }

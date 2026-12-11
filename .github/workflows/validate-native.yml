@@ -226,11 +226,11 @@ jobs:
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == build-119-map ]]; then
-            for method in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation testScaleAtReportedZoomLevels testMapOptionsPreservesStyleAndPresentation testMovingMarkerUsagePickerRoundTrip testStarSavesFixedPinAndTogglesWithoutRenaming testRecentPinSavesFixedLocationWithKeyboardVisible testRecentlyDeletedSelectionSpansLibraryCategories; do
+            for method in testIdleTraySitsAboveSolidNavigation testIdleTraySitsAboveGlassNavigation testScaleAtReportedZoomLevels testMapOptionsPreservesStyleAndPresentation testMovingMarkerUsagePickerRoundTrip testStarSavesFixedPinAndTogglesWithoutRenaming testRecentPinSavesFixedLocationWithKeyboardVisible testRecentlyDeletedSelectionSpansLibraryCategories testSimpleMapPreviewDismissAndAdvancedToolsStayOutOfTheWay testSimpleMapKeepsPausedRoutePauseAndStopThroughViewSwitches testCompactRouteDestinationNameIsOneLineAndOpensFullDetails testCompactPhoneSavePinKeepsFieldsAndActionsAboveKeyboard; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
           elif [[ "$UI_FOCUS" == build-119-files ]]; then
-            for method in testSettingsFilePickerAndEverythingExport testSettingsExportFileSelectiveImportAndRelaunch; do
+            for method in testSettingsFilePickerAndEverythingExport testSettingsExportFileSelectiveImportAndRelaunch testExportCancelAndRepeatedTapsPresentOneConfirmation; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinBackupUITests/$method")
             done
           elif [[ "$UI_FOCUS" == build-119-motion ]]; then

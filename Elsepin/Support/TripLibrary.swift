@@ -131,8 +131,17 @@ final class TripLibrary: ObservableObject {
         guard readyForMutation() else { return false }
         let replacingIndex = trips.firstIndex { $0.id == replacingID }
         guard trips.count < 50 || replacingIndex != nil else { error = "You have 50 saved trips. Remove one before saving another."; return false }
-        let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
-        var trip = SavedTrip(name: title.isEmpty ? String(route.destination.name.prefix(120)) : title,
+        let title = NameLimit.normalized(name)
+        // A route that keeps its provider-supplied destination name is not a new
+        // user name. Stored format limits still apply; the user-facing cap does
+        // not rewrite provider text.
+        let usesProviderName = title.isEmpty || title == route.destination.name
+        let storedTitle = usesProviderName ? String(route.destination.name.prefix(120)) : title
+        guard usesProviderName || NameLimit.acceptsSave(title, replacing: replacingIndex.map { trips[$0].name }) else {
+            error = NameLimit.tooLongMessage
+            return false
+        }
+        var trip = SavedTrip(name: storedTitle,
             mode: mode, speedMPH: mode.clampedSpeedMPH(speed), smoothMovement: smooth,
             originName: route.origin.name, destinationName: route.destination.name, points: route.track.points,
             source: route.source, instructions: route.instructions, stops: route.stops, calculatedAt: route.calculatedAt,
@@ -158,16 +167,22 @@ final class TripLibrary: ObservableObject {
 
     func rename(_ trip: SavedTrip, to name: String) {
         guard readyForMutation() else { return }
-        let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        let title = NameLimit.normalized(name)
         guard !title.isEmpty, let index = trips.firstIndex(where: { $0.id == trip.id }) else { return }
+        guard NameLimit.acceptsSave(title, replacing: trips[index].name) else {
+            error = NameLimit.tooLongMessage
+            return
+        }
         var updated = trips
         updated[index].name = title
         _ = write(updated, reason: .name)
     }
     func renameLinkedPlace(_ place: SavedPlace, to text: String) {
         guard readyForMutation() else { return }
-        let name = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
-        guard !name.isEmpty else { return }
+        let name = NameLimit.normalized(text)
+        // Propagate only a name the pin rules already accepted. This keeps a
+        // legacy label intact instead of clipping it to a new limit.
+        guard !name.isEmpty, NameLimit.acceptsSave(name, replacing: place.name) else { return }
         let point = RoutePoint(place.coordinate)
         var updated = trips
         for i in updated.indices {
@@ -195,7 +210,12 @@ final class TripLibrary: ObservableObject {
     func saveRecent(_ trip: SavedTrip, name: String) -> Bool {
         guard readyForMutation() else { return false }
         var saved = trip
-        saved.name = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        saved.name = NameLimit.normalized(name)
+        guard !saved.name.isEmpty else { error = "Enter a name for this route."; return false }
+        guard NameLimit.acceptsSave(saved.name, replacing: trip.name) else {
+            error = NameLimit.tooLongMessage
+            return false
+        }
         guard saved.isValid else { error = "Enter a name for this route."; return false }
         if let current = trips.first(where: { $0.id == saved.id }) {
             rename(current, to: saved.name)

@@ -41,6 +41,18 @@ struct AppearanceSettingsView: View {
                 .accessibilityIdentifier("appearance.material")
             } header: { Text("Map surfaces") }
             .elsepinSettingsRows()
+            Section {
+                Picker("Map view", selection: $preferences.mapInterface.mode) {
+                    ForEach(MapViewMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("appearance.mapView")
+            } header: { Text("Map view") } footer: {
+                Text("\(MapViewMode.simple.detail) \(MapViewMode.advanced.detail)")
+            }
+            .elsepinSettingsRows()
             layoutSection
             Section {
                 NavigationLink {

@@ -600,6 +600,36 @@ final class ElsepinBackupUITests: XCTestCase {
         capture("files-backup-review")
     }
 
+    func testExportCancelAndRepeatedTapsPresentOneConfirmation() {
+        app = XCUIApplication()
+        app.launchArguments = ["--elsepin-ui-test"]
+        app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = "home-solid-backup"
+        app.launch()
+        let settings = app.tabBars.buttons["Settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20))
+        settings.tap()
+        visible(app.buttons["Import & export"]).tap()
+        XCTAssertTrue(app.navigationBars["Import & export"].waitForExistence(timeout: 10))
+        let export = visible(app.buttons["backup.export"])
+        XCTAssertTrue(export.isEnabled)
+        capture("backup-export-enabled-row")
+
+        // Rapid taps must present one confirmation, not stacked dialogs or exporters.
+        export.tap()
+        if export.isHittable { export.tap() }
+        let confirm = app.buttons["Export everything"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        let matches = app.buttons.matching(NSPredicate(format: "label == %@", "Export everything"))
+        XCTAssertEqual(matches.count, 1, "Repeated taps must not stack confirmations")
+        capture("backup-export-anchored-confirmation")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(export.isEnabled, "Cancel returns to an enabled row")
+        XCTAssertFalse(app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].exists,
+                       "Cancelling the confirmation must not open Files")
+        capture("backup-export-reenabled-row")
+    }
+
     func testSolidTabsLeaveSettingsAndPastedBackupReviewReachable() {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]

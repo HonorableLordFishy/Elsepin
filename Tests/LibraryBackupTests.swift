@@ -261,6 +261,26 @@ final class LibraryBackupTests: XCTestCase {
         XCTAssertThrowsError(try LibraryBackup.decode(JSONEncoder().encode(backup)))
     }
 
+    func testLegacyOverLimitNamesRoundTripInFullWithoutMutation() throws {
+        let legacy = String(repeating: "🏡", count: 100)
+        var backup = fixture()
+        backup.places[0].name = legacy
+        backup.trips[0].name = legacy
+        backup.areas = [NamedArea(name: legacy, points: [RoutePoint(latitude: 0, longitude: 0),
+            RoutePoint(latitude: 0, longitude: 1), RoutePoint(latitude: 1, longitude: 0)])]
+        let restored = try LibraryBackup.decode(backup.encoded())
+        XCTAssertEqual(restored.places[0].name, legacy)
+        XCTAssertEqual(restored.trips[0].name, legacy)
+        XCTAssertEqual(restored.areas?.first?.name, legacy)
+        // The user-facing cap is lower, but an unchanged legacy value stays legal.
+        XCTAssertFalse(NameLimit.acceptsNewName(legacy))
+        XCTAssertTrue(NameLimit.acceptsSave(legacy, replacing: legacy))
+        let secondPass = try LibraryBackup.decode(restored.encoded())
+        XCTAssertEqual(secondPass.places[0].name, legacy)
+        XCTAssertEqual(secondPass.trips[0].name, legacy)
+        XCTAssertEqual(secondPass.areas?.first?.name, legacy)
+    }
+
     private func displayFixture() -> BackupDisplayPreferences {
         BackupDisplayPreferences(liveActivities: true, hideLocation: false, hideIslandLocation: false,
             lockScreenProgress: true, islandProgress: true, islandTimer: true,

@@ -26,7 +26,8 @@ import UIKit
     }
     var canSave: Bool {
         guard let coordinate, CLLocationCoordinate2DIsValid(coordinate) else { return false }
-        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+        // A legacy name over the cap stays valid until it is explicitly replaced.
+        return NameLimit.acceptsSave(name, replacing: existing?.name) &&
             (!usesCustomEmoji || PinAppearance.isSingleEmoji(emoji))
     }
 }
@@ -47,6 +48,7 @@ struct PinEditor: View {
     @State private var expanded = false
     @State private var retainedCamera: MapCamera?
     @State private var error: String?
+    @State private var saving = false
     init(draft: PinDraft, centered: Bool = false) {
         self.draft = draft
         self.centered = centered
@@ -64,16 +66,20 @@ struct PinEditor: View {
     }
     var body: some View {
         if centered, draft.hasFixedLocation, let coordinate = draft.coordinate {
-            ZStack {
-                Color.black.opacity(0.42).ignoresSafeArea()
-                    .accessibilityHidden(true)
-                ViewThatFits(in: .vertical) {
-                    namingPanel(for: coordinate)
-                    ScrollView { namingPanel(for: coordinate) }
-                }
-                .frame(maxWidth: 350)
-                .padding(20)
+            // A native interactive sheet at medium height. The map stays visible
+            // above it, a partial downward drag can reverse, and the keyboard can
+            // expand or scroll the fields temporarily without losing the draft.
+            ScrollView {
+                namingPanel(for: coordinate)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 4)
+                    .padding(.bottom, 20)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(.regularMaterial)
         } else {
             editor
         }
@@ -82,8 +88,13 @@ struct PinEditor: View {
     private func namingPanel(for coordinate: CLLocationCoordinate2D) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Save pin").font(.title3.bold())
-            TextField("Pin name", text: $draft.name)
-                .textFieldStyle(.roundedBorder)
+            VStack(alignment: .leading, spacing: 4) {
+                TextField("Pin name", text: $draft.name)
+                    .textFieldStyle(.roundedBorder)
+                    .textInputAutocapitalization(.words)
+                    .submitLabel(.done)
+                NameLimitCaption(text: draft.name, existing: draft.existing?.name)
+            }
             Toggle("Add to Favorites", isOn: $draft.favorite)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Location").font(.caption).foregroundStyle(.secondary)
@@ -94,11 +105,11 @@ struct PinEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.buttonStyle(.bordered)
+                    .accessibilityIdentifier("pin.cancel")
                 Button("Save", action: save).buttonStyle(.borderedProminent).disabled(!canSave)
+                    .accessibilityIdentifier("pin.save")
             }
         }
-        .padding(20)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pin.quickEditor")
     }
@@ -108,6 +119,7 @@ struct PinEditor: View {
             Form {
                 Section {
                     TextField("Pin name", text: $draft.name)
+                    NameLimitCaption(text: draft.name, existing: draft.existing?.name)
                     Toggle("Add to Favorites", isOn: $draft.favorite)
                 }
                 if draft.hasFixedLocation, let point = draft.coordinate {
@@ -253,7 +265,10 @@ struct PinEditor: View {
         draft.coordinate = coordinate
     }
     private func save() {
+        guard !saving else { return }
         guard draft.canSave, let coordinate = draft.coordinate else { return }
+        saving = true
+        defer { saving = false }
         guard draft.workspaceGeneration == AppDataWorkspace.shared.context.generation else {
             error = "Your library changed. Close this editor and reopen the pin."; return
         }

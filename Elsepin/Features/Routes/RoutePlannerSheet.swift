@@ -39,6 +39,7 @@ struct RoutePlannerSheet: View {
     @State private var showMapEditor = false
     @State private var renamePlaceID: UUID?
     @State private var placeName = ""
+    @State private var renamePlaceOriginalName = ""
     @State private var showRenamePlace = false
     @State private var confirmLiveEdit = false
     @State private var pendingEdit: SavedTrip?
@@ -229,8 +230,11 @@ struct RoutePlannerSheet: View {
             .alert("Label in this route", isPresented: $showRenamePlace) {
                 TextField("Name", text: $placeName)
                 Button("Save") { renamePlace() }
+                    .disabled(!NameLimit.acceptsSave(placeName, replacing: renamePlaceOriginalName))
                 Button("Cancel", role: .cancel) { renamePlaceID = nil }
-            } message: { Text("Kept if you save this route. No saved map pin is added.") }
+            } message: {
+                Text(NameLimit.blockingFeedback(placeName, replacing: renamePlaceOriginalName) ?? "Kept if you save this route. No saved map pin is added.")
+            }
             .navigationDestination(isPresented: $showMapEditor) {
                 if let route {
                     RouteWaypointEditor(route: route, stops: planner.editableWaypoints) { start, end, stops in
@@ -286,8 +290,10 @@ struct RoutePlannerSheet: View {
                         }
                         savedNotice = "Trip saved with its place names and stops."
                     }
-                }
-            } message: { Text("Saves the whole path from its start, travel mode, target speed, and all stops.") }
+                }.disabled(!canSaveTripName)
+            } message: {
+                Text(tripNameMessage)
+            }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: ImportFileTypes.gpxImport) { result in
                 switch result {
                 case .success(let url): gpxImport.start(url)
@@ -471,7 +477,7 @@ struct RoutePlannerSheet: View {
     private func timelinePlaceMenu(_ place: TimelinePlace) -> some View {
         Menu {
             Button("Label in this route", systemImage: "pencil") {
-                renamePlaceID = place.id; placeName = place.name; showRenamePlace = true
+                renamePlaceID = place.id; placeName = place.name; renamePlaceOriginalName = place.name; showRenamePlace = true
             }.disabled(route == nil)
             if place.id == RoutePlacesEditor.startID {
                 Button("Name route", systemImage: "point.topleft.down.curvedto.point.bottomright.up") {
@@ -549,6 +555,31 @@ struct RoutePlannerSheet: View {
         return [RouteLegChoice(mode: displayMode, speedMPH: displaySpeed)]
     }
 
+    /// The name already attached to this route, so an unchanged legacy label is
+    /// allowed in full. A new name must satisfy the current cap.
+    private var savedTripName: String? {
+        let id = hasJourney ? session.activeSavedTripID : planner.editingTripID
+        return id.flatMap { id in library.trips.first { $0.id == id }?.name }
+    }
+
+    /// A route that keeps its provider destination name is not a new user name.
+    /// `TripLibrary.save` accepts it under the stored limit, so this dialog must
+    /// not block it either.
+    private var tripNameUsesProviderText: Bool {
+        guard let route else { return false }
+        return NameLimit.normalized(tripName) == route.destination.name
+    }
+
+    private var canSaveTripName: Bool {
+        !NameLimit.normalized(tripName).isEmpty &&
+            (tripNameUsesProviderText || NameLimit.acceptsSave(tripName, replacing: savedTripName))
+    }
+
+    private var tripNameMessage: String {
+        (canSaveTripName ? nil : NameLimit.feedback(tripName))
+            ?? "Saves the whole path from its start, travel mode, target speed, and all stops."
+    }
+
     private func renamePlace() {
         guard let id = renamePlaceID, let route, !hasJourney else { return }
         var places = [TripWaypoint(id: RoutePlacesEditor.startID, name: route.origin.name,
@@ -556,9 +587,9 @@ struct RoutePlannerSheet: View {
             [TripWaypoint(id: RouteLegChoice.destinationID, name: route.destination.name,
                 point: RoutePoint(route.destination.coordinate))]
         guard let index = places.firstIndex(where: { $0.id == id }) else { return }
-        let name = placeName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        places[index].name = String(name.prefix(120))
+        let name = NameLimit.normalized(placeName)
+        guard !name.isEmpty, NameLimit.acceptsSave(name, replacing: places[index].name) else { return }
+        places[index].name = name
         planner.applyPlaceEdits(places, mode: displayMode)
         if !nextRouteMode { planner.rememberDraft(in: session) }
         renamePlaceID = nil

@@ -60,6 +60,38 @@ enum OptionalMapControl: String, CaseIterable, Identifiable {
     }
 }
 
+/// A separate choice from Liquid Glass | Solid. Simple is a guided map layout;
+/// Advanced keeps the existing presets and custom controls.
+enum MapViewMode: String, Codable, CaseIterable, Identifiable {
+    case simple, advanced
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .simple: return "Simple"
+        case .advanced: return "Advanced"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .simple: return "Simple keeps one search field, a recenter button and a short place card."
+        case .advanced: return "Advanced keeps your saved layout, presets and map tools."
+        }
+    }
+    /// A missing or unknown value keeps the existing layout. This is a
+    /// conservative fallback, not a product claim.
+    static func stored(_ raw: String?) -> Self {
+        raw.flatMap(Self.init(rawValue:)) ?? .advanced
+    }
+    /// Simple exposes only the controls its four states need. It never edits a
+    /// saved preset or the minimized choice.
+    func permits(_ control: OptionalMapControl) -> Bool {
+        switch self {
+        case .advanced: return true
+        case .simple: return [.search, .directions, .edit, .follow].contains(control)
+        }
+    }
+}
+
 struct MapLayoutPreset: Codable, Equatable, Identifiable {
     var id: String
     var name: String
@@ -70,15 +102,24 @@ struct MapLayoutPreset: Codable, Equatable, Identifiable {
 
 struct MapInterfacePreferences: Codable, Equatable {
     static let defaultsKey = "locus.mapInterface"
+    var mode: MapViewMode = .advanced
     var isMinimized = false
     var selectedID = MapLayoutPreset.minimal.id
     var presets: [MapLayoutPreset] = []
+
+    var isSimple: Bool { mode == .simple }
 
     var selection: MapLayoutPreset {
         presets.first { $0.id == selectedID } ?? .minimal
     }
     func shows(_ control: OptionalMapControl) -> Bool {
         !isMinimized || selection.controls.contains(control.rawValue)
+    }
+
+    /// The single rule used by the map: the view mode, the saved preset and the
+    /// current route context all agree before a control appears.
+    func shows(_ control: OptionalMapControl, context: MapInterfaceContext, vpnShortcut: Bool) -> Bool {
+        mode.permits(control) && shows(control) && context.permits(control, vpnShortcut: vpnShortcut)
     }
     mutating func addPreset(named name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -104,10 +145,11 @@ struct MapInterfacePreferences: Codable, Equatable {
         else { presets[index].controls.remove(control.rawValue) }
     }
 
-    private enum CodingKeys: String, CodingKey { case isMinimized, selectedID, presets }
+    private enum CodingKeys: String, CodingKey { case mode, isMinimized, selectedID, presets }
     init() {}
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
+        mode = MapViewMode.stored(try? values.decodeIfPresent(String.self, forKey: .mode))
         isMinimized = try values.decodeIfPresent(Bool.self, forKey: .isMinimized) ?? false
         var ids: Set<String> = [MapLayoutPreset.minimal.id]
         let decoded = try values.decodeIfPresent([MapLayoutPreset].self, forKey: .presets) ?? []

@@ -17,6 +17,12 @@ struct RoutePlaceSearchSheet: View {
     let onChooseTrip: ((SavedTrip) -> Void)?
     let nearbySearchRegion: MKCoordinateRegion?
     let hasPreparedRoute: Bool
+    /// Simple presents the map place card directly. Advanced keeps the existing
+    /// Show pin / Plan route / Save pin action panel.
+    let directPreview: Bool
+    /// Map hosts present this after the search sheet closes, so the map stays
+    /// visible above the half-height Save pin instead of another full sheet.
+    let onSaveFixedPin: ((PinDraft) -> Void)?
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.dismiss) private var dismiss
@@ -53,6 +59,7 @@ struct RoutePlaceSearchSheet: View {
     init(title: String, nearbySearchRegion: MKCoordinateRegion? = nil,
          onPreviewTeleport: ((RoutePlace) -> Void)? = nil, allowsDeviceOrigin: Bool = false,
          onChooseTrip: ((SavedTrip) -> Void)? = nil, hasPreparedRoute: Bool = false,
+         directPreview: Bool = false, onSaveFixedPin: ((PinDraft) -> Void)? = nil,
          onChoose: @escaping (RoutePlace) -> Void) {
         self.title = title
         self.onChooseTrip = onChooseTrip
@@ -61,6 +68,8 @@ struct RoutePlaceSearchSheet: View {
         self.onChoose = onChoose
         self.nearbySearchRegion = nearbySearchRegion
         self.hasPreparedRoute = hasPreparedRoute
+        self.directPreview = directPreview
+        self.onSaveFixedPin = onSaveFixedPin
     }
 
     var body: some View {
@@ -208,14 +217,19 @@ struct RoutePlaceSearchSheet: View {
                 }
                 .dynamicTypeSize(typeSize)
             }
-            .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
+            .sheet(item: $pinEditor) { draft in
+                PinEditor(draft: draft, centered: draft.hasFixedLocation)
+                    .presentationDetents(draft.hasFixedLocation ? [.medium, .large] : [.large])
+            }
             .alert("Name route", isPresented: $renameTrip) {
                 TextField("Route name", text: $tripName)
                 Button("Save") {
                     if let trip = selectedTrip, !library.saveRecent(trip, name: tripName) { error = library.error }
-                }.disabled(!library.isReady)
+                }.disabled(!library.isReady || !NameLimit.acceptsSave(tripName, replacing: selectedTrip?.name))
                 Button("Cancel", role: .cancel) { }
-            } message: { Text("Saves to your Library.") }
+            } message: {
+                Text(NameLimit.blockingFeedback(tripName, replacing: selectedTrip?.name) ?? "Saves to your Library. \(NameLimit.counter(tripName)) characters.")
+            }
             .sheet(isPresented: $showDeviceLocation, onDismiss: {
                 if let place = pendingDeviceOrigin { pendingDeviceOrigin = nil; choose(place) }
             }) {
@@ -380,7 +394,7 @@ struct RoutePlaceSearchSheet: View {
                 Button("Save pin", systemImage: "star") {
                     let draft = PinDraft(place: nil, center: place.coordinate, selectedCoordinate: place.coordinate)
                     draft.name = place.displayName
-                    pinEditor = draft
+                    presentPinEditor(draft)
                 }
             }
         }
@@ -410,7 +424,13 @@ struct RoutePlaceSearchSheet: View {
         cancelSearch()
         searchFocused = false
         if onPreviewTeleport != nil {
-            selectedPlace = result
+            if directPreview {
+                session.pushNamedRecent(name: place.name, coordinate: place.coordinate)
+                onPreviewTeleport?(place)
+                dismiss()
+            } else {
+                selectedPlace = result
+            }
         } else { openPlanner(place) }
     }
 
@@ -429,6 +449,16 @@ struct RoutePlaceSearchSheet: View {
             let saved = session.savedPin(at: place.coordinate)
             let draft = PinDraft(place: saved, center: place.coordinate, selectedCoordinate: place.coordinate)
             draft.name = saved?.name ?? place.name
+            presentPinEditor(draft)
+        }
+    }
+
+    private func presentPinEditor(_ draft: PinDraft) {
+        if let onSaveFixedPin, draft.hasFixedLocation {
+            // The host dismisses this search, then shows the pin sheet over the map.
+            onSaveFixedPin(draft)
+            dismiss()
+        } else {
             pinEditor = draft
         }
     }

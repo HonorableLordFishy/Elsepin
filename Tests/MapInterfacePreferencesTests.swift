@@ -191,6 +191,80 @@ final class MapInterfacePreferencesTests: XCTestCase {
         XCTAssertEqual(demo.data(forKey: key), data)
     }
 
+    func testSimpleAndAdvancedAreSeparateFromSurfaceMaterialAndDefaultToAdvanced() throws {
+        let defaults = try JSONDecoder().decode(MapInterfacePreferences.self, from: Data("{}".utf8))
+        XCTAssertEqual(defaults.mode, .advanced)
+        XCTAssertFalse(defaults.isSimple)
+        for raw in ["missing", "guided", "SIMPLE"] {
+            let json = #"{"mode":"\#(raw)"}"#
+            let decoded = try JSONDecoder().decode(MapInterfacePreferences.self, from: Data(json.utf8))
+            XCTAssertEqual(decoded.mode, .advanced, raw)
+        }
+        let simple = try JSONDecoder().decode(MapInterfacePreferences.self,
+            from: Data(#"{"mode":"simple"}"#.utf8))
+        XCTAssertTrue(simple.isSimple)
+        XCTAssertEqual(try JSONDecoder().decode(MapInterfacePreferences.self,
+            from: JSONEncoder().encode(simple)), simple)
+    }
+
+    func testSimpleAllowsOnlyItsFourControlsAndAdvancedKeepsEveryChoice() {
+        let allowed: Set<OptionalMapControl> = [.search, .directions, .edit, .follow]
+        for control in OptionalMapControl.allCases {
+            XCTAssertEqual(MapViewMode.simple.permits(control), allowed.contains(control), "\(control)")
+            XCTAssertTrue(MapViewMode.advanced.permits(control), "\(control)")
+        }
+    }
+
+    func testSwitchingViewsNeverEditsTheSavedPresetOrMinimizedChoice() throws {
+        var layout = MapInterfacePreferences()
+        layout.isMinimized = true
+        layout.addPreset(named: "Bike route")
+        layout.set(.jump, visible: true)
+        layout.set(.progress, visible: true)
+        let preset = layout.selection
+        let minimized = layout.isMinimized
+
+        layout.mode = .simple
+        XCTAssertFalse(layout.shows(.jump, context: .running, vpnShortcut: true))
+        XCTAssertFalse(layout.shows(.progress, context: .running, vpnShortcut: true))
+        XCTAssertTrue(layout.shows(.directions, context: .running, vpnShortcut: true))
+        XCTAssertFalse(layout.shows(.draw, context: .running, vpnShortcut: true))
+        XCTAssertEqual(layout.selection, preset)
+        XCTAssertEqual(layout.isMinimized, minimized)
+
+        layout.mode = .advanced
+        XCTAssertTrue(layout.shows(.jump, context: .running, vpnShortcut: true))
+        XCTAssertTrue(layout.shows(.progress, context: .running, vpnShortcut: true))
+        XCTAssertEqual(layout.selection, preset)
+        XCTAssertEqual(layout.isMinimized, minimized)
+    }
+
+    func testSimpleKeepsContextAndVPNRulesForAllowedControls() {
+        var layout = MapInterfacePreferences()
+        layout.mode = .simple
+        XCTAssertFalse(layout.shows(.edit, context: .idle, vpnShortcut: true))
+        XCTAssertTrue(layout.shows(.edit, context: .running, vpnShortcut: true))
+        XCTAssertFalse(layout.shows(.vpn, context: .idle, vpnShortcut: true))
+        XCTAssertTrue(layout.shows(.search, context: .running, vpnShortcut: false))
+        // A restored, encoded value keeps the explicit view choice.
+        let restored = try? JSONDecoder().decode(MapInterfacePreferences.self, from: JSONEncoder().encode(layout))
+        XCTAssertEqual(restored?.mode, .simple)
+    }
+
+    func testUnknownModeInAStoredPreferenceKeepsEveryPreset() throws {
+        var layout = MapInterfacePreferences()
+        layout.addPreset(named: "Evening run")
+        layout.set(.follow, visible: true)
+        let data = try JSONEncoder().encode(layout)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        object["mode"] = "future-view"
+        let decoded = try JSONDecoder().decode(MapInterfacePreferences.self,
+            from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertEqual(decoded.mode, .advanced)
+        XCTAssertEqual(decoded.presets, layout.presets)
+        XCTAssertEqual(decoded.selectedID, layout.selectedID)
+    }
+
     private func workspace() throws -> UserDefaults {
         let name = "Elsepin-map-interface-tests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

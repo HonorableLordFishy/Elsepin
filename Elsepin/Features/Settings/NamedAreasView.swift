@@ -68,6 +68,8 @@ struct NamedAreasSection: View {
 @MainActor final class NamedAreaDraft: ObservableObject, Identifiable {
     let id: UUID
     let favorite: Bool?
+    /// The stored label, so an unchanged legacy name can stay in full.
+    let originalName: String?
     @Published var name: String
     @Published private var cornerHistory: AreaCornerHistory
     var points: [RoutePoint] {
@@ -83,13 +85,15 @@ struct NamedAreasSection: View {
     init(area: NamedArea?, center: CLLocationCoordinate2D?) {
         id = area?.id ?? UUID()
         favorite = area?.favorite
+        originalName = area?.name
         name = area?.name ?? ""
         cornerHistory = AreaCornerHistory(area?.points ?? [])
         self.center = center
     }
     var area: NamedArea {
-        NamedArea(id: id, name: String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)), points: points, favorite: favorite)
+        NamedArea(id: id, name: NameLimit.normalized(name), points: points, favorite: favorite)
     }
+    var canSaveName: Bool { NameLimit.acceptsSave(name, replacing: originalName) }
 }
 
 struct NamedAreaEditor: View {
@@ -107,7 +111,10 @@ struct NamedAreaEditor: View {
         NavigationStack {
             ScrollView {
             VStack(spacing: 12) {
-                TextField("Area name, like School", text: $draft.name).textFieldStyle(.roundedBorder).padding(.horizontal)
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("Area name, like School", text: $draft.name).textFieldStyle(.roundedBorder)
+                    NameLimitCaption(text: draft.name, existing: draft.originalName)
+                }.padding(.horizontal)
                 Text("Map").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
                 Text("Tap corners around the edge. Use two fingers to move or zoom. Add at least 3 corners without crossing the outline.")
                     .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal)
@@ -181,7 +188,7 @@ struct NamedAreaEditor: View {
                             error = NamedArea.overlapMessage(conflict.name)
                         } else if onSave(draft.area) { dismiss() }
                         else { error = session.lastError ?? "This area could not be saved. Try again." }
-                    }.disabled(!draft.area.isValid)
+                    }.disabled(!draft.area.isValid || !draft.canSaveName)
                 }
             }
         }

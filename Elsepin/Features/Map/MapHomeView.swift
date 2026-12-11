@@ -51,6 +51,7 @@ struct MapHomeView: View {
     @State private var pendingRouteEdit: (trip: SavedTrip, savedID: UUID?, place: RoutePlace, matchedMetres: Double?, generation: Int)?
     @State private var showBrowseStopConfirmation = false
     @State private var pinEditor: PinDraft?
+    @State private var pendingSearchPinDraft: PinDraft?
     @State private var pendingDestination: RoutePlace?
     @State private var pendingSavedTrip: SavedTrip?
     @State private var pendingPin: RoutePlace?
@@ -1048,7 +1049,13 @@ struct MapHomeView: View {
         .sheet(isPresented: $showPathEditor) {
             PathEditorSheet(title: "Edit drawing", points: drawing.points) { edited in drawing.replacePoints(edited); return nil }
         }
-        .sheet(item: $pinEditor) { draft in PinEditor(draft: draft) }
+        // Fixed-coordinate entries (map star, recent pin, along-route save) use
+        // the native half-height sheet over the map. The Library location editor
+        // remains its own full-screen screen.
+        .sheet(item: $pinEditor) { draft in
+            PinEditor(draft: draft, centered: draft.hasFixedLocation)
+                .presentationDetents(draft.hasFixedLocation ? [.medium, .large] : [.large])
+        }
         .sheet(item: $readingInstruction, onDismiss: { dismissingJumpSheet = false }) { context in
             RouteDirectionsSheet(route: context.route, generation: context.generation) {
                 recordQueuedJump()
@@ -1107,13 +1114,27 @@ struct MapHomeView: View {
             RoutePlaceSearchSheet(title: "Where to?", nearbySearchRegion: savedPinViewport.rect.map { MKCoordinateRegion($0) }, onPreviewTeleport: { place in
                 pendingPin = place
             }, onChooseTrip: { trip in pendingSavedTrip = trip },
-               hasPreparedRoute: planner.preparedRoute != nil) { place in pendingDestination = place }
+               hasPreparedRoute: planner.preparedRoute != nil,
+               directPreview: preferences.mapInterface.isSimple,
+               onSaveFixedPin: { draft in pendingSearchPinDraft = draft }) { place in
+                // Simple always previews the same place card as a map tap.
+                // Advanced keeps its direct planner handoff.
+                if preferences.mapInterface.isSimple { pendingPin = place }
+                else { pendingDestination = place }
+            }
                 .dynamicTypeSize(typeSize)
                 .presentationBackground { ElsepinCanvas() }
         }
     }
 
     private func finishPlaceSearch() {
+        // Present a half-height Save pin at map level, never behind a full-height
+        // search sheet. The draft keeps its coordinate and typed name.
+        if let draft = pendingSearchPinDraft {
+            pendingSearchPinDraft = nil
+            pinEditor = draft
+            return
+        }
         if let place = pendingPin {
             planner.discardPreparedRoute()
             session.selectPin(place.coordinate, name: place.name)
@@ -1183,9 +1204,14 @@ struct MapHomeView: View {
     private func showsMapControl(_ control: OptionalMapControl) -> Bool {
         let context: MapInterfaceContext = session.journey != nil ? (session.routePaused ? .paused : .running)
             : planner.preparedRoute != nil ? .prepared : .idle
-        return preferences.mapInterface.shows(control) && context.permits(control, vpnShortcut: preferences.showVPNShortcut)
+        // Simple never edits a preset. The shared rule keeps Advanced identical.
+        return preferences.mapInterface.shows(control, context: context, vpnShortcut: preferences.showVPNShortcut)
     }
 
+    private var showsSimpleIdleHint: Bool {
+        preferences.mapInterface.isSimple && session.journey == nil && planner.preparedRoute == nil
+            && !session.pinIsPreview && session.pin == nil && !session.joystickActive && visualUpdatesEnabled
+    }
     private var showsStatus: Bool { session.hasSession || session.status.isDropped || session.stopResult != nil }
     private var showsRouteHeader: Bool {
         session.activeRoute != nil && session.journey != nil
@@ -1296,6 +1322,14 @@ struct MapHomeView: View {
                     .contentShape(Rectangle())
                 }.buttonStyle(ElsepinActionStyle(kind: .row))
                 .accessibilityIdentifier("map.whereTo")
+            }
+            if showsSimpleIdleHint {
+                Text("Tap the map to choose a place.")
+                    .font(.footnote)
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    .elsepinGlass(.mapLabel, in: Capsule())
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("map.simpleHint")
             }
             if !planner.isDrawing {
                 if showsMapToolsGroup || showsMapControl(.scale) || showsTrailingTools {
@@ -1886,6 +1920,9 @@ private struct RouteDirectionsCard: View {
 
     private var distance: String { JourneyText.distance(remainingMetres) }
     private var remaining: String { showsStepDistance ? "\(distance) left in this step" : "\(distance) remaining" }
+    private var instructionLineLimit: Int {
+        !showsInstruction ? 1 : typeSize.isAccessibilitySize || compact ? 2 : 3
+    }
 
     private func instructionPreview(animates: Bool = true) -> some View {
         let transitionEnabled = animates && motionAllowed
@@ -1896,7 +1933,10 @@ private struct RouteDirectionsCard: View {
                 Text(instruction)
                     .elsepinTitle(typeSize.isAccessibilitySize || compact ? .subheadline : showsInstruction ? .title3 : .headline,
                         fallbackWeight: .semibold)
-                    .lineLimit(typeSize.isAccessibilitySize || compact || !showsInstruction ? 2 : 3)
+                    // A fallback destination name stays on one line with a tail
+                    // ellipsis. Genuine turn directions keep their existing wrap.
+                    .lineLimit(instructionLineLimit)
+                    .truncationMode(.tail)
                     .contentTransition(transitionEnabled ? .opacity : .identity)
                     .animation(directionChange, value: instruction)
                 if showsInstruction {

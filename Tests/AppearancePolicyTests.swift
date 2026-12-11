@@ -60,6 +60,25 @@ final class AppearancePolicyTests: XCTestCase {
         XCTAssertTrue(AppResetRules.settingKeys.contains(AppearanceOverrides.defaultsKey))
         XCTAssertFalse(AppResetRules.settingKeys.contains("shift.updates.stable.v1"))
     }
+    func testMapGlassUsesARestrainedEdge() {
+        XCTAssertLessThanOrEqual(MapGlassPolicy.edgeWidth, 1)
+        XCTAssertGreaterThan(MapGlassPolicy.edgeOpacity(dark: true), MapGlassPolicy.edgeOpacity(dark: false))
+        XCTAssertLessThanOrEqual(MapGlassPolicy.edgeOpacity(dark: true), 0.2)
+    }
+
+    func testGlassMapBranchNoLongerPaintsAnOpaqueCenter() throws {
+        // Guard the source rule the pixels depend on: the map-label/control
+        // branch must not fill its center with the theme surface again.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+        let theme = try String(contentsOf: root.appendingPathComponent("Elsepin/Support/Theme.swift"), encoding: .utf8)
+        let start = try XCTUnwrap(theme.range(of: "style == .mapLabel || style == .mapControl"))
+        let end = try XCTUnwrap(theme.range(of: "} else {", range: start.upperBound..<theme.endIndex))
+        let branch = theme[start.lowerBound..<end.lowerBound]
+        XCTAssertFalse(branch.contains("fill(themeSurface)"))
+        XCTAssertTrue(branch.contains("MapGlassPolicy.edgeWidth"))
+        XCTAssertTrue(branch.contains("glassEffect(.regular"))
+    }
+
     func testNewAppearanceFieldsAreOptionalInOldBackups() throws {
         var old = BackupPreferences(usualSpeeds: [:], glassPanel: true, appearance: "system",
                                    smoothMovement: true, preferWalkingPaths: false, shortcuts: PanelShortcut.normalized([]))

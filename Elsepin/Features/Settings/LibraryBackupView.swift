@@ -91,9 +91,31 @@ struct LibraryBackupView: View {
                 Button { confirmExport = true } label: {
                     HStack(spacing: 12) {
                         if !typeSize.isAccessibilitySize { ElsepinSettingsIcon(symbol: "square.and.arrow.up") }
-                        Text("Export backup").foregroundStyle(ElsepinTheme.accent)
+                        Text("Export backup")
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(ElsepinTheme.accent)
+                        Spacer(minLength: 4)
+                        if !typeSize.isAccessibilitySize {
+                            Image(systemName: "chevron.forward")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                }.disabled(inputUnavailable || !library.isCurrentWorkspace)
+                }
+                .disabled(inputUnavailable || !library.isCurrentWorkspace)
+                .accessibilityIdentifier("backup.export")
+                // Anchor the confirmation to this row. On regular-width
+                // presentations the popover arrow follows the row through
+                // scrolling and rotation; compact iPhones keep the native sheet.
+                .loggedConfirmationDialog("Export this backup?", isPresented: $confirmExport, titleVisibility: .visible) {
+                    Button("Export \(exportScope.title.lowercased())") {
+                        message = nil
+                        preparingExport = exportScope
+                    }
+                    .accessibilityIdentifier("backup.export.confirm")
+                    Button("Cancel", role: .cancel) { }
+                } message: { Text("Anyone with this file can read the settings and places you include. Pairing files and helper keys stay private.") }
                 if preparingExport != nil { ProgressView("Preparing backup…") }
             } header: { Text("Export a backup") }.elsepinSettingsRows()
             Section {
@@ -119,12 +141,6 @@ struct LibraryBackupView: View {
                 }, selection: $selection).id(preview.id)
             }
         }
-        .loggedConfirmationDialog("Export this backup?", isPresented: $confirmExport, titleVisibility: .visible) {
-            Button("Export \(exportScope.title.lowercased())") {
-                message = nil
-                preparingExport = exportScope
-            }
-        } message: { Text("Anyone with this file can read the settings and places you include. Pairing files and helper keys stay private.") }
         .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: exportName) { result in
             switch result {
             case .success: message = "Backup exported."

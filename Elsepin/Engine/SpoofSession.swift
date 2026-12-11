@@ -2123,7 +2123,16 @@ final class SpoofSession: ObservableObject {
                  icon: SavedPlaceSymbol? = nil, tint: SavedPlaceTint? = nil, replaceName: Bool = false,
                  address: String? = nil, emoji: String? = nil, replacingID: String? = nil) -> Bool {
         guard CLLocationCoordinate2DIsValid(coordinate) else { return false }
-        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        // An unchanged legacy name stays valid in full. A new or replaced name
+        // must satisfy the one user-facing cap; never save a clipped grapheme.
+        let currentName = savedPins.first {
+            $0.id == replacingID || ($0.latitude == coordinate.latitude && $0.longitude == coordinate.longitude)
+        }?.name
+        let trimmed = NameLimit.normalized(name)
+        guard trimmed.isEmpty || NameLimit.acceptsSave(name, replacing: currentName) else {
+            lastError = NameLimit.tooLongMessage
+            return false
+        }
         var place = SavedPlace(
             name: trimmed.isEmpty ? "Unnamed pin" : trimmed,
             latitude: coordinate.latitude,
@@ -2190,9 +2199,13 @@ final class SpoofSession: ObservableObject {
 
     @discardableResult
     func renameFavorite(_ place: SavedPlace, to name: String, icon: SavedPlaceSymbol? = nil, tint: SavedPlaceTint? = nil) -> Bool {
-        let trimmed = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))
+        let trimmed = NameLimit.normalized(name)
         guard !trimmed.isEmpty,
               let index = savedPins.firstIndex(where: { $0.id == place.id }) else { return false }
+        guard NameLimit.acceptsSave(trimmed, replacing: savedPins[index].name) else {
+            lastError = NameLimit.tooLongMessage
+            return false
+        }
         var updated = savedPins
         updated[index].name = trimmed
         if let icon { updated[index].icon = icon.rawValue }
@@ -2407,6 +2420,18 @@ final class SpoofSession: ObservableObject {
         return NamedArea.name(at: point, in: namedAreas)
     }
 
+    /// Ends a place preview without sending a command or clearing a held
+    /// location. The Simple map card uses this as its explicit dismiss action.
+    func clearPinPreview() {
+        guard pinIsPreview, journey == nil else { return }
+        pin = nil
+        pinIsPreview = false
+        previewSpotName = nil
+        pinSelectionID = UUID()
+        resolvedPinAddress = nil
+        pinLookupTask?.cancel()
+    }
+
     func suggestedFavoriteName(for coordinate: CLLocationCoordinate2D, fallback: String? = nil) -> String {
         placeName(at: coordinate) ?? fallback ?? String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
     }
@@ -2417,6 +2442,15 @@ final class SpoofSession: ObservableObject {
               let data = try? JSONEncoder().encode(areas) else {
             lastError = "Use a name and at least three different corners. You can save up to 100 areas."
             return false
+        }
+        // The stored-format limit stays at 120. New and explicitly renamed areas
+        // use the current cap; an unchanged legacy name passes in full.
+        for area in areas {
+            let previous = namedAreas.first { $0.id == area.id }?.name
+            guard NameLimit.acceptsSave(area.name, replacing: previous) else {
+                lastError = NameLimit.tooLongMessage
+                return false
+            }
         }
         if let conflict = NamedArea.newConflict(in: areas, replacing: namedAreas) {
             lastError = NamedArea.overlapMessage(conflict.name)
