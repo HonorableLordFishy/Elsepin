@@ -68,7 +68,8 @@ def page_tokens():
 
 
 def archive_files():
-    entries = json.loads((PUBLIC / 'archive/catalog.json').read_text(encoding='utf-8'))['builds']
+    archive = json.loads((PUBLIC / 'archive/catalog.json').read_text(encoding='utf-8'))
+    entries = archive.get('previews', []) + archive['builds']
     files = {Path('archive') / name for name in ('index.html', 'archive.css', 'archive.js', 'catalog.json')}
     for build in entries:
         for photo in build['photos']:

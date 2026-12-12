@@ -52,13 +52,22 @@ class WebsiteExportTests(unittest.TestCase):
             builder.build()
 
     def test_archive_entries_have_release_notes_and_complete_photo_pairs(self):
-        builds = json.loads((builder.PUBLIC / 'archive/catalog.json').read_text())['builds']
+        catalog = json.loads((builder.PUBLIC / 'archive/catalog.json').read_text())
+        builds = catalog['builds']
+        previews = catalog['previews']
         numbers = [build['number'] for build in builds]
         self.assertTrue(numbers)
         self.assertEqual(numbers, sorted(set(numbers), reverse=True))
-        for build in builds:
-            self.assertTrue(build['release'].strip(), build['number'])
-            self.assertTrue(build['notes'] and all(note.strip() for note in build['notes']), build['number'])
+        self.assertEqual(len({item['slug'] for item in previews}), len(previews))
+        for item in previews:
+            self.assertRegex(item['slug'], r'^[a-z][a-z0-9-]+$')
+            self.assertTrue(item['label'] and item['photos'])
+            self.assertNotIn('number', item)
+            for photo in item['photos']:
+                self.assertRegex(photo['revision'], r'^[a-f0-9]{7}$')
+        for build in builds + previews:
+            self.assertTrue(build['release'].strip())
+            self.assertTrue(build['notes'] and all(note.strip() for note in build['notes']))
             if 'url' in build:
                 self.assertRegex(build['url'], r'^https://github\.com/N3moStudio/Elsepin-Releases/releases/tag/[^/]+$')
             ids = {photo['id'] for photo in build['photos']}
