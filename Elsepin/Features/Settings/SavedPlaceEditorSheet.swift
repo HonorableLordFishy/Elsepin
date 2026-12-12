@@ -45,7 +45,7 @@ struct SavedPlaceEditorSheet: View {
         _tint = State(initialValue: place.tint)
     }
     private var cleanedName: String { NameLimit.normalized(name) }
-    private var canSave: Bool { NameLimit.acceptsSave(name, replacing: place.name) }
+    private var canSave: Bool { NameLimit.pin.acceptsSave(name, replacing: place.name) }
     var body: some View {
         NavigationStack {
             List {

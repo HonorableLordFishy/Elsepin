@@ -27,7 +27,7 @@ import UIKit
     var canSave: Bool {
         guard let coordinate, CLLocationCoordinate2DIsValid(coordinate) else { return false }
         // A legacy name over the cap stays valid until it is explicitly replaced.
-        return NameLimit.acceptsSave(name, replacing: existing?.name) &&
+        return NameLimit.pin.acceptsSave(name, replacing: existing?.name) &&
             (!usesCustomEmoji || PinAppearance.isSingleEmoji(emoji))
     }
 }
@@ -84,8 +84,8 @@ struct PinEditor: View {
             // Accessibility text uses the full sheet so no control is clipped.
             ScrollView {
                 namingPanel(for: coordinate)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 2)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 24)
                     .padding(.bottom, 14)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -95,7 +95,7 @@ struct PinEditor: View {
             .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(Self.quickHeight)])
             .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)
-            .presentationBackground(.regularMaterial)
+            .presentationBackground(ElsepinPalette.color(.surface, style: preferences.visualStyle))
         } else {
             editor
         }
@@ -103,28 +103,60 @@ struct PinEditor: View {
 
     private func namingPanel(for coordinate: CLLocationCoordinate2D) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Save pin").font(.headline)
-            VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.body.weight(.medium))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Cancel")
+                .accessibilityIdentifier("pin.cancel")
+                Spacer()
+                Button(action: save) {
+                    Image(systemName: "checkmark").font(.body.bold())
+                        .foregroundStyle(ElsepinTheme.onAccent)
+                        .frame(width: 34, height: 34)
+                        .background(ElsepinTheme.accent, in: Circle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .disabled(!canSave)
+                .opacity(canSave ? 1 : 0.4)
+                .accessibilityLabel("Save")
+                .accessibilityIdentifier("pin.save")
+            }
+            .buttonStyle(.plain)
+            .overlay {
+                Text(draft.existing == nil ? "Save pin" : "Edit pin")
+                    .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+            }
+            .padding(.horizontal, -6)
+            HStack(spacing: 10) {
+                Image(systemName: "mappin").font(.body.weight(.semibold))
+                    .foregroundStyle(ElsepinTheme.accent).accessibilityHidden(true)
                 TextField("Pin name", text: $draft.name)
-                    .textFieldStyle(.roundedBorder)
+                    .font(.body.weight(.medium)).textFieldStyle(.plain)
                     .textInputAutocapitalization(.words)
                     .submitLabel(.done)
-                NameLimitCaption(text: draft.name, existing: draft.existing?.name)
             }
-            Toggle("Add to Favorites", isOn: $draft.favorite)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Location").font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 48)
+            .background(Color.primary.opacity(0.065), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            NameLimitCaption(text: draft.name, existing: draft.existing?.name)
+            if preferences.mapInterface.showCoordinates {
                 Text(String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude))
-                    .font(.subheadline).monospacedDigit()
+                    .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                    .accessibilityIdentifier("pin.coordinates")
             }
+            Button { draft.favorite.toggle() } label: {
+                Label(draft.favorite ? "In Favorites" : "Add to Favorites",
+                      systemImage: draft.favorite ? "star.fill" : "star")
+                    .font(.body.weight(.medium)).foregroundStyle(ElsepinTheme.accent)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(draft.favorite ? "1" : "0")
+            .accessibilityIdentifier("pin.favorite")
             if let error { Text(error).foregroundStyle(ElsepinTheme.statusWarn) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.buttonStyle(.bordered)
-                    .accessibilityIdentifier("pin.cancel")
-                Button("Save", action: save).buttonStyle(.borderedProminent).disabled(!canSave)
-                    .accessibilityIdentifier("pin.save")
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pin.quickEditor")
@@ -139,9 +171,14 @@ struct PinEditor: View {
                     Toggle("Add to Favorites", isOn: $draft.favorite)
                 }
                 if draft.hasFixedLocation, let point = draft.coordinate {
-                    Section("Location") {
-                        Text(session.address(at: point) ?? String(format: "%.5f, %.5f", point.latitude, point.longitude))
-                            .foregroundStyle(.secondary)
+                    if session.address(at: point) != nil || preferences.mapInterface.showCoordinates {
+                        Section("Location") {
+                            if let address = session.address(at: point) { Text(address) }
+                            if preferences.mapInterface.showCoordinates {
+                                Text(String(format: "%.5f, %.5f", point.latitude, point.longitude))
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 } else {
                     Section {

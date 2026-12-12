@@ -53,7 +53,7 @@ struct MapFavoriteButton: View {
                 return
             }
             let draft = PinDraft(place: saved, center: coordinate, selectedCoordinate: coordinate)
-            draft.name = session.placeName(at: coordinate) ?? ""
+            draft.name = saved?.name ?? NameLimit.pin.suggestion(session.placeName(at: coordinate) ?? "")
             draft.favorite = true
             pinDraft = draft
         }

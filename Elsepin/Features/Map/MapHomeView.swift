@@ -1090,7 +1090,7 @@ struct MapHomeView: View {
                 RouteStopSearchSheet(route: context.route, fromMetres: context.fromMetres, browsing: true, onSavePin: { place in
                     let saved = session.savedPins.first { $0.id == "\(place.coordinate.latitude),\(place.coordinate.longitude)" }
                     let draft = PinDraft(place: saved, center: place.coordinate, selectedCoordinate: place.coordinate)
-                    draft.name = saved?.name ?? place.name
+                    draft.name = saved?.name ?? NameLimit.pin.suggestion(place.name)
                     // Present the editor after the route-search sheet has dismissed.
                     pendingBrowsePin = draft
                 }) { place, matchedMetres in
@@ -1214,7 +1214,7 @@ struct MapHomeView: View {
     private var showsStatus: Bool { session.hasSession || session.status.isDropped || session.stopResult != nil }
     private var showsRouteHeader: Bool {
         session.activeRoute != nil && session.journey != nil
-            && (showsMapControl(.search) || showsMapControl(.directions))
+            && showsMapControl(.directions)
     }
     private var showsSearchLauncher: Bool { session.journey == nil && showsMapControl(.search) }
     private var showsRouteEditor: Bool {
@@ -1290,15 +1290,20 @@ struct MapHomeView: View {
                                     remainingMetres: remainingMetres, showsStepDistance: stepDistance,
                                     showsInstruction: step != nil,
                                     motionAllowed: !reduceMotion && !session.lowPower,
-                                    showsDirectionsPage: showsMapControl(.directions),
-                                    showsSearchPage: showsMapControl(.search),
                                     openDirections: {
                                         readingInstruction = ActiveRouteContext(route: route, generation: session.commandGeneration)
-                                    }) {
-                    pendingBrowseStop = nil
-                    browsedRoute = ActiveRouteContext(route: route, generation: session.commandGeneration,
-                                                      fromMetres: journey.travelledMetres)
-                }.id(route.id)
+                                    }).id(route.id)
+#if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+                // Exercise the retired browser only in its isolated regression fixtures.
+                if ProcessInfo.processInfo.arguments.contains("--route-browser-fixture") {
+                    Button("Open test browser") {
+                        pendingBrowseStop = nil
+                        browsedRoute = ActiveRouteContext(route: route, generation: session.commandGeneration,
+                                                         fromMetres: journey.travelledMetres)
+                    }
+                    .accessibilityIdentifier("validation.routeBrowser")
+                }
+#endif
             }
             if showsSearchLauncher && !planner.isDrawing {
                 Button { showSearch = true } label: {
@@ -1902,195 +1907,51 @@ private struct RouteJumpSheet: View {
 }
 
 private struct RouteDirectionsCard: View {
-    @Environment(\.interfaceScale) private var scale
     let instruction: String
     let remainingMetres: Double
     let showsStepDistance: Bool
     let showsInstruction: Bool
     let motionAllowed: Bool
-    let showsDirectionsPage: Bool
-    let showsSearchPage: Bool
     let openDirections: () -> Void
-    let openSearch: () -> Void
-    private enum Page: Hashable { case search, directions }
-    @State private var page: Page? = .directions
-    @Environment(\.dynamicTypeSize) private var typeSize
-    private var compact: Bool { scale.usesCompactLayout && !typeSize.isAccessibilitySize }
-
-    private var distance: String { JourneyText.distance(remainingMetres) }
-    private var remaining: String { showsStepDistance ? "\(distance) left in this step" : "\(distance) remaining" }
-    private var instructionLineLimit: Int {
-        !showsInstruction ? 1 : typeSize.isAccessibilitySize || compact ? 2 : 3
-    }
-
-    private func instructionPreview(animates: Bool = true) -> some View {
-        let transitionEnabled = animates && motionAllowed
-        let directionChange: Animation? = transitionEnabled ? .easeOut(duration: 0.18) : nil
-        let distanceLabel = (typeSize.isAccessibilitySize || compact) && showsStepDistance ? distance : remaining
-        return HStack(spacing: 6) {
-            VStack(alignment: .leading, spacing: 4 + (typeSize.isAccessibilitySize ? 0 : scale.extraTextSpacing)) {
-                Text(instruction)
-                    .elsepinTitle(typeSize.isAccessibilitySize || compact ? .subheadline : showsInstruction ? .title3 : .headline,
-                        fallbackWeight: .semibold)
-                    // A fallback destination name stays on one line with a tail
-                    // ellipsis. Genuine turn directions keep their existing wrap.
-                    .lineLimit(instructionLineLimit)
-                    .truncationMode(.tail)
-                    .contentTransition(transitionEnabled ? .opacity : .identity)
-                    .animation(directionChange, value: instruction)
-                if showsInstruction {
-                    Text(distanceLabel)
-                        .font(typeSize.isAccessibilitySize ? .caption2 : .footnote.weight(.medium))
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .contentTransition(transitionEnabled ? .numericText(value: remainingMetres) : .identity)
-                        .animation(directionChange, value: distanceLabel)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-        .foregroundStyle(.primary)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var searchPreview: some View {
-        Label(typeSize.isAccessibilitySize ? "Search" : "Search along route", systemImage: "magnifyingglass")
-            .font(.headline)
-            .lineLimit(2)
-            .foregroundStyle(.primary)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var pages: some View {
-        // Both pages fit their labels at the current width and text size. Native
-        // paging preserves direct tracking and lets a new drag interrupt settling.
-        ZStack(alignment: .leading) {
-            instructionPreview(animates: false)
-            searchPreview
-        }
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .padding(.leading, scale.compactMetric(regular: 14, compact: 14, step: 2, textSize: typeSize))
-        .padding(.trailing, 4)
-        .padding(.vertical, 6)
-        .hidden()
-        .accessibilityHidden(true)
-        .overlay {
-            GeometryReader { proxy in
-                ScrollView(.vertical) {
-                    VStack(spacing: 0) {
-                        Button(action: openDirections) {
-                            instructionPreview(animates: page != .search)
-                                .padding(.leading, 14)
-                                .padding(.trailing, 4)
-                                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .id(Page.directions)
-                        .accessibilityHidden(page == .search)
-                        .accessibilityLabel(Text(instruction))
-                        .accessibilityValue(showsInstruction ? remaining : "")
-                        .accessibilityHint(showsInstruction ? "Shows all directions" : "Shows route details")
-                        .accessibilityIdentifier("map.routeInstruction")
-
-                        Button(action: openSearch) {
-                            searchPreview
-                                .padding(.leading, 14)
-                                .padding(.trailing, 4)
-                                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .leading)
-                                .contentShape(Rectangle())
-                        }
-                        .id(Page.search)
-                        .accessibilityLabel("Search along route")
-                        .accessibilityHidden(page != .search)
-                        .accessibilityIdentifier("map.openRouteSearch")
-                    }
-                    .scrollTargetLayout()
-                }
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.paging)
-                .defaultScrollAnchor(.top, for: .initialOffset)
-                .scrollPosition(id: $page, anchor: .center)
-                // On a short card a full swipe can end outside the scroll view.
-                // Keep native tracking, then commit that swipe to its page.
-                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
-                    let dy = drag.translation.height
-                    guard abs(dy) >= min(44, proxy.size.height * 0.6),
-                          abs(dy) > abs(drag.translation.width) * 1.5 else { return }
-                    let target: Page = dy < 0 ? .search : .directions
-                    guard page != target else { return }
-                    withAnimation(motionAllowed ? .snappy(duration: 0.22) : nil) { page = target }
-                })
-                .accessibilityIdentifier("map.routePages")
-            }
-        }
-    }
-
-    private var pageButton: some View {
-        Button {
-            let target: Page = page == .search ? .directions : .search
-            withAnimation(motionAllowed ? .snappy(duration: 0.22) : nil) { page = target }
-        } label: {
-            HStack(spacing: 5) {
-                Image(systemName: page == .search ? "list.bullet" : "magnifyingglass")
-                    .font(.system(size: 16, weight: .semibold))
-                if typeSize <= .large {
-                    Text(page == .search ? (showsInstruction ? "Directions" : "Route") : "Search")
-                        .font(.footnote.weight(.semibold))
-                        .fixedSize()
-                }
-            }
-            .foregroundStyle(ElsepinTheme.accent)
-            .padding(.horizontal, 8)
-            .frame(minWidth: 44, minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel(page == .search
-            ? (showsInstruction ? "Show current instruction" : "Show route details")
-            : "Show along-route search")
-        .accessibilityIdentifier("map.routeSearch")
-    }
 
     var body: some View {
-        Group {
-            if showsDirectionsPage && showsSearchPage {
-                HStack(spacing: 4) {
-                    pages
-                    Divider().frame(height: 20).accessibilityHidden(true)
-                    pageButton
-                }.padding(.trailing, 4)
-            } else if showsDirectionsPage {
-                Button(action: openDirections) {
-                    instructionPreview()
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+        let turn = CompactTurn(instruction)
+        let distance = JourneyText.distance(remainingMetres)
+        let remaining = showsStepDistance ? "\(distance) left in this step" : "\(distance) remaining"
+        return Button(action: openDirections) {
+            HStack(spacing: 12) {
+                if showsInstruction, let symbol = turn.symbol {
+                    Image(systemName: symbol)
+                        .font(.title2.weight(.semibold))
+                        .accessibilityHidden(true)
                 }
-                .accessibilityLabel(Text(instruction))
-                .accessibilityValue(showsInstruction ? remaining : "")
-                .accessibilityHint(showsInstruction ? "Shows all directions" : "Shows route details")
-                .accessibilityIdentifier("map.routeInstruction")
-            } else if showsSearchPage {
-                Button(action: openSearch) {
-                    searchPreview
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 2) {
+                    if showsInstruction {
+                        Text(showsStepDistance ? distance : remaining)
+                            .font(.headline.weight(.bold)).monospacedDigit()
+                            .lineLimit(1)
+                            .contentTransition(motionAllowed ? .numericText(value: remainingMetres) : .identity)
+                            .animation(motionAllowed ? .easeOut(duration: 0.18) : nil, value: distance)
+                    }
+                    Text(showsInstruction ? turn.label : instruction)
+                        .font(showsInstruction ? .subheadline.weight(.medium) : .headline)
+                        .lineLimit(1).truncationMode(.tail)
                 }
-                .accessibilityLabel("Search along route")
-                .accessibilityIdentifier("map.openRouteSearch")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
-        .background {
-            Color.clear.elsepinGlass(.mapControl, in: RoundedRectangle(cornerRadius: 18))
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(instruction))
+        .accessibilityValue(showsInstruction ? remaining : "")
+        .accessibilityHint(showsInstruction ? "Shows all directions" : "Shows route details")
+        .accessibilityIdentifier("map.routeInstruction")
+        .elsepinGlass(.mapControl, in: RoundedRectangle(cornerRadius: 18))
     }
 }
 

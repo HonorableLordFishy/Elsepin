@@ -16,7 +16,7 @@ enum RoutePlanningReadiness: Equatable {
 
     func guidance(nextRoute: Bool, cyclingUnavailable: Bool) -> String? {
         switch self {
-        case .choosingPlaces: return "Choose a start and destination."
+        case .choosingPlaces: return nil
         case .finding: return "Building your preview. No movement has started."
         case .ready: return nextRoute ? "Returns to next-route setup." : nil
         case .failed, .needsDirections:
@@ -44,5 +44,33 @@ enum RouteJourneyPresentation {
         case .idle: return "Route not running"
         case .stopping: return phase.title
         }
+    }
+}
+
+/// A display-only abbreviation. Keep the original text, exit numbers and
+/// qualifiers available to VoiceOver and the full Directions sheet.
+struct CompactTurn {
+    let label: String
+    let symbol: String?
+
+    init(_ original: String) {
+        var text = original
+        if text.hasPrefix("Turn left onto ") {
+            text = "Left on " + text.dropFirst("Turn left onto ".count)
+            symbol = "arrow.turn.up.left"
+        } else if text.hasPrefix("Turn right onto ") {
+            text = "Right on " + text.dropFirst("Turn right onto ".count)
+            symbol = "arrow.turn.up.right"
+        } else {
+            symbol = nil
+        }
+        for (full, short) in [("Street", "St"), ("Avenue", "Ave"), ("Boulevard", "Blvd"),
+                              ("Drive", "Dr"), ("Road", "Rd"), ("Parkway", "Pkwy"), ("Highway", "Hwy")] {
+            if text.hasSuffix(" " + full) {
+                text = String(text.dropLast(full.count)) + short
+                break
+            }
+        }
+        label = text
     }
 }

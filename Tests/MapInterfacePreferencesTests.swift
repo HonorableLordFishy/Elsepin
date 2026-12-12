@@ -85,9 +85,9 @@ final class MapInterfacePreferencesTests: XCTestCase {
         let cases: [(MapInterfaceContext, Set<OptionalMapControl>)] = [
             (.idle, [.edit, .directions, .overview, .jump, .jumpHint, .details, .progress]),
             (.prepared, [.directions, .draw, .jump, .jumpHint, .details, .progress]),
-            (.running, [.draw]),
-            (.paused, [.draw]),
-            (.recentJump, [.draw])
+            (.running, [.draw, .search]),
+            (.paused, [.draw, .search]),
+            (.recentJump, [.draw, .search])
         ]
         for (context, excluded) in cases {
             for control in OptionalMapControl.allCases {
@@ -207,6 +207,15 @@ final class MapInterfacePreferencesTests: XCTestCase {
             from: JSONEncoder().encode(simple)), simple)
     }
 
+    func testCoordinatesAreOptInAndIndependentOfMode() throws {
+        var settings = try JSONDecoder().decode(MapInterfacePreferences.self, from: Data("{}".utf8))
+        XCTAssertFalse(settings.showCoordinates)
+        settings.showCoordinates = true
+        settings.mode = .simple
+        let data = try JSONEncoder().encode(settings)
+        XCTAssertTrue(try JSONDecoder().decode(MapInterfacePreferences.self, from: data).showCoordinates)
+    }
+
     func testSimpleAllowsOnlyEssentialControlsAndAdvancedKeepsEveryChoice() {
         let allowed: Set<OptionalMapControl> = [.search, .directions, .follow]
         for control in OptionalMapControl.allCases {
@@ -245,7 +254,7 @@ final class MapInterfacePreferencesTests: XCTestCase {
         XCTAssertFalse(layout.shows(.edit, context: .idle, vpnShortcut: true))
         XCTAssertFalse(layout.shows(.edit, context: .running, vpnShortcut: true))
         XCTAssertFalse(layout.shows(.vpn, context: .idle, vpnShortcut: true))
-        XCTAssertTrue(layout.shows(.search, context: .running, vpnShortcut: false))
+        XCTAssertFalse(layout.shows(.search, context: .running, vpnShortcut: false))
         // A restored, encoded value keeps the explicit view choice.
         let restored = try? JSONDecoder().decode(MapInterfacePreferences.self, from: JSONEncoder().encode(layout))
         XCTAssertEqual(restored?.mode, .simple)

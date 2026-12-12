@@ -67,7 +67,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .connectionCheckSeconds: return "Connection check interval"
         case .saveRecentLocations: return "Save recent locations"
         case .recentHistoryRetention: return "History retention"
-        case .mapInterface: return "Minimize UI and presets"
+        case .mapInterface: return "Map view, coordinates and presets"
         case .showVPNShortcut: return "VPN shortcut on map"
         case .mapStyle: return "Map style"
         case .showSavedPinsOnMap: return "Pins on map"
@@ -122,7 +122,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         switch value(in: p) {
         case .boolean(let flag): return flag ? "On" : "Off"
         case .text(let text): return text
-        case .layout(let layout): return "\(layout.isMinimized ? "On" : "Off") · \(layout.selection.name) · \(layout.presets.count) custom"
+        case .layout(let layout): return "\(layout.mode == .simple ? "Simple" : "Advanced") · Coordinates \(layout.showCoordinates ? "on" : "off") · Minimize UI \(layout.isMinimized ? "on" : "off") · \(layout.selection.name) · \(layout.presets.count) custom"
         case .number(let speed):
             let unit = p.speedUnit ?? .mph
             return unit.formatted(mph: speed)

@@ -60,10 +60,9 @@ final class AppearancePolicyTests: XCTestCase {
         XCTAssertTrue(AppResetRules.settingKeys.contains(AppearanceOverrides.defaultsKey))
         XCTAssertFalse(AppResetRules.settingKeys.contains("shift.updates.stable.v1"))
     }
-    func testMapGlassUsesARestrainedEdge() {
-        XCTAssertLessThanOrEqual(MapGlassPolicy.edgeWidth, 1)
-        XCTAssertGreaterThan(MapGlassPolicy.edgeOpacity(dark: true), MapGlassPolicy.edgeOpacity(dark: false))
-        XCTAssertLessThanOrEqual(MapGlassPolicy.edgeOpacity(dark: true), 0.2)
+    func testMapGlassUsesLightReadabilityTint() {
+        XCTAssertEqual(MapGlassPolicy.surfaceOpacity(dark: true), 0.25)
+        XCTAssertEqual(MapGlassPolicy.surfaceOpacity(dark: false), 0.22)
     }
 
     func testGlassMapBranchNoLongerPaintsAnOpaqueCenter() throws {
@@ -75,8 +74,10 @@ final class AppearancePolicyTests: XCTestCase {
         let end = try XCTUnwrap(theme.range(of: "} else {", range: start.upperBound..<theme.endIndex))
         let branch = theme[start.lowerBound..<end.lowerBound]
         XCTAssertFalse(branch.contains("fill(themeSurface)"))
-        XCTAssertTrue(branch.contains("MapGlassPolicy.edgeWidth"))
-        XCTAssertTrue(branch.contains("glassEffect(.regular"))
+        XCTAssertTrue(branch.contains("MapGlassPolicy.surfaceOpacity"))
+        XCTAssertFalse(branch.contains(".stroke("))
+        XCTAssertTrue(branch.contains("glassEffect(glass"))
+        XCTAssertTrue(theme.contains("var g: Glass = .clear"))
     }
 
     func testNewAppearanceFieldsAreOptionalInOldBackups() throws {

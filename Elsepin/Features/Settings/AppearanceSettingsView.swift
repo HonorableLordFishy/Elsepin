@@ -95,6 +95,8 @@ struct AppearanceSettingsView: View {
                     .accessibilityValue("\(Int(preferences.mapPinSize)) points")
             }
             .padding(.vertical, 4)
+            Toggle("Show coordinates", isOn: $preferences.mapInterface.showCoordinates)
+                .accessibilityIdentifier("appearance.showCoordinates")
         } header: { Text("Map pins") }.elsepinSettingsRows()
     }
 

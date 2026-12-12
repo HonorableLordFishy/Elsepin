@@ -2,6 +2,15 @@ import XCTest
 @testable import SessionPresentation
 
 final class RouteFlowPresentationTests: XCTestCase {
+    func testCompactTurnKeepsQualifiersAndUnknownInstructions() {
+        XCTAssertEqual(CompactTurn("Turn left onto University Drive").label, "Left on University Dr")
+        XCTAssertEqual(CompactTurn("Turn right onto 4th Avenue").symbol, "arrow.turn.up.right")
+        for step in ["Take exit 43B toward I-5 South", "Keep left at the fork", "Tournez à droite", "Sharp right"] {
+            XCTAssertEqual(CompactTurn(step).label, step)
+            XCTAssertNil(CompactTurn(step).symbol)
+        }
+    }
+
     func testFailedDirectionsKeepEndpointsAndOfferRetry() {
         let state = RoutePlanningReadiness.resolve(hasOrigin: true, hasDestination: true,
             hasRoute: false, isLoading: false, hasError: true)
@@ -23,6 +32,7 @@ final class RouteFlowPresentationTests: XCTestCase {
             let state = RoutePlanningReadiness.resolve(hasOrigin: origin, hasDestination: destination,
                 hasRoute: false, isLoading: false, hasError: true)
             XCTAssertEqual(state, .choosingPlaces)
+            XCTAssertNil(state.guidance(nextRoute: false, cyclingUnavailable: false))
             XCTAssertFalse(state.offersDirections)
         }
     }

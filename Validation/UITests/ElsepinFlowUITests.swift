@@ -129,9 +129,10 @@ final class ElsepinFlowUITests: XCTestCase {
                         narrow: Bool = true, cellular: Bool? = nil, failClear: Bool = false,
                         traceSpeed: Bool = false, freshCellular: Bool = false, joystickViewport: Bool = false,
                         guidedCapture: Bool = false, retainedLibraryItem: Bool = false,
-                        resetWelcomeInstallationLock: Bool = false, seedLegacyWelcomeLock: Bool = false) {
+                        resetWelcomeInstallationLock: Bool = false, seedLegacyWelcomeLock: Bool = false, routeBrowserFixture: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]
+        if routeBrowserFixture { app.launchArguments.append("--route-browser-fixture") }
         if guidedCapture { app.launchArguments.append("--guided-capture") }
         if seedLegacyWelcomeLock { app.launchArguments.append("--seed-legacy-welcome-lock") }
         if resetWelcomeInstallationLock { app.launchArguments.append("--reset-welcome-installation-lock") }
@@ -584,7 +585,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let previewHeading = app.staticTexts["Route preview"]
         let searchAroundPreview = app.buttons["planner.searchPlaces"]
         XCTAssertTrue(previewHeading.waitForExistence(timeout: 5))
-        XCTAssertGreaterThanOrEqual(searchAroundPreview.frame.minY, previewHeading.frame.maxY)
+        XCTAssertFalse(searchAroundPreview.exists)
         capture("route-preview-largest-text")
         let moveToCafe = app.buttons["Movement to Test cafe"]
         routeControl(moveToCafe).tap()
@@ -1587,11 +1588,9 @@ final class ElsepinFlowUITests: XCTestCase {
         star.tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertEqual(pinName.value as? String, "Oak entrance", "Cancelling must preserve the original name")
-        let favorite = app.switches["Add to Favorites"]
+        let favorite = app.buttons["pin.favorite"]
         expectFavoriteValue("1", on: favorite)
-        // XCTest exposes the entire Form row as a switch on this simulator.
-        // Tap the visible native toggle at the trailing edge of that row.
-        favorite.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        favorite.tap()
         expectFavoriteValue("0", on: favorite)
         editor.buttons["Save"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
@@ -1650,7 +1649,7 @@ final class ElsepinFlowUITests: XCTestCase {
                       "The full-height search sheet must not stay behind Save pin")
         let pinName = app.textFields["Pin name"]
         XCTAssertEqual(pinName.value as? String, name)
-        expectFavoriteValue("0", on: app.switches["Add to Favorites"])
+        expectFavoriteValue("0", on: app.buttons["pin.favorite"])
         verifyFixedPinEditorWithKeyboard(editor, evidence: "recent-fixed-pin-keyboard")
         editor.buttons["Save"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
@@ -1696,8 +1695,8 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Search for a location"].exists)
         XCTAssertFalse(app.buttons["Expand map"].exists)
         XCTAssertFalse(app.buttons["Remove name"].exists)
-        XCTAssertTrue(app.staticTexts["Location"].exists)
-        XCTAssertTrue(app.switches["Add to Favorites"].isHittable)
+        XCTAssertFalse(app.staticTexts["pin.coordinates"].exists)
+        XCTAssertTrue(app.buttons["pin.favorite"].isHittable)
         let pinName = app.textFields["Pin name"]
         XCTAssertTrue(pinName.isHittable)
         pinName.tap()
@@ -2700,37 +2699,32 @@ final class ElsepinFlowUITests: XCTestCase {
         diagnosticPhase("map_options_done_returned")
     }
 
-    private func recordRoutePage(_ phase: String, start: CGPoint, end: CGPoint) {
-        let directions = app.buttons["map.routeInstruction"]
-        let search = app.buttons["map.openRouteSearch"]
-        let pages = app.scrollViews["map.routePages"].firstMatch
-        let pageSwitch = app.buttons["map.routeSearch"]
-        let directionsExists = directions.exists
-        let searchExists = search.exists
-        func rectangle(_ frame: CGRect) -> [Double] {
-            [Double(frame.minX), Double(frame.minY), Double(frame.width), Double(frame.height)]
-        }
-        // Fixed booleans and screen geometry only; never labels or UI dumps.
-        let payload: [String: Any] = [
-            "phase": phase,
-            "elapsed_seconds": ProcessInfo.processInfo.systemUptime - diagnosticStarted,
-            "viewport": rectangle(pages.exists ? pages.frame : .zero),
-            "window": rectangle(app.windows.firstMatch.frame),
-            "directions": rectangle(directionsExists ? directions.frame : .zero),
-            "start": [Double(start.x), Double(start.y)],
-            "end": [Double(end.x), Double(end.y)],
-            "directions_exists": directionsExists,
-            "directions_hittable": directionsExists && directions.isHittable,
-            "search_exists": searchExists,
-            "search_hittable": searchExists && search.isHittable,
-            "search_page_selected": pageSwitch.exists && ["Show current instruction", "Show route details"]
-                .contains(app.buttons["map.routeSearch"].label),
-            "directions_sheet": app.buttons["map.closeRouteInstruction"].exists
-        ]
-        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
-           let json = String(data: data, encoding: .utf8) {
-            FileHandle.standardError.write(Data("ELSEPIN_ROUTE_PAGE \(json)\n".utf8))
-        }
+    private func assertDirectionsOnly() {
+        XCTAssertTrue(app.buttons["map.routeInstruction"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["map.routeSearch"].exists)
+        XCTAssertFalse(app.buttons["map.openRouteSearch"].exists)
+        XCTAssertFalse(app.scrollViews["map.routePages"].exists)
+    }
+
+    func testDistanceFirstInBothMapViews() {
+        launch("route-directions-step", dark: true, narrow: false, cellular: false)
+        let instruction = app.buttons["map.routeInstruction"]
+        assertDirectionsOnly()
+        XCTAssertEqual(instruction.label, "Turn left onto Riverside Walk")
+        captureLayout("advanced-distance-first", app.screenshot())
+        app.buttons["session.pause"].tap()
+        openInterfaceScale()
+        let picker = revealLayoutElement(app.segmentedControls["appearance.mapView"], towardTop: true)
+        picker.buttons["Simple"].tap()
+        app.tabBars.buttons["Map"].tap()
+        assertDirectionsOnly()
+        captureLayout("simple-distance-first", app.screenshot())
+        instruction.tap()
+        XCTAssertTrue(app.navigationBars["Directions"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["map.fullRouteInstruction"].label, "Turn left onto Riverside Walk")
+        captureLayout("current-directions-sheet", app.screenshot())
+        app.buttons["map.closeRouteInstruction"].tap()
+        confirmStop()
     }
 
     @MainActor
@@ -2743,7 +2737,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(backendResult, .completed,
                        "The active route must reuse and query the production Rust index")
         reachable("session.pause"); reachable("session.stop")
-        reachable("map.routeSearch"); reachable("map.follow")
+        assertDirectionsOnly(); reachable("map.follow")
         reachable("route.actions")
         XCTAssertFalse(app.buttons["map.follow"].frame.intersects(app.buttons["route.actions"].frame))
         let hint = app.staticTexts["map.routeJumpHint"]
@@ -2751,27 +2745,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertFalse(hint.frame.intersects(app.buttons["map.follow"].frame))
         XCTAssertFalse(hint.frame.intersects(app.buttons["map.routeInstruction"].frame))
         captureRouteDemo("demo-route-active-light")
-        let pageSwitch = app.buttons["map.routeSearch"]
-        let pages = app.scrollViews["map.routePages"].firstMatch
-        XCTAssertTrue(pages.waitForExistence(timeout: 5))
-        let directions = app.buttons["map.routeInstruction"]
-        // Start inside the visible page and travel a full page plus pan slop.
-        let start = directions.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-        let end = start.withOffset(CGVector(dx: 0, dy: -directions.frame.height - 30))
-        let startPoint = start.screenPoint
-        let endPoint = end.screenPoint
-        recordRoutePage("before_drag", start: startPoint, end: endPoint)
-        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
-        diagnosticPhase("route_page_drag_returned")
-
-        let search = app.buttons["map.openRouteSearch"]
-        let searchAppeared = search.waitForExistence(timeout: 5)
-        recordRoutePage("after_wait", start: startPoint, end: endPoint)
-        XCTAssertTrue(searchAppeared, "Swiping up on directions should reveal Search")
-        XCTAssertTrue(search.isHittable)
-        pageSwitch.tap()
-        XCTAssertTrue(search.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(directions.isHittable)
+        assertDirectionsOnly()
         await checkMarkerUsagePicker(initiallyMoving: true)
         capture("map-icons-moving")
         let suv = app.buttons["map.icon.suv"]
@@ -3388,8 +3362,7 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     private func openAddStopConfirmation() -> XCUIElement {
-        if !app.buttons["map.openRouteSearch"].exists { app.buttons["map.routeSearch"].tap() }
-        app.buttons["map.openRouteSearch"].tap()
+        app.buttons["validation.routeBrowser"].tap()
         let expand = app.buttons["routeSearch.fullMap"]
         XCTAssertTrue(expand.waitForExistence(timeout: 10)); expand.tap()
         let center = app.buttons["Map center"]
@@ -3403,7 +3376,7 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     private func exerciseRouteSearchSave(scenario: String, expectedCount: Int, saved: Bool) throws {
-        launch(scenario, narrow: false)
+        launch(scenario, narrow: false, routeBrowserFixture: true)
         XCTAssertTrue(app.buttons["session.pause"].waitForExistence(timeout: 15))
         let before = try routeLibrarySnapshot()
         XCTAssertEqual(before.count, expectedCount)
@@ -3446,7 +3419,7 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     func testRouteSearchDismissesAddStopAfterRouteReplacement() {
-        launch("route-search-replacement", narrow: false)
+        launch("route-search-replacement", narrow: false, routeBrowserFixture: true)
         let following = app.staticTexts["Following route"]
         XCTAssertTrue(following.waitForExistence(timeout: 15))
         let confirm = openAddStopConfirmation()
@@ -3463,17 +3436,15 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     func testRouteSearchCoversStartMiddleAndDestination() {
-        launch("route-search-coverage", narrow: false)
+        launch("route-search-coverage", narrow: false, routeBrowserFixture: true)
         // Hold the progress cursor so a second search submits identical required regions.
         let pause = app.buttons["session.pause"]
         XCTAssertTrue(pause.waitForExistence(timeout: 10))
         pause.tap()
         let resume = app.buttons.matching(NSPredicate(format: "identifier == 'session.pause' AND label CONTAINS 'Resume'")).firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
-        let page = app.buttons["map.routeSearch"]
-        XCTAssertTrue(page.waitForExistence(timeout: 10))
-        if page.label == "Show along-route search" { page.tap() }
-        let search = app.buttons["map.openRouteSearch"]
+        let search = app.buttons["validation.routeBrowser"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         let category = app.buttons["Coffee"]
         XCTAssertTrue(category.waitForExistence(timeout: 10))
@@ -3535,11 +3506,9 @@ final class ElsepinFlowUITests: XCTestCase {
     }
 
     func testRouteSearchSeparatesAddStopFromSavePin() {
-        launch("moving")
-        let page = app.buttons["map.routeSearch"]
-        XCTAssertTrue(page.waitForExistence(timeout: 10))
-        if page.label == "Show along-route search" { page.tap() }
-        let search = app.buttons["map.openRouteSearch"]
+        launch("moving", routeBrowserFixture: true)
+        let search = app.buttons["validation.routeBrowser"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
         search.tap()
         let expand = app.buttons["routeSearch.fullMap"]
         XCTAssertTrue(expand.waitForExistence(timeout: 10))
@@ -3678,7 +3647,7 @@ final class ElsepinFlowUITests: XCTestCase {
     func testLargestTextLongRouteAndWrappedControls() {
         launch("moving", large: true)
         reachable("session.pause"); reachable("session.stop")
-        reachable("map.routeSearch"); reachable("map.follow")
+        assertDirectionsOnly(); reachable("map.follow")
         let instruction = app.buttons["map.routeInstruction"]
         XCTAssertTrue(instruction.isHittable)
         _ = visibleRouteRemainingDistance()
@@ -3725,7 +3694,7 @@ final class ElsepinFlowUITests: XCTestCase {
         captureRouteDemo("demo-route-turn-largest-text")
         reachable("session.pause"); reachable("session.stop")
         let routeDistance = visibleRouteRemainingDistance()
-        reachable("map.routeSearch"); reachable("map.follow"); reachable("map.chooseRouteJump")
+        assertDirectionsOnly(); reachable("map.follow"); reachable("map.chooseRouteJump")
         let stepDistance = instruction.value as? String ?? ""
         XCTAssertTrue(stepDistance.hasSuffix("left in this step"), stepDistance)
         XCTAssertNotEqual(stepDistance.replacingOccurrences(of: " left in this step", with: ""),
@@ -3940,14 +3909,14 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(savePin.waitForExistence(timeout: 10))
         savePin.tap()
 
-        let editor = app.navigationBars["Save pin"]
+        let editor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["Pin name"].value as? String, name)
         XCTAssertFalse(app.buttons["Search for a location"].exists)
         XCTAssertFalse(app.buttons["Expand map"].exists)
-        let favorite = app.switches["Add to Favorites"]
+        let favorite = app.buttons["pin.favorite"]
         XCTAssertTrue(favorite.isHittable)
-        favorite.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        favorite.tap()
         XCTAssertEqual(favorite.value as? String, "1")
         capture("first-launch-save-searched-pin")
         editor.buttons["Save"].tap()
@@ -4413,6 +4382,8 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(app.buttons["simple.route"].isHittable)
         XCTAssertFalse(app.buttons["session.stop"].exists)
         XCTAssertFalse(app.buttons["Teleport"].exists, "The advanced tray action must not duplicate the card")
+        XCTAssertFalse(app.staticTexts["simple.coordinates"].exists)
+        XCTAssertLessThan(app.buttons["simple.route"].frame.midX, app.buttons["simple.teleport"].frame.midX)
         captureLayout("simple-map-place-card", app.screenshot())
 
         app.buttons["simple.dismiss"].tap()
@@ -4524,7 +4495,8 @@ extension ElsepinFlowUITests {
         let editor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         XCTAssertEqual(app.textFields["Pin name"].value as? String, name)
-        XCTAssertTrue(app.staticTexts[coordinates].exists)
+        XCTAssertFalse(app.staticTexts[coordinates].exists)
+        XCTAssertFalse(app.staticTexts["name.limit"].exists)
         captureLayout(evidence, app.screenshot())
         app.buttons["pin.save"].tap()
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
@@ -4539,6 +4511,24 @@ extension ElsepinFlowUITests {
         XCTAssertEqual(stored.label, expected)
     }
 
+    func testCoordinatesRequireExplicitOptIn() {
+        launch("home-solid-pin-layout", narrow: false)
+        openInterfaceScale()
+        let picker = revealLayoutElement(app.segmentedControls["appearance.mapView"], towardTop: true)
+        picker.buttons["Simple"].tap()
+        let toggle = revealLayoutElement(app.switches["appearance.showCoordinates"])
+        XCTAssertEqual(toggle.value as? String, "0")
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        app.tabBars.buttons["Map"].tap()
+        app.buttons["Select short address"].tap()
+        XCTAssertTrue(app.staticTexts["simple.coordinates"].waitForExistence(timeout: 5))
+        app.buttons["simple.save"].tap()
+        XCTAssertTrue(app.staticTexts["pin.coordinates"].waitForExistence(timeout: 5))
+        captureLayout("pin-opt-in-coordinates", app.screenshot())
+        app.buttons["pin.cancel"].tap()
+    }
+
     func testSimpleMapSavesPinAtSelectedLocation() {
         launch("home-solid-pin-layout", narrow: false)
         selectSimpleView()
@@ -4550,13 +4540,11 @@ extension ElsepinFlowUITests {
     }
 
     func testAlongRouteSavePinPreservesRouteAndLocation() {
-        launch("route-search-coverage", narrow: false)
+        launch("route-search-coverage", narrow: false, routeBrowserFixture: true)
         let pause = app.buttons["session.pause"]
         XCTAssertTrue(pause.waitForExistence(timeout: 10))
         pause.tap()
-        let page = app.buttons["map.routeSearch"]
-        if page.label == "Show along-route search" { page.tap() }
-        app.buttons["map.openRouteSearch"].tap()
+        app.buttons["validation.routeBrowser"].tap()
         app.buttons["Coffee"].tap()
         let result = app.buttons.matching(identifier: "routeSearch.result")
             .matching(NSPredicate(format: "label CONTAINS 'Middle cafe'")).firstMatch
@@ -4594,7 +4582,7 @@ extension ElsepinFlowUITests {
         pinName.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(pinName.isHittable)
-        XCTAssertTrue(app.switches["Add to Favorites"].isHittable)
+        XCTAssertTrue(app.buttons["pin.favorite"].isHittable)
         XCTAssertTrue(app.buttons["pin.save"].isHittable && app.buttons["pin.save"].isEnabled)
         captureLayout("compact-save-pin-keyboard", app.screenshot())
         app.buttons["pin.cancel"].tap()
@@ -4625,7 +4613,7 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(pause.waitForExistence(timeout: 10))
         reachable("session.pause")
         reachable("session.stop")
-        XCTAssertTrue(app.buttons["map.routeInstruction"].isHittable || app.buttons["map.openRouteSearch"].exists)
+        assertDirectionsOnly()
         XCTAssertFalse(app.staticTexts["Target speed"].exists)
         XCTAssertTrue(app.buttons["route.destinationName"].isHittable)
         captureLayout("simple-map-active-route", app.screenshot())

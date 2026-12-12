@@ -273,8 +273,8 @@ final class LibraryBackupTests: XCTestCase {
         XCTAssertEqual(restored.trips[0].name, legacy)
         XCTAssertEqual(restored.areas?.first?.name, legacy)
         // The user-facing cap is lower, but an unchanged legacy value stays legal.
-        XCTAssertFalse(NameLimit.acceptsNewName(legacy))
-        XCTAssertTrue(NameLimit.acceptsSave(legacy, replacing: legacy))
+        XCTAssertFalse(NameLimit.pin.acceptsNewName(legacy))
+        XCTAssertTrue(NameLimit.pin.acceptsSave(legacy, replacing: legacy))
         let secondPass = try LibraryBackup.decode(restored.encoded())
         XCTAssertEqual(secondPass.places[0].name, legacy)
         XCTAssertEqual(secondPass.trips[0].name, legacy)

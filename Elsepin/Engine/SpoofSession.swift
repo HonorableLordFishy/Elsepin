@@ -2129,8 +2129,8 @@ final class SpoofSession: ObservableObject {
             $0.id == replacingID || ($0.latitude == coordinate.latitude && $0.longitude == coordinate.longitude)
         }?.name
         let trimmed = NameLimit.normalized(name)
-        guard trimmed.isEmpty || NameLimit.acceptsSave(name, replacing: currentName) else {
-            lastError = NameLimit.tooLongMessage
+        guard trimmed.isEmpty || NameLimit.pin.acceptsSave(name, replacing: currentName) else {
+            lastError = NameLimit.pin.tooLongMessage
             return false
         }
         var place = SavedPlace(
@@ -2202,8 +2202,8 @@ final class SpoofSession: ObservableObject {
         let trimmed = NameLimit.normalized(name)
         guard !trimmed.isEmpty,
               let index = savedPins.firstIndex(where: { $0.id == place.id }) else { return false }
-        guard NameLimit.acceptsSave(trimmed, replacing: savedPins[index].name) else {
-            lastError = NameLimit.tooLongMessage
+        guard NameLimit.pin.acceptsSave(trimmed, replacing: savedPins[index].name) else {
+            lastError = NameLimit.pin.tooLongMessage
             return false
         }
         var updated = savedPins
@@ -2433,7 +2433,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func suggestedFavoriteName(for coordinate: CLLocationCoordinate2D, fallback: String? = nil) -> String {
-        placeName(at: coordinate) ?? fallback ?? String(format: "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
+        placeName(at: coordinate) ?? fallback ?? "Dropped pin"
     }
 
     @discardableResult
@@ -2447,8 +2447,8 @@ final class SpoofSession: ObservableObject {
         // use the current cap; an unchanged legacy name passes in full.
         for area in areas {
             let previous = namedAreas.first { $0.id == area.id }?.name
-            guard NameLimit.acceptsSave(area.name, replacing: previous) else {
-                lastError = NameLimit.tooLongMessage
+            guard NameLimit.area.acceptsSave(area.name, replacing: previous) else {
+                lastError = NameLimit.area.tooLongMessage
                 return false
             }
         }

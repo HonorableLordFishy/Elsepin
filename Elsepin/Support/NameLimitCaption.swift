@@ -8,24 +8,24 @@ struct NameLimitCaption: View {
     let text: String
     /// The stored name when this caption edits an existing item.
     var existing: String? = nil
-    var showsCounter = true
+    var limit: NameLimit = .pin
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let count = NameLimit.count(text)
-        let overLimit = count > NameLimit.maximumCharacters
-        let keepsLegacyName = overLimit && NameLimit.acceptsSave(text, replacing: existing)
+        let overLimit = count > limit.maximumCharacters
+        let keepsLegacyName = overLimit && limit.acceptsSave(text, replacing: existing)
         Group {
             if overLimit {
                 if keepsLegacyName {
                     Text("This older name has \(count) characters and stays the same.")
                         .foregroundStyle(.secondary)
-                } else if let message = NameLimit.feedback(text) {
+                } else if let message = limit.feedback(text) {
                     Text(message)
                         .foregroundStyle(ElsepinTheme.statusWarn)
                 }
-            } else if showsCounter {
-                Text("\(count) / \(NameLimit.maximumCharacters) characters")
+            } else if limit.nearLimit(text) {
+                Text("\(count) / \(limit.maximumCharacters) characters")
                     .foregroundStyle(.secondary)
             }
         }
@@ -37,12 +37,12 @@ struct NameLimitCaption: View {
 
     private var accessibilityText: String {
         let count = NameLimit.count(text)
-        if count > NameLimit.maximumCharacters {
-            if NameLimit.acceptsSave(text, replacing: existing) {
+        if count > limit.maximumCharacters {
+            if limit.acceptsSave(text, replacing: existing) {
                 return "This older name has \(count) characters and stays the same."
             }
-            return "Name is too long. \(count) of \(NameLimit.maximumCharacters) characters."
+            return "Name is too long. \(count) of \(limit.maximumCharacters) characters."
         }
-        return "\(count) of \(NameLimit.maximumCharacters) characters."
+        return "\(count) of \(limit.maximumCharacters) characters."
     }
 }

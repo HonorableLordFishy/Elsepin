@@ -93,7 +93,7 @@ struct NamedAreasSection: View {
     var area: NamedArea {
         NamedArea(id: id, name: NameLimit.normalized(name), points: points, favorite: favorite)
     }
-    var canSaveName: Bool { NameLimit.acceptsSave(name, replacing: originalName) }
+    var canSaveName: Bool { NameLimit.area.acceptsSave(name, replacing: originalName) }
 }
 
 struct NamedAreaEditor: View {
@@ -113,7 +113,7 @@ struct NamedAreaEditor: View {
             VStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     TextField("Area name, like School", text: $draft.name).textFieldStyle(.roundedBorder)
-                    NameLimitCaption(text: draft.name, existing: draft.originalName)
+                    NameLimitCaption(text: draft.name, existing: draft.originalName, limit: .area)
                 }.padding(.horizontal)
                 Text("Map").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
                 Text("Tap corners around the edge. Use two fingers to move or zoom. Add at least 3 corners without crossing the outline.")

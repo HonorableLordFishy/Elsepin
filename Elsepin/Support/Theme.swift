@@ -62,23 +62,15 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
         } else if !preferences.glassPanel || (session.lowPower && !allowInLowPower) {
             content
                 .background { shape.fill(.regularMaterial).overlay(shape.fill(solidTint)) }
-                .overlay { shape.stroke(ElsepinTheme.panelStroke, lineWidth: 1).allowsHitTesting(false) }
                 .contentShape(shape)
         } else if #available(iOS 26.0, *) {
             if style == .mapLabel || style == .mapControl {
-                // Let roads, water and land show through the center. The old
-                // theme-colored inset covered the glass and left a bright rim.
-                let edgeColor = colorScheme == .dark ? Color.white : Color.black
                 content
                     .background {
-                        shape.fill(.clear)
-                            .glassEffect(.regular, in: shape)
-                    }
-                    .overlay {
-                        shape.stroke(edgeColor.opacity(MapGlassPolicy.edgeOpacity(dark: colorScheme == .dark)),
-                                     lineWidth: MapGlassPolicy.edgeWidth)
+                        shape.fill(themeSurface.opacity(MapGlassPolicy.surfaceOpacity(dark: colorScheme == .dark)))
                             .allowsHitTesting(false)
                     }
+                    .glassEffect(glass, in: shape)
                     .contentShape(shape)
             } else {
                 content.glassEffect(glass, in: shape).contentShape(shape)
@@ -91,7 +83,6 @@ struct ElsepinGlassModifier<S: Shape>: ViewModifier {
                         shape.fill(tint.opacity(0.55))
                     }
                 }
-                .overlay(shape.stroke(ElsepinTheme.panelStroke, lineWidth: 1))
                 .contentShape(shape)
         }
     }

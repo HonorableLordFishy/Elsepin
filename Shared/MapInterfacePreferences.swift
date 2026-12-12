@@ -22,7 +22,7 @@ enum OptionalMapControl: String, CaseIterable, Identifiable {
     }
     var help: String {
         switch self {
-        case .search: return "Opens place search. During travel, search is available in the directions card."
+        case .search: return "Opens place search before you start a route."
         case .directions: return "Shows the current step and opens turn directions during a route."
         case .edit: return "Opens the prepared route editor or the current trip details."
         case .layers: return "Opens map style, pins and other map options."
@@ -103,6 +103,7 @@ struct MapLayoutPreset: Codable, Equatable, Identifiable {
 struct MapInterfacePreferences: Codable, Equatable {
     static let defaultsKey = "locus.mapInterface"
     var mode: MapViewMode = .advanced
+    var showCoordinates = false
     var isMinimized = false
     var selectedID = MapLayoutPreset.minimal.id
     var presets: [MapLayoutPreset] = []
@@ -148,11 +149,12 @@ struct MapInterfacePreferences: Codable, Equatable {
         else { presets[index].controls.remove(control.rawValue) }
     }
 
-    private enum CodingKeys: String, CodingKey { case mode, isMinimized, selectedID, presets }
+    private enum CodingKeys: String, CodingKey { case mode, showCoordinates, isMinimized, selectedID, presets }
     init() {}
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         mode = MapViewMode.stored(try? values.decodeIfPresent(String.self, forKey: .mode))
+        showCoordinates = try values.decodeIfPresent(Bool.self, forKey: .showCoordinates) ?? false
         isMinimized = try values.decodeIfPresent(Bool.self, forKey: .isMinimized) ?? false
         var ids: Set<String> = [MapLayoutPreset.minimal.id]
         let decoded = try values.decodeIfPresent([MapLayoutPreset].self, forKey: .presets) ?? []
@@ -172,6 +174,7 @@ enum MapInterfaceContext: String, CaseIterable, Identifiable {
     func permits(_ control: OptionalMapControl, vpnShortcut: Bool) -> Bool {
         switch control {
         case .edit, .overview: return self != .idle
+        case .search: return !onRoute
         case .draw: return self == .idle
         case .vpn: return vpnShortcut
         case .directions, .jump, .jumpHint, .details, .progress: return onRoute

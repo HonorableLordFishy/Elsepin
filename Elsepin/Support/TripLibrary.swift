@@ -132,13 +132,12 @@ final class TripLibrary: ObservableObject {
         let replacingIndex = trips.firstIndex { $0.id == replacingID }
         guard trips.count < 50 || replacingIndex != nil else { error = "You have 50 saved trips. Remove one before saving another."; return false }
         let title = NameLimit.normalized(name)
-        // A route that keeps its provider-supplied destination name is not a new
-        // user name. Stored format limits still apply; the user-facing cap does
-        // not rewrite provider text.
-        let usesProviderName = title.isEmpty || title == route.destination.name
-        let storedTitle = usesProviderName ? String(route.destination.name.prefix(120)) : title
-        guard usesProviderName || NameLimit.acceptsSave(title, replacing: replacingIndex.map { trips[$0].name }) else {
-            error = NameLimit.tooLongMessage
+        let existingName = replacingIndex.map { trips[$0].name }
+        // A generated title can be shorter than the full destination in route details.
+        let generated = title.isEmpty || title == route.destination.name
+        let storedTitle = generated && title != existingName ? NameLimit.route.suggestion(route.destination.name) : title
+        guard NameLimit.route.acceptsSave(storedTitle, replacing: existingName) else {
+            error = NameLimit.route.tooLongMessage
             return false
         }
         var trip = SavedTrip(name: storedTitle,
@@ -169,8 +168,8 @@ final class TripLibrary: ObservableObject {
         guard readyForMutation() else { return }
         let title = NameLimit.normalized(name)
         guard !title.isEmpty, let index = trips.firstIndex(where: { $0.id == trip.id }) else { return }
-        guard NameLimit.acceptsSave(title, replacing: trips[index].name) else {
-            error = NameLimit.tooLongMessage
+        guard NameLimit.route.acceptsSave(title, replacing: trips[index].name) else {
+            error = NameLimit.route.tooLongMessage
             return
         }
         var updated = trips
@@ -182,7 +181,7 @@ final class TripLibrary: ObservableObject {
         let name = NameLimit.normalized(text)
         // Propagate only a name the pin rules already accepted. This keeps a
         // legacy label intact instead of clipping it to a new limit.
-        guard !name.isEmpty, NameLimit.acceptsSave(name, replacing: place.name) else { return }
+        guard !name.isEmpty, NameLimit.pin.acceptsSave(name, replacing: place.name) else { return }
         let point = RoutePoint(place.coordinate)
         var updated = trips
         for i in updated.indices {
@@ -212,8 +211,8 @@ final class TripLibrary: ObservableObject {
         var saved = trip
         saved.name = NameLimit.normalized(name)
         guard !saved.name.isEmpty else { error = "Enter a name for this route."; return false }
-        guard NameLimit.acceptsSave(saved.name, replacing: trip.name) else {
-            error = NameLimit.tooLongMessage
+        guard NameLimit.route.acceptsSave(saved.name, replacing: trip.name) else {
+            error = NameLimit.route.tooLongMessage
             return false
         }
         guard saved.isValid else { error = "Enter a name for this route."; return false }

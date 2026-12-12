@@ -320,7 +320,7 @@ struct SavedTrip: Identifiable, Codable, Equatable {
         // Keep the marker intact and shorten only the generated copy, never a
         // grapheme; the original keeps its full legacy name.
         func copyTitle(_ marker: String) -> String {
-            let room = max(0, NameLimit.maximumCharacters - marker.count)
+            let room = max(0, NameLimit.route.maximumCharacters - marker.count)
             let base = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(room))
             return (base + marker).trimmingCharacters(in: .whitespacesAndNewlines)
         }

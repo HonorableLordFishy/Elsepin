@@ -675,7 +675,7 @@ final class RoutePlanner: ObservableObject {
     func addPathStop(name: String, fraction: Double, wait: Double, signal: SimulatedTrafficLight? = nil) {
         guard let route = selectedRoute, route.stops.count < 20, fraction.isFinite, wait.isFinite else { return }
         let title = NameLimit.normalized(name)
-        guard title.isEmpty || NameLimit.acceptsNewName(title) else { error = NameLimit.tooLongMessage; return }
+        guard title.isEmpty || NameLimit.stop.acceptsNewName(title) else { error = NameLimit.stop.tooLongMessage; return }
         let stop = RouteStop(name: title.isEmpty ? "Stop \(route.stops.count + 1)" : title,
             metres: min(1, max(0, fraction)) * route.track.length, waitSeconds: StopDuration.normalized(wait), signal: signal)
         guard let index = alternatives.firstIndex(where: { $0.id == route.id }) else { return }
@@ -701,8 +701,8 @@ final class RoutePlanner: ObservableObject {
         let name = NameLimit.normalized(value)
         guard !name.isEmpty else { return }
         let existing = draftName ?? selectedRoute?.name
-        guard NameLimit.acceptsSave(name, replacing: existing) else {
-            error = NameLimit.tooLongMessage
+        guard NameLimit.route.acceptsSave(name, replacing: existing) else {
+            error = NameLimit.route.tooLongMessage
             return
         }
         draftName = name

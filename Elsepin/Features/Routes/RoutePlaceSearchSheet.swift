@@ -224,10 +224,10 @@ struct RoutePlaceSearchSheet: View {
                 TextField("Route name", text: $tripName)
                 Button("Save") {
                     if let trip = selectedTrip, !library.saveRecent(trip, name: tripName) { error = library.error }
-                }.disabled(!library.isReady || !NameLimit.acceptsSave(tripName, replacing: selectedTrip?.name))
+                }.disabled(!library.isReady || !NameLimit.route.acceptsSave(tripName, replacing: selectedTrip?.name))
                 Button("Cancel", role: .cancel) { }
             } message: {
-                Text(NameLimit.blockingFeedback(tripName, replacing: selectedTrip?.name) ?? "Saves to your Library. \(NameLimit.counter(tripName)) characters.")
+                Text(NameLimit.route.blockingFeedback(tripName, replacing: selectedTrip?.name) ?? NameLimit.route.countHint(tripName) ?? "Saves to your Library.")
             }
             .sheet(isPresented: $showDeviceLocation, onDismiss: {
                 if let place = pendingDeviceOrigin { pendingDeviceOrigin = nil; choose(place) }
@@ -447,7 +447,7 @@ struct RoutePlaceSearchSheet: View {
         case .savePin:
             let saved = session.savedPin(at: place.coordinate)
             let draft = PinDraft(place: saved, center: place.coordinate, selectedCoordinate: place.coordinate)
-            draft.name = saved?.name ?? place.name
+            draft.name = saved?.name ?? NameLimit.pin.suggestion(place.name)
             presentPinEditor(draft)
         }
     }

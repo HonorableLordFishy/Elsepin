@@ -509,7 +509,7 @@ struct BottomControlsView: View {
     @State private var detailHeight: CGFloat = 0
     @State private var simplePinEditor: PinDraft?
     private var compactMapTray: Bool { scale.usesCompactLayout && !typeSize.isAccessibilitySize }
-    private var activeTrayInset: CGFloat { scale.compactMetric(regular: 14, compact: 10, textSize: typeSize) }
+    private var activeTrayInset: CGFloat { 16 }
     private var traySpacing: CGFloat { scale.compactMetric(regular: 10, compact: 4, textSize: typeSize) }
     private let activeTrayRadius: CGFloat = 27
     private var activeActionRadius: CGFloat { activeTrayRadius - activeTrayInset }
@@ -729,24 +729,28 @@ struct BottomControlsView: View {
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
         return VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .center, spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name)
-                        .font(.headline.weight(.semibold))
+                        .font(.title3.weight(.semibold))
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityLabel(name)
-                    Text(coordinate)
-                        .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    if preferences.mapInterface.showCoordinates {
+                        Text(coordinate)
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            .accessibilityIdentifier("simple.coordinates")
+                    }
                 }
                 Spacer(minLength: 0)
                 Button { saveSimplePin(pin) } label: {
-                    Image(systemName: session.savedPin(at: pin) == nil ? "star" : "star.fill")
+                    Image(systemName: session.savedPin(at: pin) == nil ? "bookmark" : "bookmark.fill")
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Save pin")
+                .foregroundStyle(ElsepinTheme.accent)
+                .accessibilityLabel(session.savedPin(at: pin) == nil ? "Save pin" : "Edit pin")
                 .accessibilityIdentifier("simple.save")
                 Button {
                     planner.cancelPendingPreview()
@@ -760,31 +764,35 @@ struct BottomControlsView: View {
                 .accessibilityIdentifier("simple.dismiss")
             }
             layout {
+                Button { routeFromSimpleSelection(pin, name: name) } label: {
+                    Label("Route here", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil, minHeight: 48)
+                        .padding(.horizontal, 14).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(ElsepinTheme.accent)
+                .disabled(session.isBusy)
+                .accessibilityIdentifier("simple.route")
                 Button {
                     planner.cancelPendingPreview()
                     session.teleport(to: pin, pairing: pairing)
                 } label: {
                     Label("Teleport here", systemImage: "location.fill")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                 }
-                .buttonStyle(ElsepinActionStyle(immediatePress: true, compact: true))
+                .buttonStyle(ElsepinActionStyle(immediatePress: true, compact: true, cornerRadius: 15))
                 .disabled(session.isBusy)
                 .accessibilityIdentifier("simple.teleport")
-                Button { routeFromSimpleSelection(pin, name: name) } label: {
-                    Label("Route here", systemImage: "point.topleft.down.curvedto.point.bottomright.up")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(ElsepinActionStyle(kind: .secondary, immediatePress: true, compact: true))
-                .disabled(session.isBusy)
-                .accessibilityIdentifier("simple.route")
             }
             // A new preview can sit over a held location. Keep Stop in this card
             // instead of hiding it behind another tray.
             if session.hasSession { stopSpoofing }
         }
-        .padding(activeTrayInset)
+        .padding(.horizontal, 18)
+        .padding(.top, 14)
+        .padding(.bottom, 17)
         .modifier(ControlPanelStyle(cornerRadius: activeTrayRadius, active: true))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("simple.placeCard")
@@ -804,7 +812,7 @@ struct BottomControlsView: View {
     private func saveSimplePin(_ pin: CLLocationCoordinate2D) {
         let saved = session.savedPin(at: pin)
         let draft = PinDraft(place: saved, center: pin, selectedCoordinate: pin)
-        draft.name = saved?.name ?? session.suggestedFavoriteName(for: pin)
+        draft.name = saved?.name ?? NameLimit.pin.suggestion(session.placeName(at: pin) ?? "")
         simplePinEditor = draft
     }
 
@@ -874,7 +882,7 @@ struct BottomControlsView: View {
                 journeyActions(trip: trip).fixedSize(horizontal: false, vertical: true).layoutPriority(2)
             }
             .padding(.horizontal, activeTrayInset)
-            .padding(.vertical, routeDetailsCollapsed || compactMapTray || typeSize.isAccessibilitySize ? 8 : 14)
+            .padding(.vertical, 14)
             .frame(maxHeight: availableHeight, alignment: .bottom)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(ControlPanelStyle(cornerRadius: preferences.visualStyle == .bloom ? activeTrayRadius : nil, active: true))
@@ -1195,7 +1203,7 @@ struct BottomControlsView: View {
                         Text(session.isStopping ? "Stopping session" : session.pinIsPreview ? session.pin.map { session.suggestedFavoriteName(for: $0) } ?? "Dropped pin" : session.isSpoofing ? "Holding location" : session.hasSession || session.lastError != nil ? session.statusTitle : "Where to next?")
                             .font(.subheadline.weight(.semibold))
                         if let point = session.pinIsPreview ? session.pin : session.simulated {
-                            if !session.pinIsPreview || session.selectedPinAddress == nil {
+                            if !session.pinIsPreview || (preferences.mapInterface.showCoordinates && session.selectedPinAddress == nil) {
                                 Text(session.pinIsPreview ? String(format: "%.5f, %.5f", point.latitude, point.longitude) : session.suggestedFavoriteName(for: point))
                                     .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
@@ -1279,7 +1287,7 @@ struct BottomControlsView: View {
                 .accessibilityAddTraits(.isHeader)
             Text("Tap the map to drop a pin.").elsepinSupportingText(.caption)
         }
-        .padding(.leading, 12)
+        .padding(.leading, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

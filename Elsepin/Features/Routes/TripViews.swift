@@ -79,9 +79,11 @@ struct SavedTripsSection: View {
                 TextField("Trip name", text: $name)
                 Button("Cancel", role: .cancel) { renaming = nil }
                 Button("Save") { if let renaming { library.rename(renaming, to: name) }; renaming = nil }
-                    .disabled(!NameLimit.acceptsSave(name, replacing: renaming?.name))
+                    .disabled(!NameLimit.route.acceptsSave(name, replacing: renaming?.name))
             } message: {
-                Text(NameLimit.blockingFeedback(name, replacing: renaming?.name) ?? "\(NameLimit.counter(name)) characters")
+                if let hint = NameLimit.route.blockingFeedback(name, replacing: renaming?.name) ?? NameLimit.route.countHint(name) {
+                    Text(hint)
+                }
             }
             .loggedAlert("Delete route?", isPresented: Binding(get: { deletingTrip != nil }, set: { if !$0 { deletingTrip = nil } })) {
                 Button("Cancel", role: .cancel) { deletingTrip = nil }
@@ -237,7 +239,7 @@ struct AddPathStopSheet: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     TextField("Stop name", text: $name)
-                    NameLimitCaption(text: name)
+                    NameLimitCaption(text: name, limit: .stop)
                     RouteStopWaitControl(seconds: $waitSeconds, signal: $signal)
                     if let error { Text(error).font(.caption).foregroundStyle(ElsepinTheme.statusWarn) }
                 } footer: { Text(liveRoute
@@ -265,7 +267,7 @@ struct AddPathStopSheet: View {
                     Button("Add") {
                         error = onAdd(name, fraction, waitSeconds, signal)
                         if error == nil { dismiss() }
-                    }.disabled(NameLimit.check(name).isTooLong)
+                    }.disabled(NameLimit.stop.check(name).isTooLong)
                 }
             }
         }

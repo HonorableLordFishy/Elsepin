@@ -1,6 +1,6 @@
 import Foundation
 
-/// One user-facing cap for names that people create or explicitly rename.
+/// User-facing limits for names that people create or explicitly rename.
 ///
 /// It counts Swift `Character` values, so a family emoji, a flag, a skin-tone
 /// sequence and a combined accent each count once. Input is trimmed on save.
@@ -11,7 +11,28 @@ import Foundation
 /// backup, area and trip readers). A legacy name over the new cap stays valid
 /// until its owner explicitly replaces it.
 enum NameLimit {
-    static let maximumCharacters = 60
+    case pin, route, stop, area
+
+    var maximumCharacters: Int { self == .route ? 40 : 30 }
+
+    /// Only for names suggested by the app. Never trim the user's edits or stored data.
+    func suggestion(_ text: String) -> String {
+        let original = Self.normalized(text)
+        guard original.count > maximumCharacters else { return original }
+        let prefix = original.prefix(maximumCharacters)
+        if let space = prefix.lastIndex(of: " "), prefix[..<space].count >= maximumCharacters / 2 {
+            return String(prefix[..<space])
+        }
+        return String(prefix)
+    }
+
+    func nearLimit(_ text: String) -> Bool {
+        Self.count(text) > maximumCharacters - 5
+    }
+
+    func countHint(_ text: String) -> String? {
+        nearLimit(text) ? "\(counter(text)) characters" : nil
+    }
 
     enum Verdict: Equatable {
         case empty
@@ -36,8 +57,8 @@ enum NameLimit {
         normalized(text).count
     }
 
-    static func check(_ text: String) -> Verdict {
-        let value = normalized(text)
+    func check(_ text: String) -> Verdict {
+        let value = Self.normalized(text)
         guard !value.isEmpty else { return .empty }
         return value.count <= maximumCharacters
             ? .accepted(count: value.count)
@@ -45,35 +66,35 @@ enum NameLimit {
     }
 
     /// New names must be non-empty and within the cap.
-    static func acceptsNewName(_ text: String) -> Bool {
+    func acceptsNewName(_ text: String) -> Bool {
         check(text).isAccepted
     }
 
     /// An unchanged legacy name is allowed in full. An explicit replacement
     /// must satisfy the current cap.
-    static func acceptsSave(_ text: String, replacing existing: String?) -> Bool {
-        let value = normalized(text)
+    func acceptsSave(_ text: String, replacing existing: String?) -> Bool {
+        let value = Self.normalized(text)
         guard !value.isEmpty else { return false }
-        if let existing, value == normalized(existing) { return true }
+        if let existing, value == Self.normalized(existing) { return true }
         return value.count <= maximumCharacters
     }
 
     /// Nil when the current text has no length problem.
-    static func feedback(_ text: String) -> String? {
-        let value = normalized(text)
+    func feedback(_ text: String) -> String? {
+        let value = Self.normalized(text)
         guard value.count > maximumCharacters else { return nil }
         return "Use up to \(maximumCharacters) characters. This name has \(value.count)."
     }
 
     /// Help copy for a field or alert. Nil when the text is accepted, including
     /// an unchanged older name over the cap, or when it is blank.
-    static func blockingFeedback(_ text: String, replacing existing: String?) -> String? {
+    func blockingFeedback(_ text: String, replacing existing: String?) -> String? {
         acceptsSave(text, replacing: existing) ? nil : feedback(text)
     }
 
-    static func counter(_ text: String) -> String {
-        "\(normalized(text).count) / \(maximumCharacters)"
+    func counter(_ text: String) -> String {
+        "\(Self.count(text)) / \(maximumCharacters)"
     }
 
-    static let tooLongMessage = "Use up to \(maximumCharacters) characters for this name."
+    var tooLongMessage: String { "Use up to \(maximumCharacters) characters for this name." }
 }

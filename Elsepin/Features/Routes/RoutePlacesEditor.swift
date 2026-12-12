@@ -8,6 +8,7 @@ struct RoutePlacesEditor: View {
     /// a replacement must pass `NameLimit`.
     private let originalNames: [UUID: String]
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var preferences: SessionPreferences
     @State private var places: [TripWaypoint]
     @State private var savePlaces = false
     @State private var addStop = false
@@ -36,8 +37,10 @@ struct RoutePlacesEditor: View {
                                 Text(place.id == Self.startID ? "Start" : place.id == RouteLegChoice.destinationID ? "Destination" : "Stop")
                                     .font(.caption).foregroundStyle(.secondary)
                                 Text(place.name).font(.headline)
-                                Text(String(format: "%.5f, %.5f", place.point.latitude, place.point.longitude))
-                                    .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                if preferences.mapInterface.showCoordinates {
+                                    Text(String(format: "%.5f, %.5f", place.point.latitude, place.point.longitude))
+                                        .font(.caption.monospaced()).foregroundStyle(.secondary)
+                                }
                             }.frame(minHeight: 50)
                         }
                         .swipeActions {
@@ -47,7 +50,7 @@ struct RoutePlacesEditor: View {
                         }
                     }
                     Button { addStop = true } label: { Label("Add stop", systemImage: "plus.circle") }.disabled(places.count >= 10)
-                } footer: { Text("Names and waits keep this path. Moving or removing a stop finds new directions. New or changed names use up to \(NameLimit.maximumCharacters) characters; an unchanged name from an older trip stays valid.") }
+                } footer: { Text("Names and waits keep this path. Moving or removing a stop finds new directions. New or changed names use up to \(NameLimit.stop.maximumCharacters) characters; an unchanged name from an older trip stays valid.") }
                 Section {
                     Toggle("Also save these places", isOn: $savePlaces)
                 } footer: { Text("Adds these places to Saved and updates matching pin names. Turn off for trip-only names. Save the trip afterward to keep your edits.") }
@@ -57,7 +60,7 @@ struct RoutePlacesEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") { onSave(places, savePlaces); dismiss() }
-                        .disabled(places.contains { !$0.point.isValid || !NameLimit.acceptsSave($0.name, replacing: originalNames[$0.id]) })
+                        .disabled(places.contains { !$0.point.isValid || !NameLimit.stop.acceptsSave($0.name, replacing: originalNames[$0.id]) })
                 }
             }
             .navigationDestination(isPresented: $addStop) {
@@ -88,7 +91,7 @@ private struct RoutePlaceDetailEditor: View {
                 TextField("Place name", text: $place.name)
                 // This is a label on the route, not a saved pin, route or area.
                 // Show the current rule without discarding an existing long label.
-                NameLimitCaption(text: place.name, existing: originalName)
+                NameLimitCaption(text: place.name, existing: originalName, limit: .stop)
             }
             Section {
                 Button { search = true } label: { Label("Change location", systemImage: "magnifyingglass") }

@@ -230,10 +230,10 @@ struct RoutePlannerSheet: View {
             .alert("Label in this route", isPresented: $showRenamePlace) {
                 TextField("Name", text: $placeName)
                 Button("Save") { renamePlace() }
-                    .disabled(!NameLimit.acceptsSave(placeName, replacing: renamePlaceOriginalName))
+                    .disabled(!NameLimit.stop.acceptsSave(placeName, replacing: renamePlaceOriginalName))
                 Button("Cancel", role: .cancel) { renamePlaceID = nil }
             } message: {
-                Text(NameLimit.blockingFeedback(placeName, replacing: renamePlaceOriginalName) ?? "Kept if you save this route. No saved map pin is added.")
+                Text(NameLimit.stop.blockingFeedback(placeName, replacing: renamePlaceOriginalName) ?? NameLimit.stop.countHint(placeName) ?? "Kept if you save this route. No saved map pin is added.")
             }
             .navigationDestination(isPresented: $showMapEditor) {
                 if let route {
@@ -481,7 +481,7 @@ struct RoutePlannerSheet: View {
             }.disabled(route == nil)
             if place.id == RoutePlacesEditor.startID {
                 Button("Name route", systemImage: "point.topleft.down.curvedto.point.bottomright.up") {
-                    tripName = route?.name ?? ""; showSaveTrip = true
+                    tripName = savedTripName ?? NameLimit.route.suggestion(route?.name ?? ""); showSaveTrip = true
                 }.disabled(route == nil)
             }
             if place.wait != nil {
@@ -562,21 +562,12 @@ struct RoutePlannerSheet: View {
         return id.flatMap { id in library.trips.first { $0.id == id }?.name }
     }
 
-    /// A route that keeps its provider destination name is not a new user name.
-    /// `TripLibrary.save` accepts it under the stored limit, so this dialog must
-    /// not block it either.
-    private var tripNameUsesProviderText: Bool {
-        guard let route else { return false }
-        return NameLimit.normalized(tripName) == route.destination.name
-    }
-
     private var canSaveTripName: Bool {
-        !NameLimit.normalized(tripName).isEmpty &&
-            (tripNameUsesProviderText || NameLimit.acceptsSave(tripName, replacing: savedTripName))
+        NameLimit.route.acceptsSave(tripName, replacing: savedTripName)
     }
 
     private var tripNameMessage: String {
-        (canSaveTripName ? nil : NameLimit.feedback(tripName))
+        (canSaveTripName ? NameLimit.route.countHint(tripName) : NameLimit.route.feedback(tripName))
             ?? "Saves the whole path from its start, travel mode, target speed, and all stops."
     }
 
@@ -588,7 +579,7 @@ struct RoutePlannerSheet: View {
                 point: RoutePoint(route.destination.coordinate))]
         guard let index = places.firstIndex(where: { $0.id == id }) else { return }
         let name = NameLimit.normalized(placeName)
-        guard !name.isEmpty, NameLimit.acceptsSave(name, replacing: places[index].name) else { return }
+        guard !name.isEmpty, NameLimit.stop.acceptsSave(name, replacing: places[index].name) else { return }
         places[index].name = name
         planner.applyPlaceEdits(places, mode: displayMode)
         if !nextRouteMode { planner.rememberDraft(in: session) }
@@ -682,12 +673,12 @@ struct RoutePlannerSheet: View {
                         .font(.subheadline.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 8)
                     if !typeSize.isAccessibilitySize {
-                        if !hasJourney { previewSearchButton }
+                        if !hasJourney && planner.selectedRoute == nil { previewSearchButton }
                         previewFitButton(route)
                     }
                 }
                 if typeSize.isAccessibilitySize {
-                    if !hasJourney { previewSearchButton }
+                    if !hasJourney && planner.selectedRoute == nil { previewSearchButton }
                     previewFitButton(route)
                     if route != nil { practicePreviewButton }
                 }
@@ -742,12 +733,11 @@ struct RoutePlannerSheet: View {
 
     private var previewSearchButton: some View {
         Button {
-            if planner.selectedRoute != nil { openStopSearch() }
-            else { searchEndpoint = planner.origin == nil ? .origin : .destination }
+            searchEndpoint = planner.origin == nil ? .origin : .destination
         } label: { Label("Search", systemImage: "magnifyingglass") }
         .buttonStyle(PlannerMapControlStyle())
-        .disabled(planner.isLoading || (planner.selectedRoute != nil && timelineStops.count >= 8))
-        .accessibilityLabel(planner.selectedRoute != nil ? "Search along route" : "Search places")
+        .disabled(planner.isLoading)
+        .accessibilityLabel("Search places")
         .accessibilityIdentifier("planner.searchPlaces")
     }
 
@@ -966,7 +956,7 @@ struct RoutePlannerSheet: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }.padding(.vertical, 5)
             Button {
-                tripName = library.trips.first(where: { $0.id == (hasJourney ? session.activeSavedTripID : planner.editingTripID) })?.name ?? route.name
+                tripName = library.trips.first(where: { $0.id == (hasJourney ? session.activeSavedTripID : planner.editingTripID) })?.name ?? NameLimit.route.suggestion(route.name)
                 showSaveTrip = true
             } label: {
                 Label((hasJourney ? session.activeSavedTripID : planner.editingTripID) != nil ? "Save changes" : "Save route", systemImage: "star")
