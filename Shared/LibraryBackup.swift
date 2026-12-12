@@ -93,8 +93,11 @@ struct BackupDisplayPreferences: Codable, Equatable {
     var mapPinVisibilityMiles: Double? = nil
     var mapInterface: MapInterfacePreferences? = nil
     var showVPNShortcut: Bool? = nil
+    var autoStopMinutes: Int? = nil
     var isValid: Bool {
-        [0, 15, 30, 60, 120].contains(reminderMinutes) && (0...2).contains(mapStyle) &&
+        ([0, 15].contains(reminderMinutes) || SessionSafety.checkInOptions.contains(reminderMinutes)) &&
+            (autoStopMinutes.map { SessionSafety.autoStopOptions.contains($0) } ?? true) &&
+            (0...2).contains(mapStyle) &&
             (connectionCheckSeconds.map { (3...15).contains($0) } ?? true) &&
             (mapPinSize.map { $0.isFinite && MapPinSize.range.contains($0) } ?? true) &&
             (mapPinVisibilityMiles.map { $0.isFinite && SavedPinVisibility.rangeMiles.contains($0) } ?? true)

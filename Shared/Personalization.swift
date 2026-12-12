@@ -22,12 +22,15 @@ enum SavedPlaceTint: String, CaseIterable, Identifiable {
 
 /// Search only local setting names and aliases. No user data or network requests.
 enum SettingsDestination: String, CaseIterable, Identifiable {
-    case minimizeMap
+    case minimizeMap, sessionSafety, safetyNotice, tutorial
     case connection, appearance, activity, notifications, privacy, speeds, shortcuts
     case updates, widgets, recovery, experimental, remoteFindMy, report, diagnostics, about, backup
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .sessionSafety: return "Session safety"
+        case .safetyNotice: return "Safety notice"
+        case .tutorial: return "Replay tutorial"
         case .minimizeMap: return "Minimize UI"
         case .updates: return "Software updates"
         case .connection: return "Connection"; case .appearance: return "Appearance"
@@ -41,6 +44,9 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     }
     var symbol: String {
         switch self {
+        case .sessionSafety: return "timer"
+        case .safetyNotice: return "shield"
+        case .tutorial: return "questionmark.circle"
         case .minimizeMap: return "rectangle.compress.vertical"
         case .updates: return "arrow.down.circle"
         case .connection: return "antenna.radiowaves.left.and.right"; case .appearance: return "circle.lefthalf.filled"
@@ -54,6 +60,9 @@ enum SettingsDestination: String, CaseIterable, Identifiable {
     }
     private var aliases: String {
         switch self {
+        case .sessionSafety: return "auto stop limit check in reminders timeout"
+        case .safetyNotice: return "emergency 911 terms of service agreement risks"
+        case .tutorial: return "tour spotlight map guide onboarding help"
         case .minimizeMap: return "minimal hide display map layout controls quiet presets"
         case .updates: return "check force manual software update updates latest release version download"
         case .connection: return "wifi wi-fi vpn localdevvpn pair pairing tunnel retry"

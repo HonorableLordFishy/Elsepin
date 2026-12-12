@@ -157,6 +157,27 @@ final class BackupImportReviewTests: XCTestCase {
         XCTAssertEqual(result.display?.mapStyle, current.preferences.display?.mapStyle)
     }
 
+    func testSafetyChoicesAreSelectiveAndOlderBackupsKeepCurrentLimit() throws {
+        var current = try context()
+        current.preferences.display?.autoStopMinutes = 180
+        var backup = try sample("Shift-Settings-Test")
+        backup.preferences?.display?.reminderMinutes = 0
+        let legacy = BackupImportReview(backup: backup, current: current)
+        XCTAssertFalse(legacy.changes.contains { $0.key == .autoStopMinutes })
+        let settings = try XCTUnwrap(legacy.plan(BackupImportSelection(settings: [.reminderMinutes])).preferences)
+        XCTAssertEqual(settings.display?.autoStopMinutes, 180)
+        XCTAssertEqual(settings.display?.reminderMinutes, 60)
+        backup.preferences?.display?.autoStopMinutes = 300
+        backup.preferences?.display?.reminderMinutes = 240
+        let review = BackupImportReview(backup: backup, current: current)
+        let imported = try XCTUnwrap(review.plan(BackupImportSelection(settings: [.autoStopMinutes])).preferences)
+        XCTAssertEqual(imported.display?.reminderMinutes, current.preferences.display?.reminderMinutes)
+        XCTAssertEqual(imported.display?.autoStopMinutes, 300)
+        XCTAssertEqual(backup.preferences?.display?.isValid, true)
+        backup.preferences?.display?.autoStopMinutes = 12
+        XCTAssertEqual(backup.preferences?.display?.isValid, false)
+    }
+
     func testOldBackupOmitsMapLayerChoicesAndKeepsCurrentValues() throws {
         var current = try context()
         current.preferences.display?.showSavedPinsOnMap = false

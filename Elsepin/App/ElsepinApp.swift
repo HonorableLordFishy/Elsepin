@@ -15,6 +15,7 @@ struct ElsepinApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(SetupGate.defaultsKey) private var setupComplete = false
     @AppStorage(SetupGate.deferredKey) private var setupDeferred = false
+    @AppStorage(SafetyNoticeView.acceptedKey) private var acceptedSafety = false
     @State private var opensMapAfterWelcome = false
     @State private var pendingShortcut: ElsepinShortcut?
     @StateObject private var notificationNavigation = SessionNotificationNavigation.shared
@@ -22,7 +23,7 @@ struct ElsepinApp: App {
 
     /// The map opens after connection verification or an explicit choice to set up later.
     private var showMap: Bool {
-        setupComplete || setupDeferred
+        (setupComplete || setupDeferred) && acceptedSafety
     }
 
     var body: some Scene {
@@ -52,6 +53,7 @@ struct ElsepinApp: App {
                     DeveloperLogObserver.shared.snapshot(session: session)
                     ElsepinIconController.shared.refresh()
                     guard !reset.isResetting, !demo.switching else { return }
+                    session.refreshSessionSafety(pairing: pairing)
                     session.becameActive(pairing: pairing)
                     session.updateAutomaticRecovery(pairing: pairing, allowed: privacy.canOpenContent && showMap)
                     session.refreshRecentHistory()
@@ -112,7 +114,9 @@ struct ElsepinApp: App {
                 session.preferencesChanged()
                 if enabled, !reset.isResetting { session.enableNotifications() }
             }
-            .onChange(of: preferences.reminderMinutes) { _, _ in if !reset.isResetting { session.enableNotifications() } }
+            .onChange(of: preferences.reminderMinutes) { _, _ in
+                if !reset.isResetting && !session.notificationPermission { session.enableNotifications() }
+            }
             .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
                 session.updatePowerState()
             }
@@ -129,6 +133,7 @@ struct ElsepinApp: App {
                 SessionDiagnostics.shared.observe(session: session, pairing: pairing)
                 DeveloperLogObserver.shared.start(session: session)
                 privacy.sceneChanged(scenePhase)
+                session.refreshSessionSafety(pairing: pairing)
                 session.becameActive(pairing: pairing)
                 session.updateAutomaticRecovery(pairing: pairing, allowed: privacy.canOpenContent && showMap && scenePhase == .active && !reset.isResetting)
                 session.refreshRecentHistory()
@@ -143,6 +148,8 @@ struct ElsepinApp: App {
                 RootView(incomingShortcut: $pendingShortcut, incomingSessionDetails: $notificationNavigation.pendingSessionDetails,
                          opensMapAfterWelcome: $opensMapAfterWelcome)
                     .preferredColorScheme(preferences.colorScheme)
+            } else if setupComplete || setupDeferred {
+                SafetyNoticeView(onAccept: {})
             } else {
                 FirstRunView { opensMapAfterWelcome = true }
                     .environmentObject(useRestriction)
@@ -175,7 +182,10 @@ struct ElsepinApp: App {
         .loggedAlert(reset.noticeTitle, isPresented: Binding(get: { reset.notice != nil }, set: { if !$0 { reset.notice = nil } })) {
             Button("OK", role: .cancel) { reset.notice = nil }
         } message: { Text(reset.notice ?? "") }
-        .onChange(of: reset.revision.uuidString + demo.revision.uuidString) { _, _ in discardIncoming() }
+        .onChange(of: reset.revision.uuidString + demo.revision.uuidString) { _, _ in
+            discardIncoming()
+            session.refreshSessionSafety(pairing: pairing)
+        }
         .background(PrivacyWindowAnchor(controller: privacy).frame(width: 0, height: 0))
         .background(DeveloperTouchAnchor().frame(width: 0, height: 0))
         .privacySensitive()

@@ -13,8 +13,11 @@ final class SessionNotificationNavigation: ObservableObject {
 final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = SessionNotifications()
     static let reminderID = "locus.session.reminder"
+    private static let limitID = "locus.session.limit"
+    private static let reminderIDs = [reminderID, limitID] + (0..<10).map { "\(reminderID).\($0)" }
     static let connectionID = "locus.session.connection"
     @MainActor private var pairingCleanup: AnyCancellable?
+    @MainActor private var safetyScheduleID = UUID()
 
     @MainActor
     func install() {
@@ -41,24 +44,64 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
             identifier: Self.connectionID, content: content, trigger: nil))
     }
 
-    func scheduleReminder(minutes: Int, startedAt: Date) {
-        cancelReminder()
-        guard minutes > 0 else { return }
-        let remaining = startedAt.addingTimeInterval(Double(minutes * 60)).timeIntervalSinceNow
-        // Changing settings after the deadline shouldn't generate repeated alerts.
-        guard remaining > 1 else { return }
-        let content = UNMutableNotificationContent()
-        content.title = "Check your Elsepin session"
-        content.body = "Your session reminder is due. Open Elsepin to review its current status."
-        content.sound = .default
-        addLogged(UNNotificationRequest(
-            identifier: Self.reminderID, content: content,
-            trigger: UNTimeIntervalNotificationTrigger(timeInterval: remaining, repeats: false)))
+    /// No background timer or notification action performs a location write.
+    /// A finite session can have at most ten half-hour slots. Schedule only
+    /// those before the boundary so stale check-ins cannot outlive a limit.
+    @MainActor func scheduleSafety(_ schedule: SessionSafety) {
+        let id = UUID()
+        safetyScheduleID = id
+        if schedule.deadline == nil {
+            // Preserve the system's repeating interval on relaunch. Replacing
+            // the request every time the app opens can postpone it indefinitely.
+            UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+                let matches = pending.contains { request in
+                    guard request.identifier == Self.reminderID,
+                          let trigger = request.trigger as? UNTimeIntervalNotificationTrigger else { return false }
+                    return trigger.repeats && trigger.timeInterval == schedule.spacing &&
+                        request.content.userInfo["sessionStart"] as? Double == schedule.start.timeIntervalSince1970
+                }
+                Task { @MainActor in
+                    guard self.safetyScheduleID == id, !matches else { return }
+                    self.replaceSafetyNotifications(schedule)
+                }
+            }
+        } else {
+            replaceSafetyNotifications(schedule)
+        }
     }
 
-    func cancelReminder() {
+    @MainActor private func replaceSafetyNotifications(_ schedule: SessionSafety) {
+        cancelReminder()
+        let now = Date()
+        let content = UNMutableNotificationContent()
+        content.title = "Check your Elsepin session"
+        content.userInfo = ["sessionStart": schedule.start.timeIntervalSince1970]
+        content.body = "Open Elsepin to review your location session."
+        content.sound = .default
+        if let end = schedule.deadline {
+            guard end > now else { return }
+            for (index, date) in schedule.pendingCheckIns(at: now).enumerated() {
+                addLogged(UNNotificationRequest(identifier: "\(Self.reminderID).\(index)", content: content,
+                    trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSince(now)), repeats: false)))
+            }
+            let limit = UNMutableNotificationContent()
+            limit.title = "Session limit reached"
+            limit.body = "Open Elsepin to check that the location was cleared."
+            limit.sound = .default
+            addLogged(UNNotificationRequest(identifier: Self.limitID, content: limit,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: max(1, end.timeIntervalSince(now)), repeats: false)))
+        } else {
+            addLogged(UNNotificationRequest(identifier: Self.reminderID, content: content,
+                trigger: UNTimeIntervalNotificationTrigger(timeInterval: schedule.spacing, repeats: true)))
+        }
+    }
+
+    @MainActor func cancelReminder() {
+        safetyScheduleID = UUID()
         DeveloperLogStore.shared.record("reminder_cancel_requested")
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [Self.reminderID])
+        let center = UNUserNotificationCenter.current()
+        center.removePendingNotificationRequests(withIdentifiers: Self.reminderIDs)
+        center.removeDeliveredNotifications(withIdentifiers: Self.reminderIDs)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter,
@@ -89,7 +132,7 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
         DeveloperLogStore.shared.record("notification_response", ["id": response.notification.request.identifier,
             "action": response.actionIdentifier])
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           [Self.reminderID, Self.connectionID].contains(response.notification.request.identifier) {
+           (Self.reminderIDs + [Self.connectionID]).contains(response.notification.request.identifier) {
             Task { @MainActor in
                 SessionNotificationNavigation.shared.pendingSessionDetails = true
             }

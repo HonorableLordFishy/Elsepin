@@ -128,12 +128,13 @@ final class ElsepinFlowUITests: XCTestCase {
     private func launch(_ scenario: String, large: Bool = false, dark: Bool = false, fallback: Bool = false,
                         narrow: Bool = true, cellular: Bool? = nil, failClear: Bool = false,
                         traceSpeed: Bool = false, freshCellular: Bool = false, joystickViewport: Bool = false,
-                        guidedCapture: Bool = false, retainedLibraryItem: Bool = false,
+                        guidedCapture: Bool = false, welcomePairing: Bool = false, retainedLibraryItem: Bool = false,
                         resetWelcomeInstallationLock: Bool = false, seedLegacyWelcomeLock: Bool = false, routeBrowserFixture: Bool = false) {
         app = XCUIApplication()
         app.launchArguments = ["--elsepin-ui-test"]
         if routeBrowserFixture { app.launchArguments.append("--route-browser-fixture") }
         if guidedCapture { app.launchArguments.append("--guided-capture") }
+        if welcomePairing { app.launchArguments.append("--welcome-pairing-fixture") }
         if seedLegacyWelcomeLock { app.launchArguments.append("--seed-legacy-welcome-lock") }
         if resetWelcomeInstallationLock { app.launchArguments.append("--reset-welcome-installation-lock") }
         if narrow { app.launchArguments.append("--narrow") }
@@ -1943,6 +1944,139 @@ final class ElsepinFlowUITests: XCTestCase {
         capture(dark ? "native-tabs-dark-reduced-motion" : "native-tabs-light")
         diagnosticPhase("capture_complete")
     }
+    func testSessionSafetyWelcomeGallery() {
+        capturesFinalState = false
+        launch("first-launch", narrow: false, guidedCapture: true, welcomePairing: true,
+               resetWelcomeInstallationLock: true)
+        func snap(_ name: String) {
+            captureLayout(name, app.screenshot())
+        }
+        func readPolicy(_ page: String, first: String, last: String) {
+            app.buttons["welcome." + page].tap()
+            let title = app.staticTexts["welcome.legal." + page]
+            XCTAssertTrue(title.waitForExistence(timeout: 8))
+            snap(first)
+            let row = page == "privacy" ? "documentation" : "website"
+            let bottom = app.descendants(matching: .any)["welcome.legal." + page + "." + row].firstMatch
+            revealWelcomeElement(bottom)
+            if !title.isHittable { snap(last) }
+            app.buttons["welcome.legal.done"].tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+        }
+
+        assertWelcomePage("intro")
+        snap("W01-welcome")
+        readPolicy("privacy", first: "W02-privacy", last: "W03-privacy-links")
+        readPolicy("terms", first: "W04-terms", last: "W05-license-links")
+        app.buttons["welcome.begin"].tap()
+        let next = app.buttons["welcome.continue"]
+        assertWelcomePage("goal")
+        revealWelcomeElement(app.buttons["welcome.goal.testing"]).tap()
+        snap("W06-purpose")
+        continueWelcomeWhenEnabled(next)
+        assertWelcomePage("priority")
+        revealWelcomeElement(app.buttons["welcome.priority.ease"]).tap()
+        snap("W07-priorities")
+        next.tap()
+        assertWelcomePage("map")
+        XCTAssertFalse(next.isEnabled)
+        XCTAssertTrue(app.staticTexts["welcome.map.hint"].exists)
+        let advanced = app.buttons["welcome.map.advanced"]
+        let simple = app.buttons["welcome.map.simple"]
+        revealWelcomeElement(advanced).tap()
+        XCTAssertTrue(advanced.isSelected)
+        snap("W08-map-advanced")
+        revealWelcomeElement(simple).tap()
+        XCTAssertTrue(simple.isSelected)
+        XCTAssertFalse(advanced.isSelected)
+        snap("W09-map-simple")
+        next.tap()
+        assertWelcomePage("comparison")
+        snap("W10-comparison")
+        revealWelcomeElement(app.buttons["welcome.comparison.more"]).tap()
+        revealWelcomeElement(comparisonElement("feature.elsepin.gpx"))
+        snap("W11-comparison-features")
+        revealWelcomeElement(comparisonElement("vanish"))
+        snap("W12-comparison-vanish")
+        revealWelcomeElement(comparisonElement("feature.ghost.schedule"))
+        snap("W13-comparison-ghost")
+        app.buttons["welcome.open"].tap()
+
+        let ack = app.buttons["safety.acknowledge"]
+        let accept = app.buttons["safety.continue"]
+        XCTAssertTrue(ack.waitForExistence(timeout: 10))
+        XCTAssertFalse(ack.isSelected)
+        XCTAssertFalse(accept.isEnabled)
+        XCTAssertFalse(app.buttons["welcome.back"].exists)
+        XCTAssertFalse(app.buttons["Set up later"].exists)
+        snap("W14-safety-unchecked")
+        app.buttons["safety.terms"].tap()
+        let terms = app.staticTexts["welcome.legal.terms"]
+        XCTAssertTrue(terms.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Emergency location"].exists)
+        XCTAssertTrue(app.staticTexts["Limits of liability"].exists)
+        app.buttons["welcome.legal.done"].tap()
+        XCTAssertTrue(terms.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(accept.isEnabled)
+        ack.tap()
+        XCTAssertTrue(ack.isSelected)
+        XCTAssertTrue(accept.isEnabled)
+        snap("W15-safety-confirmed")
+        ack.tap()
+        XCTAssertFalse(accept.isEnabled)
+        ack.tap()
+        accept.tap()
+
+        let later = app.buttons["Set up later"]
+        XCTAssertTrue(later.waitForExistence(timeout: 10))
+        let pair = app.buttons["Pair iPhone"]
+        XCTAssertTrue(pair.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["setup.demo.label"].exists)
+        snap("W16-connection-checklist")
+        let options = app.scrollViews.firstMatch.buttons["Pairing options"]
+        revealWelcomeElement(options).tap()
+        revealWelcomeElement(app.buttons["Paste pairing file"])
+        snap("W17-pairing-options")
+        let importer = app.scrollViews.firstMatch.buttons["Import pairing file"].firstMatch
+        revealWelcomeElement(importer).tap()
+        let cancel = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"].buttons["Cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 25))
+        snap("W18-file-picker")
+        cancel.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 10))
+        revealWelcomeElement(options).tap()
+
+        pair.tap()
+        let demo = app.buttons["setup.demo.next"]
+        XCTAssertTrue(demo.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Cancel pairing"].exists)
+        snap("W19-simulated-waiting")
+        demo.tap()
+        snap("W20-simulated-preparation")
+        demo.tap()
+        let prompt = app.staticTexts["Enter this code in the second Settings prompt"]
+        revealWelcomeElement(prompt)
+        snap("W21-simulated-code")
+        demo.tap()
+        let check = app.buttons["Check connection"]
+        XCTAssertTrue(check.waitForExistence(timeout: 8))
+        snap("W22-simulated-pairing-saved")
+        check.tap()
+        XCTAssertTrue(demo.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Cancel check"].exists)
+        snap("W23-simulated-connection-check")
+        demo.tap()
+        let open = app.buttons["Open map"]
+        XCTAssertTrue(open.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.staticTexts["Connection verified"].exists)
+        snap("W24-simulated-setup-complete")
+        open.tap()
+        XCTAssertTrue(app.buttons["map.whereTo"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        XCTAssertFalse(ack.exists)
+        snap("W25-simple-map")
+    }
+
     func testNoAccountWelcomeOpensMapLibraryAndAppearance() {
         launch("first-launch", narrow: false, guidedCapture: true)
         assertWelcomePage("intro")
@@ -1997,6 +2131,10 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(advanced.isSelected)
         captureDarkCanvas("guided-04-priority")
         next.tap()
+        assertWelcomePage("map")
+        XCTAssertFalse(next.isEnabled)
+        revealWelcomeElement(app.buttons["welcome.map.advanced"]).tap()
+        next.tap()
 
         assertWelcomePage("comparison")
         XCTAssertTrue(app.staticTexts["welcome.comparison.result.advancedFeatures"].exists)
@@ -2020,9 +2158,15 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(revealWelcomeElement(schedule).label.localizedCaseInsensitiveContains("schedul"))
 
         app.buttons["welcome.back"].tap()
+        assertWelcomePage("map")
+        XCTAssertTrue(app.buttons["welcome.map.advanced"].isSelected)
+        app.buttons["welcome.back"].tap()
         assertWelcomePage("priority")
         XCTAssertTrue(advanced.isSelected)
         revealWelcomeElement(app.buttons["welcome.priority.price"]).tap()
+        next.tap()
+        assertWelcomePage("map")
+        XCTAssertTrue(app.buttons["welcome.map.advanced"].isSelected)
         next.tap()
         assertWelcomePage("comparison")
         XCTAssertTrue(app.staticTexts["welcome.comparison.result.pricing"].exists)
@@ -2237,17 +2381,16 @@ final class ElsepinFlowUITests: XCTestCase {
     private func assertWelcomePage(_ current: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(app.staticTexts["welcome." + current + ".title"].waitForExistence(timeout: 10),
                       "Expected onboarding page: " + current, file: file, line: line)
-        for other in ["intro", "goal", "priority", "comparison"] where other != current {
+        for other in ["intro", "goal", "priority", "map", "comparison"] where other != current {
             XCTAssertFalse(app.staticTexts["welcome." + other + ".title"].exists,
                            "Two onboarding pages are visible", file: file, line: line)
         }
-        XCTAssertFalse(app.buttons["welcome.explore"].exists, "First launch should require both questions.", file: file, line: line)
-        if current == "goal" || current == "priority" {
-            let isGoal = current == "goal"
-            let progress = app.descendants(matching: .any)["Question " + (isGoal ? "1" : "2") + " of 2"].firstMatch
+        XCTAssertFalse(app.buttons["welcome.explore"].exists, "First launch should require all three questions.", file: file, line: line)
+        if let step = ["goal", "priority", "map"].firstIndex(of: current) {
+            let progress = app.descendants(matching: .any)["Question \(step + 1) of 3"].firstMatch
             XCTAssertTrue(progress.exists, "The current question should expose quiz progress", file: file, line: line)
             let answers = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "welcome." + current + "."))
-            XCTAssertEqual(answers.count, isGoal ? 4 : 3, "A quiz slide should contain only its own answers", file: file, line: line)
+            XCTAssertEqual(answers.count, 4 - step, "A quiz slide should contain only its own answers", file: file, line: line)
         }
         if current != "comparison" {
             let pairing = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] %@", "pairing"))
@@ -4010,14 +4153,22 @@ final class ElsepinFlowUITests: XCTestCase {
         choose("welcome.goal." + goal)
         assertWelcomePage("priority")
         choose("welcome.priority." + priority)
+        assertWelcomePage("map")
+        choose("welcome.map.advanced")
         assertWelcomePage("comparison")
     }
 
     private func openMapFromComparison(resumeSetup: Bool = false) {
         let setup = app.buttons["welcome.open"]
-        XCTAssertEqual(setup.label, "Continue to setup")
+        XCTAssertEqual(setup.label, "Continue")
         XCTAssertTrue(setup.isHittable)
         setup.tap()
+        let accept = app.buttons["safety.continue"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 5))
+        XCTAssertFalse(accept.isEnabled)
+        app.buttons["safety.acknowledge"].tap()
+        XCTAssertTrue(accept.isEnabled)
+        accept.tap()
         let later = app.buttons["Set up later"]
         XCTAssertTrue(later.waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Connect your iPhone"].exists)

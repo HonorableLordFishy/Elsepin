@@ -4,6 +4,10 @@ import UniformTypeIdentifiers
 struct SettingsView: View {
     @Environment(\.interfaceScale) private var scale
     var isRoot = false
+    var guide: Binding<SpotlightStep?>? = nil
+    @EnvironmentObject private var safetySession: SpoofSession
+    private var currentStep: SpotlightStep? { guide?.wrappedValue }
+    private var focus: SettingsDestination? { currentStep?.destination }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var preferences: SessionPreferences
@@ -14,6 +18,26 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { scroll in
+                directory
+                    .safeAreaInset(edge: .bottom) { spotlight(directory: true) }
+                    .task(id: focus) {
+                        guard let focus else { return }
+                        // Wait for the tab or preceding destination to finish its transition.
+                        do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
+                        scroll.scrollTo(focus, anchor: .center)
+                    }
+            }
+            .navigationDestination(item: $selectedShortcut) { destination in
+                self.destination(for: destination)
+                    .safeAreaInset(edge: .bottom) {
+                        if destination == focus { spotlight(directory: false) }
+                    }
+            }
+        }
+    }
+
+    private var directory: some View {
             List {
                 if search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     if let release = updates.notice {
@@ -21,6 +45,12 @@ struct SettingsView: View {
                             .elsepinSettingsRows()
                     }
                     settingsIdentity
+                        .id(SettingsDestination.appearance)
+                    directorySection("Safety & guidance") {
+                        safetyLink
+                        setting(.safetyNotice)
+                        replayTutorial
+                    }
                     Section {
                         let layout = typeSize >= .xxxLarge
                             ? AnyLayout(VStackLayout(spacing: 8))
@@ -48,8 +78,16 @@ struct SettingsView: View {
                         setting(.backup)
                     }
                     directorySection("Device connections") {
-                        NavigationLink { ConnectionSettingsView() } label: { SettingsConnectionSummary() }
-                            .accessibilityIdentifier("settings.connection")
+                        Button { selectedShortcut = .connection } label: {
+                            HStack {
+                                SettingsConnectionSummary()
+                                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                            }.contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("settings.connection")
+                        .listRowBackground(highlight(.connection))
+                        .id(SettingsDestination.connection)
                         #if ELSEPIN_TUNNEL_SIGNING_CHECK
                         developmentVPNLink
                         #endif
@@ -83,19 +121,72 @@ struct SettingsView: View {
                             #if ELSEPIN_TUNNEL_SIGNING_CHECK
                             if vpnMatches { developmentVPNLink }
                             #endif
-                            ForEach(matches) { setting($0) }
+                            ForEach(matches) { item in
+                                if item == .tutorial { replayTutorial }
+                                else if item == .sessionSafety { safetyLink }
+                                else { setting(item) }
+                            }
                         }
                     }
                 }
             }
             .elsepinSettingsScreen().loggedNavigationTitle("Settings")
-            .navigationDestination(item: $selectedShortcut) { destination(for: $0) }
             .navigationBarTitleDisplayMode(isRoot ? .large : .inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Find a setting")
             .contentMargins(.top, 8, for: .scrollContent)
             .toolbar {
                 if !isRoot { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             }
+    }
+
+    @ViewBuilder private func highlight(_ item: SettingsDestination) -> some View {
+        if focus == item { ElsepinTheme.accent.opacity(0.22) }
+        else { ElsepinPalette.surface }
+    }
+
+    private var safetyLink: some View {
+        Button { selectedShortcut = .sessionSafety } label: {
+            HStack(spacing: 14) {
+                SettingsDirectoryIcon(symbol: SettingsDestination.sessionSafety.symbol)
+                Text("Session safety")
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier("settings.sessionSafety")
+            .listRowBackground(highlight(.sessionSafety))
+            .id(SettingsDestination.sessionSafety)
+    }
+
+    private var replayTutorial: some View {
+        Button {
+            search = ""
+            if let guide { guide.wrappedValue = .search }
+        } label: {
+            HStack(spacing: 14) {
+                SettingsDirectoryIcon(symbol: SettingsDestination.tutorial.symbol)
+                Text("Replay tutorial")
+            }.frame(minHeight: 44).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(guide == nil || safetySession.hasSession)
+        .accessibilityHint(safetySession.hasSession ? "Stop your session before playing the map tutorial." : "Open the map tour")
+        .accessibilityIdentifier("settings.replayTour")
+    }
+
+    @ViewBuilder private func spotlight(directory: Bool) -> some View {
+        if let step = currentStep, let item = step.destination {
+            SettingsSpotlight(step: step, directory: directory, skip: {
+                selectedShortcut = nil
+                guide?.wrappedValue = nil
+            }, advance: {
+                if directory {
+                    search = ""
+                    selectedShortcut = item
+                } else {
+                    selectedShortcut = nil
+                    guide?.wrappedValue = SpotlightStep(rawValue: step.rawValue + 1)
+                }
+            })
         }
     }
 
@@ -154,6 +245,7 @@ struct SettingsView: View {
             .accessibilityLabel("Appearance")
             .accessibilityValue("\(preferences.visualStyle.title) theme, \(preferences.iconSelection.title) icon")
             .accessibilityIdentifier("settings.appearance")
+            .listRowBackground(highlight(.appearance))
             .listRowInsets(EdgeInsets())
         }.elsepinSettingsRows()
     }
@@ -231,6 +323,9 @@ struct SettingsView: View {
 
     @ViewBuilder private func destination(for item: SettingsDestination) -> some View {
         switch item {
+        case .sessionSafety: SessionSafetyView()
+        case .safetyNotice: SafetyNoticeView()
+        case .tutorial: replayTutorial
         case .minimizeMap: MapInterfaceSettingsView()
         case .updates:
             List { AppUpdateStatusSection() }.elsepinSettingsScreen().loggedNavigationTitle("Software updates").navigationBarTitleDisplayMode(.inline)

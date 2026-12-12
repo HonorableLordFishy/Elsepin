@@ -227,6 +227,11 @@ enum ValidationFixture {
             defaults.removePersistentDomain(forName: domain)
         }
         if let savedMapInterface { defaults.set(savedMapInterface, forKey: MapInterfacePreferences.defaultsKey) }
+        if ProcessInfo.processInfo.arguments.contains("--tour-simple") {
+            var layout = MapInterfacePreferences()
+            layout.mode = .simple
+            defaults.set(try? JSONEncoder().encode(layout), forKey: MapInterfacePreferences.defaultsKey)
+        }
         if scenario.hasPrefix("home-solid") { defaults.set(false, forKey: "locus.glassPanel") }
         if joystickViewport { defaults.set([TravelMode.drive.rawValue: 90.0], forKey: UsualSpeedRules.preferenceKey) }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

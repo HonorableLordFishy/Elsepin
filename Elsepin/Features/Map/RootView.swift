@@ -16,6 +16,7 @@ struct RootView: View {
     @StateObject private var tripLibrary: TripLibrary
     private enum RootTab: String { case map, library, settings }
     @SceneStorage("shift.selectedTab") private var selectedTab = RootTab.map
+    @State private var tour: SpotlightStep?
     @State private var drawAfterPlanner = false
     @State private var notice: String?
     @State private var noticeID = UUID()
@@ -35,6 +36,14 @@ struct RootView: View {
 
     var body: some View {
         presentedTabs
+        .modifier(SessionSafetyPresenter(canPresent: !planner.isPresented && !showSessionDetails && !gpxImport.isPresented))
+        .onChange(of: tour) { _, step in
+            selectedTab = step?.destination == nil ? .map : .settings
+        }
+        .onChange(of: selectedTab) { _, tab in
+            if tour?.destination != nil && tab != .settings { tour = nil }
+        }
+        .onChange(of: session.hasSession) { _, active in if active { tour = nil } }
         .onReceive(NotificationCenter.default.publisher(for: .elsepinImportGPX), perform: importGPX)
         .sheet(isPresented: $gpxImport.isPresented, onDismiss: {
             gpxImport.cancel()
@@ -80,6 +89,14 @@ struct RootView: View {
 
     private var presentedTabs: some View {
         navigationTabs
+        .allowsHitTesting(tour == nil || tour?.destination != nil)
+        .accessibilityHidden(tour != nil && tour?.destination == nil)
+        .overlayPreferenceValue(TourSearchBounds.self) { search in
+            if let step = tour, step.destination == nil {
+                MapSpotlight(step: step, search: search, skip: { tour = nil },
+                             advance: { tour = SpotlightStep(rawValue: step.rawValue + 1) })
+            }
+        }
         .fullScreenCover(isPresented: $planner.isPresented, onDismiss: {
             if session.journey == nil && !drawAfterPlanner { planner.rememberDraft(in: session) }
             planner.discardDraft()
@@ -95,7 +112,13 @@ struct RootView: View {
             if opensMapAfterWelcome {
                 selectedTab = .map
                 opensMapAfterWelcome = false
+                if SpotlightStep.offerAfterWelcome && !session.hasSession { tour = .search }
             }
+            #if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+            if ProcessInfo.processInfo.arguments.contains("--start-spotlight") && tour == nil {
+                tour = .search
+            }
+            #endif
             DeveloperLogStore.shared.record("screen_opened", ["screen": "Map"])
             publishWidgets()
             openShortcutIfAllowed()
@@ -178,7 +201,7 @@ struct RootView: View {
                     .modifier(ElsepinTabBarSurface())
             }
             Tab("Settings", systemImage: "gearshape.fill", value: RootTab.settings) {
-                SettingsView(isRoot: true)
+                SettingsView(isRoot: true, guide: $tour)
                     .modifier(ElsepinTabBarSurface())
             }
         }

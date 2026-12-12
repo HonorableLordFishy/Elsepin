@@ -143,17 +143,21 @@ struct WelcomeUseLockedView: View {
 }
 
 private enum WelcomeSlide {
-    case intro, goal, priority, comparison
+    case intro, goal, priority, map, comparison
 }
 
 struct FirstRunView: View {
     let onOpenMap: () -> Void
+    @AppStorage(SafetyNoticeView.acceptedKey) private var acceptedSafety = false
     @AppStorage(SetupGate.inProgressKey) private var setupInProgress = false
     @EnvironmentObject private var pairing: PairingStore
     @EnvironmentObject private var preferences: SessionPreferences
 
     var body: some View {
-        if setupInProgress {
+        if setupInProgress && !acceptedSafety {
+            // Users upgrading halfway through connection setup have not yet seen the notice.
+            SafetyNoticeView(onAccept: {})
+        } else if setupInProgress {
             SetupFlowView(initialStep: SetupGate.initialStep(hasPairingFile: pairing.hasPairingFile), onFinished: {
                 onOpenMap()
                 SetupGate.markComplete()
@@ -171,6 +175,9 @@ struct FirstRunView: View {
 private struct WelcomeQuizView: View {
     let onFinish: () -> Void
     @State private var slide = WelcomeSlide.intro
+    @State private var mapChoice: MapViewMode?
+    @State private var showingSafety = false
+    @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.scenePhase) private var scenePhase
     @State private var goalWait = 0
     @State private var goal: WelcomeGoal?
@@ -190,6 +197,18 @@ private struct WelcomeQuizView: View {
     private var canvas: Color { ElsepinPalette.color(.canvas, style: style) }
 
     var body: some View {
+        if showingSafety, let mapChoice {
+            SafetyNoticeView {
+                // Preserve saved layouts, Minimize UI and display preferences.
+                preferences.mapInterface.mode = mapChoice
+                onFinish()
+            }
+        } else {
+            quiz
+        }
+    }
+
+    private var quiz: some View {
         VStack(spacing: 0) {
             if !isIntro { navigation }
             GeometryReader { proxy in
@@ -250,17 +269,17 @@ private struct WelcomeQuizView: View {
 
     private var navigation: some View {
         ZStack {
-            if slide == .goal || slide == .priority {
-                let number = slide == .goal ? 1 : 2
+            if slide == .goal || slide == .priority || slide == .map {
+                let number = slide == .goal ? 1 : (slide == .priority ? 2 : 3)
                 HStack(spacing: 5) {
-                    ForEach(1...2, id: \.self) { step in
+                    ForEach(1...3, id: \.self) { step in
                         Capsule()
                             .fill(step <= number ? accent : ink.opacity(0.16))
                             .frame(width: 24, height: 4)
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Question \(number) of 2")
+                .accessibilityLabel("Question \(number) of 3")
             }
             HStack {
                 if !isIntro {
@@ -322,6 +341,26 @@ private struct WelcomeQuizView: View {
                 answer("Advanced features", symbol: "slider.horizontal.3", selected: preference == .advancedFeatures,
                        id: "welcome.priority.advanced") { preference = .advancedFeatures }
             }
+        case .map:
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Which map view would you like?")
+                    .font(.system(size: headingSize, weight: .bold))
+                    .tracking(-0.9)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("welcome.map.title")
+                    .accessibilityFocused($titleFocus)
+                    .padding(.bottom, 6)
+                ForEach(MapViewMode.allCases) { mode in
+                    mapOption(mode)
+                }
+                Text("Switch anytime in Settings → Appearance → Map view.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("welcome.map.hint")
+            }
+            .padding(.vertical, 18)
         case .comparison:
             WelcomeComparisonView(priority: preference ?? .pricing)
                 .padding(.top, 10).padding(.bottom, 22)
@@ -377,10 +416,46 @@ private struct WelcomeQuizView: View {
         .accessibilityIdentifier(id)
     }
 
+    private func mapOption(_ mode: MapViewMode) -> some View {
+        let selected = mapChoice == mode
+        let detail = mode == .simple ? "Search, drop pins, teleport and follow routes."
+            : "Add route drawing, a joystick and custom map controls."
+        return Button { mapChoice = mode } label: {
+            HStack(spacing: 12) {
+                WelcomeMapPreview(mode: mode)
+                    .frame(width: 78, height: 104)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(mode.title).font(.headline)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(selected ? accent : ink.opacity(0.42))
+                    .accessibilityHidden(true)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity)
+            .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 20))
+            .overlay {
+                if selected { RoundedRectangle(cornerRadius: 20).strokeBorder(accent, lineWidth: 2) }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ElsepinActionStyle(kind: .row))
+        .accessibilityLabel(mode.title)
+        .accessibilityValue(detail)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("welcome.map." + mode.rawValue)
+    }
+
     private var footer: some View {
         VStack(spacing: 4) {
             primaryAction
-                .disabled((slide == .goal && (goal == nil || goalWait > 0)) || (slide == .priority && preference == nil))
+                .disabled((slide == .goal && (goal == nil || goalWait > 0)) || (slide == .priority && preference == nil)
+                          || (slide == .map && mapChoice == nil))
                 .accessibilityIdentifier(actionID)
             if isIntro { legalLinks }
         }
@@ -393,7 +468,7 @@ private struct WelcomeQuizView: View {
 
     @ViewBuilder private var primaryAction: some View {
         let button = Button(action: advance) {
-            Text(slide == .goal && goalWait > 0 ? String(goalWait) : actionTitle).font(.headline).monospacedDigit()
+            Text(slide == .goal && goalWait > 0 ? String(goalWait) : "Continue").font(.headline).monospacedDigit()
                 .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, minHeight: 54)
                 .contentShape(Capsule())
@@ -433,12 +508,10 @@ private struct WelcomeQuizView: View {
         .accessibilityIdentifier("welcome." + document.rawValue)
     }
 
-    private var actionTitle: String { slide == .comparison ? "Continue to setup" : "Continue" }
-
     private var actionID: String {
         switch slide {
         case .intro: "welcome.begin"
-        case .goal, .priority: "welcome.continue"
+        case .goal, .priority, .map: "welcome.continue"
         case .comparison: "welcome.open"
         }
     }
@@ -450,9 +523,10 @@ private struct WelcomeQuizView: View {
             guard let goal, goalWait == 0, scenePhase == .active else { return }
             if goal == .cheating { useRestriction.lock() }
             else { go(to: .priority) }
-        case .priority: if preference != nil { go(to: .comparison) }
+        case .priority: if preference != nil { go(to: .map) }
+        case .map: if mapChoice != nil { go(to: .comparison) }
         case .comparison:
-            if goal != nil, preference != nil { onFinish() }
+            if goal != nil, preference != nil, mapChoice != nil { showingSafety = true }
         }
     }
 
@@ -461,7 +535,8 @@ private struct WelcomeQuizView: View {
         case .intro: break
         case .goal: go(to: .intro)
         case .priority: go(to: .goal)
-        case .comparison: go(to: .priority)
+        case .map: go(to: .priority)
+        case .comparison: go(to: .map)
         }
     }
 
@@ -535,6 +610,9 @@ private struct WelcomeLegalView: View {
 
     private var terms: some View {
         VStack(alignment: .leading, spacing: 18) {
+            policyTopic("Lawful use", text: "Use Elsepin only on devices you own or have permission to manage. Follow applicable laws and respect other people’s privacy. Do not use simulated locations to mislead emergency responders.")
+            policyTopic("Emergency location", text: "Other apps may show your simulated location. Elsepin can’t verify which location emergency services receive. In an emergency, call your local emergency number immediately. In the U.S., call 911. Give your actual address or a nearby landmark if you can. Don’t wait to turn Elsepin off.")
+            policyTopic("Limits of liability", text: "You use location simulation at your own risk. Elsepin can’t guarantee your safety or the accuracy, delivery or timing of emergency location information. To the extent permitted by law, Elsepin’s developers are not liable for indirect or consequential losses caused by reliance on simulated or inaccurate emergency location data. These terms do not limit any rights or liability that the law does not allow us to exclude.")
             policyTopic("Software licenses and notices", text: "The published notices describe the license terms for Elsepin, Shift, Locus and the components bundled with the app.")
             legalRows {
                 NavigationLink { ElsepinAcknowledgmentsView() } label: {
@@ -586,5 +664,200 @@ private struct WelcomeLegalView: View {
             Text(text).foregroundStyle(.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Symbolic previews use no map requests, location data or live session.
+private struct WelcomeMapPreview: View {
+    let mode: MapViewMode
+    private let chrome = Color(red: 0.12, green: 0.11, blue: 0.18)
+
+    var body: some View {
+        ZStack {
+            Color(red: 0.15, green: 0.20, blue: 0.29)
+            RoundedRectangle(cornerRadius: 14)
+                .fill(Color(red: 0.06, green: 0.35, blue: 0.30))
+                .frame(width: 58, height: 88)
+                .rotationEffect(.degrees(26)).offset(x: 25, y: 16)
+            Canvas { context, size in
+                var streets = Path()
+                for i in -3...6 {
+                    let n = CGFloat(i) * 17
+                    streets.move(to: CGPoint(x: n, y: 0))
+                    streets.addLine(to: CGPoint(x: n - 45, y: size.height))
+                    streets.move(to: CGPoint(x: 0, y: n))
+                    streets.addLine(to: CGPoint(x: size.width, y: n + 34))
+                }
+                context.stroke(streets, with: .color(.white.opacity(0.17)), lineWidth: 1.5)
+            }
+            Image(systemName: "mappin.circle.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(chrome, Color(red: 0.82, green: 0.72, blue: 1))
+            VStack(spacing: 3) {
+                HStack {
+                    Image(systemName: "magnifyingglass")
+                    Spacer()
+                }
+                .padding(4).background(chrome, in: Capsule())
+                HStack {
+                    if mode == .advanced {
+                        HStack(spacing: 3) {
+                            Image(systemName: "square.3.layers.3d")
+                            Image(systemName: "pencil.tip")
+                        }
+                        .padding(3).background(chrome, in: Capsule())
+                    }
+                    Spacer()
+                    Image(systemName: "location.fill").padding(3).background(chrome, in: Circle())
+                }
+                Spacer()
+                if mode == .advanced {
+                    HStack {
+                        Image(systemName: "gamecontroller")
+                        Spacer()
+                        Image(systemName: "speedometer")
+                    }
+                    .padding(4).background(chrome, in: Capsule())
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: "map.fill")
+                    Image(systemName: "books.vertical.fill")
+                    Image(systemName: "gearshape.fill")
+                }
+                .padding(3).background(chrome, in: Capsule())
+            }
+            .font(.system(size: 7, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(5)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+/// With a completion handler this is a mandatory gate. Settings presents the
+/// same notice without a handler so rereading never changes consent.
+struct SafetyNoticeView: View {
+    static let acceptedKey = "locus.safetyNotice.v1"
+    private let onAccept: (() -> Void)?
+    @Environment(\.elsepinVisualStyle) private var style
+    @State private var acknowledged = false
+    @State private var showingTerms = false
+    @AccessibilityFocusState private var titleFocus: Bool
+
+    init(onAccept: (() -> Void)? = nil) {
+        self.onAccept = onAccept
+    }
+
+    private var accent: Color { ElsepinPalette.color(.accent, style: style) }
+    private var ink: Color { ElsepinPalette.color(.text, style: style) }
+    private var surface: Color { ElsepinPalette.color(.surface, style: style) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if onAccept != nil {
+                    HStack(spacing: 8) {
+                        Spacer()
+                        ElsepinAppIconPreview(selection: ElsepinIconSelection(), size: 24)
+                        Text("Elsepin").font(.headline)
+                    }.accessibilityHidden(true)
+                }
+                Image(systemName: "checkmark.shield")
+                    .font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(accent)
+                    .frame(width: 50, height: 50)
+                    .background(accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 15))
+                    .accessibilityHidden(true)
+                Text("Put safety first")
+                    .font(.largeTitle.bold())
+                    .tracking(-0.8)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("safety.title")
+                    .accessibilityFocused($titleFocus)
+                Text("Other apps may show your simulated location. Elsepin can’t verify which location 911 would receive.")
+                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("In an emergency", systemImage: "staroflife.fill")
+                        .font(.headline)
+                        .tint(accent)
+                    Text("Call 911 immediately in the U.S., or your local emergency number elsewhere. Give your actual address or a nearby landmark if you can. Don’t wait to turn Elsepin off.")
+                        .font(.subheadline)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(18)
+                .background(surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .accessibilityIdentifier("safety.emergency")
+                Text("Use Elsepin at your own risk. We can’t guarantee your safety or the accuracy of emergency location data.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if onAccept == nil { termsButton }
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 18)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background { ElsepinCanvas() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let onAccept {
+                VStack(alignment: .leading, spacing: 6) {
+                    termsButton
+                    Button { acknowledged.toggle() } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            Image(systemName: acknowledged ? "checkmark.square.fill" : "square")
+                                .font(.title3)
+                                .foregroundStyle(acknowledged ? accent : ink.opacity(0.6))
+                                .accessibilityHidden(true)
+                            Text("I understand the risks and agree to the terms.")
+                                .font(.subheadline.weight(.medium))
+                                .multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityValue(acknowledged ? "Checked" : "Unchecked")
+                    .accessibilityAddTraits(acknowledged ? .isSelected : [])
+                    .accessibilityIdentifier("safety.acknowledge")
+                    Button {
+                        guard acknowledged else { return }
+                        UserDefaults.standard.set(true, forKey: Self.acceptedKey)
+                        onAccept()
+                    } label: {
+                        Text("Continue").font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+                    }
+                    .buttonStyle(ElsepinActionStyle(immediatePress: true, cornerRadius: 28))
+                    .disabled(!acknowledged)
+                    .accessibilityIdentifier("safety.continue")
+                    .padding(.top, 8)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 10)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+                .background(ElsepinPalette.color(.canvas, style: style))
+            }
+        }
+        .foregroundStyle(ink)
+        .tint(accent)
+        .interactiveDismissDisabled(onAccept != nil)
+        .navigationBarBackButtonHidden(onAccept != nil)
+        .sheet(isPresented: $showingTerms) { WelcomeLegalView(document: .terms) }
+        .onAppear { titleFocus = true }
+    }
+
+    private var termsButton: some View {
+        Button { showingTerms = true } label: {
+            HStack(spacing: 6) {
+                Text("Terms of Service").font(.subheadline.weight(.semibold))
+                Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
+            }
+            .frame(minHeight: 44)
+            .foregroundStyle(accent)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("safety.terms")
     }
 }

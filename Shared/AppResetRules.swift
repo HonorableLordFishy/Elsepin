@@ -64,7 +64,7 @@ enum AppResetRules {
     // Settings reset never removes saved data, pairing or update-network throttles.
     static let settingKeys: Set<String> = Set([
         "liveActivities", "hideLocation", "hideIslandLocation", "lockScreenProgress", "islandProgress", "islandTimer",
-        "showFindMyStatus", "showLife360Status", "glassPanel", "connectionAlerts", "reminderMinutes", "appearance",
+        "showFindMyStatus", "showLife360Status", "glassPanel", "connectionAlerts", "reminderMinutes", "autoStopMinutes", "sessionSafety", "appearance",
         "showSavedPinsOnMap", "showNamedAreasOnMap", "mapPinSize", "mapPinVisibilityMiles", "mapStyle",
         "mapInterface", "showVPNShortcut",
         "appLockEnabled", "hideInAppSwitcher", "saveRecentLocations", "recentHistoryRetention", "panelShortcuts",

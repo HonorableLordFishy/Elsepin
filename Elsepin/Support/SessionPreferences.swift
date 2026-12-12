@@ -65,7 +65,20 @@ final class SessionPreferences: ObservableObject {
             defaults.set(bounded, forKey: "shift.connectionCheckSeconds")
         }
     }
-    @Published var reminderMinutes: Int { didSet { save(reminderMinutes, "reminderMinutes") } }
+    @Published var reminderMinutes: Int {
+        didSet {
+            let minutes = SessionSafety.checkInMinutes(reminderMinutes)
+            if minutes != reminderMinutes { reminderMinutes = minutes }
+            save(minutes, "reminderMinutes")
+        }
+    }
+    @Published var autoStopMinutes: Int {
+        didSet {
+            let minutes = SessionSafety.limitMinutes(autoStopMinutes)
+            if minutes != autoStopMinutes { autoStopMinutes = minutes }
+            save(minutes, "autoStopMinutes")
+        }
+    }
     @Published var appearance: String { didSet { save(appearance, "appearance") } }
     @Published var appLockEnabled: Bool { didSet { save(appLockEnabled, "appLockEnabled") } }
     @Published var hideInAppSwitcher: Bool { didSet { save(hideInAppSwitcher, "hideInAppSwitcher") } }
@@ -127,7 +140,7 @@ final class SessionPreferences: ObservableObject {
         defaults.register(defaults: [
             "locus.liveActivities": true, "locus.hideLocation": false,
             "locus.hideIslandLocation": false,
-            "locus.connectionAlerts": true, "locus.reminderMinutes": 0,
+            "locus.connectionAlerts": true, "locus.reminderMinutes": 60, "locus.autoStopMinutes": 0,
             "locus.appearance": "theme", "locus.lockScreenProgress": true,
             "locus.islandProgress": true, "locus.islandTimer": true,
             "locus.showFindMyStatus": true, "locus.showLife360Status": true,
@@ -152,7 +165,8 @@ final class SessionPreferences: ObservableObject {
         movingLocationSymbol = MapLocationSymbol.stored(.moving, in: defaults)
         mapPinSize = MapPinSize.bounded((defaults.object(forKey: "locus.mapPinSize") as? Double) ?? MapPinSize.defaultValue)
         connectionAlerts = defaults.bool(forKey: "locus.connectionAlerts")
-        reminderMinutes = defaults.integer(forKey: "locus.reminderMinutes")
+        reminderMinutes = SessionSafety.checkInMinutes(defaults.integer(forKey: "locus.reminderMinutes"))
+        autoStopMinutes = SessionSafety.limitMinutes(defaults.integer(forKey: "locus.autoStopMinutes"))
         // Legacy color preferences remain readable in backups; themes now own color mode.
         appearance = "theme"
         appLockEnabled = device.bool(forKey: "locus.appLockEnabled")
@@ -184,6 +198,7 @@ final class SessionPreferences: ObservableObject {
         mapInterface = fresh.mapInterface
         showVPNShortcut = fresh.showVPNShortcut
         connectionCheckSeconds = fresh.connectionCheckSeconds; reminderMinutes = fresh.reminderMinutes
+        autoStopMinutes = fresh.autoStopMinutes
         appearance = fresh.appearance; appLockEnabled = fresh.appLockEnabled
         hideInAppSwitcher = fresh.hideInAppSwitcher; saveRecentLocations = fresh.saveRecentLocations
         recentHistoryRetention = fresh.recentHistoryRetention; panelShortcuts = fresh.panelShortcuts

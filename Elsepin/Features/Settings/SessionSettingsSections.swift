@@ -40,13 +40,7 @@ struct SessionSettingsSections: View {
         if category == .warnings {
             Section {
                 Toggle("Connection warnings", isOn: $preferences.connectionAlerts)
-                Picker("Session reminder", selection: $preferences.reminderMinutes) {
-                    Text("Off").tag(0)
-                    Text("15 minutes").tag(15)
-                    Text("30 minutes").tag(30)
-                    Text("1 hour").tag(60)
-                    Text("2 hours").tag(120)
-                }
+                NavigationLink("Session safety") { SessionSafetyView() }
                 if !session.notificationPermission {
                     Button("Enable notifications") { session.enableNotifications() }
                     Button("Open iPhone notification settings") {
@@ -54,7 +48,7 @@ struct SessionSettingsSections: View {
                     }
                 }
             } footer: {
-                Text("Warnings depend on iOS background and notification settings. Session reminders leave the session running.")
+                Text("Manage recurring check-ins and Auto-stop in Session safety. Notification delivery depends on iOS settings.")
             }.elsepinSettingsRows()
         }
         if category == .connection && showsConnectionStatus {

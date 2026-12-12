@@ -4,6 +4,13 @@
 import Foundation
 import UniformTypeIdentifiers
 
+extension ValidationFixture {
+    /// Explicitly opt in only for the synthetic onboarding walkthrough.
+    static var welcomePairing: Bool {
+        enabled && firstLaunch && ProcessInfo.processInfo.arguments.contains("--welcome-pairing-fixture")
+    }
+}
+
 /// No sockets, pairing records, location injection, or remote account access.
 /// Only the separate validation app links this adapter; normal builds fail
 /// closed without an idevice implementation rather than inventing success.
@@ -11,6 +18,9 @@ enum LocationEngine {
     private static let lock = NSLock()
     private static var acceptedWrites = 0
     private static var reconnectFailureSent = false
+    @MainActor private static let welcomeCheck = RouteWakeSignal()
+    @MainActor static func finishWelcomeCheck() { welcomeCheck.signal() }
+
     @MainActor private static let routeCameraWrite = RouteWakeSignal()
     @MainActor private static let routeSeekWrite = RouteWakeSignal()
     struct PlaybackWrite: Encodable {
@@ -82,6 +92,10 @@ enum LocationEngine {
     static var setupCheckIsRunning: Bool { false }
     static func checkConnection(pairingPath: String, deviceIP: String,
                                 cancellation: SetupConnectionCancellation) async -> SetupIssue? {
+        if ValidationFixture.welcomePairing {
+            await welcomeCheck.wait(after: 0, timeout: 12)
+            return await welcomeCheck.revision > 0 ? nil : .serviceUnavailable
+        }
         if ValidationFixture.directWiFiTest {
             // This validation-only adapter uses reserved fixture addresses and opens no sockets.
             guard deviceIP == "192.0.2.40" else { return .tunnelUnavailable }
@@ -155,6 +169,11 @@ enum LocationEngine {
     var pairingURL: URL { URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(Self.fileName) }
     var pairingPath: String { pairingURL.path }
     func refresh() {}
+    fileprivate func finishFixturePairing() {
+        guard ValidationFixture.welcomePairing else { return }
+        hasPairingFile = true
+        revision = UUID()
+    }
     func importPairing(from url: URL) throws { throw PairingImportError.invalidContents }
     func importPairingFromClipboard() throws { throw PairingImportError.invalidContents }
     func removePairing() throws { hasPairingFile = false; revision = UUID() }
@@ -172,9 +191,25 @@ enum PairingImportError: LocalizedError {
     @Published private(set) var phase: Phase = .idle
     @Published private(set) var pin: String?
     @Published private(set) var debugPort: UInt16?
-    var isBusy: Bool { false }
+    var isBusy: Bool {
+        switch phase {
+        case .advertising, .deviceConnected, .awaitingPIN: return true
+        default: return false
+        }
+    }
     func start(pairingStore: PairingStore, preferences: SessionPreferences) {
-        phase = .failed("Real pairing requires a physical iPhone.")
+        phase = ValidationFixture.welcomePairing ? .advertising : .failed("Real pairing requires a physical iPhone.")
+    }
+    func advanceFixture(pairingStore: PairingStore) {
+        guard ValidationFixture.welcomePairing else { return }
+        switch phase {
+        case .advertising: phase = .deviceConnected
+        case .deviceConnected: phase = .awaitingPIN("DEMO")
+        case .awaitingPIN:
+            pairingStore.finishFixturePairing()
+            phase = .succeeded
+        default: break
+        }
     }
     func acknowledgeFailure() { phase = .idle }
     func resetToIdle() { phase = .idle }

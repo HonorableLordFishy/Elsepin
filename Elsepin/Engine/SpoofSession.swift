@@ -166,6 +166,17 @@ final class SpoofSession: ObservableObject {
         }
     }
     @Published private(set) var startedAt: Date?
+    @Published private(set) var autoStopDeadline: Date?
+    @Published private(set) var nextCheckIn: Date?
+    @Published private(set) var checkInDue = false
+    private var safety: SessionSafety?
+    private var safetyWake: Task<Void, Never>?
+    private var safetyGeneration = UUID()
+    @Published var autoStopTriggered = false
+    private var automaticStop = false
+#if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+    private var injectedSafetyBoundary = false
+#endif
     @Published private(set) var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @Published private(set) var notificationPermission = false
     // Legacy storage key is retained; nil favorite flags mean an older favorite.
@@ -303,7 +314,12 @@ final class SpoofSession: ObservableObject {
         SessionNotifications.shared.install()
         RemoteFindMyController.shared.attach(self)
         CompanionClient.shared.attach(self)
-        SessionNotifications.shared.cancelReminder()
+        if requiresClear {
+            safety = SessionSafety.restore(from: AppDataWorkspace.defaults)
+            startedAt = safety?.start
+        } else {
+            cancelSafety()
+        }
         activity.sync(id: sessionID, snapshot: nil)
         refreshSavedPlaceRecoveryCounts()
     }
@@ -386,7 +402,7 @@ final class SpoofSession: ObservableObject {
         stopRecoveryMonitor()
         recovery.resumePolicy.setAllowed(false)
         restoreTripDisplay(saved, plan: plan)
-        beginSession()
+        guard beginSession(pairing: pairing) else { return false }
         recoveringRoute = true
         reopenedWithoutConnection = false
         recoveryAvailable = false
@@ -422,7 +438,8 @@ final class SpoofSession: ObservableObject {
                 showFindMyStatus: preferences.showFindMyStatus, showLife360Status: preferences.showLife360Status,
                 showSavedPinsOnMap: preferences.showSavedPinsOnMap, showNamedAreasOnMap: preferences.showNamedAreasOnMap,
                 mapPinSize: preferences.mapPinSize,
-                mapInterface: preferences.mapInterface, showVPNShortcut: preferences.showVPNShortcut), speedUnit: preferences.speedUnit,
+                mapInterface: preferences.mapInterface, showVPNShortcut: preferences.showVPNShortcut,
+                autoStopMinutes: preferences.autoStopMinutes), speedUnit: preferences.speedUnit,
             visualStyle: preferences.visualStyle, material: preferences.material,
             font: AppearanceFixed.font, textSize: AppearanceFixed.textSize,
             turnJumpLeadSeconds: preferences.turnJumpLeadSeconds)
@@ -466,7 +483,8 @@ final class SpoofSession: ObservableObject {
                 if let layout = display.mapInterface { preferences.mapInterface = layout }
                 if let show = display.showVPNShortcut { preferences.showVPNShortcut = show }
                 preferences.connectionAlerts = display.connectionAlerts
-                preferences.reminderMinutes = display.reminderMinutes
+                preferences.reminderMinutes = SessionSafety.checkInMinutes(display.reminderMinutes)
+                if let limit = display.autoStopMinutes { preferences.autoStopMinutes = limit }
                 if let seconds = display.connectionCheckSeconds { preferences.connectionCheckSeconds = seconds }
                 preferences.saveRecentLocations = display.saveRecentLocations
                 preferences.recentHistoryRetention = display.recentHistoryRetention
@@ -717,7 +735,7 @@ final class SpoofSession: ObservableObject {
         pin = coordinate
         pinIsPreview = false
         previewSpotName = nil
-        beginSession(boundOpening: fresh)
+        guard beginSession(pairing: pairing, boundOpening: fresh) else { return false }
         let ticket = epoch
         Task {
             // One explicit command may wait behind a keep-alive. Advancing the
@@ -746,7 +764,7 @@ final class SpoofSession: ObservableObject {
             // connection failure. A retry never resumes travel by itself.
             cancelRoute(clearJourney: false)
             stopJoystick()
-            beginSession()
+            guard beginSession(pairing: pairing) else { return }
             routeActive = true
             routePaused = true
             journey?.state = .paused
@@ -767,13 +785,14 @@ final class SpoofSession: ObservableObject {
     func stop(pairing: PairingStore) {
         DeveloperLogStore.shared.record("stop_tapped", ["phase": effectivePhase.rawValue, "reopened": String(reopenedWithoutConnection)])
         guard hasSession, !stopInFlight else { return }
+        if automaticStop { beginBackground() }
         let token = SessionLifetime.shared.requestStop()
         epoch += 1
         openingDeadline?.cancel()
         openingDeadline = nil
         sessionRequested = false
         requiresClear = false
-        stopResult = "Stopped"
+        stopResult = automaticStop ? "Session limit reached. Checking location…" : "Stopped"
         clearUnconfirmed = true
         lastError = nil
         reopenedWithoutConnection = false
@@ -786,12 +805,12 @@ final class SpoofSession: ObservableObject {
         stopJoystick()
         RemoteFindMyController.shared.stop()
         CompanionClient.shared.cancel()
-        SessionNotifications.shared.cancelReminder()
+        cancelSafety()
         reliability.finish()
         operationStartedAt = nil
         sessionLocationKeepAlive = false
         updateLocationTracking()
-        endBackground()
+        if !automaticStop { endBackground() }
         status = .idle
         sessionSpotName = nil
         simulated = nil
@@ -820,6 +839,7 @@ final class SpoofSession: ObservableObject {
             stopInFlight = false
             isBusy = false
             clearDeadline = nil
+            if automaticStop { reportUnconfirmedAutoStop() }
             // Subsequent writes still use the same serial native queue.
         }
         Task {
@@ -833,10 +853,16 @@ final class SpoofSession: ObservableObject {
                 SessionLifetime.shared.locationCleared()
                 clearUnconfirmed = false
                 stopResult = acknowledged ? "Location cleared" : "Stopped"
+                if automaticStop {
+                    let outcome = acknowledged ? "Your iPhone confirmed the clear request." : "No location was sent."
+                    SessionNotifications.shared.warn(title: "Session limit reached", message: outcome)
+                    automaticStop = false
+                    endBackground()
+                }
                 locationKeeper.minimumDeviceFixDate = Date()
                 locationKeeper.acceptDeviceFixes = true
                 AppDataWorkspace.defaults.removeObject(forKey: LastAcceptedLocation.key)
-            }
+            } else if automaticStop { reportUnconfirmedAutoStop() }
             DeveloperLogStore.shared.record("clear_result", ["confirmed": String(stopResult == "Location cleared")])
         }
     }
@@ -936,7 +962,7 @@ final class SpoofSession: ObservableObject {
         cancelRoute()
         routeSmoothMovement = smoothing ?? smoothMovement
         stopJoystick()
-        beginSession()
+        guard beginSession(pairing: pairing) else { return false }
         activeRoute = plan
         routeSectionSettingsEnabled = !plan.travelSections.isEmpty
         sectionSpeedOverrides = [:]
@@ -1602,14 +1628,23 @@ final class SpoofSession: ObservableObject {
         }
     }
 
-    private func beginSession(boundOpening: Bool = false) {
+    private func beginSession(pairing: PairingStore, boundOpening: Bool = false) -> Bool {
+        guard !terminating, !stopInFlight else { return false }
+        if hasSession {
+            refreshSessionSafety(pairing: pairing)
+            guard hasSession, !stopInFlight else { return false }
+        }
+        automaticStop = false
+        autoStopTriggered = false
         // Automatic recovery can start while a pairing sheet is still open.
         // Cancel before a queued native callback can replace this session’s credentials.
         PairOnDeviceService.cancelCurrentAttempt()
         openingDeadline?.cancel()
         openingDeadline = nil
         let openingLimit = SessionTiming.operationDeadline
-        writeToken = SessionLifetime.shared.beginWrites(deadline: boundOpening ? ProcessInfo.processInfo.systemUptime + openingLimit : nil)
+        writeToken = SessionLifetime.shared.beginWrites(
+            deadline: boundOpening ? ProcessInfo.processInfo.systemUptime + openingLimit : nil,
+            autoStop: autoStopDeadline)
         locationMayRemainBeforeAttempt = requiresClear || sendInFlight || clearUnconfirmed
         clearUnconfirmed = false
         stopResult = nil
@@ -1618,9 +1653,11 @@ final class SpoofSession: ObservableObject {
         // Freeze the pre-spoof fix. Core Location may now echo our simulation.
         locationKeeper.acceptDeviceFixes = false
         epoch += 1
-        if !sessionRequested { verification.reset(); sessionID = UUID(); startedAt = Date(); lastConfirmedAt = nil; sessionSpotName = nil }
+        if !sessionRequested { verification.reset(); sessionID = UUID(); startedAt = safety?.start ?? Date(); lastConfirmedAt = nil; sessionSpotName = nil }
         sessionRequested = true
         requiresClear = true
+        refreshSessionSafety(pairing: pairing)
+        guard sessionRequested else { return false }
         // LocationEngine records the durable marker immediately before writing.
         // UI may show a pending action here, but setup alone is not simulation.
         warnedFailure = false
@@ -1639,6 +1676,7 @@ final class SpoofSession: ObservableObject {
                 // durable marker preserves the option to clear in that case.
                 requiresClear = SessionLifetime.shared.previousLocationMayRemain || locationMayRemainBeforeAttempt
                 sessionRequested = requiresClear
+                if !requiresClear { startedAt = nil; cancelSafety() }
                 isBusy = false
                 activeWriteID = nil
                 sendInFlight = false
@@ -1656,12 +1694,8 @@ final class SpoofSession: ObservableObject {
         isBusy = true
         beginBackground()
         publishActivity(force: true)
-        Task {
-            notificationPermission = await SessionNotifications.shared.requestPermission()
-            if sessionRequested, notificationPermission, let startedAt {
-                SessionNotifications.shared.scheduleReminder(minutes: preferences.reminderMinutes, startedAt: startedAt)
-            }
-        }
+        if !notificationPermission { enableNotifications() }
+        return true
     }
 
     private enum CommandResult: Equatable { case sent(acceptedAt: TimeInterval), busy, invalidated, failed }
@@ -1670,6 +1704,10 @@ final class SpoofSession: ObservableObject {
                        confirmedName: SessionSpotName? = nil, trace: RouteDiagnosticAttempt? = nil) async -> CommandResult {
         guard ticket == epoch, sessionRequested, !stopInFlight, !Task.isCancelled else {
             trace?.record("invalidated_before_write"); return .invalidated
+        }
+        if let deadline = autoStopDeadline, Date() >= deadline {
+            refreshSessionSafety(pairing: pairing)
+            return .invalidated
         }
         guard !sendInFlight else { return .busy }
         let writeID = UUID()
@@ -1729,6 +1767,10 @@ final class SpoofSession: ObservableObject {
                                           "current_operation": details["current_operation"] ?? "unknown"])
         }
         guard ticket == epoch, sessionRequested else { return .invalidated }
+        if let deadline = autoStopDeadline, Date() >= deadline {
+            refreshSessionSafety(pairing: pairing)
+            return .invalidated
+        }
         openingDeadline?.cancel()
         openingDeadline = nil
         if recoveringRoute { recoveringRoute = false }
@@ -1775,6 +1817,20 @@ final class SpoofSession: ObservableObject {
                 confirmation.didStart()
             }
             publishActivity(force: changed)
+#if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+            if !injectedSafetyBoundary {
+                let args = ProcessInfo.processInfo.arguments
+                if args.contains("--auto-stop-due") || args.contains("--check-in-due") {
+                    injectedSafetyBoundary = true
+                    let stop = args.contains("--auto-stop-due")
+                    let elapsed = TimeInterval((stop ? 60 : preferences.reminderMinutes) * 60)
+                    safety = SessionSafety(start: Date().addingTimeInterval(-elapsed),
+                        reminderMinutes: preferences.reminderMinutes, autoStopMinutes: stop ? 60 : 0)
+                    refreshSessionSafety(pairing: pairing)
+                    if !sessionRequested { return .invalidated }
+                }
+            }
+#endif
             return .sent(acceptedAt: acceptedAt)
         case .failure(let error):
             reliability.failed(configuration: reliabilityConfiguration)
@@ -1792,7 +1848,7 @@ final class SpoofSession: ObservableObject {
                     }
                 }
                 startedAt = nil
-                SessionNotifications.shared.cancelReminder()
+                cancelSafety()
             }
             monitorTask?.cancel(); monitorTask = nil
             status = .dropped(error.localizedDescription)
@@ -1949,6 +2005,7 @@ final class SpoofSession: ObservableObject {
     }
 
     func becameActive(pairing: PairingStore) {
+        refreshSessionSafety(pairing: pairing)
         LocationEngine.invalidateProbe()
         appActive = true
         routeControls.signal()
@@ -1968,7 +2025,9 @@ final class SpoofSession: ObservableObject {
         publishActivity(force: true)
         Task {
             let settings = await UNUserNotificationCenter.current().notificationSettings()
-            notificationPermission = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            let permitted = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            if permitted && !notificationPermission, let safety { SessionNotifications.shared.scheduleSafety(safety) }
+            notificationPermission = permitted
         }
     }
 
@@ -2004,7 +2063,8 @@ final class SpoofSession: ObservableObject {
         verification.reset()
         RemoteFindMyController.shared.stop()
         CompanionClient.shared.cancel()
-        SessionNotifications.shared.cancelReminder()
+        // Keep the durable schedule and pending notifications for relaunch.
+        safetyWake?.cancel()
         sessionLocationKeepAlive = false
         appActive = false
         updateLocationTracking()
@@ -2037,16 +2097,85 @@ final class SpoofSession: ObservableObject {
 
     func preferencesChanged() {
         publishActivity(force: true)
-        if sessionRequested, let startedAt {
-            SessionNotifications.shared.scheduleReminder(minutes: preferences.reminderMinutes, startedAt: startedAt)
-        } else { SessionNotifications.shared.cancelReminder() }
+        if let pairing = activePairingStore, hasSession { refreshSessionSafety(pairing: pairing) }
     }
 
     func enableNotifications() {
         Task {
-            notificationPermission = await SessionNotifications.shared.requestPermission()
-            preferencesChanged()
+            let granted = await SessionNotifications.shared.requestPermission()
+            if granted && !notificationPermission, let safety { SessionNotifications.shared.scheduleSafety(safety) }
+            notificationPermission = granted
         }
+    }
+
+    /// One task waits for the next boundary, including while paused or held.
+    /// iOS may suspend or terminate us. Check the persisted wall clock before
+    /// recovery and stop via the normal serial clear path when execution resumes.
+    func refreshSessionSafety(pairing: PairingStore) {
+        guard !terminating, hasSession, !stopInFlight else { return }
+        let now = Date()
+        let previous = safety
+        var updated = previous ?? SessionSafety(start: startedAt ?? lastConfirmedAt ?? now,
+            reminderMinutes: preferences.reminderMinutes, autoStopMinutes: preferences.autoStopMinutes)
+        if updated.shouldStop(at: now, reminderMinutes: preferences.reminderMinutes,
+                              autoStopMinutes: preferences.autoStopMinutes) {
+            automaticStop = true
+            autoStopTriggered = true
+            automaticRecoveryPending = false
+            stopRecoveryMonitor()
+            stop(pairing: pairing)
+            return
+        }
+        if startedAt == nil { startedAt = updated.start }
+        if previous != updated {
+            safety = updated
+            updated.persist(in: AppDataWorkspace.defaults)
+        }
+        if autoStopDeadline != updated.deadline { autoStopDeadline = updated.deadline }
+        if checkInDue != updated.due { checkInDue = updated.due }
+        let upcoming = updated.next < (updated.deadline ?? .distantFuture) ? updated.next : nil
+        if nextCheckIn != upcoming { nextCheckIn = upcoming }
+        SessionLifetime.shared.updateAutoStop(updated.deadline, for: writeToken)
+        if notificationPermission && (previous?.interval != updated.interval || previous?.limit != updated.limit) {
+            SessionNotifications.shared.scheduleSafety(updated)
+        }
+        safetyWake?.cancel()
+        let generation = UUID()
+        safetyGeneration = generation
+        let delay = max(0, min(updated.wake.timeIntervalSince(now), updated.spacing))
+        safetyWake = Task { [weak self, weak pairing] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard let self, let pairing, !Task.isCancelled, self.safetyGeneration == generation else { return }
+            self.refreshSessionSafety(pairing: pairing)
+        }
+    }
+
+    func acknowledgeCheckIn() {
+        guard var current = safety, current.due else { return }
+        current.acknowledge()
+        current.persist(in: AppDataWorkspace.defaults)
+        safety = current
+        checkInDue = false
+    }
+
+    private func cancelSafety() {
+        safetyWake?.cancel()
+        safetyWake = nil
+        safetyGeneration = UUID()
+        safety = nil
+        autoStopDeadline = nil
+        nextCheckIn = nil
+        checkInDue = false
+        AppDataWorkspace.defaults.removeObject(forKey: SessionSafety.storageKey)
+        SessionNotifications.shared.cancelReminder()
+    }
+
+    private func reportUnconfirmedAutoStop() {
+        automaticStop = false
+        endBackground()
+        let message = "Updates stopped. Location clear is unconfirmed. Reconnect and try clearing again."
+        stopResult = message
+        SessionNotifications.shared.warn(title: "Session limit reached", message: message)
     }
 
     func remoteCheckDidChange() { publishActivity(force: true, checkpoint: false) }
@@ -2301,6 +2430,8 @@ final class SpoofSession: ObservableObject {
     }
     func reloadDataWorkspace() {
         precondition(!hasSession && !isBusy && journey == nil)
+        autoStopTriggered = false
+        cancelSafety()
         automaticRecoveryPending = false
         stopRecoveryMonitor()
         cancelRoute(clearJourney: false)

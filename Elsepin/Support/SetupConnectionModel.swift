@@ -27,6 +27,13 @@ final class SetupConnectionModel: ObservableObject {
     }
 
     func startMonitoring() {
+        #if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+        if ValidationFixture.welcomePairing {
+            wifiAvailable = true
+            refreshTunnel()
+            return
+        }
+        #endif
         guard monitor == nil else {
             refreshTunnel()
             return
@@ -86,6 +93,13 @@ final class SetupConnectionModel: ObservableObject {
     }
 
     func refreshTunnel() {
+        #if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+        if ValidationFixture.welcomePairing {
+            tunnelDetected = true
+            vpnInstalled = true
+            return
+        }
+        #endif
         let address = TunnelConfig.targetIP
         if let previous = observedTunnelAddress, previous != address { invalidateIfNeeded(.configurationChanged) }
         observedTunnelAddress = address

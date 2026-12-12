@@ -27,6 +27,9 @@ struct SetupFlowView: View {
     }
 
     private var supportsOnDevicePairing: Bool {
+        #if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+        if ValidationFixture.welcomePairing { return true }
+        #endif
         if #available(iOS 27.0, *) { return true }
         return false
     }
@@ -106,6 +109,23 @@ struct SetupFlowView: View {
         .background { ElsepinCanvas() }.tint(ElsepinTheme.accent)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 4) {
+                #if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+                if ValidationFixture.welcomePairing {
+                    if pairingHost.isBusy || connection.checking {
+                        Button("Simulator demo · Next step") {
+                            if connection.checking { LocationEngine.finishWelcomeCheck() }
+                            else { pairingHost.advanceFixture(pairingStore: pairing) }
+                        }
+                        .font(.footnote.weight(.medium))
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("setup.demo.next")
+                    } else {
+                        Text("Simulator demo · No device connection")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("setup.demo.label")
+                    }
+                }
+                #endif
                 footerAction.disabled(setupBlocked)
                 if let onSkip {
                     Button {

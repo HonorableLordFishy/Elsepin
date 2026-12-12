@@ -19,6 +19,7 @@ final class SessionLifetime: @unchecked Sendable {
     private var writeToken: UUID?
     private var clearToken: UUID?
     private var firstWriteDeadline: TimeInterval?
+    private var autoStopDeadline: Date?
     private var evidence: Evidence
     private let markerURL: URL?
     private var markerPersisted = false
@@ -81,11 +82,12 @@ final class SessionLifetime: @unchecked Sendable {
         return evidence.stopPending
     }
 
-    func beginWrites(deadline: TimeInterval? = nil) -> UUID {
+    func beginWrites(deadline: TimeInterval? = nil, autoStop: Date? = nil) -> UUID {
         let token = lock.withLock {
             let token = UUID()
             clearToken = nil
             firstWriteDeadline = deadline
+            autoStopDeadline = autoStop
             writeToken = token
             evidence.stopPending = false
             return token
@@ -94,15 +96,25 @@ final class SessionLifetime: @unchecked Sendable {
         return token
     }
 
+    func updateAutoStop(_ deadline: Date?, for token: UUID) {
+        lock.lock(); defer { lock.unlock() }
+        guard writeToken == token else { return }
+        autoStopDeadline = deadline
+    }
+
+    // Enforce the limit on the native queue too. A sleeping main actor cannot
+    // authorize a late command by delaying its auto-stop task.
+    private var beforeAutoStop: Bool { autoStopDeadline.map { Date() < $0 } ?? true }
+
     func acceptsWrite(_ token: UUID) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        return !terminating && writeToken == token && (firstWriteDeadline.map { ProcessInfo.processInfo.systemUptime < $0 } ?? true)
+        return !terminating && writeToken == token && beforeAutoStop && (firstWriteDeadline.map { ProcessInfo.processInfo.systemUptime < $0 } ?? true)
     }
 
     // Called on the serialized writer immediately before the native set.
     func admitWrite(_ token: UUID) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard !terminating, writeToken == token,
+        guard !terminating, writeToken == token, beforeAutoStop,
               firstWriteDeadline.map({ ProcessInfo.processInfo.systemUptime < $0 }) ?? true else { return false }
         firstWriteDeadline = nil
         return true
@@ -189,5 +201,73 @@ struct LastAcceptedLocation: Codable {
     func save(in defaults: UserDefaults) {
         guard point.isValid, let data = try? JSONEncoder().encode(self) else { return }
         defaults.set(data, forKey: Self.key)
+    }
+}
+
+/// Wall-clock schedule for a single continuous session. Pausing a route,
+/// changing pins or reconnecting never extends the selected time limit.
+struct SessionSafety: Codable, Equatable {
+    static let autoStopOptions = [0, 60, 120, 180, 240, 300]
+    static let checkInOptions = [30, 60, 120, 180, 240, 300]
+    static let storageKey = "locus.sessionSafety"
+
+    static func checkInMinutes(_ value: Int) -> Int {
+        if value == 15 { return 30 }
+        return checkInOptions.contains(value) ? value : 60
+    }
+    static func limitMinutes(_ value: Int) -> Int { autoStopOptions.contains(value) ? value : 0 }
+
+    let start: Date
+    private(set) var limit: Int
+    private(set) var interval: Int
+    private(set) var next: Date
+    private(set) var due = false
+    var spacing: TimeInterval { TimeInterval(interval * 60) }
+    var deadline: Date? { limit == 0 ? nil : start.addingTimeInterval(TimeInterval(limit * 60)) }
+    var wake: Date { min(deadline ?? next, next) }
+
+    init(start: Date, reminderMinutes: Int, autoStopMinutes: Int) {
+        self.start = start
+        limit = Self.limitMinutes(autoStopMinutes)
+        interval = Self.checkInMinutes(reminderMinutes)
+        next = start.addingTimeInterval(TimeInterval(interval * 60))
+    }
+
+    /// Never let a late settings change erase an already expired deadline.
+    /// Coalesce all missed reminders into a single in-app check-in.
+    mutating func shouldStop(at now: Date, reminderMinutes: Int, autoStopMinutes: Int) -> Bool {
+        if let deadline, now >= deadline { return true }
+        limit = Self.limitMinutes(autoStopMinutes)
+        if let deadline, now >= deadline { return true }
+        if next <= now {
+            due = true
+            let steps = floor(now.timeIntervalSince(next) / spacing) + 1
+            next = next.addingTimeInterval(steps * spacing)
+        }
+        if interval != Self.checkInMinutes(reminderMinutes) {
+            interval = Self.checkInMinutes(reminderMinutes)
+            next = now.addingTimeInterval(spacing)
+        }
+        return false
+    }
+
+    func pendingCheckIns(at now: Date) -> [Date] {
+        guard let deadline else { return [] }
+        return (0..<10).map { next.addingTimeInterval(Double($0) * spacing) }
+            .filter { $0 > now && $0 < deadline }
+    }
+
+    mutating func acknowledge() { due = false }
+
+    func persist(in defaults: UserDefaults) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.storageKey) }
+    }
+    static func restore(from defaults: UserDefaults) -> Self? {
+        guard let data = defaults.data(forKey: storageKey),
+              let value = try? JSONDecoder().decode(Self.self, from: data),
+              autoStopOptions.contains(value.limit), checkInOptions.contains(value.interval),
+              value.start.timeIntervalSinceReferenceDate.isFinite, value.next.timeIntervalSinceReferenceDate.isFinite
+        else { return nil }
+        return value
     }
 }

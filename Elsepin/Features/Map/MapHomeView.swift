@@ -1326,6 +1326,7 @@ struct MapHomeView: View {
                     .contentShape(Rectangle())
                 }.buttonStyle(ElsepinActionStyle(kind: .row))
                 .accessibilityIdentifier("map.whereTo")
+                .anchorPreference(key: TourSearchBounds.self, value: .bounds) { $0 }
             }
             if showsSimpleIdleHint {
                 Text("Tap the map to choose a place.")

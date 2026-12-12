@@ -15,6 +15,60 @@ final class SessionLifetimeTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
+    func testSessionSafetyDefaultsAndLegacyIntervals() {
+        XCTAssertEqual(SessionSafety.autoStopOptions, [0, 60, 120, 180, 240, 300])
+        XCTAssertEqual(SessionSafety.checkInOptions, [30, 60, 120, 180, 240, 300])
+        XCTAssertEqual(SessionSafety.checkInMinutes(0), 60)
+        XCTAssertEqual(SessionSafety.checkInMinutes(15), 30)
+        XCTAssertEqual(SessionSafety.checkInMinutes(-1), 60)
+        XCTAssertEqual(SessionSafety.limitMinutes(31), 0)
+        let s = SessionSafety(start: Date(), reminderMinutes: 0, autoStopMinutes: 0)
+        XCTAssertNil(s.deadline)
+        XCTAssertEqual(s.next, s.start.addingTimeInterval(3600))
+    }
+
+    func testMissedCheckInsCoalesceWithoutPostponingAutoStop() throws {
+        let start = Date(timeIntervalSince1970: 1000)
+        var s = SessionSafety(start: start, reminderMinutes: 30, autoStopMinutes: 180)
+        XCTAssertEqual(s.pendingCheckIns(at: start).count, 5)
+        XCTAssertFalse(s.shouldStop(at: start.addingTimeInterval(3700), reminderMinutes: 30, autoStopMinutes: 180))
+        XCTAssertTrue(s.due)
+        XCTAssertEqual(s.next, start.addingTimeInterval(5400))
+        s.persist(in: defaults)
+        var restored = try XCTUnwrap(SessionSafety.restore(from: defaults))
+        XCTAssertEqual(restored, s)
+        restored.acknowledge()
+        XCTAssertFalse(restored.due)
+        XCTAssertEqual(restored.deadline, start.addingTimeInterval(10800))
+        XCTAssertFalse(restored.shouldStop(at: restored.next, reminderMinutes: 30, autoStopMinutes: 180))
+        XCTAssertTrue(restored.due)
+        XCTAssertTrue(restored.shouldStop(at: start.addingTimeInterval(10800), reminderMinutes: 60, autoStopMinutes: 0))
+    }
+
+    func testShorteningLimitUsesOriginalStartAndOnlyCheckInChangesResetItsCadence() {
+        let start = Date()
+        var s = SessionSafety(start: start, reminderMinutes: 60, autoStopMinutes: 0)
+        XCTAssertFalse(s.shouldStop(at: start.addingTimeInterval(600), reminderMinutes: 60, autoStopMinutes: 300))
+        XCTAssertEqual(s.next, start.addingTimeInterval(3600))
+        XCTAssertFalse(s.shouldStop(at: start.addingTimeInterval(1200), reminderMinutes: 120, autoStopMinutes: 300))
+        XCTAssertEqual(s.next, start.addingTimeInterval(8400))
+        XCTAssertTrue(s.shouldStop(at: start.addingTimeInterval(4000), reminderMinutes: 120, autoStopMinutes: 60))
+    }
+
+    func testAutoStopRevokesEveryWriteIncludingAfterFirstAdmission() {
+        let lifetime = SessionLifetime(defaults: defaults)
+        let token = lifetime.beginWrites(autoStop: .distantFuture)
+        XCTAssertTrue(lifetime.admitWrite(token))
+        lifetime.updateAutoStop(.distantPast, for: token)
+        XCTAssertFalse(lifetime.acceptsWrite(token))
+        XCTAssertFalse(lifetime.admitWrite(token))
+        let token2 = lifetime.beginWrites(autoStop: .distantPast)
+        lifetime.updateAutoStop(nil, for: token)
+        XCTAssertFalse(lifetime.admitWrite(token2))
+        let clear = lifetime.requestStop()
+        XCTAssertTrue(lifetime.acceptsClear(clear))
+    }
+
     func testReadsLegacyUnfinishedMarkerWithoutTreatingItAsAnActiveProcess() {
         defaults.set(true, forKey: "locus.unfinishedSession")
         let lifetime = SessionLifetime(defaults: defaults)

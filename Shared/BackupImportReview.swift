@@ -22,7 +22,7 @@ enum BackupSettingGroup: String, CaseIterable, Identifiable {
 enum BackupSettingKey: String, CaseIterable, Identifiable {
     case mapInterface, showVPNShortcut
     case interfaceScale, mapPinSize, turnJumpLeadSeconds
-    case visualStyle, material, glassPanel, speedUnit, smoothMovement, preferWalkingPaths, shortcuts, walkSpeed, runSpeed, cycleSpeed, eBikeSpeed, driveSpeed, liveActivities, hideLocation, hideIslandLocation, lockScreenProgress, islandProgress, islandTimer, showFindMyStatus, showLife360Status, connectionAlerts, reminderMinutes, connectionCheckSeconds, saveRecentLocations, recentHistoryRetention, mapStyle, showSavedPinsOnMap, showNamedAreasOnMap
+    case visualStyle, material, glassPanel, speedUnit, smoothMovement, preferWalkingPaths, shortcuts, walkSpeed, runSpeed, cycleSpeed, eBikeSpeed, driveSpeed, liveActivities, hideLocation, hideIslandLocation, lockScreenProgress, islandProgress, islandTimer, showFindMyStatus, showLife360Status, connectionAlerts, reminderMinutes, autoStopMinutes, connectionCheckSeconds, saveRecentLocations, recentHistoryRetention, mapStyle, showSavedPinsOnMap, showNamedAreasOnMap
     var id: String { rawValue }
     var group: BackupSettingGroup {
         switch self {
@@ -32,7 +32,7 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
             return .movement
         case .liveActivities, .hideLocation, .hideIslandLocation, .lockScreenProgress, .islandProgress, .islandTimer, .showFindMyStatus, .showLife360Status:
             return .liveActivities
-        case .connectionAlerts, .reminderMinutes, .connectionCheckSeconds:
+        case .connectionAlerts, .reminderMinutes, .autoStopMinutes, .connectionCheckSeconds:
             return .connection
         case .saveRecentLocations, .recentHistoryRetention:
             return .history
@@ -63,7 +63,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .showFindMyStatus: return "Find My iPhone status"
         case .showLife360Status: return "Life360 status"
         case .connectionAlerts: return "Connection warnings"
-        case .reminderMinutes: return "Session reminder"
+        case .reminderMinutes: return "Session check-in"
+        case .autoStopMinutes: return "Auto-stop"
         case .connectionCheckSeconds: return "Connection check interval"
         case .saveRecentLocations: return "Save recent locations"
         case .recentHistoryRetention: return "History retention"
@@ -100,7 +101,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
         case .showFindMyStatus: return (p.display?.showFindMyStatus).map { .boolean($0) }
         case .showLife360Status: return (p.display?.showLife360Status).map { .boolean($0) }
         case .connectionAlerts: return (p.display?.connectionAlerts).map { .boolean($0) }
-        case .reminderMinutes: return p.display.map { .text($0.reminderMinutes == 0 ? "Off" : "\($0.reminderMinutes) minutes") }
+        case .reminderMinutes: return p.display.map { .text("\(SessionSafety.checkInMinutes($0.reminderMinutes)) minutes") }
+        case .autoStopMinutes: return (p.display?.autoStopMinutes).map { .text($0 == 0 ? "Off" : "\($0) minutes") }
         case .connectionCheckSeconds: return (p.display?.connectionCheckSeconds).map { .text("\($0) seconds") }
         case .saveRecentLocations: return (p.display?.saveRecentLocations).map { .boolean($0) }
         case .recentHistoryRetention: return p.display.map { .text($0.recentHistoryRetention.title) }
@@ -160,7 +162,8 @@ enum BackupSettingKey: String, CaseIterable, Identifiable {
             case .showFindMyStatus: target.showFindMyStatus = source.showFindMyStatus
             case .showLife360Status: target.showLife360Status = source.showLife360Status
             case .connectionAlerts: target.connectionAlerts = source.connectionAlerts
-            case .reminderMinutes: target.reminderMinutes = source.reminderMinutes
+            case .reminderMinutes: target.reminderMinutes = SessionSafety.checkInMinutes(source.reminderMinutes)
+            case .autoStopMinutes: target.autoStopMinutes = source.autoStopMinutes
             case .connectionCheckSeconds: target.connectionCheckSeconds = source.connectionCheckSeconds
             case .saveRecentLocations: target.saveRecentLocations = source.saveRecentLocations
             case .recentHistoryRetention: target.recentHistoryRetention = source.recentHistoryRetention
