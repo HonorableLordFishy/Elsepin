@@ -2,22 +2,17 @@
 
 ## Build 119 map views, names and backup export · 11 December 2026
 
-Source: `origin/main` at `fdc6b2168ceae20ab2d3d60e4cc196d451178ffe`, which
-contains build 119 `ec4e6ebe2c95f8ea9daf85db68f077cc9495d24f`. Branch:
-`feature/post-119-map`. The branch keeps `CURRENT_PROJECT_VERSION` 119.
-
-**Repository state.** This environment has no GitHub write credential and no
-`gh`. The requested duplicate repository under `HonorableLordFishy` was not
-created. Nothing was pushed and no workflow was dispatched. The work is a local
-branch in a clone of the current origin; the diff is the evidence. Do not treat
-any item below as natively built or simulator-tested.
+The changes follow build 119. The feature originated in
+`HonorableLordFishy/Elsepin-post-119` at `91bc09e` on top of `fdc6b21`.
+Integration and validation use the original Elsepin repository. This work
+does not package a new IPA. Use the next available build number when packaging.
 
 ### Implemented
 
 | Item | Change | Files |
 | --- | --- | --- |
-| 1 Simple map | `MapViewMode` stored inside the existing `locus.mapInterface` value. Settings → Appearance → Map view (Simple \| Advanced), separate from Map surfaces. Simple shows search, recenter and a quiet idle hint; place preview card with Teleport here, Route here and a Save pin star; the shipped compact route panel keeps progress, Pause/Resume, Stop and directions; holding card keeps Stop, and Stop also stays in a place card over a held location. Search and map tap share the preview. Route here stages the normal preview with `RoutePlanner.previewPlan` instead of opening the full planner; with no route origin the planner stays open as an explicit recovery, and a failed build reopens it with the error, never a dead end. Missing or unknown values open Advanced. Presets and Minimize UI are never rewritten. | `Shared/MapInterfacePreferences.swift`, `Elsepin/Support/SessionPreferences.swift` (existing load), `AppearanceSettingsView.swift`, `MapHomeView.swift`, `RootView.swift`, `RoutePlaceSearchSheet.swift`, `RoutePlanner.previewPlan`, `SpoofSession.clearPinPreview()` |
-| 2 Liquid Glass | Map labels and map controls drop the opaque theme inset and 1.5-point rim. They keep the map visible through a regular native glass center and a 0.75-point adaptive hairline. Solid, Reduce Transparency, Increased Contrast and pre-iOS-26 paths unchanged. | `Elsepin/Support/Theme.swift`, `Shared/MapSurfacePolicy.swift` |
+| 1 Simple map | `MapViewMode` stored inside the existing `locus.mapInterface` value. Settings → Appearance → Map view (Simple \| Advanced), separate from Map surfaces. Simple shows search, recenter and a quiet idle hint; place preview card with Teleport here, Route here and a Save pin star; a compact summary keeps distance, progress, Pause/Resume, Stop and directions. Tap the destination for details. Stop stays available while holding a location, including under a selected place or prepared route. Search and map tap share the preview. Route here stages the normal preview with `RoutePlanner.previewPlan` instead of opening the full planner; with no route origin the planner stays open as an explicit recovery, and a failed build reopens it with the error, never a dead end. Missing or unknown values open Advanced. Presets and Minimize UI are never rewritten. | `Shared/MapInterfacePreferences.swift`, `Elsepin/Support/SessionPreferences.swift` (existing load), `AppearanceSettingsView.swift`, `MapHomeView.swift`, `RootView.swift`, `RoutePlaceSearchSheet.swift`, `RoutePlanner.previewPlan`, `SpoofSession.clearPinPreview()` |
+| 2 Liquid Glass | Map labels and map controls drop the opaque theme inset and 1.5-point rim. They keep the map visible through a regular native glass center and a 0.5-point adaptive hairline. Solid, Reduce Transparency, Increased Contrast and pre-iOS-26 paths unchanged. | `Elsepin/Support/Theme.swift`, `Shared/MapSurfacePolicy.swift` |
 | 3 Save pin | Star, Simple place card, map-level recent pin and along-route Save pin use a compact 230-point naming card over the map instead of a medium or full-screen sheet. Quick editor scrolls for the keyboard, keeps the draft identity and coordinates, and has Cancel/Save identifiers. Search closes before the card opens. | `PinEditor.swift`, `MapFavoriteButton.swift`, `MapHomeView.swift`, `RoutePlaceSearchSheet.swift` |
 | 4 Names | One 60-Character cap for new and explicitly renamed pins, routes, stop labels and areas (`String.count`). Over-limit input is shown and blocked, never clipped. An unchanged legacy name over 60 stays valid, including a long stop label from an older trip. Generated route duplicates shorten only the generated copy to fit, and provider/file names keep the stored 120 limit. Stored compatibility checks are unchanged. Compact destination labels use one line with a tail ellipsis and open route details on tap. | `Shared/NameLimits.swift`, `NameLimitCaption.swift`, `PinEditor.swift`, `SavedPlaceEditorSheet.swift`, `NamedAreasView.swift`, `TripViews.swift`, `RoutePlannerSheet.swift`, `RoutePlaceSearchSheet.swift`, `RoutePlacesEditor.swift`, `SpoofSession.swift`, `TripLibrary.swift`, `RoutePlanner.swift` |
 | 5 Backup export | “Export this backup?” is anchored to the Export backup row, not the screen. The row is full-width, semibold and accent-tinted with an identifier. The duplicate-export guard and scope/file behavior are unchanged. | `LibraryBackupView.swift` |
@@ -25,45 +20,22 @@ any item below as natively built or simulator-tested.
 Item 6 is a separate proposal in [Maps paste / import](MAPS-PASTE-IMPORT-PROPOSAL.md).
 The four-state sketch is in [Simple map states](BUILD-119-MAP-SIMPLE.md).
 
-### Checks actually run (Linux, source only)
+### Integration checks
 
-- `python3 -m unittest discover -s scripts/tests -v`: 143 tests passed.
-- `python3 scripts/check_app_identity.py`: passed, Elsepin 2.6.1 (119).
-- `python3 scripts/check_appearance.py --project Elsepin.xcodeproj/project.pbxproj`: passed.
-- `python3 scripts/package_helpers.py --check`: passed for both helpers.
-- `swiftc -parse` on every changed Swift file, all `Shared` and `Tests` files and
-  both UI suites: no syntax errors. This is not type-checking against iOS SDKs.
-- A standalone Swift 6 harness compiled `NameLimits.swift`,
-  `MapSurfacePolicy.swift` and `MapInterfacePreferences.swift` and passed the
-  cap, grapheme, mode, preset-preservation and round-trip assertions.
-- `swift test` was attempted with Swift 6.0.3 on Linux. It stops at
-  `Shared/GPXImportReviewModel.swift` because `Combine` is unavailable on Linux.
-  Portable `Tests` additions therefore compile only on the macOS runner.
+Simple previews use the selected pin ID and session command generation.
+A dismissed or replaced request cannot present its result or an error over a newer place.
+The validation simulator provides delayed directions, a held origin and a missing origin.
+Save tests read persisted names and coordinates in a fresh process.
 
-### Not verified / blocked
+[Map validation](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48931082984)
+at `7b5e1a7` passed all 16 simulator checks, 797 Swift tests, and the unsigned
+app and extension build. All 143 Python tests passed. The generated project
+matches the one checked in here. [Backup validation](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48930742922)
+at `91bc09e` passed all three file and export tests. No backup code changed after that run.
 
-- Native build, simulator UI tests and screenshots: no macOS/Xcode here. All UI
-  outcomes are unverified.
-- The generated `Elsepin.xcodeproj` was not regenerated (no XcodeGen). CI runs
-  `xcodegen generate` before building, and `project.yml` includes new files by
-  directory. Regenerate locally before opening the project.
-- Branch push, `validate-native.yml` dispatch and the repository duplicate need
-  GitHub write access that this environment does not have.
-- Physical checks: native glass while panning, true continuous drag reversal on
-  the Save pin sheet, real keyboard height, Files export/cancel/import, and the
-  route controls on a paired phone.
-- The compact bar height was checked by one-line construction and a UI test threshold, not against a long-name fixture. Add a long destination fixture before claiming a measured short-versus-long comparison.
-- Simple Route here was exercised only where a fresh route origin exists. The no-origin fallback keeps the planner open; confirm that recovery on a simulator.
-- The new confirmation-dialog test queries the visible action label, not a custom dialog-button identifier, because SwiftUI can drop identifiers on those buttons. Check the popover arrow on a regular-width presentation visually.
-- Opening the pin sheet from the search sheet's `onDismiss` is a standard sequential presentation, but it is not exercised here. Confirm it on a simulator with the search keyboard closing.
-- `RoutePlacesEditor` no longer clips a stop label at 120 characters. Apply uses the same `NameLimit` rule: a new or changed label must fit 60, and an unchanged long label from an older trip still applies. A route's generated copy is labelled as a copy. Provider and file names keep the existing 120-character stored limit, which is wider than the new cap.
-
-## Phone feedback after build 119 · next app pass
-
-- **Map surfaces.** With Liquid Glass selected, keep the map visible through the center of the search, guidance and map controls. Tone down the bright edge on the dark controls and active route card. The current map-control treatment covers the center with the theme color and exposes a 1.5-point rim. Review beside the idle tray at standard text size.
-- **Place and route names.** Set a character limit for new and edited pin, route and area names. Count user-perceived characters, including emoji. Pick the limit during implementation. Keep existing saved names readable in full. In compact map bars, show one line ending in an ellipsis, keep the bar at its usual height, and open the full name and details when tapped.
-- **Save pin.** Present the name, Add to Favorites and coordinates in a compact naming card about one-quarter of the screen high, with the map visible above. The card scrolls for the keyboard and keeps Cancel/Save reachable. Larger accessibility text uses the full sheet so no control is clipped. Check the name field with the keyboard open.
-- **Backup export.** Anchor “Export this backup?” to the Export backup row the person tapped. The current confirmation is attached to the whole screen. Make the available action easier to recognize. While confirmation is open, the app intentionally disables the underlying row to prevent duplicate exports.
+The native tests use standard iPhone text size. A partial sheet drag followed by
+release tests snap-back. Continuous reversal under one finger and device pairing
+still require a physical phone.
 
 ## Build 117 · Map and Settings baseline
 

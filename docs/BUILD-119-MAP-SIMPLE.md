@@ -2,7 +2,7 @@
 
 Source: `origin/main` at `fdc6b2168ceae20ab2d3d60e4cc196d451178ffe`
 (contains build 119 `ec4e6ebe2c95f8ea9daf85db68f077cc9495d24f`).
-Working branch: `feature/post-119-map`.
+Initial feature revision `91bc09e`, followed by the integration fixes.
 
 These sketches use the shipped themes, native map, native tabs and the
 standard iPhone text size. Simple is a separate setting from Liquid Glass |
@@ -76,7 +76,7 @@ Solid. Selection only previews a place; nothing else starts movement.
 │        ╰──────────╯          │
 │ ╭──────────────────────────╮ │
 │ │ Riverside Park           │ │  1 line, tail ellipsis
-│ │ Following route          │ │  20 mph · 1.2 mi left
+│ │ Following route          │ │  1.2 mi remaining
 │ │ ███████░░░░░  62%        │ │  progress
 │ │ ┌──────────┐ ┌─────────┐ │ │
 │ │ │ Pause    │ │ Stop    │ │ │  session.pause / session.stop
@@ -88,7 +88,7 @@ Solid. Selection only previews a place; nothing else starts movement.
 
 - Reuses `compactJourneyPanel`: same commands, progress and connection text.
 - Pause, Resume and Stop are available without opening another tray.
-- Route details and Search along route stay in the existing directions card.
+- Tap the destination to open route details. Search along route stays in the directions card.
 - Holding a location (no journey) shows `simple.holdingCard` with Stop.
 
 ## D · Switch views
@@ -113,14 +113,14 @@ Settings → Appearance
 | --- | --- | --- |
 | Idle | Search, recenter, hint | Existing layout and presets |
 | Place selected | `simple.placeCard` | Existing preview tray |
-| Route preview | Destination + Start route | `preparedHeader` + controls |
-| Route active | Same compact panel | Same compact panel |
+| Route preview | Destination, Start, Discard and Stop while holding | `preparedHeader` + controls |
+| Route active | Progress, remaining distance and actions | Expandable details and route menu |
 | Tool rail | Hidden | `mapInterface` decides |
 
 - `mode` is stored inside the existing `locus.mapInterface` value. No new key.
 - Missing, corrupt or unknown values open Advanced.
 - Switching mode does not read or write `isMinimized` or any preset. The map,
-  session, route, camera, selected pin and planner draft stay mounted.
+  session, route, camera and selected pin stay mounted. Leaving Simple cancels pending Simple directions.
 - Demo keeps its own `locus.mapInterface` value. The real workspace is untouched.
 
 ## Stable identifiers
