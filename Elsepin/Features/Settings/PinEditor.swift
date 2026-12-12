@@ -90,6 +90,8 @@ struct PinEditor: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("pin.card")
             .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(Self.quickHeight)])
             .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)

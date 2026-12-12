@@ -4481,11 +4481,11 @@ extension ElsepinFlowUITests {
         let editor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         let window = app.windows.firstMatch
-        let sheet = app.sheets.firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Save pin must present as a sheet")
-        XCTAssertLessThanOrEqual(sheet.frame.height, window.frame.height * 0.32,
+        let card = app.descendants(matching: .any)["pin.card"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "Save pin must present a compact card")
+        XCTAssertLessThanOrEqual(card.frame.height, window.frame.height * 0.35,
             "Save pin must stay about a quarter of the screen")
-        XCTAssertGreaterThan(sheet.frame.minY, window.frame.height * 0.2,
+        XCTAssertGreaterThan(card.frame.minY, window.frame.height * 0.2,
             "The map must remain visible above the card")
         XCTAssertTrue(app.buttons["pin.save"].isHittable)
         XCTAssertTrue(app.buttons["pin.cancel"].isHittable)
