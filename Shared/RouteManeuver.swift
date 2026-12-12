@@ -96,3 +96,33 @@ enum TurnJumpLead {
         bounded(defaults.object(forKey: defaultsKey) as? Int ?? defaultSeconds)
     }
 }
+
+/// Each review starts on Auto. These intervals are inputs to the playback
+/// model, never a promise of wall-clock time or a persisted preference.
+enum TurnApproach: String, CaseIterable {
+    case closer = "Closer"
+    case auto = "Auto"
+    case farther = "Farther back"
+
+    var seconds: Int {
+        switch self {
+        case .closer: 2
+        case .auto: 4
+        case .farther: 8
+        }
+    }
+
+    /// Keep enough room after the preceding maneuver or stop to avoid
+    /// replaying it. On short blocks preserve three distinct approaches.
+    func target(candidate: Double, after boundary: Double, turn: Double) -> Double? {
+        guard candidate.isFinite, boundary.isFinite, turn.isFinite, boundary >= 0,
+              turn > boundary, candidate >= 0, candidate < turn else { return nil }
+        let fraction: Double
+        switch self {
+        case .closer: fraction = 0.3
+        case .auto: fraction = 0.6
+        case .farther: fraction = 0.9
+        }
+        return max(candidate, turn - (turn - boundary) * fraction)
+    }
+}

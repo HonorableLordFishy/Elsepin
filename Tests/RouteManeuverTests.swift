@@ -2,6 +2,17 @@ import XCTest
 @testable import SessionPresentation
 
 final class RouteManeuverTests: XCTestCase {
+    func testTurnApproachesStayBetweenAdjacentTurns() throws {
+        XCTAssertEqual(TurnApproach.allCases.map { $0.seconds }, [2, 4, 8])
+        let points = try TurnApproach.allCases.map {
+            try XCTUnwrap($0.target(candidate: 65, after: 100, turn: 110))
+        }
+        XCTAssertEqual(points, [107, 104, 101])
+        XCTAssertEqual(TurnApproach.auto.target(candidate: 93, after: 10, turn: 100), 93)
+        XCTAssertNil(TurnApproach.auto.target(candidate: 10, after: 15, turn: 15))
+        XCTAssertNil(TurnApproach.auto.target(candidate: .nan, after: 0, turn: 15))
+    }
+
     func testWriteEndpointsPreserveSharpCornersAtDriveMaximum() throws {
         let route = try XCTUnwrap(RouteTrack([RoutePoint(latitude: 0, longitude: 0),
             RoutePoint(latitude: 0, longitude: 0.0001), RoutePoint(latitude: 0.0001, longitude: 0.0001),

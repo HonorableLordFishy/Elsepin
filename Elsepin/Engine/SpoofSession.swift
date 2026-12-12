@@ -1333,7 +1333,7 @@ final class SpoofSession: ObservableObject {
         publishActivity(force: true)
     }
 
-    func maneuverJumpTarget(routeID: UUID, generation: Int, stepIndex: Int, leadSeconds: Int) -> Double? {
+    func maneuverJumpTarget(routeID: UUID, generation: Int, stepIndex: Int, approach: TurnApproach) -> Double? {
         guard generation == commandGeneration, let route = activeRoute, route.id == routeID,
               journey != nil, route.instructions.indices.contains(stepIndex),
               let anchor = route.instructions[stepIndex].jumpAnchor(on: route.track, source: route.source,
@@ -1342,7 +1342,11 @@ final class SpoofSession: ObservableObject {
         // active section speeds, including any speed overrides made during travel.
         let profile = route.jumpTimingCache.profile(routeID: route.id, track: route.track, mode: travelMode,
             speed: cruiseSpeed(for: travelMode), smooth: currentSmoothMovement, stops: route.stops, sections: route.travelSections)
-        return profile.metres(before: anchor.metres, leadSeconds: leadSeconds)
+        guard let candidate = profile.metres(before: anchor.metres, leadSeconds: approach.seconds) else { return nil }
+        let previousTurn = route.instructions.prefix(stepIndex).reversed()
+            .compactMap { $0.maneuver?.metres }.first { $0 < anchor.metres } ?? 0
+        let previousStop = route.stops.lazy.map { $0.metres }.filter { $0 < anchor.metres }.max() ?? 0
+        return approach.target(candidate: candidate, after: max(previousTurn, previousStop), turn: anchor.metres)
     }
 
     func canReviewManeuverJump(to target: Double, direction: RouteSeekDirection) -> Bool {
@@ -1351,11 +1355,11 @@ final class SpoofSession: ObservableObject {
         return pendingRouteTarget.map { direction.allows(target: target, from: $0) } ?? true
     }
 
-    func jumpBeforeManeuver(routeID: UUID, generation: Int, stepIndex: Int, leadSeconds: Int,
+    func jumpBeforeManeuver(routeID: UUID, generation: Int, stepIndex: Int, approach: TurnApproach,
                             reviewedMetres: Double, direction: RouteSeekDirection, pairing: PairingStore,
                             trace: RouteDiagnosticAttempt) -> Bool {
         guard let target = maneuverJumpTarget(routeID: routeID, generation: generation,
-            stepIndex: stepIndex, leadSeconds: leadSeconds), abs(reviewedMetres - target) < 0.01,
+            stepIndex: stepIndex, approach: approach), abs(reviewedMetres - target) < 0.01,
               canReviewManeuverJump(to: target, direction: direction) else {
             trace.record("rejected", ["reason": "review_changed"])
             return false
