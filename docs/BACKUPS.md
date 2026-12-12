@@ -135,6 +135,15 @@ Export your own settings before testing. If test items/settings already match
 this phone, the overview correctly shows fewer changes, possibly zero. The
 samples describe made-up Central Park paths, not verified walking itineraries.
 
+## Session safety preferences
+
+Display preferences can include the check-in interval and an optional
+Auto-stop limit. Older files that omit the limit leave the device’s current
+choice alone. A legacy reminder of 15 minutes imports as 30 minutes. A legacy
+Off reminder imports as hourly. Current check-in values range from 30 minutes
+to five hours. Auto-stop supports Off or one through five whole hours.
+The active session, its deadline and safety acknowledgment stay on the device.
+
 ## Device checks
 
 Check local/provider file selection, pasted JSON, cancel/retry, relaunch persistence,

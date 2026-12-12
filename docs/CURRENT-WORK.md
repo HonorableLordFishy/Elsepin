@@ -1,5 +1,40 @@
 # Current work
 
+## Session safety and guided setup · 12 December 2026
+
+Branch `codex/session-safety-spotlight` starts at `bd6cd3e`. This work is
+unpackaged. Keep the existing speed controls and map layouts. The temporary
+duration menus are pending design review. Do not treat them as approved.
+
+- `FirstRunView.swift` presents the map choice, comparison and required safety
+  acknowledgment before connection setup. The Terms of Service cover emergency
+  location uncertainty and limitations of liability. Obtain legal review before
+  relying on the terms. The notice is available in Settings at any time.
+- `SpotlightTour.swift`, `RootView.swift` and `SettingsView.swift` guide people
+  through the map and real Appearance, Connection and Session safety screens.
+  Tour examples do not issue location commands.
+- `SessionLifetime.swift`, `SpoofSession.swift` and `SessionNotifications.swift`
+  implement the wall-clock schedule, location write guard, recurring check-ins
+  and clear acknowledgement. See [setup](../SETUP.md#session-safety),
+  [privacy](PRIVACY.md#emergency-location) and [backup compatibility](BACKUPS.md#session-safety-preferences).
+- [Initial verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48952071403)
+  at `a2384af` passed the unsigned build, 806 Swift tests, 143 script tests and
+  six simulator tests. Visual review caught the map mode picker behind the
+  Appearance tour card. The follow-up scrolls it into view and checks visibility.
+- [Follow-up verification](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48953908142)
+  at `284b9ab` passed the unsigned build, 806 Swift tests, 143 script tests,
+  the helper jobs and 11 of 13 standard-size UI cases. Both tours, pairing
+  demo, six map states and safety timer outcomes were captured on iPhone 17
+  simulator with iOS 27.2. Two UI tests assumed an old Cancel button after
+  saving or a button-only query for the Settings link. Both passed in the
+  [focused recheck](https://github.com/HonorableLordFishy/Elsepin/actions/runs/48956250771)
+  at `57ecf13`. The recheck changed the tests and workflow only. All 13 focused
+  cases passed across these runs with identical app code.
+- The simulator uses a dummy pairing provider and accelerated session boundaries.
+  Test signing, iPhone pairing, notification delivery, actual clear responses
+  and suspend/resume behavior on hardware before shipping. No inference about
+  dispatchers’ location data follows from simulator tests.
+
 ## Build 119 map views, names and backup export · 11 December 2026
 
 The changes follow build 119. The feature originated in

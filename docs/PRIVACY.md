@@ -32,6 +32,21 @@ out of GitHub. The cloud helper’s Apple login is lost on restart. The Windows
 helper protects its persistent identity for its Windows user; a changed network
 address or renewed credentials can require importing a new setup file.
 
+## Emergency location
+
+In an emergency, call your local emergency number immediately. In the U.S.,
+call 911. Give your actual address or a nearby landmark if possible. Do not
+wait to stop a simulation. See [the National 911 Program’s advice](https://www.911.gov/calling-911/).
+
+[Apple describes emergency location sharing](https://www.apple.com/legal/privacy/data/en/safety-features/)
+and says [location information may be used for an emergency call](https://support.apple.com/en-us/102515)
+even when Location Services is disabled. These documents do not specify the
+result of a call during a developer location simulation. Elsepin cannot tell
+which location a dispatcher receives or guarantee the accuracy of that data.
+
+The safety acknowledgment is stored locally. Library backup files do not
+carry that acknowledgment, an active session timer, or the next check-in date.
+
 ## What confirmation means
 
 - A recent successful command is evidence that the location service accepted that command.

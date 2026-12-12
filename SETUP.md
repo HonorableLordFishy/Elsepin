@@ -11,6 +11,22 @@ library through **Settings → Import & export** using a file or pasted JSON.
 Review individual changes before saving. See [backup import help](docs/BACKUPS.md)
 and [location widgets and named areas](docs/WIDGETS-AND-AREAS.md).
 
+## Before your first session
+
+Choose Simple or Advanced when you finish the welcome questions. You can switch
+later under **Settings → Appearance → Map view**. Read the safety notice and
+Terms of Service, then check the acknowledgment to continue to pairing.
+**Set up later** lets you explore the map without connecting a device.
+
+The optional tour starts on the map. Each Settings step shows the row to open
+before taking you to the actual page. To return later, open **Settings → Safety
+& guidance** and select **Replay tutorial** or **Safety notice**. End an active
+session before replaying the tutorial.
+
+In an emergency, call your local emergency number immediately (911 in the
+U.S.). Give your actual location or a nearby landmark if you can. Do not wait
+to turn off the simulation. [What emergency services may receive](docs/PRIVACY.md#emergency-location).
+
 ## Connect
 
 Open Elsepin’s setup checklist: **Wi-Fi → LocalDevVPN → Pairing → Check connection**.
@@ -47,6 +63,26 @@ session can continue after leaving Wi-Fi, subject to iOS execution and the
 connection staying usable. Force-closing Elsepin does not prove the simulated
 location was cleared. If clearing fails, reconnect Wi-Fi and LocalDevVPN, retry
 Stop, and check the location in another app.
+
+## Session safety
+
+Open **Settings → Session safety**. The current session shows when you
+started and whether a stop is scheduled.
+
+- **Auto-stop** starts off. Choose a limit of 1, 2, 3, 4 or 5 hours. Time
+  includes pauses and held locations. Choosing a limit shorter than the elapsed
+  session requests a stop immediately.
+- **Check in** defaults to every hour. You can choose 30 minutes or 1, 2, 3,
+  4 or 5 hours. Choose **Stop now** or **Keep going** in the check-in sheet.
+  Continuing or dismissing it leaves the stop deadline unchanged. If both
+  events fall at the same time, Auto-stop takes priority.
+- Allow notifications to see reminders when Elsepin is in the background.
+  iOS can delay delivery or suspend the app. A notification alone cannot
+  clear your location. Reopen Elsepin to check the result.
+- **Time limit reached** means a clear request may still be in progress.
+  **Simulation cleared** means the iPhone confirmed the request. Other apps
+  may take time to refresh. If the clear is unconfirmed, check your connection
+  and choose **Retry clear**.
 
 ## Optional Find My checks
 
