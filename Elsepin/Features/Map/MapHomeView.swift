@@ -1050,11 +1050,14 @@ struct MapHomeView: View {
             PathEditorSheet(title: "Edit drawing", points: drawing.points) { edited in drawing.replacePoints(edited); return nil }
         }
         // Fixed-coordinate entries (map star, recent pin, along-route save) use
-        // the native half-height sheet over the map. The Library location editor
+        // the compact naming card over the map. The Library location editor
         // remains its own full-screen screen.
         .sheet(item: $pinEditor) { draft in
-            PinEditor(draft: draft, centered: draft.hasFixedLocation)
-                .presentationDetents(draft.hasFixedLocation ? [.medium, .large] : [.large])
+            if draft.hasFixedLocation {
+                PinEditor(draft: draft, centered: true)
+            } else {
+                PinEditor(draft: draft, centered: false).presentationDetents([.large])
+            }
         }
         .sheet(item: $readingInstruction, onDismiss: { dismissingJumpSheet = false }) { context in
             RouteDirectionsSheet(route: context.route, generation: context.generation) {

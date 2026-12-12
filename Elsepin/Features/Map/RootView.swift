@@ -612,7 +612,6 @@ struct BottomControlsView: View {
         .sheet(isPresented: $showMovementSheet) { MovementControlsSheet() }
         .sheet(item: $simplePinEditor) { draft in
             PinEditor(draft: draft, centered: true)
-                .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $showRecovery) {
             NavigationStack {

@@ -218,8 +218,11 @@ struct RoutePlaceSearchSheet: View {
                 .dynamicTypeSize(typeSize)
             }
             .sheet(item: $pinEditor) { draft in
-                PinEditor(draft: draft, centered: draft.hasFixedLocation)
-                    .presentationDetents(draft.hasFixedLocation ? [.medium, .large] : [.large])
+                if draft.hasFixedLocation {
+                    PinEditor(draft: draft, centered: true)
+                } else {
+                    PinEditor(draft: draft, centered: false).presentationDetents([.large])
+                }
             }
             .alert("Name route", isPresented: $renameTrip) {
                 TextField("Route name", text: $tripName)

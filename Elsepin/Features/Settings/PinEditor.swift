@@ -33,6 +33,8 @@ import UIKit
 }
 
 struct PinEditor: View {
+    /// A compact naming card over the map, not a full-screen sheet.
+    static let quickHeight: CGFloat = 280
     @ObservedObject var draft: PinDraft
     let centered: Bool
     @EnvironmentObject private var session: SpoofSession
@@ -66,18 +68,19 @@ struct PinEditor: View {
     }
     var body: some View {
         if centered, draft.hasFixedLocation, let coordinate = draft.coordinate {
-            // A native interactive sheet at medium height. The map stays visible
-            // above it, a partial downward drag can reverse, and the keyboard can
-            // expand or scroll the fields temporarily without losing the draft.
+            // A small naming card over the map. The fixed height keeps the map
+            // visible; the content scrolls for the keyboard and for larger text.
+            // Accessibility text uses the full sheet so no control is clipped.
             ScrollView {
                 namingPanel(for: coordinate)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
-                    .padding(.bottom, 20)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, 14)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .presentationDetents([.medium, .large])
+            .presentationDetents(typeSize.isAccessibilitySize ? [.large] : [.height(Self.quickHeight)])
+            .presentationContentInteraction(.scrolls)
             .presentationDragIndicator(.visible)
             .presentationBackground(.regularMaterial)
         } else {
@@ -86,8 +89,8 @@ struct PinEditor: View {
     }
 
     private func namingPanel(for coordinate: CLLocationCoordinate2D) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Save pin").font(.title3.bold())
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Save pin").font(.headline)
             VStack(alignment: .leading, spacing: 4) {
                 TextField("Pin name", text: $draft.name)
                     .textFieldStyle(.roundedBorder)
