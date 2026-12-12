@@ -4447,16 +4447,11 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(quickEditor.waitForNonExistence(timeout: 5))
         XCTAssertTrue(card.waitForExistence(timeout: 5), "Cancel keeps the selected place")
 
-        // With a route origin, Route here stages the Simple preview. Without a
-        // fresh origin the shipped planner stays open as the explicit recovery.
-        // Neither path may start movement.
+        // This fixture has no device fix or held origin. A silent return is a failure.
         app.buttons["simple.route"].tap()
-        let previewCard = app.descendants(matching: .any)["simple.routePreview"].firstMatch
-        if previewCard.waitForExistence(timeout: 20) {
-            XCTAssertTrue(app.buttons["Start route"].isHittable, "Route here reaches the normal preview")
-            captureLayout("simple-map-route-preview", app.screenshot())
-            app.buttons["Discard route preview"].tap()
-        }
+        XCTAssertTrue(app.navigationBars["Plan a route"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any)["simple.routePreview"].firstMatch.exists)
+        captureLayout("simple-map-missing-origin", app.screenshot())
         XCTAssertFalse(app.buttons["session.stop"].exists, "Route here must not start movement")
 
         // The view choice persists. Existing saved presets stay untouched
@@ -4470,6 +4465,111 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(app.segmentedControls["appearance.mapView"].buttons["Simple"].isSelected)
         // Leave the shared simulator in the default Advanced view for later tests.
         app.segmentedControls["appearance.mapView"].buttons["Advanced"].tap()
+    }
+
+    private func selectSimpleView() {
+        openInterfaceScale()
+        let picker = revealLayoutElement(app.segmentedControls["appearance.mapView"], towardTop: true)
+        picker.buttons["Simple"].tap()
+        app.tabBars.buttons["Map"].tap()
+        XCTAssertTrue(app.staticTexts["Tap the map to choose a place."].waitForExistence(timeout: 5))
+    }
+
+    func testSimplePreviewRejectsLateDirectionsAndKeepsStop() {
+        launch("home-simple-preview", dark: true, narrow: false, cellular: false)
+        selectSimpleView()
+        app.buttons["Origin"].tap()
+        app.buttons["simple.teleport"].tap()
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        let holding = app.descendants(matching: .any)["simple.holdingCard"].firstMatch
+        XCTAssertTrue(holding.waitForExistence(timeout: 10))
+        let preview = app.descendants(matching: .any)["simple.routePreview"].firstMatch
+        let route = app.buttons["simple.route"]
+        let finish = app.buttons["Return route"]
+        func begin() {
+            app.buttons["Point A"].tap()
+            XCTAssertTrue(route.waitForExistence(timeout: 5))
+            route.tap()
+            XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        }
+        begin()
+        app.buttons["simple.dismiss"].tap()
+        finish.tap()
+        XCTAssertTrue(holding.waitForExistence(timeout: 5))
+        XCTAssertFalse(preview.exists)
+
+        begin()
+        app.buttons["Point B"].tap()
+        app.buttons["Fail route"].tap()
+        XCTAssertTrue(finish.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(route.isHittable)
+        XCTAssertFalse(app.navigationBars["Plan a route"].exists)
+
+        route.tap()
+        XCTAssertTrue(finish.waitForExistence(timeout: 5))
+        finish.tap()
+        XCTAssertTrue(preview.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons["route.preparedName"].label, "Point B")
+        XCTAssertTrue(app.buttons["Start route"].isHittable)
+        XCTAssertTrue(app.buttons["Discard route preview"].isHittable)
+        reachable("session.stop")
+        XCTAssertFalse(app.buttons["session.pause"].exists)
+        captureLayout("simple-map-held-route-preview", app.screenshot())
+        confirmStop()
+        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
+    }
+
+    private func saveAndReadPin(_ name: String, coordinates: String, evidence: String) {
+        let editor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["Pin name"].value as? String, name)
+        XCTAssertTrue(app.staticTexts[coordinates].exists)
+        captureLayout(evidence, app.screenshot())
+        app.buttons["pin.save"].tap()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+    }
+
+    private func verifyPinOnDisk(_ expected: String) {
+        app.terminate()
+        app.launchArguments.append("--read-saved-pins")
+        app.launch()
+        let stored = app.staticTexts["validation.storedPins"]
+        XCTAssertTrue(stored.waitForExistence(timeout: 10))
+        XCTAssertEqual(stored.label, expected)
+    }
+
+    func testSimpleMapSavesPinAtSelectedLocation() {
+        launch("home-solid-pin-layout", narrow: false)
+        selectSimpleView()
+        app.buttons["Select short address"].tap()
+        app.buttons["simple.save"].tap()
+        saveAndReadPin("Oak entrance", coordinates: "40.76800, -73.98100", evidence: "simple-save-pin")
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+        verifyPinOnDisk("Oak entrance 40.76800, -73.98100")
+    }
+
+    func testAlongRouteSavePinPreservesRouteAndLocation() {
+        launch("route-search-coverage", narrow: false)
+        let pause = app.buttons["session.pause"]
+        XCTAssertTrue(pause.waitForExistence(timeout: 10))
+        pause.tap()
+        let page = app.buttons["map.routeSearch"]
+        if page.label == "Show along-route search" { page.tap() }
+        app.buttons["map.openRouteSearch"].tap()
+        app.buttons["Coffee"].tap()
+        let result = app.buttons.matching(identifier: "routeSearch.result")
+            .matching(NSPredicate(format: "label CONTAINS 'Middle cafe'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 10))
+        result.tap()
+        app.buttons["routeSearch.savePin"].firstMatch.tap()
+        saveAndReadPin("Middle cafe", coordinates: "40.76200, -73.79100", evidence: "along-route-save-pin")
+        XCTAssertTrue(pause.waitForExistence(timeout: 5))
+        XCTAssertTrue(pause.label.contains("Resume"))
+        XCTAssertFalse(app.buttons["Hold location and add stop"].exists)
+        confirmStop()
+        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 10))
+        verifyPinOnDisk("Middle cafe 40.76200, -73.79100")
     }
 
     func testCompactPhoneSavePinKeepsFieldsAndActionsAboveKeyboard() {
@@ -4501,6 +4601,16 @@ extension ElsepinFlowUITests {
         XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 2))
         XCTAssertTrue(star.isHittable)
+        star.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        let handle = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03))
+        let partial = handle.withOffset(CGVector(dx: 0, dy: card.frame.height * 0.28))
+        handle.press(forDuration: 0.15, thenDragTo: partial, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(editor.exists)
+        XCTAssertEqual(pinName.value as? String, "Oak entrance")
+        handle.press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        expectFavoriteValue("Not favorited", on: star)
     }
 
     func testSimpleMapKeepsPausedRoutePauseAndStopThroughViewSwitches() {
@@ -4516,6 +4626,8 @@ extension ElsepinFlowUITests {
         reachable("session.pause")
         reachable("session.stop")
         XCTAssertTrue(app.buttons["map.routeInstruction"].isHittable || app.buttons["map.openRouteSearch"].exists)
+        XCTAssertFalse(app.staticTexts["Target speed"].exists)
+        XCTAssertTrue(app.buttons["route.destinationName"].isHittable)
         captureLayout("simple-map-active-route", app.screenshot())
 
         // Switch to Advanced and back without ending the route.

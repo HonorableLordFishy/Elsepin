@@ -157,7 +157,7 @@ enum ValidationFixture {
     static var replacementRoute: PlannedRoute {
         makeRoute(Array(points.reversed()), start: longName, end: "Test replacement destination")
     }
-    private static func makeRoute(_ points: [CLLocationCoordinate2D], start: String, end: String,
+    fileprivate static func makeRoute(_ points: [CLLocationCoordinate2D], start: String, end: String,
                                   source: RoutePathSource = .drawn, instructions: [RouteInstruction] = []) -> PlannedRoute {
         let track = RouteTrack(points.map { RoutePoint($0) })!
         return PlannedRoute(name: end,
@@ -167,10 +167,15 @@ enum ValidationFixture {
             notices: ["Synthetic test path only. These are not verified walking directions."],
             appleTravelTime: nil, instructions: instructions, calculatedAt: Date())
     }
+    static var readPinsAfterRelaunch: Bool {
+        ["home-solid-pin-layout", "route-search-coverage"].contains(scenario)
+            && ProcessInfo.processInfo.arguments.contains("--read-saved-pins")
+    }
     @MainActor static func prepare() {
         guard enabled, Bundle.main.bundleIdentifier == "com.n3mostudio.elsepin.validation" else {
             preconditionFailure("Disposable validation app must be launched explicitly by UI tests")
         }
+        if readPinsAfterRelaunch { return }
         if ProcessInfo.processInfo.arguments.contains("--reset-welcome-installation-lock") {
             do { try WelcomeUseRestriction.resetForValidation() }
             catch { preconditionFailure("Could not reset the disposable welcome lock: \(error)") }
@@ -389,7 +394,12 @@ enum ValidationFixture {
     }
     var body: some Scene {
         WindowGroup {
-            if useRestriction.isLocked { WelcomeUseLockedView(restriction: useRestriction) }
+            if ValidationFixture.readPinsAfterRelaunch {
+                // Read the real archive in a fresh process before resetting any fixture data.
+                let pins = SavedPlace.load(key: "locus.favorites")
+                Text(pins.filter { $0.name != ValidationFixture.longName }.map { "\($0.name) " + String(format: "%.5f, %.5f", $0.latitude, $0.longitude) }
+                    .joined(separator: " | ")).accessibilityIdentifier("validation.storedPins")
+            } else if useRestriction.isLocked { WelcomeUseLockedView(restriction: useRestriction) }
             else if ValidationFixture.scenario == "system-live-activity" { ValidationLiveActivityHarness() }
             else if ValidationFixture.scenario == "geometry-latency" { ValidationGeometryHarness() }
             else { ValidationHost().environmentObject(useRestriction) }
@@ -397,7 +407,29 @@ enum ValidationFixture {
     }
 }
 
+/// The test releases each response explicitly, including after cancellation.
+@MainActor private final class PreviewDirections: ObservableObject {
+    @Published private(set) var pending = false
+    private var response: CheckedContinuation<Bool, Never>?
+    lazy var planner = RoutePlanner { [weak self] start, end, _, _, _, _, _ in
+        guard let self else { throw CancellationError() }
+        let success = await withCheckedContinuation { continuation in
+            self.response = continuation
+            self.pending = true
+        }
+        guard success else { throw URLError(.notConnectedToInternet) }
+        return [ValidationFixture.makeRoute([start.coordinate, end.coordinate], start: start.name, end: end.name)]
+    }
+
+    func finish(success: Bool) {
+        pending = false
+        response?.resume(returning: success)
+        response = nil
+    }
+}
+
 private struct ValidationHost: View {
+    @StateObject private var directions = PreviewDirections()
     @StateObject private var session = SpoofSession()
     @StateObject private var pairing = PairingStore()
     @StateObject private var preferences = SessionPreferences.shared
@@ -480,6 +512,9 @@ private struct ValidationHost: View {
             }
             else if ValidationFixture.scenario == "home-library-loading" {
                 ValidationDeferredLibraryRoot(incomingShortcut: $shortcut, incomingSessionDetails: $details)
+            }
+            else if ValidationFixture.scenario == "home-simple-preview" {
+                RootView(incomingShortcut: $shortcut, incomingSessionDetails: $details, planner: directions.planner)
             }
             else { RootView(incomingShortcut: $shortcut, incomingSessionDetails: $details, opensMapAfterWelcome: $opensMapAfterWelcome) }
         }
@@ -566,6 +601,19 @@ private struct ValidationHost: View {
                 if ValidationFixture.scenario == "held-location" {
                     Text("\(session.commandGeneration)")
                         .accessibilityIdentifier("validation.commandGeneration")
+                }
+                if ValidationFixture.scenario == "home-simple-preview" {
+                    HStack {
+                        Button("Origin") { session.selectPin(ValidationFixture.points[0], name: "Origin") }
+                        Button("Point A") { session.selectPin(ValidationFixture.points[1], name: "Point A") }
+                        Button("Point B") { session.selectPin(ValidationFixture.points[2], name: "Point B") }
+                    }.buttonStyle(.bordered)
+                    if directions.pending {
+                        HStack {
+                            Button("Return route") { directions.finish(success: true) }
+                            Button("Fail route") { directions.finish(success: false) }
+                        }.buttonStyle(.bordered)
+                    }
                 }
                 if ValidationFixture.scenario == "home-solid-pin-layout" {
                     HStack {

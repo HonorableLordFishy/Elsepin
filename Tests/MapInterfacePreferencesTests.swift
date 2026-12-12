@@ -207,8 +207,8 @@ final class MapInterfacePreferencesTests: XCTestCase {
             from: JSONEncoder().encode(simple)), simple)
     }
 
-    func testSimpleAllowsOnlyItsFourControlsAndAdvancedKeepsEveryChoice() {
-        let allowed: Set<OptionalMapControl> = [.search, .directions, .edit, .follow]
+    func testSimpleAllowsOnlyEssentialControlsAndAdvancedKeepsEveryChoice() {
+        let allowed: Set<OptionalMapControl> = [.search, .directions, .follow]
         for control in OptionalMapControl.allCases {
             XCTAssertEqual(MapViewMode.simple.permits(control), allowed.contains(control), "\(control)")
             XCTAssertTrue(MapViewMode.advanced.permits(control), "\(control)")
@@ -243,7 +243,7 @@ final class MapInterfacePreferencesTests: XCTestCase {
         var layout = MapInterfacePreferences()
         layout.mode = .simple
         XCTAssertFalse(layout.shows(.edit, context: .idle, vpnShortcut: true))
-        XCTAssertTrue(layout.shows(.edit, context: .running, vpnShortcut: true))
+        XCTAssertFalse(layout.shows(.edit, context: .running, vpnShortcut: true))
         XCTAssertFalse(layout.shows(.vpn, context: .idle, vpnShortcut: true))
         XCTAssertTrue(layout.shows(.search, context: .running, vpnShortcut: false))
         // A restored, encoded value keeps the explicit view choice.

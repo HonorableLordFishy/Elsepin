@@ -64,7 +64,7 @@ final class SpoofSession: ObservableObject {
     @Published private(set) var activeSavedTripID: UUID?
     @Published private(set) var previewSpotName: SessionSpotName?
     @Published private(set) var sessionSpotName: SessionSpotName?
-    private var pinSelectionID = UUID()
+    private(set) var pinSelectionID = UUID()
     @Published private(set) var deviceLocationFix: CLLocation?
     let locationEvidence = SessionLocationEvidence()
     // Only the moving map annotation subscribes. Frame updates stay in that view.

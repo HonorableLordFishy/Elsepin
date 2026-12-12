@@ -50,8 +50,7 @@ final class RoutePlanner: ObservableObject {
     }
 
     @Published private(set) var preparedRoute: PreparedRoute?
-    /// Set only by `previewPlan`; consumed by the next successful build.
-    private var stagesPreviewAfterBuild = false
+    private var previewSelection: UUID?
     @Published var editingTripID: UUID?
     @Published var savesToLibraryOnCompletion = false
     @Published var draftNextRoute: NextRoutePlan?
@@ -326,27 +325,35 @@ final class RoutePlanner: ObservableObject {
         rebuild(mode: mode, preserving: previous)
     }
 
-    /// Simple map: plan and stage the preview without opening the full planner.
-    /// Returns false when there is no origin yet, so the normal planner stays
-    /// visible and the choice is not a dead end.
-    @discardableResult
-    func previewPlan(to place: RoutePlace, defaultOrigin: RoutePlace?, mode: TravelMode) -> Bool {
-        let previous = draftSnapshot()
+    /// A Simple preview belongs to one selection and one session command.
+    /// The same coordinate may be selected again while directions are pending.
+    func previewPlan(to place: RoutePlace, session: SpoofSession) {
+        discardDraft()
+        let mode = session.travelMode
+        initializeDraftIfNeeded(mode: mode, speedMPH: session.usualSpeedMPH(for: mode),
+                                smoothMovement: session.smoothMovement)
         destination = place
-        origin = defaultOrigin ?? origin
-        // Do not present the planner just to dismiss it. A true→false toggle can
-        // commit the cover and run `onDismiss`, which would cancel this build.
-        isPresented = false
-        rebuild(mode: mode, preserving: previous)
+        origin = session.defaultRouteOrigin
         guard origin != nil else {
-            // No origin yet: the planner is the explicit recovery path.
+            error = "Choose a starting point to preview this route."
             isPresented = true
-            return false
+            return
         }
-        // `rebuild` clears this through `cancel`, so request staging after it.
-        stagesPreviewAfterBuild = true
-        return true
+        let selection = session.pinSelectionID
+        let command = session.commandGeneration
+        rebuild(mode: mode, preserving: nil) { [weak session] in
+            guard let session else { return false }
+            return session.pinIsPreview && session.pinSelectionID == selection
+                && session.commandGeneration == command
+        }
+        previewSelection = selection
     }
+
+    func cancelPendingPreview(unlessMatching selection: UUID? = nil) {
+        guard let previewSelection, previewSelection != selection else { return }
+        discardDraft()
+    }
+
     func setOrigin(_ place: RoutePlace, mode: TravelMode) {
         let previous = draftSnapshot()
         origin = place
@@ -409,7 +416,7 @@ final class RoutePlanner: ObservableObject {
         draftName = nil
     }
     func cancel() {
-        stagesPreviewAfterBuild = false
+        previewSelection = nil
         generation = UUID()
         task?.cancel()
         task = nil
@@ -439,7 +446,8 @@ final class RoutePlanner: ObservableObject {
         rebuild(mode: choice.mode, preserving: previous, pathEdit: PathEdit(legID: nil, choices: sectionChoices))
     }
 
-    private func rebuild(mode: TravelMode, preserving previous: DraftSnapshot?, pathEdit: PathEdit? = nil) {
+    private func rebuild(mode: TravelMode, preserving previous: DraftSnapshot?, pathEdit: PathEdit? = nil,
+                         previewIsCurrent: (@MainActor () -> Bool)? = nil) {
         cancel()
         previousDraft = previous
         pendingPathEdit = pathEdit
@@ -475,6 +483,8 @@ final class RoutePlanner: ObservableObject {
                 DeveloperLogStore.shared.record("route_plan_finished", ["attempt": token.uuidString,
                     "routes": String(routes.count), "duration_ms": String(Int((ProcessInfo.processInfo.systemUptime - started) * 1000))])
                 guard let self, !Task.isCancelled, self.generation == token else { return }
+                guard previewIsCurrent?() != false else { self.discardDraft(); return }
+                self.previewSelection = nil
                 self.alternatives = routes.map { route in
                     var named = route
                     if let name = self.draftName { named.name = name }
@@ -487,8 +497,7 @@ final class RoutePlanner: ObservableObject {
                 self.isLoading = false
                 self.task = nil
                 self.clearDirectionsRecovery()
-                if self.stagesPreviewAfterBuild {
-                    self.stagesPreviewAfterBuild = false
+                if previewIsCurrent != nil {
                     if !self.prepareSelectedRoute(mode: self.draftMode, speedMPH: self.draftSpeedMPH,
                                                   smoothMovement: self.draftSmoothMovement) {
                         // Keep a recovery path when the chosen mode cannot use
@@ -502,15 +511,16 @@ final class RoutePlanner: ObservableObject {
                     "domain": (error as NSError).domain, "code": String((error as NSError).code),
                     "cancelled": String(Task.isCancelled), "duration_ms": String(Int((ProcessInfo.processInfo.systemUptime - started) * 1000))])
                 guard let self, !Task.isCancelled, self.generation == token else { return }
+                guard previewIsCurrent?() != false else { self.discardDraft(); return }
+                self.previewSelection = nil
                 self.error = error.localizedDescription
                 self.cyclingUnavailable = error is RouteBuilder.CyclingUnavailable
                 self.canRestorePreviousRoute = self.previousDraft != nil
                 self.isLoading = false
                 self.task = nil
-                if self.stagesPreviewAfterBuild {
+                if previewIsCurrent != nil {
                     // The Simple map hid the planner for this build. Reopen it so
                     // the failure message and its recovery choices stay reachable.
-                    self.stagesPreviewAfterBuild = false
                     self.isPresented = true
                 }
             }

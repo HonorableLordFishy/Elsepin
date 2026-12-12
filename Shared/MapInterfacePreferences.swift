@@ -87,7 +87,7 @@ enum MapViewMode: String, Codable, CaseIterable, Identifiable {
     func permits(_ control: OptionalMapControl) -> Bool {
         switch self {
         case .advanced: return true
-        case .simple: return [.search, .directions, .edit, .follow].contains(control)
+        case .simple: return [.search, .directions, .follow].contains(control)
         }
     }
 }
@@ -120,7 +120,7 @@ struct MapInterfacePreferences: Codable, Equatable {
     /// current route context all agree before a control appears.
     func shows(_ control: OptionalMapControl, context: MapInterfaceContext, vpnShortcut: Bool) -> Bool {
         guard mode.permits(control), context.permits(control, vpnShortcut: vpnShortcut) else { return false }
-        // Simple always shows its four controls. It does not inherit a hidden
+        // Simple always shows its essential controls. It does not inherit a hidden
         // Advanced preset, and it never rewrites the saved preset or Minimize UI.
         return isSimple || shows(control)
     }

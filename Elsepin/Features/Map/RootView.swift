@@ -12,7 +12,7 @@ struct RootView: View {
     @EnvironmentObject private var reset: AppResetController
     @EnvironmentObject private var session: SpoofSession
     @Environment(\.elsepinVisualStyle) private var visualStyle
-    @StateObject private var planner = RoutePlanner()
+    @StateObject private var planner: RoutePlanner
     @StateObject private var tripLibrary: TripLibrary
     private enum RootTab: String { case map, library, settings }
     @SceneStorage("shift.selectedTab") private var selectedTab = RootTab.map
@@ -24,7 +24,9 @@ struct RootView: View {
 
     @MainActor
     init(incomingShortcut: Binding<ElsepinShortcut?>, incomingSessionDetails: Binding<Bool>,
-         opensMapAfterWelcome: Binding<Bool> = .constant(false), tripLibrary: TripLibrary? = nil) {
+         opensMapAfterWelcome: Binding<Bool> = .constant(false), tripLibrary: TripLibrary? = nil,
+         planner: RoutePlanner? = nil) {
+        _planner = StateObject(wrappedValue: planner ?? RoutePlanner())
         _opensMapAfterWelcome = opensMapAfterWelcome
         _incomingShortcut = incomingShortcut
         _incomingSessionDetails = incomingSessionDetails
@@ -627,6 +629,12 @@ struct BottomControlsView: View {
             }
         }
         .onChange(of: interactionsAvailable) { _, available in if !available { interruptHandle() } }
+        .onChange(of: session.pinSelectionID) { _, selection in
+            planner.cancelPendingPreview(unlessMatching: selection)
+        }
+        .onChange(of: preferences.mapInterface.isSimple) { _, simple in
+            if !simple { planner.cancelPendingPreview() }
+        }
         .onChange(of: session.activeRoute?.id) { _, _ in routeDetailsCollapsed = false }
         .onChange(of: reduceMotion) { _, _ in interruptHandle() }
         .onChange(of: preferences.mapInterface.isMinimized) { _, _ in
@@ -690,7 +698,7 @@ struct BottomControlsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     // The compact name opens the full details on tap, like the
                     // Advanced preview header.
-                    Button { planner.isPresented = true } label: {
+                    Button { planner.editPreparedRoute() } label: {
                         Text(prepared.route.destination.name)
                             .font(.headline.weight(.semibold))
                             .lineLimit(1)
@@ -705,6 +713,7 @@ struct BottomControlsView: View {
                     Text("Preview · \(JourneyText.distance(prepared.route.track.length))")
                         .font(.caption).foregroundStyle(.secondary)
                     PreparedRouteControls(prepared: prepared, compact: true)
+                    if session.hasSession { stopSpoofing }
                 }
                 .padding(activeTrayInset)
                 .modifier(ControlPanelStyle(cornerRadius: activeTrayRadius, active: true))
@@ -739,7 +748,10 @@ struct BottomControlsView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Save pin")
                 .accessibilityIdentifier("simple.save")
-                Button { session.clearPinPreview() } label: {
+                Button {
+                    planner.cancelPendingPreview()
+                    session.clearPinPreview()
+                } label: {
                     Image(systemName: "xmark").font(.system(size: 15, weight: .semibold))
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -748,7 +760,10 @@ struct BottomControlsView: View {
                 .accessibilityIdentifier("simple.dismiss")
             }
             layout {
-                Button { session.teleport(to: pin, pairing: pairing) } label: {
+                Button {
+                    planner.cancelPendingPreview()
+                    session.teleport(to: pin, pairing: pairing)
+                } label: {
                     Label("Teleport here", systemImage: "location.fill")
                         .font(.subheadline.weight(.semibold))
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
@@ -781,9 +796,7 @@ struct BottomControlsView: View {
         guard session.journey == nil, !session.isBusy else { return }
         let place = RoutePlace(name: name, coordinate: pin)
         session.pushNamedRecent(name: name, coordinate: pin)
-        planner.initializeDraftIfNeeded(mode: session.travelMode,
-            speedMPH: session.usualSpeedMPH(for: session.travelMode), smoothMovement: session.smoothMovement)
-        planner.previewPlan(to: place, defaultOrigin: session.defaultRouteOrigin, mode: session.travelMode)
+        planner.previewPlan(to: place, session: session)
     }
 
     /// Save pin opens the same compact naming card as the map star. Save writes
@@ -874,6 +887,8 @@ struct BottomControlsView: View {
     private func journeyDetails(route: PlannedRoute, trip: JourneyProgress, status: String, remaining: String) -> some View {
         // The destination stays visible while the route is active, even between
         // turn instructions. The compact label keeps one line and opens details.
+        let simple = preferences.mapInterface.isSimple
+        let summaryOnly = simple || routeDetailsCollapsed
         let showsDestination = session.journey != nil
         return VStack(alignment: .leading, spacing: 10) {
             let headerLayout = typeSize.isAccessibilitySize
@@ -904,24 +919,26 @@ struct BottomControlsView: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
-                HStack(spacing: 8) {
-                    Button {
-                        // Presentation only: never change the map viewport or route commands.
-                        withAnimation(session.lowPower ? nil : panelAnimation) { routeDetailsCollapsed.toggle() }
-                    } label: {
-                        Image(systemName: routeDetailsCollapsed ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 20, weight: .semibold))
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                if !simple {
+                    HStack(spacing: 8) {
+                        Button {
+                            // Presentation only: never change the map viewport or route commands.
+                            withAnimation(session.lowPower ? nil : panelAnimation) { routeDetailsCollapsed.toggle() }
+                        } label: {
+                            Image(systemName: routeDetailsCollapsed ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 20, weight: .semibold))
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!controlsEnabled || scenePhase != .active)
+                        .accessibilityLabel(routeDetailsCollapsed ? "Expand route details" : "Collapse route details")
+                        .accessibilityValue(routeDetailsCollapsed ? "Collapsed" : "Expanded")
+                        .accessibilityHint("Route progress, Pause or Resume, and Stop stay available.")
+                        routeActionsMenu
                     }
-                    .buttonStyle(.plain)
-                    .disabled(!controlsEnabled || scenePhase != .active)
-                    .accessibilityLabel(routeDetailsCollapsed ? "Expand route details" : "Collapse route details")
-                    .accessibilityValue(routeDetailsCollapsed ? "Collapsed" : "Expanded")
-                    .accessibilityHint("Route progress, Pause or Resume, and Stop stay available.")
-                    routeActionsMenu
                 }
             }
-            if !routeDetailsCollapsed {
+            if !summaryOnly {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
                 layout {
                     Button { showMovementSheet = true } label: {
@@ -940,7 +957,7 @@ struct BottomControlsView: View {
                 }
             }
             ProgressView(value: trip.fraction).tint(ElsepinTheme.accent).accessibilityLabel("Route progress")
-            if routeDetailsCollapsed && !typeSize.isAccessibilitySize {
+            if summaryOnly && !typeSize.isAccessibilitySize {
                 Text("\(remaining) remaining")
                     .font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
@@ -951,10 +968,10 @@ struct BottomControlsView: View {
                 Text("Waiting for your iPhone to confirm the connection. Arrival time is unavailable.").font(.caption).foregroundStyle(ElsepinTheme.statusWarn)
             } else if trip.state == .arrived {
                 Text("Your iPhone may keep the last simulated location. Tap Stop spoofing to clear it.").font(.caption).foregroundStyle(.secondary)
-            } else if !routeDetailsCollapsed, let seconds = session.journeyRemainingSeconds {
+            } else if !summaryOnly, let seconds = session.journeyRemainingSeconds {
                 Text("About \(JourneyText.duration(seconds)) including stops").font(.caption).foregroundStyle(.secondary)
             }
-            if !routeDetailsCollapsed, session.currentStop == nil, let next = route.stops.first(where: { $0.metres > trip.travelledMetres + 0.001 }) {
+            if !summaryOnly, session.currentStop == nil, let next = route.stops.first(where: { $0.metres > trip.travelledMetres + 0.001 }) {
                 Text("Next: \(next.name)").font(.caption).foregroundStyle(.secondary)
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
             }
@@ -1222,7 +1239,7 @@ struct BottomControlsView: View {
         if let prepared = planner.preparedRoute {
             HStack(spacing: 6) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Button { planner.isPresented = true } label: {
+                    Button { planner.editPreparedRoute() } label: {
                         Text(prepared.route.destination.name).font(.subheadline.weight(.semibold))
                             .lineLimit(1).truncationMode(.tail)
                             .frame(maxWidth: .infinity, alignment: .leading)
