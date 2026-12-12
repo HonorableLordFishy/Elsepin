@@ -32,6 +32,9 @@ for key in list(base):
 base.update(PRODUCT_BUNDLE_IDENTIFIER="com.n3mostudio.elsepin.validation", PRODUCT_NAME="ElsepinValidation",
             CODE_SIGN_ENTITLEMENTS="", SWIFT_ACTIVE_COMPILATION_CONDITIONS="$(inherited) ELSEPIN_UI_TESTING ELSEPIN_REQUIRE_RUST",
             SUPPORTED_PLATFORMS="iphonesimulator", SUPPORTS_MACCATALYST=False)
+if os.environ.get("VALIDATE_WIREGUARD_PROFILE") == "true":
+    # Scope the synthetic Keychain group to the disposable simulator app.
+    base["CODE_SIGN_ENTITLEMENTS"] = "Validation/SimulatorProfile.entitlements"
 tunnel_controls = os.environ.get("ELSEPIN_VALIDATE_TUNNEL_CONTROLS") == "1"
 if tunnel_controls:
     app["sources"] += [{"path": "DevelopmentTunnelCheck/Host"}, {"path": "DevelopmentTunnelCheck/Shared"}]

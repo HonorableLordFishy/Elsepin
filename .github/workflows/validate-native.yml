@@ -138,6 +138,8 @@ jobs:
       fail-fast: false
       matrix:
         suite: ${{ fromJSON((!inputs.ui_focus || inputs.ui_focus == 'all') && '["flows","other"]' || inputs.ui_focus == 'session-safety' && '["onboarding","tour","session"]' || '["focused"]') }}
+    env:
+      VALIDATE_WIREGUARD_PROFILE: ${{ matrix.suite == 'onboarding' || matrix.suite == 'flows' || inputs.ui_focus == 'wireguard' || inputs.ui_test == 'ElsepinFlowUITests/testWireGuardProfileExport' }}
     # Both full suites exercise slow first boots and can include XCTest retries.
     timeout-minutes: ${{ matrix.suite == 'focused' && 55 || 90 }}
     steps:
@@ -163,10 +165,16 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p .build/simulator-evidence
+          signing=(CODE_SIGNING_ALLOWED=NO)
+          if [[ "$VALIDATE_WIREGUARD_PROFILE" == true ]]; then
+            # Keychain access requires an app identity. Only the disposable
+            # simulator target gets local ad-hoc signing. No team or certificate.
+            signing=(CODE_SIGNING_ALLOWED=YES 'CODE_SIGN_IDENTITY=-')
+          fi
           xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Debug \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation \
-            -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO build-for-testing \
+            -parallel-testing-enabled NO "${signing[@]}" build-for-testing \
             2>&1 | tee .build/simulator-evidence/simulator-build.log | xcbeautify
       - name: Check backup format and import rules
         if: inputs.ui_focus == 'backups'
@@ -410,13 +418,17 @@ jobs:
           # test-without-building run always has a live destination.
           xcrun simctl boot "$VALIDATION_SIMULATOR" 2>/dev/null || true
           xcrun simctl bootstatus "$VALIDATION_SIMULATOR" -b
+          signing=(CODE_SIGNING_ALLOWED=NO)
+          if [[ "$VALIDATE_WIREGUARD_PROFILE" == true ]]; then
+            signing=(CODE_SIGNING_ALLOWED=YES 'CODE_SIGN_IDENTITY=-')
+          fi
           xcodebuild -project ElsepinValidation.xcodeproj -scheme Elsepin -configuration Debug \
             -destination "platform=iOS Simulator,id=$VALIDATION_SIMULATOR" \
             -derivedDataPath .build/simulator-validation -resultBundlePath .build/simulator-evidence/UI.xcresult \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -retry-tests-on-failure -test-iterations 2 \
             -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 900 \
-            "${test_selection[@]}" CODE_SIGNING_ALLOWED=NO test-without-building \
+            "${test_selection[@]}" "${signing[@]}" test-without-building \
             2>&1 | tee .build/simulator-evidence/ui-tests.log | xcbeautify
       - name: Uninstall the locked app and check the fresh welcome screen
         if: inputs.ui_focus == 'phone-legal'
@@ -441,7 +453,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO test-without-building 2>&1 | tee .build/simulator-evidence/reinstall-check.log | xcbeautify
       - name: Export screenshots and test results
         if: always()
-        timeout-minutes: 4
+        timeout-minutes: 8
         shell: bash
         env:
           COLLECT_SCALE: ${{ inputs.ui_focus == 'phone-regression' || (inputs.ui_focus == 'single' && inputs.ui_test == 'ElsepinFlowUITests/testScaleAtReportedZoomLevels') }}
