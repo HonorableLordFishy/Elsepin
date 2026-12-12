@@ -199,9 +199,28 @@ final class SessionSafetyUITests: XCTestCase {
         XCTAssertTrue(retry.waitForNonExistence(timeout: 6))
     }
 
-    func testAutoStopClears() {
+    func testClearAcceptedAwaitingFreshLocation() {
         startHold("--auto-stop-due")
+        let status = app.staticTexts["safety.cleared"]
+        XCTAssertTrue(status.waitForExistence(timeout: 14))
+        XCTAssertEqual(status.label, "Clear request accepted")
+        checkSheetActions(app.buttons["Done"].firstMatch)
+        capture("T11-accepted")
+    }
+
+    func testContradictoryReadingRequiresRetry() {
+        startHold("--auto-stop-due", "--post-clear-simulated")
+        let retry = app.buttons["safety.retry"]
+        ready(retry)
+        XCTAssertTrue(app.staticTexts["safety.unconfirmed"].exists)
+        XCTAssertFalse(app.staticTexts["safety.cleared"].exists)
+        capture("T12-contradictory")
+    }
+
+    func testAutoStopClears() {
+        startHold("--auto-stop-due", "--post-clear-device")
         XCTAssertTrue(app.staticTexts["safety.cleared"].waitForExistence(timeout: 14))
+        XCTAssertEqual(app.staticTexts["safety.cleared"].label, "Simulation cleared")
         let done = app.buttons["Done"].firstMatch
         checkSheetActions(done)
         capture("T06-limit-reached")

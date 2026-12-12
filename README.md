@@ -29,7 +29,7 @@ Approved official downloads and help belong in [Elsepin-Releases](https://github
 
 ## Stop and reconnect
 
-If Elsepin can’t clear the location, connect to Wi-Fi, reconnect LocalDevVPN, and try again. Connecting to another device’s Wi-Fi hotspot can also work. Closing or force-quitting Elsepin doesn’t confirm that it cleared. Check the location in another app too.
+If Elsepin can’t clear the location, connect to Wi-Fi, reconnect your [local tunnel](SETUP.md#connect), and try again. Connecting to another device’s Wi-Fi hotspot can also work. Closing or force-quitting Elsepin doesn’t confirm that it cleared. Check the location in another app too.
 
 ## Licenses and provenance
 

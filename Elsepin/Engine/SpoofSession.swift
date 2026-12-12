@@ -222,11 +222,13 @@ final class SpoofSession: ObservableObject {
     static let stoppedNote = "Location may still be simulated."
     private var clearAcceptedAt: Date?
     @Published private(set) var postClearFix = PostClearFix.unknown
+    var clearWasAccepted: Bool { clearAcceptedAt != nil || postClearFix == .device }
+    var clearTitle: String { postClearFix == .device ? "Simulation cleared" : "Clear request accepted" }
     var clearDetail: String {
         switch postClearFix {
-        case .device: return "A fresh iPhone location arrived without a simulation flag. Other apps may take time to refresh."
+        case .device: return "A fresh iPhone reading no longer flags simulation. Other apps may take time to refresh."
         case .simulated: return "The latest iPhone location still reports simulation. Try clearing again."
-        case .unknown: return "Clear request accepted. A fresh device location hasn’t been verified."
+        case .unknown: return "No fresh iPhone location verified yet. Other apps may still show the old location."
         }
     }
 
@@ -235,9 +237,13 @@ final class SpoofSession: ObservableObject {
         let result = PostClearFix.classify(after: accepted, timestamp: sample.timestamp, now: Date(),
             accuracy: sample.horizontalAccuracy, simulated: sample.sourceInformation?.isSimulatedBySoftware,
             accessory: sample.sourceInformation?.isProducedByAccessory)
+        recordPostClearFix(result)
+    }
+    private func recordPostClearFix(_ result: PostClearFix) {
         guard result != .unknown else { return }
         postClearFix = result
         clearAcceptedAt = nil
+        if result == .device { stopResult = clearTitle }
         if result == .simulated {
             // A contradictory fresh sample must make a real retry possible,
             // including after the user leaves and reopens Elsepin.
@@ -338,7 +344,9 @@ final class SpoofSession: ObservableObject {
         }
         bootstrapPath.start(queue: DispatchQueue(label: "com.n3mostudio.shift.bootstrap-wifi"))
         locationKeeper.acceptDeviceFixes = !requiresClear && !clearUnconfirmed
+#if !(ELSEPIN_UI_TESTING && targetEnvironment(simulator))
         locationKeeper.onPostClearSample = { [weak self] fix in self?.observeClear(fix) }
+#endif
         locationKeeper.onDeviceLocation = { [weak self] fix in self?.deviceLocationFix = fix }
         SessionNotifications.shared.install()
         RemoteFindMyController.shared.attach(self)
@@ -888,7 +896,7 @@ final class SpoofSession: ObservableObject {
             if case .success(let acknowledged) = result {
                 SessionLifetime.shared.locationCleared()
                 clearUnconfirmed = false
-                stopResult = acknowledged ? "Location cleared" : "Stopped"
+                stopResult = acknowledged ? clearTitle : "Stopped"
                 if automaticStop {
                     let outcome = acknowledged ? "Your iPhone confirmed the clear request." : "No location was sent."
                     SessionNotifications.shared.warn(title: "Session limit reached", message: outcome)
@@ -899,10 +907,19 @@ final class SpoofSession: ObservableObject {
                 clearAcceptedAt = acknowledged ? now : nil
                 locationKeeper.minimumDeviceFixDate = now
                 locationKeeper.acceptDeviceFixes = true
-                if acknowledged && appActive { locationKeeper.checkAfterClear() }
+                if acknowledged {
+#if ELSEPIN_UI_TESTING && targetEnvironment(simulator)
+                    // Simulator GPS does not reflect the validation adapter’s clear.
+                    let args = ProcessInfo.processInfo.arguments
+                    if args.contains("--post-clear-device") { recordPostClearFix(.device) }
+                    else if args.contains("--post-clear-simulated") { recordPostClearFix(.simulated) }
+#else
+                    if appActive { locationKeeper.checkAfterClear() }
+#endif
+                }
                 AppDataWorkspace.defaults.removeObject(forKey: LastAcceptedLocation.key)
             } else if automaticStop { reportUnconfirmedAutoStop() }
-            DeveloperLogStore.shared.record("clear_result", ["confirmed": String(stopResult == "Location cleared")])
+            DeveloperLogStore.shared.record("clear_result", ["confirmed": String(clearWasAccepted)])
         }
     }
 

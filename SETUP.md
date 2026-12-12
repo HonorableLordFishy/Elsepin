@@ -29,9 +29,33 @@ to turn off the simulation. [What emergency services may receive](docs/PRIVACY.m
 
 ## Connect
 
-Open Elsepin’s setup checklist: **Wi-Fi → LocalDevVPN → Pairing → Check connection**.
-Install and connect [LocalDevVPN](https://apps.apple.com/us/app/localdevvpn/id6755608044).
-The default tunnel address is `10.7.0.1`.
+Join Wi-Fi and open **Connect your iPhone**. Pick one local connection,
+then finish **iPhone pairing → Check connection**. To revisit setup later,
+open **Settings → Connection → Review setup checklist**.
+
+- **LocalDevVPN** can open an existing installation. Its default address is
+  `10.7.0.1`. Keep a working installation until you verify any replacement.
+- **WireGuard** is experimental in this development branch. It needs the
+  [WireGuard iPhone app](https://apps.apple.com/us/app/wireguard/id1441195209).
+  Elsepin supplies its own local helper. Phone compatibility, behavior while
+  locked and reconnection after termination still need real-device testing.
+
+### WireGuard setup
+
+1. In Elsepin choose **WireGuard → Save Elsepin.conf**. Choose **On My iPhone**.
+   The profile contains a private key. Keep it out of shared folders and cloud storage.
+2. In WireGuard use **+** to import the saved file. Allow the VPN configuration,
+   enable the Elsepin tunnel, then delete the exported copy from Files.
+3. Return to Elsepin and tap **Use WireGuard**. Finish pairing, then tap **Check
+   connection**. The helper starts when Elsepin opens the developer connection.
+   An interface address alone cannot verify the connection or change a location.
+4. If a check fails after restarting Elsepin, turn the Elsepin tunnel off and
+   back on in WireGuard, return to Elsepin and rerun the check. Confirm that
+   the paired phone responds before relying on the connection. If a clear is
+   pending, use **Retry clear** with the working tunnel.
+
+Elsepin’s library backups exclude the tunnel keys. A phone pairing file and
+a WireGuard profile serve separate purposes. Keep both private.
 
 **On-device pairing, where supported (iOS 27):**
 
@@ -61,8 +85,19 @@ Wi-Fi is required to establish a fresh developer connection. Connecting to anoth
 device's Wi-Fi hotspot can also work. An already working
 session can continue after leaving Wi-Fi, subject to iOS execution and the
 connection staying usable. Force-closing Elsepin does not prove the simulated
-location was cleared. If clearing fails, reconnect Wi-Fi and LocalDevVPN, retry
+location was cleared. If clearing fails, reconnect Wi-Fi and your selected local tunnel, retry
 Stop, and check the location in another app.
+
+### Map status and controls
+
+A green check beside the next turn or search field means the latest simulated
+location update was accepted and is still recent. Tap it for connection details.
+A warning can mean the location is unverified. Tap the turn itself for directions.
+
+In either map view, use the route’s **•••** menu for **Mode & speed**,
+**Route details**, or **End route and hold location**. Advanced keeps separate
+map tools, a speed shortcut and a progress bar. Existing layout choices still
+control which tools appear.
 
 ## Session safety
 
@@ -80,9 +115,15 @@ started and whether a stop is scheduled.
   iOS can delay delivery or suspend the app. A notification alone cannot
   clear your location. Reopen Elsepin to check the result.
 - **Time limit reached** means a clear request may still be in progress.
-  **Simulation cleared** means the iPhone confirmed the request. Other apps
-  may take time to refresh. If the clear is unconfirmed, check your connection
-  and choose **Retry clear**.
+  **Hide** closes the message while the request continues.
+- **Clear request accepted** means the phone acknowledged the command. With
+  location permission, Elsepin also checks for a fresh iPhone reading.
+  **Simulation cleared** requires a fresh reading with the software simulation
+  flag off and no accessory source. This does not establish your true
+  location or tell you what another app is showing.
+- If the phone fails to confirm the command or reports a new simulated reading,
+  **Done** dismisses the message. The warning stays available on the map.
+  Check your connection and choose **Retry clear**.
 
 ## Optional Find My checks
 

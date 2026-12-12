@@ -59,7 +59,7 @@ struct SessionSettingsSections: View {
                             .font(.headline)
                             .foregroundStyle(session.showsClosedSessionNotice ? Color.secondary : session.effectivePhase.color)
                             .accessibilityIdentifier("connection.status")
-                        if session.stopResult == "Location cleared" && !session.isStopping {
+                        if session.clearWasAccepted && !session.isStopping {
                             Text(session.clearDetail).elsepinSupportingText()
                         }
                         if session.isSpoofing && !session.isStopping && !SessionLifetime.shared.stopPending,

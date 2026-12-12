@@ -1308,7 +1308,15 @@ struct MapHomeView: View {
                     searchLauncher
                     if showsStatus { StatusBarView(isVisible: visualUpdatesEnabled).padding(.trailing, 4) }
                 }
-                .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                // Keep the combined glass surface out of both button frames.
+                // Interactive glass on the container expands the search target
+                // across the adjacent connection button.
+                .background {
+                    Color.clear
+                        .elsepinGlass(.mapControl, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
                 .anchorPreference(key: TourSearchBounds.self, value: .bounds) { $0 }
             }
             if showsSimpleIdleHint {
@@ -1361,7 +1369,9 @@ struct MapHomeView: View {
             .padding(.vertical, interfaceScale.compactMetric(regular: 7, compact: 4, textSize: typeSize))
             .frame(minHeight: compactControls ? 44 : 50)
             .contentShape(Rectangle())
-        }.buttonStyle(ElsepinActionStyle(kind: .row))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Where do you want to go?")
         .accessibilityIdentifier("map.whereTo")
     }
 
@@ -1431,7 +1441,12 @@ struct MapHomeView: View {
                     .accessibilityHidden(true)
             }
         } else if showsMapControl(.follow) {
-            followButton.elsepinGlass(.mapControl, in: Circle())
+            followButton.background {
+                Color.clear
+                    .elsepinGlass(.mapControl, in: Circle())
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 

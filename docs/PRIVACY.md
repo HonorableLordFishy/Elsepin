@@ -19,6 +19,19 @@ review exports before sharing. It uses fixed 48-hour batches and a 256 MiB cap.
 Expiry cleanup needs the app to execute; exported copies are outside its control.
 No diagnostic log is automatically uploaded.
 
+### Optional WireGuard profile on the development branch
+
+On the first profile export Elsepin generates two local keys and keeps them
+in a device-only Keychain item. The exported WireGuard configuration contains
+the client private key. Files may sync an exported copy if you choose a cloud
+destination. Save it under On My iPhone, import into WireGuard and delete the
+export. Elsepin does not include these keys in its library backups.
+
+The experimental helper listens only on the phone’s loopback address.
+Its generated profile routes one local IPv4 address and supplies no DNS
+configuration. The helper accepts the configured client and the developer
+service only. You control the VPN in the WireGuard app.
+
 ## What connects to the network
 
 Apple Maps services provide map tiles, search and directions. The developer
@@ -48,6 +61,14 @@ The safety acknowledgment is stored locally. Library backup files do not
 carry that acknowledgment, an active session timer, or the next check-in date.
 
 ## What confirmation means
+
+The location service can accept a clear request before another app refreshes.
+When location access is already authorized, Elsepin can request a fresh fix
+after clearing. It checks the timestamp, accuracy and source flags. A fresh
+sample still marked as simulated restores the warning and the option to retry.
+An absent or ambiguous sample leaves the device reading unverified. The app
+cannot inspect Google Maps or guarantee the physical location. Closing the app
+before it receives the result can leave a pending clear for the next launch.
 
 - A recent successful command is evidence that the location service accepted that command.
 - A fresh matching Find My **Devices** report is separate evidence, limited to its timestamp and accuracy. It does not verify Find My People or every observer’s screen.

@@ -234,7 +234,8 @@ private struct SessionSafetySheet: View {
         } else if session.clearUnconfirmed {
             heading("Location may still be simulated", icon: "exclamationmark.triangle",
                     tint: ElsepinTheme.statusWarn, id: "safety.unconfirmed") {
-                Text("Check your connection and try again.")
+                Text(session.postClearFix == .simulated
+                    ? session.clearDetail : "Check your connection and try again.")
             }
             HStack(spacing: 8) {
                 done
@@ -242,9 +243,11 @@ private struct SessionSafetySheet: View {
                     .buttonStyle(SafetyActionStyle(tone: .main)).accessibilityIdentifier("safety.retry")
             }
         } else {
-            let sent = session.stopResult == "Location cleared"
-            heading(sent ? "Simulation cleared" : "Time limit reached",
-                    icon: "checkmark.circle", tint: ElsepinTheme.statusGood, id: "safety.cleared") {
+            let sent = session.clearWasAccepted
+            let verified = session.postClearFix == .device
+            heading(sent ? session.clearTitle : "Time limit reached",
+                    icon: verified ? "checkmark.circle" : "info.circle",
+                    tint: verified ? ElsepinTheme.statusGood : ElsepinTheme.accent, id: "safety.cleared") {
                 Text(sent ? session.clearDetail : "The session ended before a location was sent.")
             }
             done

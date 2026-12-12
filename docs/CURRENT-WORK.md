@@ -1,9 +1,34 @@
 # Current work
 
+## Floating cards, map status and connection choice · 12 December 2026
+
+This is work on `codex/session-safety-spotlight`. It has no release number or
+IPA. The speed controls and provisional duration pickers stay as they were.
+
+- Both maps show a compact green check for a recent accepted simulation
+  update. Tap the check for Connection details. Tap the turn for directions.
+  The scale and separate update row are gone. Both tours explain the check.
+  Both route menus offer Mode & speed, Route details and End route and hold
+  location. Advanced keeps its own map tools outside that menu.
+- Check-ins, deadline progress, retry and confirmation use compact floating
+  cards. A successful clear command and a fresh, unflagged iPhone reading
+  are separate results. A fresh contradictory reading restores the unfinished
+  marker and the option to retry. Elsepin cannot inspect another app’s cache.
+- Setup supports an installed LocalDevVPN and an experimental WireGuard
+  option. Profile export requires an explicit action. The keys live in the
+  phone’s Keychain. Keep the exported client profile private and delete the
+  file after import. See [setup](../SETUP.md#wireguard-setup),
+  [privacy](PRIVACY.md#what-confirmation-means) and the
+  [local interoperability check](../Vendor/RouteIndex/README.md#local-wireguard-helper).
+- Hardware acceptance remains open. Verify profile import, paired developer
+  connection, backgrounding, app termination, a fresh clear after relaunch,
+  and stop with location permission granted or denied on an actual iPhone.
+  Simulator attachments show validation data and exercise no real device.
+
 ## Session safety and guided setup · 12 December 2026
 
 Branch `codex/session-safety-spotlight` starts at `bd6cd3e`. This work is
-unpackaged. Keep the existing speed controls and map layouts. The temporary
+unpackaged. The initial pass retained the existing speed controls and map layouts. The temporary
 duration menus are pending design review. Do not treat them as approved.
 
 - `FirstRunView.swift` presents the map choice, comparison and required safety
