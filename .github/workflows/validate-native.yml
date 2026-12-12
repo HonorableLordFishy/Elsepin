@@ -327,8 +327,10 @@ jobs:
             if [[ ! "$UI_TEST" =~ ^((Elsepin(Flow|Backup|Import)|Session(Safety|MapEvidence))UITests)/(test[A-Za-z0-9_]+)$ ]]; then
               echo "Choose an Elsepin UI test as Class/testMethod"; exit 1
             fi
-            test_file="Validation/UITests/${BASH_REMATCH[1]}.swift"
-            method="${BASH_REMATCH[3]}"
+            # Split the validated class/method without depending on nested
+            # capture-group numbers in the list of supported test classes.
+            test_file="Validation/UITests/${UI_TEST%%/*}.swift"
+            method="${UI_TEST#*/}"
             grep -Eq "func[[:space:]]+${method}[(]" "$test_file" || { echo "Unknown test method"; exit 1; }
             test_selection+=("-only-testing:ElsepinValidationUITests/$UI_TEST")
           elif [[ "$UI_FOCUS" == route-text ]]; then
