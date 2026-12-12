@@ -2,7 +2,7 @@
 
 This is the app's immutable route geometry index, derived without algorithm
 changes from the Elsepin benchmark at commit d5873955. It uses the repository's
-MIT license; no external Rust dependencies are required. Rust 1.100.0 is pinned
+MIT license. The static library also contains a local connection helper built with BoringTun. Rust 1.100.0 is pinned
 in rust-toolchain.toml, and Cargo.lock is committed.
 
 The Xcode prebuild phase calls scripts/build-route-index.sh to compile the requested
@@ -21,3 +21,27 @@ scripts/route-index-app-check/main.swift exercises the production adapter, expli
 Swift backend, fallback scan, C statuses, boundaries, ownership and concurrent reads.
 Native UI validation additionally checks the active route's shared Rust cache. These
 checks do not measure physical-phone battery life or pairing success.
+
+## Local WireGuard helper
+
+The route index and the phone helper share one static archive. The helper
+in `src/phone_link.rs` is activated only for the selected WireGuard profile.
+It accepts an authenticated client on loopback for one local TCP service.
+The app bundles third-party notices in `Elsepin/Resources/OpenSourceNotices.txt`.
+
+To check interoperability on Linux, run the following from the repository
+root with rustup, Swift 6, Go 1.23.1 or later and a C compiler. The test creates four
+ephemeral peer pairs and checks twelve 32 KiB round trips per pair. Only
+the test client needs Go. No system VPN, pairing file or iPhone is involved.
+
+```sh
+export CARGO_TARGET_DIR="$PWD/.build/phone-link-check"
+cargo test --manifest-path Vendor/RouteIndex/Cargo.toml --locked
+cargo build --manifest-path Vendor/RouteIndex/Cargo.toml --release --locked
+swiftc Shared/SetupReadiness.swift scripts/phone-link-check/profile/main.swift -o "$CARGO_TARGET_DIR/check-profile"
+# Force a relink when the external Rust archive changes.
+(cd scripts/phone-link-check && go run -mod=readonly -ldflags="-buildid=$(date +%s)" .)
+```
+
+This exercises synthetic traffic. Check the WireGuard import, tunnel,
+pairing and clear acknowledgement on a physical iPhone before release.

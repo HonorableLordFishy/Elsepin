@@ -427,6 +427,7 @@ struct WireGuardSetupView: View {
                     .padding(18).background(ElsepinPalette.surface, in: RoundedRectangle(cornerRadius: 24))
                     if let errorMessage {
                         Text(errorMessage).foregroundStyle(ElsepinTheme.statusWarn).font(.subheadline)
+                            .accessibilityIdentifier("wireguard.error")
                     }
                     Text(seenInterface ? "Tunnel address detected. Finish pairing and run Check connection." :
                          "Experimental. After pairing, run Check connection to verify that your iPhone responds.")
@@ -446,7 +447,8 @@ struct WireGuardSetupView: View {
             .safeAreaInset(edge: .bottom) {
                 Button {
                     guard !blocked else { return }
-                    guard saved || provider == DevelopmentProvider.wireGuard.rawValue || PhoneLink.hasIdentity else {
+                    // Generating keys before a cancelled export does not set up a tunnel.
+                    guard saved || provider == DevelopmentProvider.wireGuard.rawValue || (seenInterface && PhoneLink.hasIdentity) else {
                         errorMessage = "Save your profile before selecting WireGuard."
                         return
                     }

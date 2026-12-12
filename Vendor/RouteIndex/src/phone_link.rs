@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 const LOCAL: Ipv4Addr = Ipv4Addr::LOCALHOST;
 const PORT: u16 = 52183;
 const SERVICE: u16 = 49152;
+// Some stacks, including the WireGuard userspace test client, allocate
+// ephemeral ports below 49152. Only the service endpoint has a fixed port.
+const FIRST_CLIENT_PORT: u16 = 16000;
 const PHONE: [u8; 4] = [10, 77, 42, 2];
 const DEVICE: [u8; 4] = [10, 77, 42, 1];
 const CAP: usize = 2048;
@@ -44,7 +47,11 @@ fn local_only(packet: &mut [u8]) -> bool {
     }
     let src = u16::from_be_bytes([packet[20], packet[21]]);
     let dst = u16::from_be_bytes([packet[22], packet[23]]);
-    if !((src == SERVICE && dst > SERVICE) || (dst == SERVICE && src > SERVICE)) {
+    let client = match (src, dst) {
+        (SERVICE, client) | (client, SERVICE) => client,
+        _ => return false,
+    };
+    if client < FIRST_CLIENT_PORT || client == SERVICE {
         return false;
     }
     packet[12..16].copy_from_slice(&DEVICE);
@@ -210,6 +217,19 @@ mod tests {
         assert!(local_only(&mut valid));
         assert_eq!(valid[12..16], DEVICE);
         assert_eq!(valid[16..20], PHONE);
+        for port in [16000u16, 32768, 49151, 52100, 65535] {
+            let mut packet = example();
+            packet[20..22].copy_from_slice(&port.to_be_bytes());
+            let mut reply = packet;
+            reply[20..24].rotate_left(2);
+            assert!(local_only(&mut packet));
+            assert!(local_only(&mut reply));
+        }
+        for port in [0u16, 443, 15999, SERVICE] {
+            let mut packet = example();
+            packet[20..22].copy_from_slice(&port.to_be_bytes());
+            assert!(!local_only(&mut packet));
+        }
         let mut reverse = example();
         reverse[20..24].rotate_left(2);
         assert!(local_only(&mut reverse));

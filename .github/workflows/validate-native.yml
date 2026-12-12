@@ -6,7 +6,7 @@ on:
       ui_focus:
         description: Run all validation, or a focused simulator recheck
         type: choice
-        options: [all, session-safety, safety-recheck, turn-review, pin-and-directions, build-119-map, build-119-files, build-119-motion, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
+        options: [all, wireguard, session-safety, safety-recheck, turn-review, pin-and-directions, build-119-map, build-119-files, build-119-motion, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
         default: all
       ui_test:
         description: For single, use Class/testMethod from Validation/UITests
@@ -41,6 +41,41 @@ on:
 permissions:
   contents: read
 jobs:
+  wireguard:
+    name: WireGuard profile and local connection
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: scripts/phone-link-check/go.sum
+      - name: Prepare the production Swift profile generator and pinned Rust toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p .build/phone-link-check
+          swiftc Shared/SetupReadiness.swift scripts/phone-link-check/profile/main.swift -o .build/phone-link-check/check-profile
+          version=$(awk -F'"' '/^channel/ {print $2}' Vendor/RouteIndex/rust-toolchain.toml)
+          rustup toolchain install "$version" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$PWD/.build/phone-link-check" >> "$GITHUB_ENV"
+      - name: Test peer authentication, packet limits and clean shutdown
+        run: |
+          cargo test --locked --manifest-path Vendor/RouteIndex/Cargo.toml
+          cargo build --locked --release --manifest-path Vendor/RouteIndex/Cargo.toml
+      - name: Verify 48 end-to-end exchanges with wireguard-go over loopback
+        working-directory: scripts/phone-link-check
+        run: |
+          set -euo pipefail
+          go mod download
+          go mod verify
+          go run -mod=readonly -ldflags="-buildid=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" .
+          echo "Passed four synthetic client profiles and 48 local TCP round trips. Physical iPhone pairing and VPN activation still need hardware." >> "$GITHUB_STEP_SUMMARY"
   python-tests:
     runs-on: ubuntu-latest
     steps:
@@ -228,7 +263,10 @@ jobs:
           elif [[ "$UI_FOCUS" == safety-recheck ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin")
             test_selection+=("-only-testing:ElsepinValidationUITests/SessionSafetyUITests/testReviewSafetyNotice")
+          elif [[ "$UI_FOCUS" == wireguard ]]; then
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testWireGuardProfileExport")
           elif [[ "$SIMULATOR_SUITE" == onboarding ]]; then
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testWireGuardProfileExport")
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testSessionSafetyWelcomeGallery")
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin")
           elif [[ "$SIMULATOR_SUITE" == tour ]]; then

@@ -1936,6 +1936,41 @@ final class ElsepinFlowUITests: XCTestCase {
         capture(dark ? "native-tabs-dark-reduced-motion" : "native-tabs-light")
         diagnosticPhase("capture_complete")
     }
+    func testWireGuardProfileExport() {
+        capturesFinalState = false
+        launch("empty", dark: true, narrow: false)
+        app.tabBars.buttons["Settings"].tap()
+        revealLayoutElement(app.buttons["settings.connection"]).tap()
+        XCTAssertTrue(app.navigationBars["Connection"].waitForExistence(timeout: 8))
+        revealLayoutElement(app.buttons["Review setup checklist"]).tap()
+        let open = app.buttons["setup.wireguard"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        revealWelcomeElement(open).tap()
+        let export = app.buttons["wireguard.export"]
+        XCTAssertTrue(export.waitForExistence(timeout: 8))
+        let choose = app.buttons["wireguard.select"]
+        XCTAssertTrue(choose.exists)
+        revealWelcomeElement(export).tap()
+
+        // Exercise real profile generation, Keychain and the Files handoff.
+        // The private test profile must never leave the disposable simulator.
+        let picker = app.navigationBars["FullDocumentManagerViewControllerNavigationBar"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 35))
+        let cancel = picker.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 15))
+        captureLayout("W26-wireguard-files", app.screenshot())
+        cancel.tap()
+        XCTAssertTrue(picker.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(export.waitForExistence(timeout: 8))
+        XCTAssertEqual(export.label, "Save Elsepin.conf")
+        choose.tap()
+        XCTAssertTrue(app.staticTexts["wireguard.error"].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["wireguard.done"].isHittable)
+        app.buttons["wireguard.done"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["session.stop"].exists)
+    }
+
     func testSessionSafetyWelcomeGallery() {
         capturesFinalState = false
         launch("first-launch", narrow: false, guidedCapture: true, welcomePairing: true,
