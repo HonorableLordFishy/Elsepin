@@ -34,7 +34,7 @@ import UIKit
 
 struct PinEditor: View {
     /// A compact naming card over the map, not a full-screen sheet.
-    static let quickHeight: CGFloat = 280
+    static let quickHeight: CGFloat = 230
     @ObservedObject var draft: PinDraft
     let centered: Bool
     @EnvironmentObject private var session: SpoofSession
