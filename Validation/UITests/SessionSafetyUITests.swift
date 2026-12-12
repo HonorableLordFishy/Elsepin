@@ -124,10 +124,29 @@ final class SessionSafetyUITests: XCTestCase {
 
     func testReviewSafetyNotice() {
         launch([])
-        app.tabBars.buttons["Settings"].tap()
-        let notice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Safety notice")).firstMatch
-        ready(notice)
-        notice.tap()
+        let settings = app.tabBars.buttons["Settings"]
+        ready(settings)
+        dismissPermission()
+        settings.tap()
+        let limits = app.buttons["settings.sessionSafety"]
+        if !limits.waitForExistence(timeout: 5), !settings.isSelected {
+            dismissPermission()
+            settings.tap()
+        }
+        ready(limits)
+        capture("settings-safety-directory")
+        // NavigationLink may be exposed as a cell, a link or its text by iOS.
+        let notice = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Safety notice")).firstMatch
+        if notice.waitForExistence(timeout: 4), notice.isHittable {
+            notice.tap()
+        } else {
+            // The visible notice is the middle row between these two controls.
+            let replay = app.buttons["settings.replayTour"]
+            ready(replay)
+            let point = CGPoint(x: limits.frame.midX, y: (limits.frame.maxY + replay.frame.minY) / 2)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+        }
         ready(app.staticTexts["safety.title"])
         XCTAssertFalse(app.buttons["safety.acknowledge"].exists)
         XCTAssertFalse(app.buttons["safety.continue"].exists)

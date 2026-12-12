@@ -6,7 +6,7 @@ on:
       ui_focus:
         description: Run all validation, or a focused simulator recheck
         type: choice
-        options: [all, session-safety, turn-review, pin-and-directions, build-119-map, build-119-files, build-119-motion, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
+        options: [all, session-safety, safety-recheck, turn-review, pin-and-directions, build-119-map, build-119-files, build-119-motion, search, home, pins, routes, route-search, route-identity, review-fixes, backups, imports, import-text, phone-recheck, route-text, everyday, cellular-stop, map-feedback, route-history-backup, pace-and-signals, design-review, guided-welcome, native-polish, build-117, phone-settings, phone-trips, phone-legal, phone-regression, route-card, single]
         default: all
       ui_test:
         description: For single, use Class/testMethod from Validation/UITests
@@ -225,6 +225,9 @@ jobs:
             for method in testFirstQuizDelaysContinueForThreeSeconds testLegalRowsOpenSafariAndReturnToWelcome testRecordLockForSystemUninstall; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
+          elif [[ "$UI_FOCUS" == safety-recheck ]]; then
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin")
+            test_selection+=("-only-testing:ElsepinValidationUITests/SessionSafetyUITests/testReviewSafetyNotice")
           elif [[ "$SIMULATOR_SUITE" == onboarding ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testSessionSafetyWelcomeGallery")
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin")

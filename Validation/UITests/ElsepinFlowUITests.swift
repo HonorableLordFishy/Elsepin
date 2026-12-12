@@ -4095,11 +4095,11 @@ final class ElsepinFlowUITests: XCTestCase {
         editor.buttons["Save"].tap()
 
         XCTAssertTrue(editor.waitForNonExistence(timeout: 10))
-        let searchBar = app.navigationBars["Where to?"]
-        let cancelSearch = searchBar.buttons["Cancel"]
-        XCTAssertTrue(cancelSearch.waitForExistence(timeout: 10))
-        cancelSearch.tap()
-        XCTAssertTrue(searchBar.waitForNonExistence(timeout: 10))
+        // Search now closes before showing the compact pin editor. Saving
+        // should return to the map without requiring another dismissal.
+        XCTAssertTrue(app.buttons["map.whereTo"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["Where to?"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Map"].isSelected)
         XCTAssertFalse(app.buttons["session.stop"].exists)
         openLibrary()
         let savedFavorite = app.buttons[name]
