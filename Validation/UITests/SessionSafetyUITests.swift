@@ -7,11 +7,12 @@ final class SessionSafetyUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
     private func launch(_ flags: [String], scenario: String = "empty") {
-        app.launchArguments = ["--elsepin-ui-test", "--dark", "--stop-wifi"] + flags
+        app.launchArguments = ["--elsepin-ui-test", "--dark", "--stop-wifi", "--guided-capture"] + flags
         app.launchEnvironment["ELSEPIN_TEST_SCENARIO"] = scenario
         app.launch()
         dismissPermission()
-        XCTAssertTrue(app.staticTexts["validation.banner"].waitForExistence(timeout: 18))
+        let ready = flags.contains("--start-spotlight") ? app.buttons["tour.next"] : app.tabBars.buttons["Settings"]
+        XCTAssertTrue(ready.waitForExistence(timeout: 18))
     }
 
     private func dismissPermission() {
@@ -54,6 +55,13 @@ final class SessionSafetyUITests: XCTestCase {
                 next.tap()
                 XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
                 ready(step)
+                if i == 4 {
+                    let picker = app.segmentedControls["appearance.mapView"]
+                    let option = picker.buttons[simple ? "Simple" : "Advanced"]
+                    ready(option)
+                    XCTAssertTrue(option.isSelected)
+                    XCTAssertLessThan(picker.frame.maxY, step.frame.minY)
+                }
             }
             capture(prefix + "0\(i)-b-step")
             ready(next)
@@ -73,13 +81,13 @@ final class SessionSafetyUITests: XCTestCase {
     func testSimpleTour() { tour(simple: true) }
     func testAdvancedTour() { tour(simple: false) }
 
-    private func startHold(_ arg: String) {
-        launch([arg], scenario: "held-location")
+    private func startHold(_ args: String...) {
+        launch(args, scenario: "held-location")
         let teleport = app.buttons["Teleport"].firstMatch
         ready(teleport)
         teleport.tap()
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
-        if allow.waitForExistence(timeout: 3) { allow.tap() }
+        if allow.waitForExistence(timeout: args.contains("--wait-clear") ? 1 : 3) { allow.tap() }
         dismissPermission()
     }
 
@@ -112,6 +120,39 @@ final class SessionSafetyUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Off"].isHittable)
         capture("T05-check-in-options")
         half.tap()
+    }
+
+    func testReviewSafetyNotice() {
+        launch([])
+        app.tabBars.buttons["Settings"].tap()
+        let notice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Safety notice")).firstMatch
+        ready(notice)
+        notice.tap()
+        ready(app.staticTexts["safety.title"])
+        XCTAssertFalse(app.buttons["safety.acknowledge"].exists)
+        XCTAssertFalse(app.buttons["safety.continue"].exists)
+        capture("T10-review-notice")
+        app.buttons["safety.terms"].tap()
+        XCTAssertTrue(app.staticTexts["welcome.legal.terms"].waitForExistence(timeout: 8))
+    }
+
+    func testCheckInWithDeadline() {
+        startHold("--check-in-due", "--check-in-with-limit")
+        ready(app.buttons["safety.promptStop"])
+        XCTAssertTrue(app.staticTexts["safety.limitTime"].exists)
+        XCTAssertFalse(app.staticTexts["safety.noLimit"].exists)
+        capture("T07-check-in-deadline")
+        app.buttons["safety.promptStop"].tap()
+        XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 6))
+    }
+
+    func testUnconfirmedClear() {
+        startHold("--auto-stop-due", "--wait-clear", "--fail-clear")
+        XCTAssertTrue(app.staticTexts["Time limit reached"].waitForExistence(timeout: 5))
+        capture("T08-checking")
+        XCTAssertTrue(app.buttons["safety.retry"].waitForExistence(timeout: 14))
+        XCTAssertFalse(app.staticTexts["safety.cleared"].exists)
+        capture("T09-unconfirmed")
     }
 
     func testAutoStopClears() {

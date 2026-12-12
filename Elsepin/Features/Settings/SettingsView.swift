@@ -29,12 +29,27 @@ struct SettingsView: View {
                     }
             }
             .navigationDestination(item: $selectedShortcut) { destination in
-                self.destination(for: destination)
-                    .safeAreaInset(edge: .bottom) {
-                        if destination == focus { spotlight(directory: false) }
+                if destination == .appearance && focus == .appearance {
+                    ScrollViewReader { scroll in
+                        destinationWithGuide(destination)
+                            .task {
+                                // Reveal the selector above the tour card after navigation.
+                                do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
+                                scroll.scrollTo("appearance.mapView", anchor: .center)
+                            }
                     }
+                } else {
+                    destinationWithGuide(destination)
+                }
             }
         }
+    }
+
+    private func destinationWithGuide(_ item: SettingsDestination) -> some View {
+        destination(for: item)
+            .safeAreaInset(edge: .bottom) {
+                if item == focus { spotlight(directory: false) }
+            }
     }
 
     private var directory: some View {

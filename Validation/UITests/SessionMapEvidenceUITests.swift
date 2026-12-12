@@ -14,10 +14,19 @@ final class SessionMapEvidenceUITests: XCTestCase {
         app?.terminate()
     }
 
-    func testSixMapStates() {
+    func testSimpleRoute() {
         captureRoute(simple: true, moving: "M01-simple-moving", paused: "M02-simple-paused")
+    }
+
+    func testSimpleLocation() {
         captureHold(simple: true, name: "M03-simple-holding")
+    }
+
+    func testAdvancedRoute() {
         captureRoute(simple: false, moving: "M04-advanced-moving", paused: "M05-advanced-paused")
+    }
+
+    func testAdvancedLocation() {
         captureHold(simple: false, name: "M06-advanced-holding")
     }
 

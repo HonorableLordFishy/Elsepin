@@ -49,6 +49,7 @@ struct AppearanceSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityIdentifier("appearance.mapView")
+                .id("appearance.mapView")
             } header: { Text("Map view") } footer: {
                 Text("\(MapViewMode.simple.detail) \(MapViewMode.advanced.detail)")
             }

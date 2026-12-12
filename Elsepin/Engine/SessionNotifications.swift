@@ -53,17 +53,16 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
         if schedule.deadline == nil {
             // Preserve the system's repeating interval on relaunch. Replacing
             // the request every time the app opens can postpone it indefinitely.
-            UNUserNotificationCenter.current().getPendingNotificationRequests { pending in
+            Task { @MainActor in
+                let pending = await UNUserNotificationCenter.current().pendingNotificationRequests()
                 let matches = pending.contains { request in
                     guard request.identifier == Self.reminderID,
                           let trigger = request.trigger as? UNTimeIntervalNotificationTrigger else { return false }
                     return trigger.repeats && trigger.timeInterval == schedule.spacing &&
                         request.content.userInfo["sessionStart"] as? Double == schedule.start.timeIntervalSince1970
                 }
-                Task { @MainActor in
-                    guard self.safetyScheduleID == id, !matches else { return }
-                    self.replaceSafetyNotifications(schedule)
-                }
+                guard self.safetyScheduleID == id, !matches else { return }
+                self.replaceSafetyNotifications(schedule)
             }
         } else {
             replaceSafetyNotifications(schedule)
@@ -123,8 +122,9 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
         DeveloperLogStore.shared.record("notification_foreground_delivery", ["id": identifier,
             "title": notification.request.content.title, "body": notification.request.content.body])
-        // Connection errors already have an in-app alert. Reminders still need a banner.
-        completionHandler(identifier == Self.connectionID ? [] : [.banner, .sound])
+        // Foreground sessions use the safety sheet. Do not also show a banner.
+        let presentedInApp = identifier == Self.connectionID || Self.reminderIDs.contains(identifier)
+        completionHandler(presentedInApp ? [] : [.banner, .sound])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
@@ -132,7 +132,7 @@ final class SessionNotifications: NSObject, UNUserNotificationCenterDelegate {
         DeveloperLogStore.shared.record("notification_response", ["id": response.notification.request.identifier,
             "action": response.actionIdentifier])
         if response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-           (Self.reminderIDs + [Self.connectionID]).contains(response.notification.request.identifier) {
+           response.notification.request.identifier == Self.connectionID {
             Task { @MainActor in
                 SessionNotificationNavigation.shared.pendingSessionDetails = true
             }

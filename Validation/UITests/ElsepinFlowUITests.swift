@@ -134,7 +134,7 @@ final class ElsepinFlowUITests: XCTestCase {
         app.launchArguments = ["--elsepin-ui-test"]
         if routeBrowserFixture { app.launchArguments.append("--route-browser-fixture") }
         if guidedCapture { app.launchArguments.append("--guided-capture") }
-        if welcomePairing { app.launchArguments.append("--welcome-pairing-fixture") }
+        if welcomePairing { app.launchArguments += ["--welcome-pairing-fixture", "--spotlight-tour"] }
         if seedLegacyWelcomeLock { app.launchArguments.append("--seed-legacy-welcome-lock") }
         if resetWelcomeInstallationLock { app.launchArguments.append("--reset-welcome-installation-lock") }
         if narrow { app.launchArguments.append("--narrow") }
@@ -1949,6 +1949,7 @@ final class ElsepinFlowUITests: XCTestCase {
         launch("first-launch", narrow: false, guidedCapture: true, welcomePairing: true,
                resetWelcomeInstallationLock: true)
         func snap(_ name: String) {
+            Thread.sleep(forTimeInterval: 0.45)
             captureLayout(name, app.screenshot())
         }
         func readPolicy(_ page: String, first: String, last: String) {
@@ -1996,9 +1997,9 @@ final class ElsepinFlowUITests: XCTestCase {
         revealWelcomeElement(app.buttons["welcome.comparison.more"]).tap()
         revealWelcomeElement(comparisonElement("feature.elsepin.gpx"))
         snap("W11-comparison-features")
-        revealWelcomeElement(comparisonElement("vanish"))
+        revealWelcomeElement(comparisonElement("feature.vanish.support"))
         snap("W12-comparison-vanish")
-        revealWelcomeElement(comparisonElement("feature.ghost.schedule"))
+        revealWelcomeElement(comparisonElement("feature.ghost.support"))
         snap("W13-comparison-ghost")
         app.buttons["welcome.open"].tap()
 
@@ -2036,6 +2037,7 @@ final class ElsepinFlowUITests: XCTestCase {
         let options = app.scrollViews.firstMatch.buttons["Pairing options"]
         revealWelcomeElement(options).tap()
         revealWelcomeElement(app.buttons["Paste pairing file"])
+        app.scrollViews.firstMatch.swipeUp()
         snap("W17-pairing-options")
         let importer = app.scrollViews.firstMatch.buttons["Import pairing file"].firstMatch
         revealWelcomeElement(importer).tap()
@@ -2071,6 +2073,10 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Connection verified"].exists)
         snap("W24-simulated-setup-complete")
         open.tap()
+        let skip = app.buttons["tour.skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["tour.step.1"].exists)
+        skip.tap()
         XCTAssertTrue(app.buttons["map.whereTo"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["session.stop"].exists)
         XCTAssertFalse(ack.exists)

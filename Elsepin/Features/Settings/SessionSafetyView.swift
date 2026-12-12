@@ -160,8 +160,9 @@ private struct SessionSafetySheet: View {
         Group {
             if let deadline = session.autoStopDeadline {
                 Text("Other apps may see your simulated location. Auto-stop stays set for \(deadline, style: .time).")
+                    .accessibilityIdentifier("safety.limitTime")
             } else {
-                Text("Auto-stop is off. Your location will stay simulated until you stop it.")
+                Text("Auto-stop is off. Stop manually when you’re finished.")
                     .accessibilityIdentifier("safety.noLimit")
             }
         }.foregroundStyle(.secondary)

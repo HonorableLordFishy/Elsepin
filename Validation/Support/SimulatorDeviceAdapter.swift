@@ -150,6 +150,9 @@ enum LocationEngine {
     static func clear(pairingPath: String, deviceIP: String, token: UUID) async -> Result<Bool, LocationEngineError> {
         guard ValidationFixture.enabled else { return .failure(.notActive) }
         if ValidationFixture.directWiFiTest && deviceIP != "192.0.2.40" { return .failure(.tunnelUnreachable) }
+        if ProcessInfo.processInfo.arguments.contains("--wait-clear") {
+            try? await Task.sleep(for: .seconds(9))
+        }
         if ProcessInfo.processInfo.arguments.contains("--fail-clear") {
             return .failure(.tunnelUnreachable)
         }

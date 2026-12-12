@@ -102,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: ${{ fromJSON((!inputs.ui_focus || inputs.ui_focus == 'all') && '["flows","other"]' || '["focused"]') }}
+        suite: ${{ fromJSON((!inputs.ui_focus || inputs.ui_focus == 'all') && '["flows","other"]' || inputs.ui_focus == 'session-safety' && '["onboarding","tour","session"]' || '["focused"]') }}
     # Both full suites exercise slow first boots and can include XCTest retries.
     timeout-minutes: ${{ matrix.suite == 'focused' && 55 || 90 }}
     steps:
@@ -225,10 +225,13 @@ jobs:
             for method in testFirstQuizDelaysContinueForThreeSeconds testLegalRowsOpenSafariAndReturnToWelcome testRecordLockForSystemUninstall; do
               test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/$method")
             done
-          elif [[ "$UI_FOCUS" == session-safety ]]; then
+          elif [[ "$SIMULATOR_SUITE" == onboarding ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testSessionSafetyWelcomeGallery")
-            test_selection+=("-only-testing:ElsepinValidationUITests/SessionMapEvidenceUITests")
+            test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testFirstLaunchCanDeferSetupAndSaveASearchedPin")
+          elif [[ "$SIMULATOR_SUITE" == tour ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/SessionSafetyUITests")
+          elif [[ "$SIMULATOR_SUITE" == session ]]; then
+            test_selection+=("-only-testing:ElsepinValidationUITests/SessionMapEvidenceUITests")
           elif [[ "$UI_FOCUS" == turn-review ]]; then
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testReviewAndJumpBeforeUpcomingTurn")
             test_selection+=("-only-testing:ElsepinValidationUITests/ElsepinFlowUITests/testDistanceFirstInBothMapViews")
@@ -442,7 +445,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ${{ matrix.suite == 'other' && 'simulator-document-evidence' || 'simulator-validation-evidence' }}
+          name: ${{ matrix.suite == 'other' && 'simulator-document-evidence' || inputs.ui_focus == 'session-safety' && format('simulator-{0}-evidence', matrix.suite) || 'simulator-validation-evidence' }}
           path: |
             .build/simulator-evidence
             !.build/simulator-evidence/UI.xcresult/**

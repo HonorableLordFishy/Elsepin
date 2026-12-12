@@ -1825,7 +1825,8 @@ final class SpoofSession: ObservableObject {
                     let stop = args.contains("--auto-stop-due")
                     let elapsed = TimeInterval((stop ? 60 : preferences.reminderMinutes) * 60)
                     safety = SessionSafety(start: Date().addingTimeInterval(-elapsed),
-                        reminderMinutes: preferences.reminderMinutes, autoStopMinutes: stop ? 60 : 0)
+                        reminderMinutes: preferences.reminderMinutes, autoStopMinutes: stop ? 60 : preferences.autoStopMinutes)
+                    startedAt = safety?.start
                     refreshSessionSafety(pairing: pairing)
                     if !sessionRequested { return .invalidated }
                 }

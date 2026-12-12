@@ -227,6 +227,9 @@ enum ValidationFixture {
             defaults.removePersistentDomain(forName: domain)
         }
         if let savedMapInterface { defaults.set(savedMapInterface, forKey: MapInterfacePreferences.defaultsKey) }
+        if ProcessInfo.processInfo.arguments.contains("--check-in-with-limit") {
+            defaults.set(120, forKey: "locus.autoStopMinutes")
+        }
         if ProcessInfo.processInfo.arguments.contains("--tour-simple") {
             var layout = MapInterfacePreferences()
             layout.mode = .simple
@@ -736,7 +739,8 @@ private struct ValidationHost: View {
                     session.selectPin(adjacent, name: "Explicit neighboring label")
                     session.selectPin(destination)
                 } else if !sessionScenario && !session.reopenedWithoutConnection && !ValidationFixture.firstLaunch && !ValidationFixture.routeReconnect
-                            && !ValidationFixture.routePace && !ValidationFixture.scenario.hasPrefix("home-") {
+                            && !ValidationFixture.routePace && !ValidationFixture.scenario.hasPrefix("home-")
+                            && !ProcessInfo.processInfo.arguments.contains("--start-spotlight") {
                     session.selectPin(ValidationFixture.points[0], name: "Test garden entrance")
                 }
                 if ValidationFixture.scenario == "pin-adjustment" {
