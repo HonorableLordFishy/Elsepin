@@ -3734,8 +3734,13 @@ final class ElsepinFlowUITests: XCTestCase {
         picker.buttons["Farther back"].tap()
         XCTAssertTrue(picker.buttons["Farther back"].isSelected)
         captureLayout("turn-farther", app.screenshot())
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.72))
-        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.72)))
+        // A floating iOS sheet starts inside the screen. Start inside its
+        // navigation controller, away from the segmented control and the map.
+        let bar = app.navigationBars["Review turn"]
+        let edge = bar.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: 5, dy: picker.frame.minY - bar.frame.minY - 60))
+        edge.press(forDuration: 0.05, thenDragTo: edge.withOffset(CGVector(dx: bar.frame.width * 0.8, dy: 0)),
+                   withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(future.waitForExistence(timeout: 5))
         XCTAssertFalse(picker.exists)
         future.tap()

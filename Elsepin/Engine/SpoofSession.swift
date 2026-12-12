@@ -1343,7 +1343,7 @@ final class SpoofSession: ObservableObject {
         let profile = route.jumpTimingCache.profile(routeID: route.id, track: route.track, mode: travelMode,
             speed: cruiseSpeed(for: travelMode), smooth: currentSmoothMovement, stops: route.stops, sections: route.travelSections)
         guard let candidate = profile.metres(before: anchor.metres, leadSeconds: approach.seconds) else { return nil }
-        let previousTurn = route.instructions.prefix(stepIndex).reversed()
+        let previousTurn = route.instructions.prefix(stepIndex).reversed().lazy
             .compactMap { $0.maneuver?.metres }.first { $0 < anchor.metres } ?? 0
         let previousStop = route.stops.lazy.map { $0.metres }.filter { $0 < anchor.metres }.max() ?? 0
         return approach.target(candidate: candidate, after: max(previousTurn, previousStop), turn: anchor.metres)

@@ -177,6 +177,7 @@ private struct ManeuverJumpReview: View {
     @State private var selected: (choice: TurnApproach, metres: Double, direction: RouteSeekDirection)?
     @State private var trace: RouteDiagnosticAttempt?
     @State private var rejected = false
+    @State private var previewStart: Double?
 
     var body: some View {
         let choice = approach
@@ -188,8 +189,8 @@ private struct ManeuverJumpReview: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if let target, let turn = step.maneuver?.metres {
-                    TurnStartPreview(track: route.track, start: target, turn: turn)
-                        .frame(height: 145)
+                    TurnStartPreview(track: route.track, start: target, turn: turn, farthest: previewStart ?? target)
+                        .frame(height: 166)
                         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                         .accessibilityHidden(true)
                 }
@@ -228,12 +229,15 @@ private struct ManeuverJumpReview: View {
                     .buttonStyle(ElsepinActionStyle(kind: .secondary, compact: true))
                     .accessibilityIdentifier("directions.refreshJump")
                 }
-                Button(isArrival ? "Jump before arrival" : "Jump before turn") {
+                Button {
                     guard reason == nil, let selected, let trace else { return }
                     guard session.jumpBeforeManeuver(routeID: route.id, generation: generation, stepIndex: review.index,
                         approach: choice, reviewedMetres: selected.metres, direction: selected.direction,
                         pairing: pairing, trace: trace) else { rejected = true; return }
                     didJump()
+                } label: {
+                    Text(isArrival ? "Jump before arrival" : "Jump before turn")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(ElsepinActionStyle())
                 .disabled(reason != nil)
@@ -268,6 +272,10 @@ private struct ManeuverJumpReview: View {
     }
 
     private func refresh(choice: TurnApproach) {
+        if previewStart == nil || rejected {
+            previewStart = session.maneuverJumpTarget(routeID: route.id, generation: generation,
+                                                     stepIndex: review.index, approach: .farther)
+        }
         rejected = false
         selected = nil
         let attempt = RouteDiagnosticAttempt(kind: .maneuver, routeID: route.id)
@@ -293,15 +301,16 @@ private struct TurnStartPreview: View {
     let track: RouteTrack
     let start: Double
     let turn: Double
+    let farthest: Double
 
     var body: some View {
-        let span = turn - start
-        let lo = max(0, start - span * 0.55)
+        let span = turn - farthest
+        let lo = max(0, farthest - span * 0.55)
         let hi = min(track.length, turn + span * 0.55)
         let vertices = track.firstVertex(after: lo)..<track.firstVertex(after: hi)
         let line = [track.point(at: lo).coordinate] + track.points[vertices].map(\.coordinate)
             + [track.point(at: hi).coordinate]
-        let center = track.point(at: (turn + start) / 2).coordinate
+        let center = track.point(at: (turn + farthest) / 2).coordinate
         let region = MKCoordinateRegion(center: center, latitudinalMeters: max(12, span * 2.5),
                                         longitudinalMeters: max(24, span * 4))
         Map(initialPosition: .region(region), interactionModes: []) {
@@ -318,7 +327,7 @@ private struct TurnStartPreview: View {
             }.annotationTitles(.visible)
         }
         .mapStyle(.standard(elevation: .flat, pointsOfInterest: .excludingAll))
-        .id(start)
+        .id(farthest)
         .allowsHitTesting(false)
     }
 }
