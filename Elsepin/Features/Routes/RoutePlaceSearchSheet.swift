@@ -21,7 +21,7 @@ struct RoutePlaceSearchSheet: View {
     /// Show pin / Plan route / Save pin action panel.
     let directPreview: Bool
     /// Map hosts present this after the search sheet closes, so the map stays
-    /// visible above the half-height Save pin instead of another full sheet.
+    /// visible above the compact Save pin card instead of another full sheet.
     let onSaveFixedPin: ((PinDraft) -> Void)?
     @EnvironmentObject private var library: TripLibrary
     @EnvironmentObject private var session: SpoofSession
@@ -218,11 +218,7 @@ struct RoutePlaceSearchSheet: View {
                 .dynamicTypeSize(typeSize)
             }
             .sheet(item: $pinEditor) { draft in
-                if draft.hasFixedLocation {
-                    PinEditor(draft: draft, centered: true)
-                } else {
-                    PinEditor(draft: draft, centered: false).presentationDetents([.large])
-                }
+                PinEditor.presented(draft)
             }
             .alert("Name route", isPresented: $renameTrip) {
                 TextField("Route name", text: $tripName)

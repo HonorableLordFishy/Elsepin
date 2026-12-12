@@ -30,10 +30,9 @@ struct MapFavoriteButton: View {
                 .accessibilityLabel((isFavorite ? "Unfavorite " : "Favorite ") + (route == nil ? "pin" : "route"))
                 .accessibilityIdentifier("map.favorite")
                 .accessibilityValue(isFavorite ? "Favorited" : "Not favorited")
-                // The editor sets its own compact naming-card detent so the
-                // map stays visible and the sheet does not become full height.
+                // The editor owns the compact naming-card detent.
                 .sheet(item: $pinDraft) { draft in
-                    PinEditor(draft: draft, centered: true)
+                    PinEditor.presented(draft)
                 }
                 .confirmationDialog("Save this route", isPresented: $saveChoice, titleVisibility: .visible) {
                     Button("Save to Library") { saveRoute(favorite: false) }

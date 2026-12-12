@@ -1641,7 +1641,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(savePin.waitForExistence(timeout: 5))
         savePin.tap()
 
-        // Fixed-coordinate Save pin is a native half-height sheet with stable
+        // Fixed-coordinate Save pin is a native compact naming card with stable
         // identifiers, not a navigation-bar editor. The search sheet closes
         // first so the map is visible above the sheet.
         let editor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
@@ -4437,7 +4437,7 @@ extension ElsepinFlowUITests {
         XCTAssertFalse(app.buttons["session.stop"].exists)
         captureLayout("simple-map-search-card", app.screenshot())
 
-        // Save pin opens the half-height editor without losing the preview.
+        // Save pin opens the compact naming card without losing the preview.
         app.buttons["simple.save"].tap()
         let quickEditor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
         XCTAssertTrue(quickEditor.waitForExistence(timeout: 5))
@@ -4480,6 +4480,13 @@ extension ElsepinFlowUITests {
         star.tap()
         let editor = app.descendants(matching: .any)["pin.quickEditor"].firstMatch
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        let window = app.windows.firstMatch
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "Save pin must present as a sheet")
+        XCTAssertLessThanOrEqual(sheet.frame.height, window.frame.height * 0.32,
+            "Save pin must stay about a quarter of the screen")
+        XCTAssertGreaterThan(sheet.frame.minY, window.frame.height * 0.2,
+            "The map must remain visible above the card")
         XCTAssertTrue(app.buttons["pin.save"].isHittable)
         XCTAssertTrue(app.buttons["pin.cancel"].isHittable)
         let pinName = app.textFields["Pin name"]

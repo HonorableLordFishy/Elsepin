@@ -1053,11 +1053,7 @@ struct MapHomeView: View {
         // the compact naming card over the map. The Library location editor
         // remains its own full-screen screen.
         .sheet(item: $pinEditor) { draft in
-            if draft.hasFixedLocation {
-                PinEditor(draft: draft, centered: true)
-            } else {
-                PinEditor(draft: draft, centered: false).presentationDetents([.large])
-            }
+            PinEditor.presented(draft)
         }
         .sheet(item: $readingInstruction, onDismiss: { dismissingJumpSheet = false }) { context in
             RouteDirectionsSheet(route: context.route, generation: context.generation) {
@@ -1131,7 +1127,7 @@ struct MapHomeView: View {
     }
 
     private func finishPlaceSearch() {
-        // Present a half-height Save pin at map level, never behind a full-height
+        // Present a compact Save pin card at map level, never behind a full-height
         // search sheet. The draft keeps its coordinate and typed name.
         if let draft = pendingSearchPinDraft {
             pendingSearchPinDraft = nil

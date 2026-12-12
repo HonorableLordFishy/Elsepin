@@ -33,7 +33,9 @@ import UIKit
 }
 
 struct PinEditor: View {
-    /// A compact naming card over the map, not a full-screen sheet.
+    /// A compact naming card over the map, not a full-screen sheet. On the
+    /// 874-point test phone this is about a quarter of the screen. Shorter
+    /// phones scroll the contents; accessibility text uses the full sheet.
     static let quickHeight: CGFloat = 230
     @ObservedObject var draft: PinDraft
     let centered: Bool
@@ -51,6 +53,15 @@ struct PinEditor: View {
     @State private var retainedCamera: MapCamera?
     @State private var error: String?
     @State private var saving = false
+    /// One presentation rule for every Save pin entry path: a fixed coordinate
+    /// is a compact card; the Library location editor stays a full sheet.
+    @ViewBuilder static func presented(_ draft: PinDraft) -> some View {
+        if draft.hasFixedLocation {
+            PinEditor(draft: draft, centered: true)
+        } else {
+            PinEditor(draft: draft, centered: false).presentationDetents([.large])
+        }
+    }
     init(draft: PinDraft, centered: Bool = false) {
         self.draft = draft
         self.centered = centered

@@ -611,7 +611,7 @@ struct BottomControlsView: View {
         }
         .sheet(isPresented: $showMovementSheet) { MovementControlsSheet() }
         .sheet(item: $simplePinEditor) { draft in
-            PinEditor(draft: draft, centered: true)
+            PinEditor.presented(draft)
         }
         .sheet(isPresented: $showRecovery) {
             NavigationStack {
@@ -786,7 +786,7 @@ struct BottomControlsView: View {
         planner.previewPlan(to: place, defaultOrigin: session.defaultRouteOrigin, mode: session.travelMode)
     }
 
-    /// Save pin opens the same half-height editor as the map star. Save writes
+    /// Save pin opens the same compact naming card as the map star. Save writes
     /// once; Cancel or a downward dismissal writes nothing.
     private func saveSimplePin(_ pin: CLLocationCoordinate2D) {
         let saved = session.savedPin(at: pin)

@@ -78,7 +78,7 @@ Steps:
 The import result enters the existing place preview, not the movement layer:
 
 - Show pin: select and center the coordinate. No command.
-- Save pin: the normal Save pin sheet, half height; writes once on Save.
+- Save pin: the compact Save pin naming card; writes once on Save.
 - Add stop: only in along-route context; sends the stop through the existing
   planner/route edit path with the same guards.
 - Teleport: a separate explicit action, never bundled with import.
