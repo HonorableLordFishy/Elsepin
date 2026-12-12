@@ -841,6 +841,9 @@ final class ElsepinFlowUITests: XCTestCase {
         let tray = app.descendants(matching: .any)["route.controlTray"].firstMatch
         let collapse = app.buttons["Collapse route details"]
         XCTAssertTrue(collapse.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Route paused"].waitForExistence(timeout: 10))
+        let speed = app.buttons["route.targetSpeed"]
+        XCTAssertTrue(speed.isHittable)
         XCTAssertTrue(tray.exists)
         let expanded = tray.frame
         captureLayout("route-tray-expanded", app.screenshot())
@@ -851,6 +854,9 @@ final class ElsepinFlowUITests: XCTestCase {
         }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [shrank], timeout: 5), .completed)
         XCTAssertEqual(tray.frame.maxY, expanded.maxY, accuracy: 3)
+        XCTAssertFalse(speed.exists)
+        XCTAssertTrue(app.staticTexts["Route paused"].exists)
+        reachable("route.actions")
         reachable("session.pause")
         reachable("session.stop")
         captureLayout("route-tray-collapsed", app.screenshot())
@@ -1024,38 +1030,29 @@ final class ElsepinFlowUITests: XCTestCase {
         }
 
         try verifyMap(name: "joystick-expanded-after-diagonal-steering")
-        enableMinimalFollowAndScale()
-        assertScaleLeadsFollow()
+        enableMinimalFollow()
         try verifyMap(name: "joystick-minimized-after-diagonal-steering")
         confirmStop()
     }
 
+    // Keep the selector used by the responsiveness workflow.
     func testMinimizedScaleLeadsFollowInNarrowMap() {
         launch("home-solid-pin-layout")
-        enableMinimalFollowAndScale()
-        assertScaleLeadsFollow()
+        enableMinimalFollow()
     }
 
-    private func enableMinimalFollowAndScale() {
+    private func enableMinimalFollow() {
         app.tabBars.buttons["Settings"].tap()
         setMinimizeEnabled(true, using: openMinimizeSettings())
         let camera = app.descendants(matching: .any)["mapInterface.group.camera"].firstMatch
         revealLayoutElement(camera).tap()
-        for option in ["follow", "scale"] {
-            let toggle = revealLayoutElement(app.switches["mapInterface.option." + option])
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-            XCTAssertEqual(toggle.value as? String, "1")
-        }
+        let toggle = revealLayoutElement(app.switches["mapInterface.option.follow"])
+        XCTAssertFalse(app.switches["mapInterface.option.scale"].exists)
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "1")
         app.tabBars.buttons["Map"].tap()
-    }
-
-    private func assertScaleLeadsFollow() {
-        let follow = app.buttons["map.follow"]
-        let scale = app.descendants(matching: .any)["map.distanceLegend"].firstMatch
-        XCTAssertTrue(follow.waitForExistence(timeout: 5))
-        XCTAssertTrue(scale.waitForExistence(timeout: 5))
-        XCTAssertLessThan(scale.frame.maxX, follow.frame.minX)
-        XCTAssertEqual(scale.frame.midY, follow.frame.midY, accuracy: 10)
+        reachable("map.follow")
+        XCTAssertFalse(app.descendants(matching: .any)["map.distanceLegend"].firstMatch.exists)
     }
 
     private func verifyCompactMapTray(primary: XCUIElement, alternate: XCUIElement? = nil, evidence: String) {
@@ -1129,25 +1126,26 @@ final class ElsepinFlowUITests: XCTestCase {
     func testScaleAtReportedZoomLevels() {
         launch("map-pins", narrow: false)
         let legend = app.descendants(matching: .any)["map.distanceLegend"].firstMatch
-        XCTAssertTrue(legend.waitForExistence(timeout: 15))
-
-        var firstFrame: CGRect?
-        for (camera, label, name) in [("feet", "100 ft", "scale-100-ft"), ("miles", "2 mi", "scale-2-mi")] {
+        let width = app.staticTexts["validation.pinWidth"]
+        let settled = app.staticTexts["validation.pinSettled"]
+        XCTAssertTrue(settled.waitForExistence(timeout: 15))
+        // Keep the export names for these zooms. The camera probe measures the
+        // ground span in miles independently of the retired distance ruler.
+        for (camera, name) in [("feet", "scale-100-ft"), ("miles", "scale-2-mi")] {
             let control = app.buttons["validation.pin." + camera]
             XCTAssertTrue(control.waitForExistence(timeout: 5))
+            let previous = Int(settled.label) ?? -1
             control.tap()
-            let updated = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", label), object: legend)
-            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 12), .completed, "Map scale reads \(String(describing: legend.value))")
+            let updated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
+                guard let count = Int(settled.label), count > previous,
+                      let miles = Double(width.label), miles > 0 else { return false }
+                return camera == "feet" ? miles < 1 : miles > 1
+            }, object: nil)
+            XCTAssertEqual(XCTWaiter.wait(for: [updated], timeout: 12), .completed)
+            XCTAssertFalse(legend.exists)
+            reachable("map.follow")
             captureLayout(name, app.screenshot())
-            captureLayout(name + "-detail", legend.screenshot())
-            let frame = legend.frame
-            if let firstFrame {
-                XCTAssertEqual(frame.width, firstFrame.width, accuracy: 1)
-                XCTAssertEqual(frame.height, firstFrame.height, accuracy: 1)
-                XCTAssertEqual(frame.minY, firstFrame.minY, accuracy: 1)
-            } else {
-                firstFrame = frame
-            }
+            captureLayout(name + "-detail", app.buttons["map.follow"].screenshot())
         }
     }
 
@@ -1175,9 +1173,9 @@ final class ElsepinFlowUITests: XCTestCase {
         func value(_ id: String) -> Int { Int(app.staticTexts[id].label) ?? -1 }
         expectPins(true)
         let legend = app.descendants(matching: .any)["map.distanceLegend"].firstMatch
-        XCTAssertTrue(legend.waitForExistence(timeout: 5))
-        let nearLabel = legend.value as? String
-        XCTAssertTrue(nearLabel?.hasSuffix("ft") == true, nearLabel ?? "")
+        XCTAssertFalse(legend.exists)
+        let width = app.staticTexts["validation.pinWidth"]
+        XCTAssertLessThan(Double(width.label) ?? 2, 1)
         capture("18-pins-near-active-route", layoutEvidence: "moving-route-close")
         let pinchArea = app.otherElements["validation.pinchSurface"]
         XCTAssertLessThan(pinchArea.frame.maxY, app.buttons["Expand route details"].frame.minY - 16,
@@ -1185,23 +1183,18 @@ final class ElsepinFlowUITests: XCTestCase {
         let hides = value("validation.pinLiveHides")
         pinchArea.pinch(withScale: 0.2, velocity: -0.5)
         expectPins(false)
-        XCTAssertGreaterThan(Double(app.staticTexts["validation.pinWidth"].label) ?? 0, 1)
+        XCTAssertGreaterThan(Double(width.label) ?? 0, 1)
         XCTAssertGreaterThan(value("validation.pinLiveHides"), hides, "Pins must hide in a continuous callback, before camera settles")
-        let scaleChanged = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
-            guard let label = legend.value as? String else { return false }
-            return label != nearLabel && !label.isEmpty
-        }, object: nil)
-        XCTAssertEqual(XCTWaiter.wait(for: [scaleChanged], timeout: 5), .completed)
+        XCTAssertFalse(legend.exists)
         capture("19-pins-hidden-after-live-crossing", layoutEvidence: "moving-route-wide")
         let shows = value("validation.pinLiveShows")
         pinchArea.pinch(withScale: 5, velocity: 0.5)
         expectPins(true)
-        XCTAssertLessThan(Double(app.staticTexts["validation.pinWidth"].label) ?? 2, 1)
+        XCTAssertLessThan(Double(width.label) ?? 2, 1)
         XCTAssertGreaterThan(value("validation.pinLiveShows"), shows, "Pins must reappear in a continuous callback, before camera settles")
         requestCamera("edge")
         expectPins(true)
         // Wait for this camera's settled sample before comparing its heading.
-        let width = app.staticTexts["validation.pinWidth"]
         let edge = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             let miles = Double(width.label) ?? 0
             return miles > 0.85 && miles < 0.95
@@ -1214,7 +1207,6 @@ final class ElsepinFlowUITests: XCTestCase {
         add(evidence)
         XCTAssertEqual(edgeResult, .completed)
         let before = Double(width.label)!
-        let beforeLegend = legend.value as? String
         let settled = value("validation.pinSettled")
         requestCamera("rotate")
         let rotated = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
@@ -1224,7 +1216,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [rotated], timeout: 8), .completed)
         expectPins(true)
         XCTAssertEqual(Double(width.label) ?? 0, before, accuracy: 0.03, "Rotation alone must not change visible-up-to width")
-        XCTAssertEqual(legend.value as? String, beforeLegend)
+        XCTAssertFalse(legend.exists)
         reachable("session.pause"); reachable("session.stop")
         capture("20-pins-rotated-at-same-ground-scale")
     }
@@ -1562,7 +1554,7 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["developmentTunnel.interface"].firstMatch.exists)
         let actions = app.buttons.matching(identifier: "localDevVPN.openOrInstall")
         XCTAssertEqual(actions.count, 1)
-        XCTAssertTrue(["Get LocalDevVPN", "Open LocalDevVPN"].contains(actions.firstMatch.label))
+        XCTAssertTrue(["LocalDevVPN unavailable", "Open LocalDevVPN"].contains(actions.firstMatch.label))
         XCTAssertTrue(revealLayoutElement(actions.firstMatch).isHittable)
 
         revealLayoutElement(app.buttons["Advanced connection settings"]).tap()
@@ -2034,6 +2026,14 @@ final class ElsepinFlowUITests: XCTestCase {
         XCTAssertTrue(pair.waitForExistence(timeout: 8))
         XCTAssertTrue(app.staticTexts["setup.demo.label"].exists)
         snap("W16-connection-checklist")
+        revealWelcomeElement(app.buttons["setup.wireguard"]).tap()
+        let done = app.buttons["wireguard.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        snap("W16b-wireguard-setup")
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(pair.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["setup.demo.label"].exists)
         let options = app.scrollViews.firstMatch.buttons["Pairing options"]
         revealWelcomeElement(options).tap()
         revealWelcomeElement(app.buttons["Paste pairing file"])
@@ -4795,7 +4795,8 @@ extension ElsepinFlowUITests {
         reachable("session.pause")
         reachable("session.stop")
         assertDirectionsOnly()
-        XCTAssertFalse(app.staticTexts["Target speed"].exists)
+        XCTAssertFalse(app.buttons["route.targetSpeed"].exists)
+        reachable("route.actions")
         XCTAssertTrue(app.buttons["route.destinationName"].isHittable)
         captureLayout("simple-map-active-route", app.screenshot())
 
@@ -4804,6 +4805,8 @@ extension ElsepinFlowUITests {
         app.segmentedControls["appearance.mapView"].buttons["Advanced"].tap()
         map.tap()
         XCTAssertTrue(app.buttons["map.follow"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["route.targetSpeed"].isHittable)
+        reachable("route.actions")
         reachable("session.pause")
         reachable("session.stop")
         XCTAssertFalse(app.descendants(matching: .any)["simple.placeCard"].firstMatch.exists)

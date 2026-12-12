@@ -8,14 +8,14 @@ enum MapControlGroup: String, CaseIterable, Identifiable {
 }
 
 enum OptionalMapControl: String, CaseIterable, Identifiable {
-    case search, directions, edit, layers, draw, favorite, vpn, follow, overview, scale
+    case search, directions, edit, layers, draw, favorite, vpn, follow, overview
     case jump, jumpHint, details, progress, shortcuts
     var id: Self { self }
     var group: MapControlGroup {
         switch self {
         case .search, .directions: return .navigation
         case .edit, .layers, .draw, .favorite, .vpn: return .tools
-        case .follow, .overview, .scale: return .camera
+        case .follow, .overview: return .camera
         case .jump, .jumpHint: return .jumps
         case .details, .progress, .shortcuts: return .panel
         }
@@ -31,7 +31,6 @@ enum OptionalMapControl: String, CaseIterable, Identifiable {
         case .vpn: return "Opens Development VPN when its map shortcut is enabled."
         case .follow: return "Centers the latest location. While following a route, tap to change orientation."
         case .overview: return "Fits a prepared or active route. Tap again to return to the previous detail view."
-        case .scale: return "Shows the ground distance represented by the scale at this zoom."
         case .jump: return "Choose a point on the active route. After a confirmed jump, Undo is available for ten seconds."
         case .jumpHint: return "Shows how to place the first jump marker when an active route is ready."
         case .details: return "Shows the route name and its actions during travel."
@@ -50,7 +49,6 @@ enum OptionalMapControl: String, CaseIterable, Identifiable {
         case .vpn: return "VPN shortcut"
         case .follow: return "Follow and orientation"
         case .overview: return "Route overview"
-        case .scale: return "Distance scale"
         case .jump: return "Jump and undo"
         case .jumpHint: return "Jump hint"
         case .details: return "Route details"

@@ -13,8 +13,13 @@ struct SessionSafetyView: View {
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         sessionCard(start: start, now: context.date)
                     }
-                    Button("Stop now", role: .destructive) { session.stop(pairing: pairing) }
-                        .frame(minHeight: 44).accessibilityIdentifier("safety.stop")
+                    Button { session.stop(pairing: pairing) } label: {
+                        Label("Stop now", systemImage: "stop.circle")
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                    }
+                    .buttonStyle(SafetyActionStyle(tone: .stop))
+                    .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("safety.stop")
                 }.elsepinSettingsRows()
             }
             Section {
@@ -128,9 +133,24 @@ struct SessionSafetyPresenter: ViewModifier {
                 else { session.acknowledgeCheckIn() }
             })) { item in
                 SessionSafetySheet(isCheckIn: item == .checkIn)
-                    .presentationDetents([.height(265), .medium])
-                    .presentationDragIndicator(.visible)
             }
+    }
+}
+
+private struct SafetyActionStyle: ButtonStyle {
+    enum Tone { case main, neutral, stop }
+    let tone: Tone
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(tone == .main ? ElsepinTheme.onAccent : tone == .stop ? ElsepinTheme.danger : Color.primary)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(tone == .main ? ElsepinTheme.accent :
+                        tone == .stop ? ElsepinTheme.danger.opacity(0.15) : Color.primary.opacity(0.14), in: Capsule())
+            .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -138,63 +158,96 @@ private struct SessionSafetySheet: View {
     let isCheckIn: Bool
     @EnvironmentObject private var session: SpoofSession
     @EnvironmentObject private var pairing: PairingStore
-    @EnvironmentObject private var preferences: SessionPreferences
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.elsepinVisualStyle) private var style
+    @State private var height: CGFloat = 162
+
+    private var checkingIn: Bool { isCheckIn && !session.autoStopTriggered }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if isCheckIn && !session.autoStopTriggered { checkIn }
-                else { result }
+            VStack(alignment: .leading, spacing: 16) {
+                if checkingIn { checkIn } else { result }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 22).padding(.top, 32).padding(.bottom, 16)
-        }.scrollBounceBehavior(.basedOnSize)
-            .background(ElsepinCanvas())
+            .padding(17)
+            .background(ElsepinPalette.color(.surface, style: style), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .padding(.horizontal, 8).padding(.bottom, 6)
+            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { measured in
+                if measured > 0 { height = measured }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.hidden)
+        .presentationBackground(.clear)
+    }
+
+    private func heading<Detail: View>(_ title: String, icon: String, tint: Color,
+                                      id: String, @ViewBuilder detail: () -> Detail) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Group {
+                if icon == "progress" { ProgressView().tint(tint) }
+                else { Image(systemName: icon).font(.title3.weight(.medium)).foregroundStyle(tint) }
+            }
+            .frame(width: 37, height: 37).background(tint.opacity(0.13), in: Circle())
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline).accessibilityIdentifier(id)
+                detail().font(.subheadline).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     @ViewBuilder private var checkIn: some View {
-        Label("Session check-in", systemImage: "clock").font(.subheadline.weight(.semibold))
-            .foregroundStyle(ElsepinTheme.accent)
-        Text("Keep simulating?").font(.title2.bold()).accessibilityIdentifier("safety.prompt")
-        Group {
+        heading("Keep simulating?", icon: "clock", tint: ElsepinTheme.accent, id: "safety.prompt") {
             if let deadline = session.autoStopDeadline {
-                Text("Other apps may see your simulated location. Auto-stop stays set for \(deadline, style: .time).")
+                Text("Auto-stop stays set for \(deadline, style: .time).")
                     .accessibilityIdentifier("safety.limitTime")
             } else {
-                Text("Auto-stop is off. Stop manually when you’re finished.")
+                Text("Auto-stop is off. Stop manually when you’re done.")
                     .accessibilityIdentifier("safety.noLimit")
             }
-        }.foregroundStyle(.secondary)
-        HStack(spacing: 10) {
+        }
+        HStack(spacing: 8) {
             Button {
                 session.acknowledgeCheckIn()
                 session.stop(pairing: pairing)
-            } label: { Text("Stop now").frame(maxWidth: .infinity, minHeight: 46) }
-                .buttonStyle(ElsepinActionStyle()).accessibilityIdentifier("safety.promptStop")
-            Button { session.acknowledgeCheckIn() } label: {
-                Text("Keep going").frame(maxWidth: .infinity, minHeight: 46)
-            }.buttonStyle(ElsepinActionStyle(kind: .secondary)).accessibilityIdentifier("safety.keep")
-        }.padding(.top, 4)
+            } label: { Label("Stop now", systemImage: "stop.circle") }
+                .buttonStyle(SafetyActionStyle(tone: .stop)).accessibilityIdentifier("safety.promptStop")
+            Button("Keep going") { session.acknowledgeCheckIn() }
+                .buttonStyle(SafetyActionStyle(tone: .main)).accessibilityIdentifier("safety.keep")
+        }
+    }
+
+    private var done: some View {
+        Button("Done") { dismiss() }.buttonStyle(SafetyActionStyle(tone: .neutral))
     }
 
     @ViewBuilder private var result: some View {
-        Label("Auto-stop", systemImage: "timer").foregroundStyle(ElsepinTheme.accent)
         if session.isStopping {
-            Text("Time limit reached").font(.title2.bold())
-            Text("Movement has stopped. Waiting for the iPhone to confirm the clear request.")
-            ProgressView()
+            heading("Time limit reached", icon: "progress", tint: ElsepinTheme.accent, id: "safety.pending") {
+                Text("Movement stopped. Waiting for your iPhone to clear the simulation.")
+            }
+            Button("Hide") { dismiss() }.buttonStyle(SafetyActionStyle(tone: .neutral))
         } else if session.clearUnconfirmed {
-            Text("Location may still be simulated").font(.title2.bold())
-            Text("Check your connection and retry.").foregroundStyle(.secondary)
-            Button("Retry clear") { session.retryClear(pairing: pairing) }
-                .buttonStyle(ElsepinActionStyle()).accessibilityIdentifier("safety.retry")
+            heading("Location may still be simulated", icon: "exclamationmark.triangle",
+                    tint: ElsepinTheme.statusWarn, id: "safety.unconfirmed") {
+                Text("Check your connection and try again.")
+            }
+            HStack(spacing: 8) {
+                done
+                Button("Retry clear") { session.retryClear(pairing: pairing) }
+                    .buttonStyle(SafetyActionStyle(tone: .main)).accessibilityIdentifier("safety.retry")
+            }
         } else {
-            Text(session.stopResult == "Location cleared" ? "Simulation cleared" : "Time limit reached")
-                .font(.title2.bold()).accessibilityIdentifier("safety.cleared")
-            Text(session.stopResult == "Location cleared" ? "Your iPhone confirmed the clear request. Other apps may take a moment to refresh." : "This session ended before a location was sent.")
-                .foregroundStyle(.secondary)
+            let sent = session.stopResult == "Location cleared"
+            heading(sent ? "Simulation cleared" : "Time limit reached",
+                    icon: "checkmark.circle", tint: ElsepinTheme.statusGood, id: "safety.cleared") {
+                Text(sent ? session.clearDetail : "The session ended before a location was sent.")
+            }
+            done
         }
-        Button("Done") { dismiss() }.frame(maxWidth: .infinity, minHeight: 44)
     }
 }

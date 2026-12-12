@@ -399,114 +399,41 @@ private struct ForegroundSchedule: TimelineSchedule {
     }
 }
 
+/// Keep the connection target independent from search and turn navigation.
 struct StatusBarView: View {
     var isVisible = true
-    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: SpoofSession
-    @ObservedObject private var remote = RemoteFindMyController.shared
-    @ObservedObject private var computer = CompanionClient.shared
     @State private var showDetails = false
 
-    private var showsUpdateAge: Bool {
-        typeSize != .accessibility5 || session.journey == nil || session.effectivePhase != .active
-    }
-
     var body: some View {
-        ForegroundTimeline(enabled: isVisible && !showDetails && (session.lastConfirmedAt != nil || computer.activityStatus != nil)) { _ in
-            let phase = session.effectivePhase
+        ForegroundTimeline(enabled: isVisible && !showDetails && session.hasSession) { _ in
+            let accepted = session.isSpoofing && session.lastConfirmedAt != nil
+                && !session.isStopping && !session.clearUnconfirmed && !session.showsClosedSessionNotice
+            let warning = session.clearUnconfirmed || session.showsClosedSessionNotice ||
+                session.status.isDropped || session.effectivePhase == .unverified
             Button { showDetails = true } label: {
-            HStack(spacing: 8) {
-                Image(systemName: session.showsClosedSessionNotice ? "info.circle" : phase.symbol)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(session.showsClosedSessionNotice ? Color.secondary : phase.color)
-                VStack(alignment: .leading, spacing: 3) {
-                    statusText
-                    if !typeSize.isAccessibilitySize {
-                        if remote.enabled && remote.paired && session.remoteCheckSessionRequested {
-                            Text(remote.state.title).font(.footnote)
-                                .foregroundStyle(remote.state == .match ? Color.green : Color.secondary)
-                        } else if let status = computer.activityStatus {
-                            Text(status.title(at: Date())).font(.footnote).foregroundStyle(.secondary)
-                        }
-                        if session.lastConfirmedAt == nil, phase == .unverified {
-                            Text(session.showsClosedSessionNotice ? "Not running · Tap for details" : "Last location may still be set")
-                                .font(.footnote).foregroundStyle(.secondary)
-                        }
+                Group {
+                    if session.isStopping || session.effectivePhase == .connecting || session.effectivePhase == .reconnecting {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Image(systemName: accepted ? "checkmark.circle.fill" :
+                              warning ? "exclamationmark.triangle.fill" : "info.circle")
+                            .font(.system(size: 19, weight: .semibold))
+                            .foregroundStyle(accepted ? Color.green : warning ? ElsepinTheme.statusWarn : Color.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if session.lowPower {
-                    Image(systemName: "battery.25percent").foregroundStyle(ElsepinTheme.statusWarn)
-                        .accessibilityLabel("Low Power Mode")
-                }
-                if phase == .connecting || phase == .stopping { ProgressView().controlSize(.small) }
-                if !typeSize.isAccessibilitySize {
-                    Image(systemName: "chevron.forward").font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary).accessibilityHidden(true)
-                }
+                .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .padding(.horizontal, 14).padding(.vertical, 7)
-            .frame(minHeight: 46)
-            .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            }.buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
+            .buttonStyle(.plain)
             .accessibilityLabel(session.statusTitle)
-            .accessibilityValue(session.lastConfirmedAt.map { "Updated \($0.formatted(date: .omitted, time: .standard))" } ?? "No confirmed update")
-            .accessibilityAddTraits(.isButton)
+            .accessibilityValue(accepted ? "Latest location update accepted" : session.statusTitle)
             .accessibilityHint("Open connection details")
-            .accessibilityAction { showDetails = true }
             .accessibilityIdentifier("map.connectionStatus")
         }
         .sheet(isPresented: $showDetails) {
             NavigationStack { ConnectionDetailsView().toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { showDetails = false } }
             } }.presentationDetents([.medium, .large])
-        }
-    }
-
-    @ViewBuilder private var statusText: some View {
-        let title = Text(typeSize.isAccessibilitySize ? compactStatusTitle : session.statusTitle)
-            .font(typeSize.isAccessibilitySize ? .caption2.weight(.semibold) : .subheadline.weight(.semibold))
-        if session.stopResult == nil, showsUpdateAge, let last = session.lastConfirmedAt {
-            let age = typeSize.isAccessibilitySize
-                ? Text(verbatim: last.formatted(.relative(presentation: .numeric, unitsStyle: .abbreviated)))
-                : Text("Updated \(last, style: .relative)")
-            let updated = age
-                .font(typeSize.isAccessibilitySize ? .caption2 : .footnote)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) {
-                    title.fixedSize(horizontal: true, vertical: false)
-                    Spacer(minLength: 0)
-                    updated.fixedSize(horizontal: true, vertical: false)
-                }
-                VStack(alignment: .leading, spacing: 3) {
-                    title
-                    updated
-                }
-            }
-        } else {
-            title
-        }
-    }
-
-    private var compactStatusTitle: String {
-        if session.status.isDropped && session.hasSession { return "Connection lost" }
-        if session.recoveringRoute && session.isBusy { return "Reconnecting route" }
-        if session.restoredRouteAwaitingConnection {
-            return session.automaticRecoveryPending ? "Waiting to resume" : "Route paused"
-        }
-        if session.status.isDropped && !session.hasSession { return "Couldn’t start" }
-        if session.showsClosedSessionNotice { return "Session ended" }
-        switch session.effectivePhase {
-        case .active: return "Update sent"
-        case .connecting: return "Connecting"
-        case .reconnecting: return "Reconnecting"
-        case .stopping: return "Stopping"
-        case .unverified: return "Check status"
-        case .disconnected: return "Disconnected"
-        case .idle: return session.statusTitle
         }
     }
 }
@@ -559,8 +486,15 @@ struct BottomControlsView: View {
         let address = previewAddress
         VStack(spacing: traySpacing) {
             if session.clearUnconfirmed && !session.isStopping {
-                Text(SpoofSession.stoppedNote).font(.footnote).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack {
+                    Text(SpoofSession.stoppedNote).font(.footnote.weight(.medium))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Retry clear") { session.retryClear(pairing: pairing) }
+                        .buttonStyle(ElsepinActionStyle(kind: .secondary, compact: true))
+                        .accessibilityIdentifier("map.retryClear")
+                }
+                .padding(10)
+                .background(ElsepinPalette.surface, in: RoundedRectangle(cornerRadius: 22))
             }
             if preferences.mapInterface.isSimple {
                 simplePanel
@@ -945,8 +879,12 @@ struct BottomControlsView: View {
                             .accessibilityIdentifier("route.destinationName")
                         }
                         if !typeSize.isAccessibilitySize {
-                            Text(status).font(showsDestination ? .caption : .subheadline.weight(.semibold))
-                                .foregroundStyle(showsDestination ? .secondary : .primary)
+                            HStack(spacing: 6) {
+                                Text(status)
+                                if routeDetailsCollapsed && !simple { Text("· \(remaining)").monospacedDigit() }
+                            }
+                            .font(showsDestination ? .caption : .subheadline.weight(.semibold))
+                            .foregroundStyle(showsDestination ? .secondary : .primary)
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -965,42 +903,42 @@ struct BottomControlsView: View {
                         .accessibilityLabel(routeDetailsCollapsed ? "Expand route details" : "Collapse route details")
                         .accessibilityValue(routeDetailsCollapsed ? "Collapsed" : "Expanded")
                         .accessibilityHint("Route progress, Pause or Resume, and Stop stay available.")
-                        routeActionsMenu
                     }
                 }
+                routeActionsMenu
             }
-            if !summaryOnly {
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 20))
-                layout {
-                    Button { showMovementSheet = true } label: {
-                        VStack(alignment: .leading, spacing: 3) {
+            if !routeDetailsCollapsed || simple {
+                HStack(spacing: 9) {
+                    Text(remaining)
+                        .accessibilityLabel("\(remaining) remaining")
+                    if session.effectivePhase == .active, let seconds = session.journeyRemainingSeconds {
+                        Text("·").accessibilityHidden(true)
+                        Text(JourneyText.duration(seconds))
+                            .accessibilityLabel("About \(JourneyText.duration(seconds)) including stops")
+                    }
+                    if !simple {
+                        Text("·").accessibilityHidden(true)
+                        Button { showMovementSheet = true } label: {
                             Text(preferences.speedUnit.formatted(mph: session.speedMPH(for: session.travelMode)))
-                                .font(.title3.weight(.semibold)).monospacedDigit()
-                            Label("Target speed", systemImage: session.travelMode.icon).font(.caption).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityHint("Adjust mode and speed")
-                    if !typeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(remaining).font(.title3.weight(.semibold)).monospacedDigit()
-                            Text("Remaining").font(.caption).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 5).frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                            .accessibilityIdentifier("route.targetSpeed")
+                            .accessibilityHint("Adjust mode and speed")
+                            .padding(.vertical, -9)
                     }
                 }
+                .font(.subheadline.weight(.medium)).monospacedDigit().lineLimit(1)
             }
-            ProgressView(value: trip.fraction).tint(ElsepinTheme.accent).accessibilityLabel("Route progress")
-            if summaryOnly && !typeSize.isAccessibilitySize {
-                Text("\(remaining) remaining")
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            if !simple {
+                ProgressView(value: trip.fraction).tint(ElsepinTheme.accent).accessibilityLabel("Route progress")
             }
             if session.restoredRouteAwaitingConnection {
-                Text(session.automaticRecoveryPending ? "Waiting for Wi-Fi to resume. Keep LocalDevVPN on." : "Paused · Resume when ready.")
+                Text(session.automaticRecoveryPending ? "Waiting for Wi-Fi to resume. Keep your tunnel connected." : "Paused · Resume when ready.")
                     .font(.caption).foregroundStyle(.secondary)
             } else if session.effectivePhase != .active {
                 Text("Waiting for your iPhone to confirm the connection. Arrival time is unavailable.").font(.caption).foregroundStyle(ElsepinTheme.statusWarn)
             } else if trip.state == .arrived {
                 Text("Your iPhone may keep the last simulated location. Tap Stop spoofing to clear it.").font(.caption).foregroundStyle(.secondary)
-            } else if !summaryOnly, let seconds = session.journeyRemainingSeconds {
-                Text("About \(JourneyText.duration(seconds)) including stops").font(.caption).foregroundStyle(.secondary)
             }
             if !summaryOnly, session.currentStop == nil, let next = route.stops.first(where: { $0.metres > trip.travelledMetres + 0.001 }) {
                 Text("Next: \(next.name)").font(.caption).foregroundStyle(.secondary)

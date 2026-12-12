@@ -37,6 +37,14 @@ final class SessionSafetyUITests: XCTestCase {
         add(shot)
     }
 
+    private func checkSheetActions(_ buttons: XCUIElement...) {
+        for button in buttons {
+            ready(button)
+            XCTAssertTrue(button.isEnabled)
+            XCTAssertTrue(app.frame.contains(button.frame), "Clipped action: " + button.label)
+        }
+    }
+
     private func tour(simple: Bool) {
         launch(["--start-spotlight"] + (simple ? ["--tour-simple"] : []))
         let prefix = simple ? "S" : "A"
@@ -47,6 +55,15 @@ final class SessionSafetyUITests: XCTestCase {
             if i == 1 {
                 Thread.sleep(forTimeInterval: 1.4)
                 dismissPermission()
+            }
+            if i == 3 {
+                let example = app.descendants(matching: .any)["tour.updateAccepted"].firstMatch
+                let explanation = app.staticTexts.matching(
+                    NSPredicate(format: "label CONTAINS[c] %@", "green check")).firstMatch
+                ready(explanation)
+                XCTAssertTrue(example.exists)
+                XCTAssertTrue(app.frame.contains(example.frame))
+                XCTAssertTrue(app.frame.contains(explanation.frame))
             }
             if i >= 4 {
                 let title = ["Appearance", "Connection", "Session safety"][i - 4]
@@ -93,7 +110,7 @@ final class SessionSafetyUITests: XCTestCase {
 
     func testCheckInAndSafetySettings() {
         startHold("--check-in-due")
-        ready(app.buttons["safety.keep"])
+        checkSheetActions(app.buttons["safety.promptStop"], app.buttons["safety.keep"])
         XCTAssertTrue(app.staticTexts["safety.noLimit"].exists)
         capture("T01-hourly-sheet")
         app.buttons["safety.keep"].tap()
@@ -157,7 +174,7 @@ final class SessionSafetyUITests: XCTestCase {
 
     func testCheckInWithDeadline() {
         startHold("--check-in-due", "--check-in-with-limit")
-        ready(app.buttons["safety.promptStop"])
+        checkSheetActions(app.buttons["safety.promptStop"], app.buttons["safety.keep"])
         XCTAssertTrue(app.staticTexts["safety.limitTime"].exists)
         XCTAssertFalse(app.staticTexts["safety.noLimit"].exists)
         capture("T07-check-in-deadline")
@@ -167,18 +184,28 @@ final class SessionSafetyUITests: XCTestCase {
 
     func testUnconfirmedClear() {
         startHold("--auto-stop-due", "--wait-clear", "--fail-clear")
-        XCTAssertTrue(app.staticTexts["Time limit reached"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["safety.pending"].waitForExistence(timeout: 5))
+        checkSheetActions(app.buttons["Hide"].firstMatch)
         capture("T08-checking")
-        XCTAssertTrue(app.buttons["safety.retry"].waitForExistence(timeout: 14))
+        let retry = app.buttons["safety.retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 14))
+        XCTAssertEqual(retry.label, "Retry clear")
+        let done = app.buttons["Done"].firstMatch
+        checkSheetActions(retry, done)
+        XCTAssertTrue(app.staticTexts["safety.unconfirmed"].exists)
         XCTAssertFalse(app.staticTexts["safety.cleared"].exists)
         capture("T09-unconfirmed")
+        done.tap()
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 6))
     }
 
     func testAutoStopClears() {
         startHold("--auto-stop-due")
         XCTAssertTrue(app.staticTexts["safety.cleared"].waitForExistence(timeout: 14))
+        let done = app.buttons["Done"].firstMatch
+        checkSheetActions(done)
         capture("T06-limit-reached")
-        app.buttons["Done"].firstMatch.tap()
+        done.tap()
         XCTAssertTrue(app.buttons["session.stop"].waitForNonExistence(timeout: 6))
     }
 }

@@ -597,6 +597,8 @@ struct DevelopmentTunnelSettingsView: View {
     #endif
     @Environment(\.scenePhase) private var scenePhase
     @State private var tunnelIP = TunnelConfig.externalIP
+    @State private var showWireGuard = false
+    @AppStorage(DevelopmentProvider.selectionKey) private var provider = DevelopmentProvider.localDevVPN.rawValue
     @State private var matchingInterface = LocalDevVPN.hasMatchingInterface
     #if ELSEPIN_TUNNEL_SIGNING_CHECK
     @ObservedObject private var builtIn = DevelopmentTunnelController.shared
@@ -626,22 +628,30 @@ struct DevelopmentTunnelSettingsView: View {
             #endif
         }
         .elsepinSettingsScreen().loggedNavigationTitle("Development tunnel").navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showWireGuard, onDismiss: {
+            tunnelIP = TunnelConfig.externalIP
+            refreshInterface()
+        }) { WireGuardSetupView {} }
         .onAppear(perform: refreshInterface)
         .onChange(of: scenePhase) { _, phase in if phase == .active { refreshInterface() } }
     }
 
     @ViewBuilder private var externalConnectionSettings: some View {
         Section {
-            LabeledContent("Provider", value: "LocalDevVPN")
+            LabeledContent("Provider", value: provider)
                 .accessibilityIdentifier("developmentTunnel.provider")
             LabeledContent("VPN interface", value: matchingInterface ? "Matching address seen" : "No matching address seen")
                 .accessibilityIdentifier("developmentTunnel.interface")
+            Button("Set up WireGuard") { showWireGuard = true }
+                .elsepinRowAction()
+                .disabled(!session.canChangeTunnelAddress || session.hasSession)
             LocalDevVPNControlRow()
+                .onChange(of: provider) { _, _ in tunnelIP = TunnelConfig.externalIP; refreshInterface() }
                 #if ELSEPIN_TUNNEL_SIGNING_CHECK
                 .disabled(builtIn.isInUse)
                 #endif
         } footer: {
-            Text("Open LocalDevVPN, then return to Elsepin.")
+            Text("The interface is a hint. Run Check connection in the setup checklist to verify pairing.")
         }.elsepinSettingsRows()
         Section {
             DisclosureGroup("Advanced connection settings") {
@@ -650,12 +660,13 @@ struct DevelopmentTunnelSettingsView: View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onSubmit(saveTunnelAddress)
                     Button("Save tunnel IP", action: saveTunnelAddress).elsepinRowAction()
+                        .disabled(provider == DevelopmentProvider.wireGuard.rawValue && DevelopmentProvider.localAddress(tunnelIP) == nil)
                 }.disabled(!session.canChangeTunnelAddress)
                 if !session.canChangeTunnelAddress {
                     Text("Stop spoofing to change the tunnel IP.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                Text("Default is \(TunnelConfig.defaultIP). Change this only if LocalDevVPN uses a different address.")
+                Text("Default is \(TunnelConfig.defaultIP). Change it only if your local helper uses a different address.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }.elsepinSettingsRows()
@@ -674,14 +685,24 @@ struct DevelopmentTunnelSettingsView: View {
 }
 
 struct LocalDevVPNControlRow: View {
+    @EnvironmentObject private var session: SpoofSession
+    @AppStorage(DevelopmentProvider.selectionKey) private var provider = DevelopmentProvider.localDevVPN.rawValue
     @Environment(\.scenePhase) private var scenePhase
     @State private var installed = LocalDevVPN.isInstalled
 
     var body: some View {
-        Button(installed ? "Open LocalDevVPN" : "Get LocalDevVPN", action: LocalDevVPN.openOrInstall)
+        Button(installed ? "Open LocalDevVPN" : "LocalDevVPN unavailable") {
+            guard installed else { return }
+            if provider != DevelopmentProvider.localDevVPN.rawValue {
+                guard !session.hasSession, session.canChangeTunnelAddress else { return }
+                provider = DevelopmentProvider.localDevVPN.rawValue
+            }
+            LocalDevVPN.openInstalled()
+        }
+        .disabled(!installed || (provider != DevelopmentProvider.localDevVPN.rawValue && (session.hasSession || !session.canChangeTunnelAddress)))
             .elsepinRowAction()
             .accessibilityIdentifier("localDevVPN.openOrInstall")
-            .accessibilityHint(installed ? "Opens LocalDevVPN." : "Opens the LocalDevVPN download.")
+            .accessibilityHint(installed ? "Opens LocalDevVPN." : "Requires an existing installation.")
             .onAppear { installed = LocalDevVPN.isInstalled }
             .onChange(of: scenePhase) { _, phase in if phase == .active { installed = LocalDevVPN.isInstalled } }
     }

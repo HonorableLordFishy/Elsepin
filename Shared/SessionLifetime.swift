@@ -271,3 +271,16 @@ struct SessionSafety: Codable, Equatable {
         return value
     }
 }
+
+/// A post-clear sample is separate from the transport result. Never infer what
+/// another app displays from a coordinate or distance to the simulated point.
+enum PostClearFix: Equatable {
+    case unknown, device, simulated
+
+    static func classify(after clear: Date, timestamp: Date, now: Date,
+                         accuracy: Double, simulated: Bool?, accessory: Bool?) -> Self {
+        guard timestamp > clear, timestamp <= now, now.timeIntervalSince(timestamp) < 15,
+              accuracy.isFinite, accuracy >= 0, accessory == false, let simulated else { return .unknown }
+        return simulated ? .simulated : .device
+    }
+}

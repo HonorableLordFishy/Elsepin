@@ -219,7 +219,35 @@ final class SpoofSession: ObservableObject {
     private var activeWriteID: UUID?
     @Published private(set) var stopResult: String?
     @Published private(set) var clearUnconfirmed = false
-    static let stoppedNote = "Elsepin stopped sending location updates. Check Maps for your current location."
+    static let stoppedNote = "Location may still be simulated."
+    private var clearAcceptedAt: Date?
+    @Published private(set) var postClearFix = PostClearFix.unknown
+    var clearDetail: String {
+        switch postClearFix {
+        case .device: return "A fresh iPhone location arrived without a simulation flag. Other apps may take time to refresh."
+        case .simulated: return "The latest iPhone location still reports simulation. Try clearing again."
+        case .unknown: return "Clear request accepted. A fresh device location hasn’t been verified."
+        }
+    }
+
+    private func observeClear(_ sample: CLLocation) {
+        guard let accepted = clearAcceptedAt, !hasSession, !isStopping, !clearUnconfirmed else { return }
+        let result = PostClearFix.classify(after: accepted, timestamp: sample.timestamp, now: Date(),
+            accuracy: sample.horizontalAccuracy, simulated: sample.sourceInformation?.isSimulatedBySoftware,
+            accessory: sample.sourceInformation?.isProducedByAccessory)
+        guard result != .unknown else { return }
+        postClearFix = result
+        clearAcceptedAt = nil
+        if result == .simulated {
+            // A contradictory fresh sample must make a real retry possible,
+            // including after the user leaves and reopens Elsepin.
+            _ = SessionLifetime.shared.locationMayRemain()
+            _ = SessionLifetime.shared.requestStop()
+            clearUnconfirmed = true
+            stopResult = "Clear unconfirmed"
+            locationKeeper.acceptDeviceFixes = false
+        }
+    }
     @Published private var stopInFlight = false
     private let bootstrapPath = NWPathMonitor(requiredInterfaceType: .wifi)
     private var wifiAvailable: Bool?
@@ -310,6 +338,7 @@ final class SpoofSession: ObservableObject {
         }
         bootstrapPath.start(queue: DispatchQueue(label: "com.n3mostudio.shift.bootstrap-wifi"))
         locationKeeper.acceptDeviceFixes = !requiresClear && !clearUnconfirmed
+        locationKeeper.onPostClearSample = { [weak self] fix in self?.observeClear(fix) }
         locationKeeper.onDeviceLocation = { [weak self] fix in self?.deviceLocationFix = fix }
         SessionNotifications.shared.install()
         RemoteFindMyController.shared.attach(self)
@@ -393,7 +422,7 @@ final class SpoofSession: ObservableObject {
         guard recoveryAvailable, let saved = recovery.checkpoint, saved.isValid,
               let plan = saved.trip.plannedRoute, !isBusy, !routeActive, !stopInFlight else { return false }
         guard wifiAvailable, pairing.hasPairingFile else {
-            lastError = "Connect to Wi-Fi, turn on LocalDevVPN, and check pairing before resuming."
+            lastError = "Connect to Wi-Fi, turn on your local tunnel, and check pairing before resuming."
             return false
         }
         cancelRoute(clearJourney: false)
@@ -510,6 +539,8 @@ final class SpoofSession: ObservableObject {
                                               commandPending: isBusy || sendInFlight || stopInFlight)
     }
     var statusTitle: String {
+        if stopInFlight { return "Clearing location…" }
+        if clearUnconfirmed { return "Location may still be simulated" }
         if let stopResult { return stopResult }
         if status.isDropped && hasSession { return "Connection lost" }
         if openingDeadline != nil && isBusy { return "Checking connection…" }
@@ -810,7 +841,6 @@ final class SpoofSession: ObservableObject {
         operationStartedAt = nil
         sessionLocationKeepAlive = false
         updateLocationTracking()
-        if !automaticStop { endBackground() }
         status = .idle
         sessionSpotName = nil
         simulated = nil
@@ -829,6 +859,10 @@ final class SpoofSession: ObservableObject {
         let ticket = epoch
         let path = pairing.pairingPath
         let endpoint = TunnelConfig.targetIP
+        // The user can switch to Maps immediately after tapping Stop.
+        beginBackground()
+        clearAcceptedAt = nil
+        postClearFix = .unknown
         stopInFlight = true
         isBusy = true
         clearDeadline?.cancel()
@@ -840,6 +874,7 @@ final class SpoofSession: ObservableObject {
             isBusy = false
             clearDeadline = nil
             if automaticStop { reportUnconfirmedAutoStop() }
+            else { endBackground() }
             // Subsequent writes still use the same serial native queue.
         }
         Task {
@@ -849,6 +884,7 @@ final class SpoofSession: ObservableObject {
             clearDeadline = nil
             stopInFlight = false
             isBusy = false
+            defer { endBackground() }
             if case .success(let acknowledged) = result {
                 SessionLifetime.shared.locationCleared()
                 clearUnconfirmed = false
@@ -859,8 +895,11 @@ final class SpoofSession: ObservableObject {
                     automaticStop = false
                     endBackground()
                 }
-                locationKeeper.minimumDeviceFixDate = Date()
+                let now = Date()
+                clearAcceptedAt = acknowledged ? now : nil
+                locationKeeper.minimumDeviceFixDate = now
                 locationKeeper.acceptDeviceFixes = true
+                if acknowledged && appActive { locationKeeper.checkAfterClear() }
                 AppDataWorkspace.defaults.removeObject(forKey: LastAcceptedLocation.key)
             } else if automaticStop { reportUnconfirmedAutoStop() }
             DeveloperLogStore.shared.record("clear_result", ["confirmed": String(stopResult == "Location cleared")])
@@ -1647,6 +1686,8 @@ final class SpoofSession: ObservableObject {
             autoStop: autoStopDeadline)
         locationMayRemainBeforeAttempt = requiresClear || sendInFlight || clearUnconfirmed
         clearUnconfirmed = false
+        clearAcceptedAt = nil
+        postClearFix = .unknown
         stopResult = nil
         lastError = nil
         DeveloperLogStore.shared.record("session_start_requested", ["previous_location_may_remain": String(locationMayRemainBeforeAttempt)])
@@ -2009,6 +2050,7 @@ final class SpoofSession: ObservableObject {
         refreshSessionSafety(pairing: pairing)
         LocationEngine.invalidateProbe()
         appActive = true
+        if clearAcceptedAt != nil { locationKeeper.checkAfterClear() }
         routeControls.signal()
         reliability.setAppActive(true, configuration: reliabilityConfiguration)
         checkEvidence()

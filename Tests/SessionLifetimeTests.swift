@@ -298,3 +298,26 @@ private final class ObservedSessionDefaults: UserDefaults, @unchecked Sendable {
         super.removeObject(forKey: defaultName)
     }
 }
+
+extension SessionLifetimeTests {
+    func testPostClearFixRequiresFreshSourceEvidence() {
+        let clear = Date(timeIntervalSince1970: 500)
+        func fix(_ offset: Double, age: Double = 0, simulated: Bool? = false,
+                 accessory: Bool? = false, accuracy: Double = 12) -> PostClearFix {
+            PostClearFix.classify(after: clear, timestamp: clear.addingTimeInterval(offset),
+                now: clear.addingTimeInterval(offset + age), accuracy: accuracy,
+                simulated: simulated, accessory: accessory)
+        }
+        XCTAssertEqual(fix(-2), .unknown)
+        XCTAssertEqual(fix(0), .unknown)
+        XCTAssertEqual(fix(2, age: -1), .unknown)
+        XCTAssertEqual(fix(2, age: 16), .unknown)
+        XCTAssertEqual(fix(2, accuracy: -1), .unknown)
+        XCTAssertEqual(fix(2, accuracy: .nan), .unknown)
+        XCTAssertEqual(fix(2, simulated: nil), .unknown)
+        XCTAssertEqual(fix(2, accessory: nil), .unknown)
+        XCTAssertEqual(fix(2, accessory: true), .unknown)
+        XCTAssertEqual(fix(2, simulated: true), .simulated)
+        XCTAssertEqual(fix(2), .device)
+    }
+}

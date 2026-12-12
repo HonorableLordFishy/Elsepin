@@ -42,18 +42,18 @@ enum SetupIssue: String, Equatable {
     var detail: String {
         switch self {
         case .checkingWiFi: return "Wait for the Wi-Fi check, then continue."
-        case .wifiRequired: return "In iPhone Settings, open Wi-Fi and join a network. Initial connection needs Wi-Fi as well as LocalDevVPN. Connecting to another device’s Wi-Fi hotspot can also work."
-        case .vpnRequired: return "Open LocalDevVPN, turn its tunnel on, then return to Elsepin. Wi-Fi must stay connected too."
+        case .wifiRequired: return "In iPhone Settings, open Wi-Fi and join a network. Initial connection needs Wi-Fi as well as your local tunnel. Connecting to another device’s Wi-Fi hotspot can also work."
+        case .vpnRequired: return "Turn on your selected local tunnel, then return to Elsepin. Wi-Fi must stay connected too."
         case .pairingRequired: return "Create a pairing on this iPhone or import its RPPairing file."
         case .activeSession: return "Return to the map and use Stop spoofing before testing setup. If Stop needs a connection, reconnect there first."
-        case .invalidAddress: return "In Elsepin Settings, make the Tunnel IP match LocalDevVPN. Its default is 10.7.0.1."
+        case .invalidAddress: return "In Elsepin Settings, check the selected tunnel’s device address."
         case .pairingRejected: return "Use a pairing file made for this iPhone. If needed, pair again, then repeat the connection check."
-        case .tunnelUnavailable: return "Keep Wi-Fi connected, open LocalDevVPN and reconnect its tunnel, then try again. Check the Tunnel IP in Elsepin Settings if you changed it."
-        case .serviceUnavailable: return "Check Developer Mode in iPhone Settings, then reconnect LocalDevVPN. If it still fails, pair this iPhone again."
-        case .timedOut: return "Check Wi-Fi and LocalDevVPN. No location was sent. A pending network call may need a moment to finish before another check can start."
+        case .tunnelUnavailable: return "Keep Wi-Fi connected, reconnect your local tunnel, then try again. Check the Tunnel IP in Elsepin Settings if you changed it."
+        case .serviceUnavailable: return "Check Developer Mode in iPhone Settings, then reconnect your local tunnel. If it still fails, pair this iPhone again."
+        case .timedOut: return "Check Wi-Fi and your local tunnel. No location was sent. A pending network call may need a moment to finish before another check can start."
         case .cancelled: return "No location was sent. A pending network call may need a moment to finish before another check can start."
         case .previousCheckRunning: return "Wait a moment before trying again. You can leave setup; this check does not send or clear a location."
-        case .verificationExpired: return "The earlier check has expired. Keep Wi-Fi and LocalDevVPN connected, then check again."
+        case .verificationExpired: return "The earlier check has expired. Keep Wi-Fi and your local tunnel connected, then check again."
         case .configurationChanged: return "The pairing file or tunnel address changed. Run a new connection check using the current setup."
         }
     }
@@ -63,13 +63,13 @@ enum SetupIssue: String, Equatable {
         switch self {
         case .checkingWiFi: return "Wait a moment."
         case .wifiRequired: return "Open Settings → Wi-Fi and join a network, then return to Elsepin."
-        case .vpnRequired, .tunnelUnavailable: return "Reconnect LocalDevVPN, then try again."
+        case .vpnRequired, .tunnelUnavailable: return "Reconnect your tunnel, then try again."
         case .pairingRequired: return "Pair this iPhone or import its pairing file."
         case .activeSession: return "Stop your session on the map first."
-        case .invalidAddress: return "Match the Tunnel IP in Elsepin Settings to LocalDevVPN."
+        case .invalidAddress: return "Match the Tunnel IP in Elsepin Settings to your local tunnel."
         case .pairingRejected: return "Import this iPhone’s pairing file or pair again."
-        case .serviceUnavailable: return "Enable Developer Mode in iPhone Settings, then reconnect LocalDevVPN."
-        case .timedOut: return "Check Wi-Fi and reconnect LocalDevVPN."
+        case .serviceUnavailable: return "Enable Developer Mode in iPhone Settings, then reconnect your local tunnel."
+        case .timedOut: return "Check Wi-Fi and reconnect your local tunnel."
         case .cancelled: return "Tap Try again when you’re ready to check the connection."
         case .previousCheckRunning: return "Wait for the current check to finish."
         case .verificationExpired, .configurationChanged: return "Check the connection again."
@@ -77,9 +77,29 @@ enum SetupIssue: String, Equatable {
     }
 }
 
+/// The VPN remains under the user's control. Keep provider selection and
+/// local endpoint separate from any pairing secrets or VPN private keys.
+enum DevelopmentProvider: String, Equatable {
+    case localDevVPN = "LocalDevVPN", wireGuard = "WireGuard"
+    static let selectionKey = "elsepin.developmentProvider"
+    static let wireGuardIPKey = "elsepin.wireGuardDeviceAddress"
+
+    static func localAddress(_ input: String) -> String? {
+        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = address.split(separator: ".", omittingEmptySubsequences: false)
+        let octets = parts.compactMap { UInt8($0) }
+        guard parts.count == 4, octets.count == 4,
+              octets.map({ String($0) }).joined(separator: ".") == address,
+              octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) ||
+                (octets[0] == 192 && octets[1] == 168) else { return nil }
+        return address
+    }
+}
+
 struct SetupConfiguration: Equatable {
     let pairingRevision: UUID
     let tunnelAddress: String
+    var provider: DevelopmentProvider = .localDevVPN
 }
 
 enum SetupReadiness {

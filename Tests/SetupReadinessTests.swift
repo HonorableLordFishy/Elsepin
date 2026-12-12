@@ -121,3 +121,21 @@ final class SetupReadinessTests: XCTestCase {
         XCTAssertEqual(check.state, .failed(.configurationChanged))
     }
 }
+
+extension SetupReadinessTests {
+    func testWireGuardRequiresLocalAddressAndSeparateVerification() {
+        for invalid in ["8.8.8.8", "127.0.0.1", "10.8.0.1:80", "10.0.0.256", "10.01.1.1", "10.0.0", "172.32.0.5", "192.169.0.1", ""] {
+            XCTAssertNil(DevelopmentProvider.localAddress(invalid))
+        }
+        for ip in ["10.7.0.1", "192.168.0.1", "172.31.1.1"] {
+            XCTAssertEqual(DevelopmentProvider.localAddress(" \(ip) "), ip)
+        }
+        var check = SetupCheckLifecycle()
+        let local = SetupConfiguration(pairingRevision: UUID(), tunnelAddress: "10.7.0.1")
+        var wg = local
+        wg.provider = .wireGuard
+        let id = check.begin(configuration: local)
+        XCTAssertNotEqual(check.configuration, wg)
+        XCTAssertEqual(check.attemptID, id)
+    }
+}

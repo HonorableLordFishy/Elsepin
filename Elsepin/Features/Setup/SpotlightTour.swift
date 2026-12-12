@@ -123,7 +123,7 @@ struct MapSpotlight: View {
                 : "Choose Plan route from a search result to set stops and speed. Tap Show route to preview it before starting."
         default:
             heading = "Follow your route"
-            message = "Tap the turn bar to see past and upcoming directions. Pause holds your position. Stop asks your iPhone to clear it."
+            message = "A green check means your iPhone accepted the latest simulated location. Tap it for connection details. Tap the turn for directions or ••• for speed and route options. Pause holds your position. Stop requests a clear."
         }
         return SpotlightCard(step: step, title: heading, message: message,
                              actionTitle: step == .travel ? "Open Settings" : "Next",
@@ -143,6 +143,9 @@ struct MapSpotlight: View {
                     }
                     Spacer()
                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        .accessibilityLabel("Example of an accepted update")
+                        .accessibilityIdentifier("tour.updateAccepted")
                 }
             } else {
                 Text("Grand Central Terminal").font(.headline)

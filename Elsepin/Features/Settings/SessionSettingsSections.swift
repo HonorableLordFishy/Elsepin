@@ -59,6 +59,9 @@ struct SessionSettingsSections: View {
                             .font(.headline)
                             .foregroundStyle(session.showsClosedSessionNotice ? Color.secondary : session.effectivePhase.color)
                             .accessibilityIdentifier("connection.status")
+                        if session.stopResult == "Location cleared" && !session.isStopping {
+                            Text(session.clearDetail).elsepinSupportingText()
+                        }
                         if session.isSpoofing && !session.isStopping && !SessionLifetime.shared.stopPending,
                            let last = session.lastConfirmedAt {
                             Text("Last location update \(last, style: .relative)")
@@ -88,7 +91,7 @@ struct SessionSettingsSections: View {
                             Text("An accepted update records the last command this iPhone acknowledged. After a disconnect, the location may still be set.")
                             LocalDevVPNControlRow()
                         } footer: {
-                            Text("To reconnect, join Wi-Fi or a hotspot and enable LocalDevVPN. Return to Elsepin to retry or stop.")
+                            Text("To reconnect, join Wi-Fi or a hotspot and enable your local tunnel. Return to Elsepin to retry or stop.")
                         }.elsepinSettingsRows()
                     }
                     .elsepinSettingsScreen()

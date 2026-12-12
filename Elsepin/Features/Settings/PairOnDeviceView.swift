@@ -130,7 +130,7 @@ struct PairOnDeviceView: View {
                 Label("iPhone paired", systemImage: "checkmark.circle.fill")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(ElsepinTheme.statusGood)
-                Text("Connect LocalDevVPN before starting a session.").elsepinSupportingText()
+                Text("Connect your local tunnel before starting a session.").elsepinSupportingText()
             case .failed(let message):
                 Label("Pairing failed", systemImage: "exclamationmark.triangle")
                     .font(.headline)

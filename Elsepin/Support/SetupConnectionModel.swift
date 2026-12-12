@@ -124,7 +124,7 @@ final class SetupConnectionModel: ObservableObject {
 
     func canFinish(pairing: PairingStore, session: SpoofSession, now: Date = Date()) -> Bool {
         lifecycle.isVerified(now: now, prerequisite: prerequisite(pairing: pairing, session: session),
-                             configuration: SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: TunnelConfig.targetIP))
+                             configuration: SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: TunnelConfig.targetIP, provider: TunnelConfig.provider))
     }
 
     func transportDidChange() { invalidateIfNeeded(.configurationChanged) }
@@ -155,7 +155,7 @@ final class SetupConnectionModel: ObservableObject {
             lifecycle.invalidate(issue)
             return
         }
-        let configuration = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: endpoint())
+        let configuration = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: endpoint(), provider: TunnelConfig.provider)
         let id = lifecycle.begin(configuration: configuration)
         let token = SetupConnectionCancellation()
         cancellation = token
@@ -178,7 +178,7 @@ final class SetupConnectionModel: ObservableObject {
             self.cancellation = nil
             guard self.lifecycle.attemptID == id else { return }
             self.refreshTunnel()
-            let current = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: endpoint())
+            let current = SetupConfiguration(pairingRevision: pairing.revision, tunnelAddress: endpoint(), provider: TunnelConfig.provider)
             let resultIssue: SetupIssue? = current == configuration
                 ? (issue ?? self.prerequisite(pairing: pairing, session: session)) : .configurationChanged
             guard self.lifecycle.attemptID == id else { return }

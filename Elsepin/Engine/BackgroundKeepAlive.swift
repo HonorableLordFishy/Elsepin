@@ -12,6 +12,12 @@ final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
         }
     }
     var minimumDeviceFixDate = Date().addingTimeInterval(-30)
+    var onPostClearSample: ((CLLocation) -> Void)?
+    func checkAfterClear() {
+        // Never request new permissions just to check a stop.
+        guard manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse else { return }
+        requestPreciseFix()
+    }
     var onDeviceLocation: ((CLLocation) -> Void)?
     private var precisionTask: Task<Void, Never>?
     private var running = false
@@ -96,6 +102,9 @@ final class BackgroundKeepAlive: NSObject, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         lastKnownCoordinate = locations.last?.coordinate
+        if acceptDeviceFixes, let sample = locations.last, CLLocationCoordinate2DIsValid(sample.coordinate) {
+            onPostClearSample?(sample)
+        }
         guard acceptDeviceFixes, let fix = locations.last,
               fix.timestamp >= minimumDeviceFixDate,
               Date().timeIntervalSince(fix.timestamp) >= 0, Date().timeIntervalSince(fix.timestamp) < 30,

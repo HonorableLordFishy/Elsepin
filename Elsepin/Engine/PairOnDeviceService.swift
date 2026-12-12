@@ -237,7 +237,7 @@ final class PairOnDeviceService: ObservableObject {
         teardown()
         Self.postPlainNotification(
             title: "Elsepin paired",
-            body: "RPPairing is ready. Connect LocalDevVPN, then teleport."
+            body: "RPPairing is ready. Connect your local tunnel, then teleport."
         )
     }
 

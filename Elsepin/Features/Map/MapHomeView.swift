@@ -43,7 +43,6 @@ struct MapHomeView: View {
     @State private var lastPinAdjustmentEnd = -Double.infinity
     @State private var thermallyLimited = ProcessInfo.processInfo.thermalState.rawValue >= ProcessInfo.ThermalState.serious.rawValue
     @State private var savedPinViewport = SavedPinMapViewport()
-    @State private var legendModel = MapLegendModel()
     @State private var visibleSavedPins: [SavedPlace] = []
     @State private var savedMapAreas: [SavedMapArea] = []
     @State private var pendingBrowsePin: PinDraft?
@@ -650,7 +649,6 @@ struct MapHomeView: View {
             heading: context.camera.heading, latitude: context.camera.centerCoordinate.latitude, pitch: context.camera.pitch) {
             proxy.convert($0, from: .named("routeMap"))
         }
-        legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width, unit: preferences.speedUnit)
     }
 
     private func refreshSavedPins(_ pins: [SavedPlace], force: Bool = true) {
@@ -734,7 +732,6 @@ struct MapHomeView: View {
                     heading: sketchViewport.camera?.heading ?? 0,
                     latitude: sketchViewport.camera?.centerCoordinate.latitude ?? 0,
                     pitch: Double(sketchViewport.camera?.pitch ?? 0)) { proxy.convert($0, from: .named("routeMap")) }
-                legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: size.width, unit: preferences.speedUnit)
                 refreshSavedPins(session.savedPins)
             }
         }
@@ -1034,9 +1031,6 @@ struct MapHomeView: View {
             savedMapAreas = areas.map(SavedMapArea.init)
         }
         .onChange(of: preferences.showSavedPinsOnMap) { _, _ in refreshSavedPins(session.savedPins) }
-        .onChange(of: preferences.speedUnit) { _, unit in
-            legendModel.update(widthMeters: savedPinViewport.widthMeters, viewportPoints: mapSize.width, unit: unit)
-        }
         .onChange(of: session.mapStyleIndex) { _, value in
             DeveloperLogStore.shared.record("map_style_changed", ["style": String(value), "route": String(displayedRoute != nil)])
             DeveloperLogObserver.shared.recordMapEnergy(reason: "map_style")
@@ -1252,7 +1246,7 @@ struct MapHomeView: View {
     }
     private var showsTrailingTools: Bool { showsUndoJump || showsJumpChooser || showsCameraControls }
     private var showsMapLegend: Bool {
-        showsMapControl(.scale) || (showsOrientationFeedback && orientationFeedback != nil)
+        (showsOrientationFeedback && orientationFeedback != nil)
     }
     private var hasMapOverlay: Bool {
         showsStatus || (!planner.isDrawing &&
@@ -1280,13 +1274,17 @@ struct MapHomeView: View {
 
     private var mapToolsContent: some View {
         VStack(spacing: interfaceScale.compactMetric(regular: 10, compact: 6, textSize: typeSize)) {
-            if showsStatus { StatusBarView(isVisible: visualUpdatesEnabled) }
+            if showsStatus && (planner.isDrawing || (!showsRouteHeader && !showsSearchLauncher)) {
+                StatusBarView(isVisible: visualUpdatesEnabled)
+                    .elsepinGlass(.mapLabel, in: Circle())
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             if showsRouteHeader, let route = session.activeRoute, let journey = session.journey, !planner.isDrawing {
                 let step = session.currentRouteInstruction
                 let stepDistance = step?.usesStepDistance(routeSource: route.source) == true
                 let endDistance = stepDistance ? (step?.endDistance ?? route.track.length) : route.track.length
                 let remainingMetres = max(0, endDistance - journey.travelledMetres)
-                RouteDirectionsCard(instruction: step?.text ?? route.destination.name,
+                RouteDirectionsCard(showStatus: showsStatus, isVisible: visualUpdatesEnabled, instruction: step?.text ?? route.destination.name,
                                     remainingMetres: remainingMetres, showsStepDistance: stepDistance,
                                     showsInstruction: step != nil,
                                     motionAllowed: !reduceMotion && !session.lowPower,
@@ -1306,26 +1304,11 @@ struct MapHomeView: View {
 #endif
             }
             if showsSearchLauncher && !planner.isDrawing {
-                Button { showSearch = true } label: {
-                    HStack(spacing: 10) {
-                        ElsepinAppIconPreview(selection: preferences.iconSelection, size: compactControls ? 28 : 34)
-                        Text("Where do you want to go?")
-                            .elsepinTitle(.headline, fallbackWeight: .semibold)
-                            .foregroundStyle(.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.secondary).accessibilityHidden(true)
-                    }
-                    .padding(.leading, interfaceScale.compactMetric(regular: 10, compact: 8, textSize: typeSize))
-                    .padding(.trailing, interfaceScale.compactMetric(regular: 18, compact: 12, textSize: typeSize))
-                    .padding(.vertical, interfaceScale.compactMetric(regular: 7, compact: 4, textSize: typeSize))
-                    .frame(minHeight: compactControls ? 44 : 50)
-                    .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
-                    .contentShape(Rectangle())
-                }.buttonStyle(ElsepinActionStyle(kind: .row))
-                .accessibilityIdentifier("map.whereTo")
+                HStack(spacing: 0) {
+                    searchLauncher
+                    if showsStatus { StatusBarView(isVisible: visualUpdatesEnabled).padding(.trailing, 4) }
+                }
+                .elsepinGlass(.mapLabel, in: RoundedRectangle(cornerRadius: 25, style: .continuous))
                 .anchorPreference(key: TourSearchBounds.self, value: .bounds) { $0 }
             }
             if showsSimpleIdleHint {
@@ -1337,12 +1320,9 @@ struct MapHomeView: View {
                     .accessibilityIdentifier("map.simpleHint")
             }
             if !planner.isDrawing {
-                if showsMapToolsGroup || showsMapControl(.scale) || showsTrailingTools {
+                if showsMapToolsGroup || showsTrailingTools {
                     MapToolbarLayout(spacing: toolbarSpacing) {
                         if showsMapToolsGroup { controls }
-                        if showsMapControl(.scale) {
-                            MapGroundScale(model: legendModel).fixedSize().allowsHitTesting(false)
-                        }
                         if showsTrailingTools {
                             HStack(spacing: toolbarSpacing) {
                                 undoJumpButton
@@ -1361,6 +1341,28 @@ struct MapHomeView: View {
                 }
             }
         }
+    }
+
+    private var searchLauncher: some View {
+        Button { showSearch = true } label: {
+            HStack(spacing: 10) {
+                ElsepinAppIconPreview(selection: preferences.iconSelection, size: compactControls ? 28 : 34)
+                Text("Where do you want to go?")
+                    .elsepinTitle(.headline, fallbackWeight: .semibold)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1).truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .padding(.leading, interfaceScale.compactMetric(regular: 10, compact: 8, textSize: typeSize))
+            .padding(.trailing, showsStatus ? 4 : 16)
+            .padding(.vertical, interfaceScale.compactMetric(regular: 7, compact: 4, textSize: typeSize))
+            .frame(minHeight: compactControls ? 44 : 50)
+            .contentShape(Rectangle())
+        }.buttonStyle(ElsepinActionStyle(kind: .row))
+        .accessibilityIdentifier("map.whereTo")
     }
 
     private var mapLegend: some View {
@@ -1908,6 +1910,8 @@ private struct RouteJumpSheet: View {
 }
 
 private struct RouteDirectionsCard: View {
+    let showStatus: Bool
+    let isVisible: Bool
     let instruction: String
     let remainingMetres: Double
     let showsStepDistance: Bool
@@ -1919,7 +1923,17 @@ private struct RouteDirectionsCard: View {
         let turn = CompactTurn(instruction)
         let distance = JourneyText.distance(remainingMetres)
         let remaining = showsStepDistance ? "\(distance) left in this step" : "\(distance) remaining"
-        return Button(action: openDirections) {
+        return HStack(spacing: 0) {
+            directionsButton(turn: turn, distance: distance, remaining: remaining)
+            if showStatus {
+                StatusBarView(isVisible: isVisible).padding(.trailing, 4)
+            }
+        }
+        .elsepinGlass(.mapControl, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func directionsButton(turn: CompactTurn, distance: String, remaining: String) -> some View {
+        Button(action: openDirections) {
             HStack(spacing: 12) {
                 if showsInstruction, let symbol = turn.symbol {
                     Image(systemName: symbol)
@@ -1952,13 +1966,12 @@ private struct RouteDirectionsCard: View {
         .accessibilityValue(showsInstruction ? remaining : "")
         .accessibilityHint(showsInstruction ? "Shows all directions" : "Shows route details")
         .accessibilityIdentifier("map.routeInstruction")
-        .elsepinGlass(.mapControl, in: RoundedRectangle(cornerRadius: 18))
     }
 }
 
 struct TrailingMapTools: LayoutValueKey { static let defaultValue = false }
 
-/// Each control group is measured at its intrinsic size, including scale text.
+/// Each map tool group is measured at its intrinsic size.
 struct MapToolbarLayout: Layout {
     let spacing: CGFloat
 

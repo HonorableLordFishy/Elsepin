@@ -12,6 +12,8 @@ struct SetupFlowView: View {
     @StateObject private var connection = SetupConnectionModel()
     @StateObject private var pairingHost = PairOnDeviceService()
     @State private var showImporter = false
+    @AppStorage(DevelopmentProvider.selectionKey) private var provider = DevelopmentProvider.localDevVPN.rawValue
+    @State private var showWireGuard = false
     @State private var importHelp: String?
     @State private var wantsNewPairing = false
     @State private var pairingOptionsExpanded: Bool
@@ -34,6 +36,9 @@ struct SetupFlowView: View {
         return false
     }
     private var setupBlocked: Bool { session.hasSession || session.isBusy }
+    private var changingProviderBlocked: Bool {
+        setupBlocked || connection.checking || connection.nativeCheckOutstanding || pairingHost.isBusy
+    }
     private var verified: Bool { !needsPairing && connection.canFinish(pairing: pairing, session: session) }
     private var needsPairing: Bool { !pairing.hasPairingFile || wantsNewPairing }
     private var pairingFailed: Bool {
@@ -48,7 +53,7 @@ struct SetupFlowView: View {
     private var vpnStatus: String {
         if verified { return "Verified" }
         if connection.tunnelDetected { return "Tunnel detected" }
-        return connection.vpnInstalled ? "Open to connect" : "Get LocalDevVPN"
+        return "Needs connection"
     }
 
     var body: some View {
@@ -60,14 +65,29 @@ struct SetupFlowView: View {
                     connectionRow("Wi-Fi", status: wifiStatus, symbol: "wifi",
                                   complete: connection.wifiAvailable == true)
                     rowDivider
-                    Button { LocalDevVPN.openOrInstall() } label: {
-                        connectionRow("LocalDevVPN",
-                            status: vpnStatus,
-                            symbol: "lock.shield", complete: verified, opensApp: true)
+                    Button { showWireGuard = true } label: {
+                        connectionRow("WireGuard",
+                            status: provider == DevelopmentProvider.wireGuard.rawValue ? vpnStatus : "Set up a local tunnel",
+                            symbol: "shield.lefthalf.filled", complete: verified && provider == DevelopmentProvider.wireGuard.rawValue)
                     }
                     .buttonStyle(ElsepinActionStyle(kind: .row))
-                    .accessibilityHint(connection.vpnInstalled ? "Opens LocalDevVPN." : "Opens the LocalDevVPN download.")
-                    .disabled(setupBlocked || connection.checking)
+                    .accessibilityIdentifier("setup.wireguard")
+                    .disabled(changingProviderBlocked)
+                    rowDivider
+                    Button {
+                        guard connection.vpnInstalled, !changingProviderBlocked else { return }
+                        provider = DevelopmentProvider.localDevVPN.rawValue
+                        connection.transportDidChange()
+                        LocalDevVPN.openInstalled()
+                    } label: {
+                        connectionRow("LocalDevVPN",
+                            status: provider == DevelopmentProvider.localDevVPN.rawValue && (connection.vpnInstalled || verified)
+                                ? vpnStatus : (connection.vpnInstalled ? "Use installed app" : "Requires an existing install"),
+                            symbol: "lock.shield", complete: verified && provider == DevelopmentProvider.localDevVPN.rawValue,
+                            opensApp: connection.vpnInstalled)
+                    }
+                    .buttonStyle(ElsepinActionStyle(kind: .row))
+                    .disabled(changingProviderBlocked || !connection.vpnInstalled)
                     rowDivider
                     connectionRow("iPhone pairing", status: pairing.hasPairingFile ? "Saved" : "Not paired",
                                   symbol: "iphone", complete: pairing.hasPairingFile)
@@ -161,6 +181,9 @@ struct SetupFlowView: View {
         }
         .onChange(of: setupBlocked) { _, blocked in
             if blocked { showImporter = false; connection.cancelCheck(); pairingHost.resetToIdle() }
+        }
+        .sheet(isPresented: $showWireGuard, onDismiss: { connection.refreshTunnel() }) {
+            WireGuardSetupView { connection.transportDidChange() }
         }
         .sheet(isPresented: $showImporter) {
             PairingDocumentPicker(onPick: { url in
@@ -323,5 +346,77 @@ enum SetupGate {
         if saved == .ready { return .connection }
         if saved == .connection && !hasPairingFile { return .pairing }
         return saved
+    }
+}
+
+
+/// WireGuard owns the VPN and keys. Elsepin uses the paired device address only.
+struct WireGuardSetupView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: SpoofSession
+    @AppStorage(DevelopmentProvider.selectionKey) private var provider = DevelopmentProvider.localDevVPN.rawValue
+    @State private var address = TunnelConfig.wireGuardIP
+    var didSelect: () -> Void
+
+    private var validAddress: String? { DevelopmentProvider.localAddress(address) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Text("Set up WireGuard").font(.title.bold())
+                    Text("Use a local tunnel for this iPhone. You’ll need the WireGuard app and a compatible local helper.")
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 16) {
+                        Link(destination: URL(string: "https://apps.apple.com/us/app/wireguard/id1441195209")!) {
+                            Label("Get WireGuard", systemImage: "arrow.up.right.square")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        }
+                        Divider()
+                        Label("Start your local helper", systemImage: "iphone").font(.headline)
+                        Text("Import its profile into WireGuard and turn the tunnel on. A regular VPN service won’t work.")
+                            .foregroundStyle(.secondary)
+                        Divider()
+                        Text("Device address").font(.headline)
+                        TextField("Device address", text: $address)
+                            .keyboardType(.decimalPad).textInputAutocapitalization(.never)
+                            .autocorrectionDisabled().font(.body.monospacedDigit())
+                            .frame(minHeight: 44).padding(.horizontal, 12)
+                            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityIdentifier("wireguard.address")
+                        Text(validAddress == nil ? "Enter the private IPv4 address from your helper." :
+                             "Use your helper’s device address. Keep your private keys in WireGuard.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .padding(18).background(ElsepinPalette.surface, in: RoundedRectangle(cornerRadius: 24))
+                    Text("After pairing, use Check connection to verify that your iPhone responds. This won’t change your location.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }.padding(22).frame(maxWidth: 560)
+            }
+            .scrollDismissesKeyboard(.immediately)
+            .safeAreaInset(edge: .bottom) {
+                Button {
+                    guard let validAddress, session.canChangeTunnelAddress, !session.hasSession, !session.isBusy else { return }
+                    UserDefaults.standard.set(validAddress, forKey: DevelopmentProvider.wireGuardIPKey)
+                    provider = DevelopmentProvider.wireGuard.rawValue
+                    didSelect()
+                    dismiss()
+                } label: {
+                    Text("Use WireGuard").frame(maxWidth: .infinity, minHeight: 48)
+                }
+                .accessibilityIdentifier("wireguard.select")
+                .buttonStyle(ElsepinActionStyle())
+                .disabled(validAddress == nil || session.hasSession || session.isBusy || !session.canChangeTunnelAddress)
+                .padding(.horizontal, 22).padding(.bottom, 12)
+            }
+            .background { ElsepinCanvas() }
+            .tint(ElsepinTheme.accent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }.accessibilityIdentifier("wireguard.done")
+                }
+            }
+        }
     }
 }

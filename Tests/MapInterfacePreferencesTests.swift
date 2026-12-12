@@ -127,8 +127,9 @@ final class MapInterfacePreferencesTests: XCTestCase {
 
         var layout = MapInterfacePreferences()
         layout.selectedID = "missing"
-        layout.set(.scale, visible: true)
-        XCTAssertEqual(layout.selection.controls, ["scale"])
+        layout.set(.overview, visible: true)
+        XCTAssertEqual(layout.selection.controls, ["overview"])
+        XCTAssertNil(OptionalMapControl(rawValue: "scale"))
         XCTAssertEqual(layout.presets.count, 1)
     }
 

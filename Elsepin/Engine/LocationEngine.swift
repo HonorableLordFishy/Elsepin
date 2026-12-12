@@ -65,13 +65,13 @@ enum LocationEngineError: LocalizedError {
         switch self {
         case .invalidIP: return "Tunnel IP is invalid. Check Settings → Tunnel IP (usually 10.7.0.1)."
         case .pairingRead: return "Could not read the RPPairing file. Generate one with idevice_pair in RPPairing mode."
-        case .tunnelCreate: return "Could not open a new developer connection. A fresh connection needs Wi-Fi and LocalDevVPN. An existing connection can keep working after Wi-Fi disconnects."
+        case .tunnelCreate: return "Could not open a new developer connection. A fresh connection needs Wi-Fi and your local tunnel. An existing connection can keep working after Wi-Fi disconnects."
         case .remoteServer: return "Connected to the tunnel but RemoteXPC handshake failed."
         case .simulationCreate: return "Could not open Apple’s location simulation service."
         case .locationSet: return "Failed to set simulated coordinates."
         case .locationClear: return "Failed to clear simulated location."
         case .notActive: return "No active simulation session."
-        case .tunnelUnreachable: return "The developer connection is unreachable. Turn on LocalDevVPN and try again."
+        case .tunnelUnreachable: return "The developer connection is unreachable. Turn on your local tunnel and try again."
         case .evidenceStorage: return "Elsepin couldn't save recovery state. Check free storage and try again. No new location was sent."
         }
     }
