@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One connection checklist. Verification still uses a temporary handshake;
 /// simplifying the presentation never skips prerequisites or sends a location.
@@ -77,6 +78,7 @@ struct SetupFlowView: View {
                     Button {
                         guard connection.vpnInstalled, !changingProviderBlocked else { return }
                         provider = DevelopmentProvider.localDevVPN.rawValue
+                        PhoneLink.disconnect()
                         connection.transportDidChange()
                         LocalDevVPN.openInstalled()
                     } label: {
@@ -350,63 +352,111 @@ enum SetupGate {
 }
 
 
-/// WireGuard owns the VPN and keys. Elsepin uses the paired device address only.
+/// A private client configuration created only on an explicit export.
+private struct PhoneProfileDocument: FileDocument {
+    static let type = UTType(filenameExtension: "conf", conformingTo: .data) ?? .data
+    static var readableContentTypes: [UTType] { [type] }
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { throw CocoaError(.fileReadUnsupportedScheme) }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
 struct WireGuardSetupView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var session: SpoofSession
     @AppStorage(DevelopmentProvider.selectionKey) private var provider = DevelopmentProvider.localDevVPN.rawValue
-    @State private var address = TunnelConfig.wireGuardIP
+    @State private var document: PhoneProfileDocument?
+    @State private var exporting = false
+    @State private var preparing = false
+    @State private var saved = false
+    @State private var errorMessage: String?
+    @State private var seenInterface = LocalDevVPN.hasWireGuardAddress
     var didSelect: () -> Void
 
-    private var validAddress: String? { DevelopmentProvider.localAddress(address) }
+    private var blocked: Bool {
+        preparing || exporting || session.hasSession || session.isBusy || !session.canChangeTunnelAddress
+    }
+
+    private func exportProfile() {
+        guard !blocked else { return }
+        preparing = true
+        errorMessage = nil
+        Task {
+            defer { preparing = false }
+            do {
+                let data = try await Task.detached(priority: .userInitiated) { try PhoneLink.profile() }.value
+                guard !session.hasSession, !session.isBusy else { return }
+                document = PhoneProfileDocument(data: data)
+                exporting = true
+            } catch {
+                errorMessage = "Couldn’t prepare the profile. Unlock this iPhone and try again."
+            }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 18) {
                     Text("Set up WireGuard").font(.title.bold())
-                    Text("Use a local tunnel for this iPhone. You’ll need the WireGuard app and a compatible local helper.")
+                    Text("Elsepin runs the local helper. The WireGuard app handles the VPN on this iPhone.")
                         .foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 14) {
                         Link(destination: URL(string: "https://apps.apple.com/us/app/wireguard/id1441195209")!) {
                             Label("Get WireGuard", systemImage: "arrow.up.right.square")
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         }
                         Divider()
-                        Label("Start your local helper", systemImage: "iphone").font(.headline)
-                        Text("Import its profile into WireGuard and turn the tunnel on. A regular VPN service won’t work.")
-                            .foregroundStyle(.secondary)
+                        Label("Save your profile", systemImage: "doc.badge.gearshape").font(.headline)
+                        Text("Choose On My iPhone. The file contains a private key. Don’t share it.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        Button(action: exportProfile) {
+                            Label(saved ? "Save again" : "Save Elsepin.conf", systemImage: "square.and.arrow.down")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }.buttonStyle(ElsepinActionStyle(kind: .secondary, compact: true))
+                            .accessibilityIdentifier("wireguard.export").disabled(blocked)
                         Divider()
-                        Text("Device address").font(.headline)
-                        TextField("Device address", text: $address)
-                            .keyboardType(.decimalPad).textInputAutocapitalization(.never)
-                            .autocorrectionDisabled().font(.body.monospacedDigit())
-                            .frame(minHeight: 44).padding(.horizontal, 12)
-                            .background(Color.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-                            .accessibilityIdentifier("wireguard.address")
-                        Text(validAddress == nil ? "Enter the private IPv4 address from your helper." :
-                             "Use your helper’s device address. Keep your private keys in WireGuard.")
-                            .font(.footnote).foregroundStyle(.secondary)
+                        Label("Import and connect", systemImage: "lock.shield").font(.headline)
+                        Text("In WireGuard, tap + and import Elsepin.conf. Turn it on, then return here. Delete the saved file after importing.")
+                            .font(.subheadline).foregroundStyle(.secondary)
                     }
                     .padding(18).background(ElsepinPalette.surface, in: RoundedRectangle(cornerRadius: 24))
-                    Text("After pairing, use Check connection to verify that your iPhone responds. This won’t change your location.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    if let errorMessage {
+                        Text(errorMessage).foregroundStyle(ElsepinTheme.statusWarn).font(.subheadline)
+                    }
+                    Text(seenInterface ? "Tunnel address detected. Finish pairing and run Check connection." :
+                         "Experimental. After pairing, run Check connection to verify that your iPhone responds.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }.padding(22).frame(maxWidth: 560)
             }
-            .scrollDismissesKeyboard(.immediately)
+            .fileExporter(isPresented: $exporting, document: document, contentType: PhoneProfileDocument.type,
+                          defaultFilename: "Elsepin.conf") { result in
+                document = nil
+                switch result {
+                case .success: saved = true
+                case .failure(let error):
+                    if (error as? CocoaError)?.code != .userCancelled { errorMessage = "Couldn’t save the profile. Try again." }
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { seenInterface = LocalDevVPN.hasWireGuardAddress } }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    guard let validAddress, session.canChangeTunnelAddress, !session.hasSession, !session.isBusy else { return }
-                    UserDefaults.standard.set(validAddress, forKey: DevelopmentProvider.wireGuardIPKey)
+                    guard !blocked else { return }
+                    guard saved || provider == DevelopmentProvider.wireGuard.rawValue || PhoneLink.hasIdentity else {
+                        errorMessage = "Save your profile before selecting WireGuard."
+                        return
+                    }
                     provider = DevelopmentProvider.wireGuard.rawValue
                     didSelect()
                     dismiss()
-                } label: {
-                    Text("Use WireGuard").frame(maxWidth: .infinity, minHeight: 48)
-                }
+                } label: { Text("Use WireGuard").frame(maxWidth: .infinity, minHeight: 48) }
                 .accessibilityIdentifier("wireguard.select")
                 .buttonStyle(ElsepinActionStyle())
-                .disabled(validAddress == nil || session.hasSession || session.isBusy || !session.canChangeTunnelAddress)
+                .disabled(blocked)
                 .padding(.horizontal, 22).padding(.bottom, 12)
             }
             .background { ElsepinCanvas() }

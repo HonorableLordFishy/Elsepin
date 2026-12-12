@@ -183,7 +183,7 @@ enum LocationEngine {
             if let probeAdapter { adapter_free(probeAdapter) }
         }
         guard !cancellation.isCancelled else { return .cancelled }
-        guard DeveloperTunnelProbe.reaches(deviceIP) else { return .tunnelUnavailable }
+        guard PhoneLink.prepare(for: deviceIP), DeveloperTunnelProbe.reaches(deviceIP) else { return .tunnelUnavailable }
         guard !cancellation.isCancelled else { return .cancelled }
         let providerError = withUnsafePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -290,7 +290,7 @@ enum LocationEngine {
 
     private static func validateTunnel(_ ip: String, explicit: Bool) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
-        let reachable = DeveloperTunnelProbe.reaches(ip)
+        let reachable = PhoneLink.prepare(for: ip) && DeveloperTunnelProbe.reaches(ip)
         DeveloperLogStore.shared.record("developer_endpoint_check", ["reachable": String(reachable),
             "explicit": String(explicit), "duration_ms": String(Int((ProcessInfo.processInfo.systemUptime - now) * 1000))])
         return reachable

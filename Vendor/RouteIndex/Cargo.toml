@@ -13,3 +13,6 @@ crate-type = ["staticlib", "rlib"]
 lto = "thin"
 codegen-units = 1
 panic = "unwind"
+
+[dependencies]
+boringtun = "=0.7.1"

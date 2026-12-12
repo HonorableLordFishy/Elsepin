@@ -84,6 +84,10 @@ int32_t ep_index_nearest(
  */
 int32_t ep_index_destroy(EPRouteIndex *index);
 
+/* Device link keys are 32 bytes each and are copied synchronously. */
+int32_t ep_phone_link_start(const uint8_t *secret, const uint8_t *client_public);
+void ep_phone_link_stop(void);
+
 #ifdef __cplusplus
 }
 #endif

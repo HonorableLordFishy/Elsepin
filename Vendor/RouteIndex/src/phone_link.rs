@@ -1,0 +1,290 @@
+//! App-local WireGuard peer for the paired iPhone's development service.
+//! No public listener, default route, network forwarding, DNS, or disk storage.
+//! Only authenticated traffic between the two fixed profile addresses can be
+//! returned to the same WireGuard client. The iPhone still requires RPPairing.
+use boringtun::noise::{Tunn, TunnResult};
+use boringtun::x25519::{PublicKey, StaticSecret};
+use std::net::{Ipv4Addr, UdpSocket};
+use std::sync::{
+    Arc, Mutex,
+    atomic::{AtomicBool, Ordering},
+};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
+
+const LOCAL: Ipv4Addr = Ipv4Addr::LOCALHOST;
+const PORT: u16 = 52183;
+const SERVICE: u16 = 49152;
+const PHONE: [u8; 4] = [10, 77, 42, 2];
+const DEVICE: [u8; 4] = [10, 77, 42, 1];
+const CAP: usize = 2048;
+
+struct Worker {
+    closed: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
+    public: [u8; 32],
+}
+static ACTIVE: Mutex<Option<Worker>> = Mutex::new(None);
+
+// Both directions belong to a single local connection. Reject fragments,
+// options, other peers and other ports. Reversing only IP addresses preserves
+// both IPv4 and TCP pseudo-header checksums (the sums are commutative).
+fn local_only(packet: &mut [u8]) -> bool {
+    if !(40..=1280).contains(&packet.len())
+        || packet[0] != 0x45
+        || packet[9] != 6
+        || u16::from_be_bytes([packet[2], packet[3]]) as usize != packet.len()
+        || u16::from_be_bytes([packet[6], packet[7]]) & !0x4000 != 0
+        || packet[12..16] != PHONE
+        || packet[16..20] != DEVICE
+        || !(5..=15).contains(&(packet[32] >> 4))
+        || 20 + ((packet[32] >> 4) as usize) * 4 > packet.len()
+    {
+        return false;
+    }
+    let src = u16::from_be_bytes([packet[20], packet[21]]);
+    let dst = u16::from_be_bytes([packet[22], packet[23]]);
+    if !((src == SERVICE && dst > SERVICE) || (dst == SERVICE && src > SERVICE)) {
+        return false;
+    }
+    packet[12..16].copy_from_slice(&DEVICE);
+    packet[16..20].copy_from_slice(&PHONE);
+    true
+}
+
+fn serve(socket: UdpSocket, mut peer: Tunn, closed: Arc<AtomicBool>) {
+    let mut input = [0u8; CAP];
+    let mut output = [0u8; CAP];
+    let mut response = [0u8; CAP];
+    let mut timer = Instant::now();
+    while !closed.load(Ordering::Acquire) {
+        let (size, from) = match socket.recv_from(&mut input) {
+            Ok(v) => v,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::Interrupted
+                        | std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => break,
+        };
+        if closed.load(Ordering::Acquire) {
+            break;
+        }
+        if size == 0 || size == CAP || from.ip() != LOCAL {
+            continue;
+        }
+        if timer.elapsed() >= Duration::from_secs(1) {
+            // Only the client initiates a connection. Maintain the rate
+            // limiter and expire old sessions without a polling task.
+            let _ = peer.update_timers(&mut response);
+            timer = Instant::now();
+        }
+        match peer.decapsulate(Some(from.ip()), &input[..size], &mut output) {
+            TunnResult::WriteToNetwork(bytes) => {
+                let _ = socket.send_to(bytes, from);
+            }
+            TunnResult::WriteToTunnelV4(packet, _) => {
+                if local_only(packet) {
+                    if let TunnResult::WriteToNetwork(bytes) =
+                        peer.encapsulate(packet, &mut response)
+                    {
+                        let _ = socket.send_to(bytes, from);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn close(worker: Worker) {
+    worker.closed.store(true, Ordering::Release);
+    // Wake the blocking receive with an empty local datagram. The read timeout
+    // also bounds teardown if the network stack is shutting down.
+    if let Ok(waker) = UdpSocket::bind((LOCAL, 0)) {
+        let _ = waker.send_to(&[], (LOCAL, PORT));
+    }
+    let _ = worker.thread.join();
+}
+
+fn activate(secret: [u8; 32], public: [u8; 32]) -> bool {
+    let Ok(mut worker) = ACTIVE.lock() else {
+        return false;
+    };
+    if worker
+        .as_ref()
+        .is_some_and(|w| w.public == public && !w.thread.is_finished())
+    {
+        return true;
+    }
+    if let Some(previous) = worker.take() {
+        close(previous);
+    }
+    let Ok(socket) = UdpSocket::bind((LOCAL, PORT)) else {
+        return false;
+    };
+    if socket
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .is_err()
+    {
+        return false;
+    }
+    let closed = Arc::new(AtomicBool::new(false));
+    let token = closed.clone();
+    let link = Tunn::new(
+        StaticSecret::from(secret),
+        PublicKey::from(public),
+        None,
+        None,
+        1,
+        None,
+    );
+    let Ok(thread) = thread::Builder::new()
+        .name("elsepin-local-link".into())
+        .spawn(move || serve(socket, link, token))
+    else {
+        return false;
+    };
+    *worker = Some(Worker {
+        closed,
+        thread,
+        public,
+    });
+    true
+}
+
+/// # Safety
+/// Each non-null pointer must contain 32 readable bytes for this call only.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ep_phone_link_start(secret: *const u8, public: *const u8) -> i32 {
+    if secret.is_null() || public.is_null() {
+        return 0;
+    }
+    std::panic::catch_unwind(|| {
+        let secret = unsafe { secret.cast::<[u8; 32]>().read() };
+        let public = unsafe { public.cast::<[u8; 32]>().read() };
+        if secret == [0; 32] || public == [0; 32] {
+            return 0;
+        }
+        i32::from(activate(secret, public))
+    })
+    .unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ep_phone_link_stop() {
+    let _ = std::panic::catch_unwind(|| {
+        if let Ok(mut active) = ACTIVE.lock() {
+            if let Some(worker) = active.take() {
+                close(worker);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn example() -> [u8; 40] {
+        let mut p = [0u8; 40];
+        p[0] = 0x45;
+        p[3] = 40;
+        p[9] = 6;
+        p[32] = 0x50;
+        p[12..16].copy_from_slice(&PHONE);
+        p[16..20].copy_from_slice(&DEVICE);
+        p[20..22].copy_from_slice(&52100u16.to_be_bytes());
+        p[22..24].copy_from_slice(&SERVICE.to_be_bytes());
+        p
+    }
+
+    #[test]
+    fn only_one_service_and_one_device() {
+        let mut valid = example();
+        assert!(local_only(&mut valid));
+        assert_eq!(valid[12..16], DEVICE);
+        assert_eq!(valid[16..20], PHONE);
+        let mut reverse = example();
+        reverse[20..24].rotate_left(2);
+        assert!(local_only(&mut reverse));
+        for (i, v) in [
+            (0, 0x46),
+            (3, 41),
+            (6, 0x20),
+            (7, 1),
+            (9, 17),
+            (12, 0),
+            (19, 3),
+            (20, 0),
+            (22, 0),
+            (32, 0),
+        ] {
+            let mut wrong = example();
+            wrong[i] = v;
+            assert!(!local_only(&mut wrong));
+        }
+        for i in 0..40 {
+            assert!(!local_only(&mut example()[..i]));
+        }
+    }
+
+    #[test]
+    fn own_client_handshake_delivery_and_shutdown() {
+        let server = StaticSecret::from([47; 32]);
+        let phone = StaticSecret::from([93; 32]);
+        let allowed = PublicKey::from(&phone).to_bytes();
+        let socket = UdpSocket::bind((LOCAL, 0)).unwrap();
+        socket.connect((LOCAL, PORT)).unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
+        assert!(activate(server.to_bytes(), allowed));
+        assert!(activate(server.to_bytes(), allowed));
+        let mut client = Tunn::new(phone, PublicKey::from(&server), None, None, 2, None);
+        let mut input = [0u8; CAP];
+        let mut out = [0u8; CAP];
+        let TunnResult::WriteToNetwork(first) = client.encapsulate(&example(), &mut out) else {
+            panic!()
+        };
+        socket.send(first).unwrap();
+        let n = socket.recv(&mut input).unwrap();
+        let TunnResult::WriteToNetwork(confirm) =
+            client.decapsulate(Some(LOCAL.into()), &input[..n], &mut out)
+        else {
+            panic!()
+        };
+        socket.send(confirm).unwrap();
+        let TunnResult::WriteToNetwork(data) = client.decapsulate(None, &[], &mut out) else {
+            panic!()
+        };
+        socket.send(data).unwrap();
+        let n = socket.recv(&mut input).unwrap();
+        let TunnResult::WriteToTunnelV4(response, _) =
+            client.decapsulate(Some(LOCAL.into()), &input[..n], &mut out)
+        else {
+            panic!()
+        };
+        let mut expected = example();
+        assert!(local_only(&mut expected));
+        assert_eq!(response, expected);
+        let stranger = StaticSecret::from([112; 32]);
+        let mut other = Tunn::new(stranger, PublicKey::from(&server), None, None, 3, None);
+        socket
+            .set_read_timeout(Some(Duration::from_millis(200)))
+            .unwrap();
+        let TunnResult::WriteToNetwork(untrusted) = other.encapsulate(&example(), &mut out) else {
+            panic!()
+        };
+        socket.send(untrusted).unwrap();
+        assert!(socket.recv(&mut input).is_err());
+        ep_phone_link_stop();
+        ep_phone_link_stop();
+        assert!(UdpSocket::bind((LOCAL, PORT)).is_ok());
+    }
+}

@@ -124,12 +124,12 @@ final class SetupReadinessTests: XCTestCase {
 
 extension SetupReadinessTests {
     func testWireGuardRequiresLocalAddressAndSeparateVerification() {
-        for invalid in ["8.8.8.8", "127.0.0.1", "10.8.0.1:80", "10.0.0.256", "10.01.1.1", "10.0.0", "172.32.0.5", "192.169.0.1", ""] {
-            XCTAssertNil(DevelopmentProvider.localAddress(invalid))
-        }
-        for ip in ["10.7.0.1", "192.168.0.1", "172.31.1.1"] {
-            XCTAssertEqual(DevelopmentProvider.localAddress(" \(ip) "), ip)
-        }
+        let content = DevelopmentProvider.profile(clientKey: "dummy-client", peerKey: "dummy-public")
+        XCTAssertTrue(content.contains("Address = 10.77.42.2/32\n"))
+        XCTAssertTrue(content.contains("Endpoint = 127.0.0.1:52183"))
+        XCTAssertTrue(content.contains("AllowedIPs = 10.77.42.1/32\n"))
+        XCTAssertFalse(content.contains("0.0.0.0/0"))
+        XCTAssertFalse(content.contains("DNS"))
         var check = SetupCheckLifecycle()
         let local = SetupConfiguration(pairingRevision: UUID(), tunnelAddress: "10.7.0.1")
         var wg = local
@@ -137,5 +137,9 @@ extension SetupReadinessTests {
         let id = check.begin(configuration: local)
         XCTAssertNotEqual(check.configuration, wg)
         XCTAssertEqual(check.attemptID, id)
+        let now = Date()
+        check.finish(id, issue: nil, now: now)
+        XCTAssertTrue(check.isVerified(now: now, prerequisite: nil, configuration: local))
+        XCTAssertFalse(check.isVerified(now: now, prerequisite: nil, configuration: wg))
     }
 }

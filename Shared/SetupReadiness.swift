@@ -82,18 +82,25 @@ enum SetupIssue: String, Equatable {
 enum DevelopmentProvider: String, Equatable {
     case localDevVPN = "LocalDevVPN", wireGuard = "WireGuard"
     static let selectionKey = "elsepin.developmentProvider"
-    static let wireGuardIPKey = "elsepin.wireGuardDeviceAddress"
+    static let deviceIP = "10.77.42.1"
+    static let clientIP = "10.77.42.2"
+    static let localPort = 52183
 
-    static func localAddress(_ input: String) -> String? {
-        let address = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        let parts = address.split(separator: ".", omittingEmptySubsequences: false)
-        let octets = parts.compactMap { UInt8($0) }
-        guard parts.count == 4, octets.count == 4,
-              octets.map({ String($0) }).joined(separator: ".") == address,
-              octets[0] == 10 || (octets[0] == 172 && (16...31).contains(octets[1])) ||
-                (octets[0] == 192 && octets[1] == 168) else { return nil }
-        return address
+    static func profile(clientKey: String, peerKey: String) -> String {
+        """
+        [Interface]
+        PrivateKey = \(clientKey)
+        Address = \(clientIP)/32
+        MTU = 1280
+
+        [Peer]
+        PublicKey = \(peerKey)
+        AllowedIPs = \(deviceIP)/32
+        Endpoint = 127.0.0.1:\(localPort)
+
+        """
     }
+
 }
 
 struct SetupConfiguration: Equatable {

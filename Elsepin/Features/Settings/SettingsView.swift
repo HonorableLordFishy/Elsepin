@@ -654,13 +654,13 @@ struct DevelopmentTunnelSettingsView: View {
             Text("The interface is a hint. Run Check connection in the setup checklist to verify pairing.")
         }.elsepinSettingsRows()
         Section {
+            if provider == DevelopmentProvider.localDevVPN.rawValue {
             DisclosureGroup("Advanced connection settings") {
                 Group {
                     TextField("Device tunnel IP", text: $tunnelIP)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .onSubmit(saveTunnelAddress)
                     Button("Save tunnel IP", action: saveTunnelAddress).elsepinRowAction()
-                        .disabled(provider == DevelopmentProvider.wireGuard.rawValue && DevelopmentProvider.localAddress(tunnelIP) == nil)
                 }.disabled(!session.canChangeTunnelAddress)
                 if !session.canChangeTunnelAddress {
                     Text("Stop spoofing to change the tunnel IP.")
@@ -668,6 +668,7 @@ struct DevelopmentTunnelSettingsView: View {
                 }
                 Text("Default is \(TunnelConfig.defaultIP). Change it only if your local helper uses a different address.")
                     .font(.footnote).foregroundStyle(.secondary)
+            }
             }
         }.elsepinSettingsRows()
     }
@@ -696,6 +697,7 @@ struct LocalDevVPNControlRow: View {
             if provider != DevelopmentProvider.localDevVPN.rawValue {
                 guard !session.hasSession, session.canChangeTunnelAddress else { return }
                 provider = DevelopmentProvider.localDevVPN.rawValue
+                PhoneLink.disconnect()
             }
             LocalDevVPN.openInstalled()
         }

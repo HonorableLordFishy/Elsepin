@@ -15,7 +15,10 @@ enum LocalDevVPN {
 
     /// Best-effort address hint only. A missing match does not mean disconnected;
     /// another VPN can also match. Never use this to gate a developer command.
+    static var hasWireGuardAddress: Bool { ipv4InterfaceAddresses().contains(DevelopmentProvider.clientIP) }
+
     static var hasMatchingInterface: Bool {
+        if TunnelConfig.provider == .wireGuard { return hasWireGuardAddress }
         let addresses = ipv4InterfaceAddresses()
         let target = TunnelConfig.externalIP
         if addresses.contains(target) { return true }

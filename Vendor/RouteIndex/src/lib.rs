@@ -1,5 +1,7 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 
+mod phone_link;
+
 use std::f64::consts::PI;
 use std::mem::forget;
 use std::panic::{AssertUnwindSafe, catch_unwind};
